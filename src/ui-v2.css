@@ -461,14 +461,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
 }
 /* 场景卡 ::before 已被 ui-liquid.css 整体关闭，此处的渐变覆盖无意义，随删 */
 
-.scenario-card.tone-radio{ --tone: var(--tone-radio); }
-.scenario-card.tone-heart{ --tone: var(--tone-heart); }
-.scenario-card.tone-roam{ --tone: var(--tone-roam); }
-.scenario-card.tone-radar{ --tone: var(--tone-radar); }
-.scenario-card.tone-qishui{ --tone: var(--tone-qishui); }
-.scenario-card.tone-qishuiscene{ --tone: var(--tone-roam); }
-.scenario-card.tone-hot{ --tone: var(--tone-radio); }
-.scenario-card.tone-fav{ --tone: var(--tone-heart); }
+/* 每个 tone 的 --tone 也不再在这里给：ui-liquid.css 把八种 tone 统一成 220 12% 70%
+   （同特异性、后加载生效），这里逐个赋值早已被覆盖，属于死规则。 */
 /* 深色不再用 filter 直接压暗整块卡（会把文字一起压灰） */
 html:is([data-theme="dark"], [data-ink="light"]) .scenario-card{ filter: none; }
 html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover{ filter: none; }
