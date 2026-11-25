@@ -122,10 +122,6 @@ function buildMapCached(key, w, h, radius, band, strength, outward, curve, power
   return map
 }
 
-export function mapCacheSize() {
-  return mapCache.size
-}
-
 const registry = new Map()
 
 /* filter 也在同 key 之间共用（2026-11 修复）
@@ -349,8 +345,4 @@ export function disposeGlassTree(root) {
     }
   }
   return n
-}
-
-export function glassCount() {
-  return registry.size
 }

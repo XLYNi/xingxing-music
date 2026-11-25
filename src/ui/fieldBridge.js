@@ -34,8 +34,3 @@ export function neckLimit(gap, scale, kRatio = NECK_K_RATIO) {
   if (gap >= gBreak) return 0
   return (gBreak - gap) / 2
 }
-
-/* 断丝间隙：超过它就挂不住了（psMorph 的 t=.496 对应 2k = 52） */
-export function breakGap(scale, kRatio = NECK_K_RATIO) {
-  return 2 * scale * kRatio
-}

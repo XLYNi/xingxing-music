@@ -45,8 +45,3 @@ export function springPair(group, kFallback, zFallback) {
   cache.set(group, rec)
   return rec
 }
-
-/* 只给 DEV 探针用：清缓存后能读到改过的 tokens（热更新时 CSS 变量会变）。 */
-export function resetSpringTokens() {
-  cache.clear()
-}

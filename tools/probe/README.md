@@ -34,11 +34,22 @@ node tools/probe/computed-diff.mjs _probe/a.json _probe/b.json
 ## CSS 静态分析
 
 ```powershell
-node tools/probe/css-shadow.mjs   # 同一选择器被后置同值规则完全覆盖 = 死规则
-node tools/probe/css-dup.mjs      # 选择器+声明体逐字相同的重复块（实测 0 命中）
+node tools/probe/css-shadow.mjs          # 报告死规则 / 部分遮蔽（只读）
+node tools/probe/css-dup.mjs             # 选择器+声明体逐字相同的重复块（实测 0 命中）
+node tools/probe/css-dead-sweep.mjs      # 批量删除（dry run；--write 真删；--only-full 只删整条死的）
+node tools/probe/css-split-groups.mjs    # 把组规则拆成单选择器规则（dry run；--write 真拆）
 ```
 
-`css-shadow.mjs` 只算顶层规则，`@media` 里的遮蔽关系受条件约束，它不碰。它给出的是「候选」，删之前仍要用 `computed` 比对确认——同一选择器、同特异性、后写的确实覆盖先写的，才算死。
+判死口径：**同选择器字符串 = 同特异性，后写必胜**，所以后置规则按**属性名**写过就算死，值不同也算；
+先写 `!important`、后写不带的则不判死（后者赢不了）。`css-shadow.mjs` 只算顶层规则，`@media` 里的遮蔽关系受条件约束，不碰。
+
+分批与验收：先用 `--only-full` 删整条死规则，验一遍；再不带开关删单条声明，再验一遍。
+验收用「像素基线 6 状态 MAE=0」+「四态计算样式 DIFF=0」双轨（`light|dark` × `clear|solid`）。
+2026-11-25 实测：整条 126 条、单声明 550 条，两轨全 0。
+
+**组规则的坑（踩过）**：`A, B { prop: x }` 删一条声明会同时影响 A 和 B。
+若只有 A 被更晚的同选择器规则覆盖、B 没有，整条删掉会把 B 唯一生效的那份样式一起带走 —— 像素基线能查到（当时库页 0.511、解析器还在 `.scenario-card.tone-*` 上误删了渐变）。
+所以删除器按**组内交集**判定：只有每个选择器都各自被覆盖，才算死。交集之外的先 `css-split-groups.mjs` 拆成单选择器规则再扫，拆分不改变任何选择器的相对级联顺序，属渲染零变化的重构。
 
 ## 运行态巡检
 
@@ -93,3 +104,5 @@ node tools/probe/bf-perf.mjs         # 换不同 backdrop-filter 半径，量转
 - 改 `data-theme` 属性不等于切了深色主题：`--surface` 之类会在下一帧被 JS 覆写；要看深色就用应用自己的主题开关。同理，探针里对元素写 inline style 时，先确认它不会被 JS 每帧覆盖（sheet 的 `backgroundColor` 就会被覆盖，必须用 `!important` 的注入样式或直接改代码）。
 - `s7-netease` 同版本连拍的 MAE 本底就有 2~4（远端封面异步换图），别把它当回归信号。
 - 想量某块区域的亮度，PowerShell 里 `System.Drawing` + `Bitmap.GetPixel` 就够；注意截图是 1670×1127 设备像素、CSS 视口是 1113×751（dpr 1.5），换算错了会量到别的地方。
+- 删掉未使用的导出、想在像素上做 A/B 时，不要用 `git stash`（会触发 CSS 热重载过渡）。改成「先把新文件 `Copy-Item` 备份到 `_probe/_jsk/`，再 `git checkout <旧提交> -- 目标文件`，抓完基线再拷回来」——两次快照之间没有过渡在跑。
+- 全站样式指纹（每元素全 longhand 值压 hash）不能当证据：同版本连拍本底 DIFF≈1201（元素数抖动、popover 动画、`data-*` 残留）。要证明"删规则渲染无变化"，只有像素基线 + 计算样式四态两条路。

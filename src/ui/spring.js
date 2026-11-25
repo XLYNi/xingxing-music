@@ -45,10 +45,6 @@ export const prefersReducedMotion = () =>
 /* ζ → damping。想按"过冲多少"来调，就用这个反算，别去猜 damping 数字。 */
 export const dampingFor = (stiffness, zeta) => 2 * zeta * Math.sqrt(stiffness)
 
-/* 过冲比例（0–1），仅用于注释/调试时自证 */
-export const overshootOf = (zeta) =>
-  Math.exp((-Math.PI * zeta) / Math.sqrt(1 - zeta * zeta))
-
 /**
  * @param {object} o
  * @param {number} [o.value]      起始值
