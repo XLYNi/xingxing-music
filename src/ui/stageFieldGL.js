@@ -31,7 +31,6 @@ uniform float uStrength;   // 折射位移强度（设备像素），0 = 关
 uniform float uChroma;     // 色散分离量
 uniform float uHasBg;      // 0/1
 uniform sampler2D uBg;
-uniform float uDebugPhi;   // >0.5 时直接把 φ 当灰度输出，用来判读场值
 uniform float uBgBlur;     // 底图采样的 uv 半径：把抓来的整窗糊成色块
 uniform float uFade;       // 鼓包的整体显隐：0 = 一点都看不见（条还是原样）
 uniform float uClipBar;    // 1 = 条上沿以下不画（条本体与按钮留给 DOM）
@@ -74,31 +73,7 @@ vec2 sdBoth(vec2 p){
   float dBar = sdRoundBox(p - bc, uBar.zw * 0.5, br);
   return vec2(dH, dBar);
 }
-/* 颈场（只用于调试输出，暂不并入 phiAt 的合并）：
-   横向半宽由 y 直接给定，剖面余弦、两端与球/条的截面半宽一致。
-   th = uK 收到 0 时整根颈一起消失 —— 这就是 smin 给不出的那段。 */
-float neckField(vec2 p){
-  float headCy = uPanel.y + uPanel.w * 0.5;
-  float headR  = min(uPanel.z, uPanel.w) * 0.5;
-  /* 颈不终止于球底（那里球截面半宽是 0，形状必然收成尖三角），
-     而是穿进球体到 0.5R 处 —— 那一点的球截面半宽还有 0.87R，
-     颈顶才和球相切，两头才有"宽口"。 */
-  float topY   = headCy + headR * 0.5;
-  float span   = uBar.y - topY;
-  float th     = clamp(uK, 0.0, 1.0);
-  if (span < 3.0 || th < 0.002) return 0.0;
-  if (p.y < topY || p.y > uBar.y) return 0.0;
-  float s     = (uBar.y - p.y) / span;               // 0 = 贴条，1 = 进球体
-  float rBall = sqrt(max(0.0, headR * headR - (p.y - headCy) * (p.y - headCy)));
-  float rBar  = min(uBar.z * 0.5, 30.0);
-  float prof  = 0.5 - 0.5 * cos(3.1415926 * s);
-  float base  = mix(rBar, rBall, prof);              // 两端各自与条、球同宽
-  /* 收腰：中间被抽细，两端不动。sep = 1 - th，th→0 时中段宽度归零才断，
-     这样"越来越细"是连续的，不会像 smin 那样一下跳断。 */
-  float sep   = 1.0 - th;
-  float nw    = base * max(1.0 - sep * sin(3.1415926 * s), 0.0);
-  return clamp((nw + 0.5) - abs(p.x - (uPanel.x + uPanel.z * 0.5)), 0.0, 1.0);
-}float phiAt(vec2 p){
+float phiAt(vec2 p){
   vec2 sd = sdBoth(p);
   float sig = max(uSig, 1.0);
   /* 平滑并集（smin），把条和鼓包合成一个形状：
@@ -128,7 +103,6 @@ void main(){
   vec2 p = px / uDpr;                       // CSS 像素
 
   float phi = phiAt(p);
-  if (uDebugPhi > 0.5) { float nf = neckField(p); frag = vec4(nf, nf * 0.55, nf * 0.2, 1.0); return; }
   float e = 0.7;
   float gx = phiAt(p + vec2(e, 0.0)) - phiAt(p - vec2(e, 0.0));
   float gy = phiAt(p + vec2(0.0, e)) - phiAt(p - vec2(0.0, e));
@@ -314,7 +288,6 @@ export function createStageField(canvas) {
     gl.uniform1f(gl.getUniformLocation(prog, 'uBgBlur'), frame.bgBlur || 0.0018)
     gl.uniform1f(gl.getUniformLocation(prog, 'uClipBar'), frame.clipBar == null ? 0 : frame.clipBar)
     gl.uniform1f(gl.getUniformLocation(prog, 'uLift'), frame.liftW == null ? 0 : frame.liftW)
-    gl.uniform1f(gl.getUniformLocation(prog, 'uDebugPhi'), (import.meta.env.DEV && window.__stagePhiDebug === true) ? 1 : 0)
     gl.uniform1f(U.uHasBg, hasBg ? 1 : 0)
     if (hasBg) {
       gl.activeTexture(gl.TEXTURE0)
