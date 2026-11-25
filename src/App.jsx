@@ -17,6 +17,7 @@ import { publishTime } from './lib/timeStore.js'
 import ProgressBar from './components/ProgressBar.jsx'
 import LiquidSlider from './ui/LiquidSlider.jsx'
 import { createStageField } from './ui/stageFieldGL.js'
+import { STAGE } from './ui/stageConstants.js'
 import { applyStageFrame, STAGE_DUR } from './ui/liquidStage.js'
 import { psGeom, psPouchRoom, PS_DUR } from './ui/psMorph.js'
 import { installPsDevHooks } from './ui/psDevHooks.js'
@@ -1525,7 +1526,7 @@ export default function App() {
       /* 头的起点就压在条的上沿（bt-10），不高高悬在上方：
          它一开始要埋在根的里面，两者才会融成"钟形"而不是"圆 + 圆"。
          之后靠上升拉长，腰自然在根与头之间被抽细 —— 断是抽到极细的结果，不是另做的切换。 */
-      const headStartY = geo.bt - 24
+      const headStartY = geo.bt - STAGE.HEAD_LIFT
       const gNeck = smooth(0.46, 0.66, tv) // 收腰段：头缓慢上升 + k 收紧，颈从宽变细
       /* 最后一层：铺满时中心必须走到 H*0.5。
          只到 H*0.40 的话，面板底边停在 0.885H，屏幕底露出约 85px 背景，
@@ -1548,11 +1549,11 @@ export default function App() {
       return {
         dpr: Math.min(window.devicePixelRatio || 1, 2),
         t: tv,
-        tau: 0.62,      // 固定：两形状融合的等值线，抖动会让尺寸跟着呼吸
+        tau: STAGE.TAU,      // 固定：两形状融合的等值线，抖动会让尺寸跟着呼吸
         /* σ 从 5 放到 13：σ 决定"两个形状还能隔多远才彻底分开"。
            5 的时候头离开根十几像素腰就没了，看上去是"断开"而不是"抽细"；
            13 能把腰拉到四十像素上下、还在慢慢收，那一段才是丝。 */
-        sig: 13,
+        sig: STAGE.SIG,
         /* 锚点整个埋在上沿以下 40px，被 seal 抹掉，所以看不见。
            它唯一的作用是留在场里拉住泡 —— 这是脖子的来源。 */
         /* 锚点缩到 r=10、埋在上沿以下 14px：被 seal 12~26 全抹掉，看不见；
@@ -1562,7 +1563,7 @@ export default function App() {
         bar: { x: geo.bl, y: geo.bt, w: geo.bw, h: geo.bh, r: geo.R },
         /* 圆角夹到半宽：泡才会长成视频里那颗竖长椭圆，
            而不是一块圆角方块；尺寸小于圆角时也不会算坏。 */
-        panel: (() => { const el = sheetRef.current; const rr = (tv >= 0.78 && el) ? el.getBoundingClientRect() : null; if (rr && rr.width > 120) { return { x: rr.left, y: rr.top, w: rr.width, h: rr.height, r: Math.min(26, Math.min(rr.width, rr.height) * 0.5) } } return { x: cX - pw * 0.5, y: cY - ph * 0.5, w: pw, h: ph, r: Math.min(lerpv(lerpv(34, 30, g2), 26, g5), Math.min(pw, ph) * 0.5) } })(),
+        panel: (() => { const el = sheetRef.current; const rr = (tv >= STAGE.PANEL_FROM_SHEET && el) ? el.getBoundingClientRect() : null; if (rr && rr.width > 120) { return { x: rr.left, y: rr.top, w: rr.width, h: rr.height, r: Math.min(26, Math.min(rr.width, rr.height) * 0.5) } } return { x: cX - pw * 0.5, y: cY - ph * 0.5, w: pw, h: ph, r: Math.min(lerpv(lerpv(34, 30, g2), 26, g5), Math.min(pw, ph) * 0.5) } })(),
         root: { x: seedCX - rootW * 0.5, y: geo.bt + 2 - rootH * 0.5, w: rootW, h: rootH, r: rootR },
         baseY: geo.bt,
         strength: 12,
@@ -1576,7 +1577,7 @@ export default function App() {
            让 k 全程保持 44，等头抬到 100px 外才收，腰才有时间被拉细。 */
         /* 收腰单独占一段：0.46→0.66 头只缓慢上升、k 一路收到 0。
            头升得比 k 收得慢，泡才不是"整块变窄"，而是被拉出一条越来越细的颈。 */
-        k: lerpv(96, 0.001, gNeck),
+        k: lerpv(STAGE.K_WELD, STAGE.K_GONE, gNeck),
         fade: 1,
       }
     }
