@@ -433,10 +433,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
   background: rgba(var(--surface), .52);
   border-color: rgba(var(--surface), .7);
 }
-.entry-cover{ border-radius: var(--r-sm); }
-.entry-cover-icon .ic{ width: var(--i-lg); height: var(--i-lg); opacity: .9; }
-.entry-meta h3{ font-size: var(--t-base); }
-.entry-meta span{ font-size: var(--t-cap); }
 .entry-badge{ border-radius: var(--r-pill); }
 
 /* 落雪页的"按需加载"槽位：收成紧凑一行，别做成一块大白板 */

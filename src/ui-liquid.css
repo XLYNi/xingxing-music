@@ -480,15 +480,19 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 14px 32px -14px rgba(52, 40, 78, .28);
 }
 .entry-cover{
+  position: relative;
   height: 168px;
   min-height: 0;
   flex: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 12px;
-  background: rgba(88, 74, 112, .065);
 }
 .entry-cover.fav, .entry-cover.hot{ background: rgba(88, 74, 112, .065); }
-.entry-cover > img{ opacity: 1; }
-.entry-cover-icon{ color: rgba(58, 50, 74, .30); filter: none; }
+.entry-cover > img{ width: 100%; height: 100%; object-fit: cover; opacity: 1; }
+.entry-cover-icon{ font-size: calc(40px * var(--fs, 1)); color: rgba(58, 50, 74, .30); filter: none; }
 .entry-cover-icon .ic{ width: 32px; height: 32px; opacity: 1; }
 .lx-card-grid .entry-cover{ height: auto; aspect-ratio: 1 / 1; }
 
@@ -512,10 +516,20 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 .entry-meta{ padding: 11px 6px 13px; }
 .entry-meta h3{
   font-size: calc(14px * var(--fs, 1));
+  font-weight: 600;
+  color: var(--text);
   letter-spacing: -.2px;
   margin: 0 0 3px;
 }
-.entry-meta span{ font-size: calc(11.5px * var(--fs, 1)); }
+.entry-meta span{
+  display: block;
+  font-size: calc(11.5px * var(--fs, 1));
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 
 /* ---------- 电台卡（猜你喜欢 / 雷达推荐 / 心动 / 漫游 / 推荐流） */
 .scenario-card{
