@@ -33,3 +33,6 @@ _probe/
 build/
 release/
 .tooling/
+
+# LX 内核（2.2MB 混淆文件，运行需要但不必入库）
+electron/lx/CCNET.js
