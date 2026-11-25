@@ -87,13 +87,7 @@ html:is([data-theme="dark"], [data-ink="light"]){
   color-scheme: dark;
 }
 html:is([data-theme="dark"], [data-ink="light"]) .bar-cover-ph{ background: linear-gradient(135deg, #3a3550, #503a3a); color: #cfc7dd; }
-html:is([data-theme="dark"], [data-ink="light"]) .scenario-card{ filter: saturate(.7) brightness(.72); }
 html:is([data-theme="dark"], [data-ink="light"]) .stage-disc{ filter: brightness(.85); }
-html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .4; }
-/* 深色下把中性灰文字统一提到亮灰，保留红/绿/蓝等语义色原样 */
-html:is([data-theme="dark"], [data-ink="light"]) .global-search input::placeholder, html:is([data-theme="dark"], [data-ink="light"]) .nav-group-label, html:is([data-theme="dark"], [data-ink="light"]) .content-sub, html:is([data-theme="dark"], [data-ink="light"]) .row-sub, html:is([data-theme="dark"], [data-ink="light"]) .ps-hint, html:is([data-theme="dark"], [data-ink="light"]) .login-switch, html:is([data-theme="dark"], [data-ink="light"]) .empty-hint p, html:is([data-theme="dark"], [data-ink="light"]) .ctx-menu button, html:is([data-theme="dark"], [data-ink="light"]) .ps-label, html:is([data-theme="dark"], [data-ink="light"]) .ps-opts button, html:is([data-theme="dark"], [data-ink="light"]) .ps-eq-switch, html:is([data-theme="dark"], [data-ink="light"]) .ps-eq-band, html:is([data-theme="dark"], [data-ink="light"]) .controls button, html:is([data-theme="dark"], [data-ink="light"]) .filter-row button, html:is([data-theme="dark"], [data-ink="light"]) .qr-hint{ color: #b7b6c6; }
-html:is([data-theme="dark"], [data-ink="light"]) .note-box, html:is([data-theme="dark"], [data-ink="light"]) .tip-box{ color: #d8c9a8; background: rgba(90,80,55,.28); }
-html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-theme="dark"], [data-ink="light"]) .tip-box.error{ color: #f0a8a8; background: rgba(120,50,50,.28); }
 html:is([data-theme="dark"], [data-ink="light"]) .stage-lyrics .lyric-text{ color: #9a99ab; }
 html:is([data-theme="dark"], [data-ink="light"]) .stage-lyrics .lyric-trans{ color: #7f7e92; }
 html:is([data-theme="dark"], [data-ink="light"]) .stage-lyrics .lyric-line.active .lyric-text{ color: #f0e2d8; }
@@ -138,7 +132,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   40%      { transform: translate(-140px, -100px) scale(1.12); }
   70%      { transform: translate(-50px, -180px) scale(.9); }
 }
-.titlebar, .body, .playerbar{ position: relative; z-index: 1; }
 
 /* ---------- 标题栏 ---------- */
 .titlebar{
@@ -208,9 +201,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   transition: filter var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-hover) var(--ios-ease-out);
 }
 .gs-submit svg{ width: 15px; height: 15px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; }
-.gs-submit:hover{ filter: brightness(1.07); }
-.gs-submit:active{ transform: scale(.94); }
-.gs-submit:disabled{ opacity: .5; }
 
 /* ---------- 主体 ---------- */
 .body{ flex: 1; display: flex; min-height: 0; gap: 14px; padding: 14px 16px 82px; } /* 底部让位给悬浮播放条 */
@@ -227,25 +217,9 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   .nav-group-label { padding-bottom: 3px; }
   .nav-item { padding: 5px 12px; }
 }
-.nav-group{ margin-bottom: 14px; }
 .nav-group-label{
   font-size: calc(10px * var(--fs, 1)); color: #9a9aa6; letter-spacing: 1px;
   padding: 0 10px 6px;
-}
-.nav-item{
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; padding: 8px 12px;
-  font-size: calc(12.5px * var(--fs, 1)); text-align: left; color: #4e4e5a;
-  border-radius: 9px;
-  transition: background var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
-  position: relative;
-}
-.nav-item:hover{ background: rgba(var(--surface),.5); color: var(--text); }
-.nav-item.active{
-  background: var(--glass-strong);
-  color: var(--accent);
-  font-weight: 600;
-  box-shadow: var(--glass-hi), 0 1px 5px rgba(70,60,90,.08);
 }
 .nav-icon{
   width: 18px; height: 18px; flex-shrink: 0;
@@ -264,7 +238,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   font-size: calc(10px * var(--fs, 1)); color: #c25a5a; border: 1px solid rgba(194,90,90,.45);
   background: rgba(194,90,90,.08); border-radius: 6px; padding: 2px 12px; cursor: pointer;
 }
-.nav-retry:hover{ background: rgba(194,90,90,.18); }
 /* P2-07：info/成功提示用蓝色，与红色错误区分 */
 .nav-toast{ color: #5a7ab5; line-height: 1.4; display: flex; flex-direction: column; gap: 3px; }
 .nav-toast-act{ align-self: flex-start; font-size: calc(10px * var(--fs, 1)); color: #4a6aa8; text-decoration: underline; padding: 0; }
@@ -289,24 +262,13 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   border-bottom: 1px solid var(--glass-line);
   flex-shrink: 0;
 }
-.content-head h2{ font-size: calc(18px * var(--fs, 1)); font-weight: 600; letter-spacing: .3px; }
 .content-sub{ display: block; font-size: calc(11px * var(--fs, 1)); color: var(--muted); margin-top: 3px; }
 .head-actions{ display: flex; gap: 8px; }
-.soft-btn{
-  font-size: calc(11px * var(--fs, 1)); padding: 7px 12px; color: var(--text);
-  background: var(--glass-strong);
-  border: 1px solid var(--glass-line);
-  border-radius: 8px;
-  box-shadow: var(--glass-hi);
-  transition: filter var(--ios-dur-hover) var(--ios-ease-out);
-}
-.soft-btn:hover{ filter: brightness(1.04); }
 .track-row.draggable{ cursor: grab; }
 .track-row.draggable:active{ cursor: grabbing; }
 .download-row{ cursor: pointer; }
 .download-row .row-remove{ flex-shrink: 0; }
 .track-row.select-mode{ cursor: pointer; }
-.track-row.selected{ background: rgba(120,110,200,.18); box-shadow: inset 3px 0 0 var(--accent); }
 
 /* ---------- 落雪聚合页：热门推荐 ---------- */
 /* 落雪聚合页：榜单/主题歌单卡片 + 热度推荐整体滚动 */
@@ -322,7 +284,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
 /* P2-14：落雪按需加载入口 */
 .lx-load-btn{ margin-left: auto; font-size: calc(10px * var(--fs, 1)); font-weight: 500; padding: 3px 9px; border-radius: 6px; color: var(--muted); background: rgba(var(--surface),.5); border: 1px solid var(--glass-line); }
 .lx-load-slot{ display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 6px 22px 8px; padding: 16px 18px; border-radius: 12px; background: rgba(var(--surface),.35); border: 1px solid var(--glass-line); }
-.lx-load-slot span{ font-size: calc(11px * var(--fs, 1)); color: var(--muted); }
 .lx-load-slot .soft-btn{ flex-shrink: 0; }
 /* 落雪榜单/歌单卡片：小尺寸网格，一屏可见多张（.discover-area.lx-card-grid 提升优先级覆盖通用两列布局） */
 .discover-area.lx-card-grid{
@@ -437,11 +398,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   overflow: hidden;
   transition: transform var(--ios-dur-control) var(--ios-ease-out), box-shadow var(--ios-dur-control) var(--ios-ease-out);
 }
-/* 顶上柔光层已被 ui-liquid.css 关闭（display:none），此处定义随之删除 */
-.scenario-card:hover{
-  transform: translateY(-4px);
-  box-shadow: 0 16px 36px rgba(95,112,180,.26), inset 0 1px 0 rgba(var(--surface),.85);
-}
 .scenario-inner{ display: flex; align-items: center; gap: 14px; min-height: 0; flex: 1; }
 .scenario-loading{ opacity: .85; }
 .scenario-loading .scenario-vinyl{ animation: spin 2.5s linear infinite; }
@@ -456,17 +412,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   border: 1px solid rgba(var(--surface),.5);
   max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.scenario-card.tone-radio{ background: linear-gradient(108deg, #f7d4c5 0%, #f0bfae 42%, #e9b0a6 72%, #edb9ac 100%); box-shadow: 0 8px 24px rgba(180,120,95,.15), inset 0 1px 0 rgba(var(--surface),.75), inset 0 -1px 0 rgba(var(--surface),.25); }
 .scenario-card.tone-radio:hover{ box-shadow: 0 16px 36px rgba(180,120,95,.26), inset 0 1px 0 rgba(var(--surface),.85); }
 .scenario-card.tone-radio .scenario-label{ background: rgba(170,95,70,.5); }
-/* 网易云三张场景卡：心动粉 / 漫游青 / 雷达紫 */
-.scenario-card.tone-heart{ background: linear-gradient(108deg, #f8d7e2 0%, #f2bdcf 42%, #eaa8c2 72%, #f0b6cd 100%); box-shadow: 0 8px 24px rgba(190,105,145,.16), inset 0 1px 0 rgba(var(--surface),.78), inset 0 -1px 0 rgba(var(--surface),.28); }
 .scenario-card.tone-heart:hover{ box-shadow: 0 16px 36px rgba(190,105,145,.28), inset 0 1px 0 rgba(var(--surface),.9); }
 .scenario-card.tone-heart .scenario-label{ background: rgba(175,80,120,.55); }
-.scenario-card.tone-roam{ background: linear-gradient(108deg, #c9eee6 0%, #a9e0d4 42%, #8fd6c6 72%, #a5ddd0 100%); box-shadow: 0 8px 24px rgba(70,155,135,.16), inset 0 1px 0 rgba(var(--surface),.78), inset 0 -1px 0 rgba(var(--surface),.28); }
 .scenario-card.tone-roam:hover{ box-shadow: 0 16px 36px rgba(70,155,135,.28), inset 0 1px 0 rgba(var(--surface),.9); }
 .scenario-card.tone-roam .scenario-label{ background: rgba(45,130,110,.58); }
-.scenario-card.tone-radar{ background: linear-gradient(108deg, #ded7f6 0%, #c7bcee 42%, #b2a4e4 72%, #c3b6ea 100%); box-shadow: 0 8px 24px rgba(120,100,180,.16), inset 0 1px 0 rgba(var(--surface),.78), inset 0 -1px 0 rgba(var(--surface),.28); }
 .scenario-card.tone-radar:hover{ box-shadow: 0 16px 36px rgba(120,100,180,.28), inset 0 1px 0 rgba(var(--surface),.9); }
 .scenario-card.tone-radar .scenario-label{ background: rgba(100,80,160,.55); }
 /* 汽水两张场景卡：推荐流蓝 / 场景电台青 */
@@ -494,8 +445,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   box-shadow: 0 0 0 4px rgba(var(--surface),.35), 0 5px 14px rgba(0,180,100,.28);
   transition: transform var(--ios-dur-hover) var(--ios-ease-out), background var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
 }
-.scenario-play:hover{ transform: scale(1.07); background: #00d96e; box-shadow: 0 0 0 5px rgba(var(--surface),.45), 0 8px 20px rgba(0,180,100,.36); }
-.scenario-play:active{ transform: scale(.95); }
 .scenario-art{ position: relative; width: 96px; height: 96px; flex-shrink: 0; }
 /* 黑胶底盘已被 ui-liquid.css 关闭（display:none），几何、伪元素与旋转动画一并删除 */
 .scenario-cover{
@@ -515,7 +464,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   font-size: calc(18px * var(--fs, 1)); cursor: pointer; border-radius: 7px;
   transition: background var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-hover) var(--ios-ease-out);
 }
-.scenario-nav:hover{ background: rgba(var(--surface),.6); color: #262d4a; transform: translateY(-50%) scale(1.08); }
 .scenario-nav.prev{ left: 6px; }
 .scenario-nav.next{ right: 6px; }
 /* 参考图：歌名与来源在卡片下方，来源为绿色 */
@@ -529,8 +477,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .scenario-src{ font-size: calc(11px * var(--fs, 1)); color: #00a454; font-weight: 500; }
-/* 预览态（尚未从推荐池播放）：用中性灰蓝区分于"正在播放"的绿色，避免误以为在播 */
-.scenario-src-idle{ color: #5a6488; }
 /* 预览封面"荐"角标已被 ui-liquid.css 关闭（display:none），几何与配色一并删除 */
 .entry-card{
   display: flex; flex-direction: column;
@@ -541,10 +487,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   box-shadow: var(--glass-hi), 0 6px 22px rgba(70,60,90,.08);
   transition: transform var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
   outline: none;
-}
-.entry-card:hover, .entry-card:focus-visible{
-  transform: translateY(-3px);
-  box-shadow: var(--glass-hi), 0 12px 28px rgba(70,60,90,.16);
 }
 .entry-cover > img + .entry-open{ text-shadow: 0 1px 4px rgba(0,0,0,.5); }
 .entry-open{
@@ -577,11 +519,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
 }
 .filter-row button:disabled{ opacity: .4; cursor: default; }
 .filter-row button:disabled:hover{ background: none; }
-.filter-row button{
-  font-size: calc(11px * var(--fs, 1)); padding: 4px 11px; color: #6a6a78;
-  border-radius: 7px; border: 1px solid transparent;
-}
-.filter-row button:hover{ background: rgba(var(--surface),.5); }
 .filter-row button.active{
   color: var(--accent); font-weight: 600;
   background: var(--glass-strong);
@@ -591,21 +528,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
 .history-row button{ max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history-row .history-clear{ color: var(--muted); margin-left: auto; }
 
-.note-box, .tip-box{
-  margin: 14px 22px 0;
-  padding: 10px 12px; font-size: calc(11.5px * var(--fs, 1)); line-height: 1.6;
-  color: #8a7355;
-  background: rgba(247,240,226,.6);
-  border: 1px solid rgba(var(--surface),.6);
-  border-radius: 9px;
-  box-shadow: var(--glass-hi);
-}
-.tip-box.error{ color: #b05050; background: rgba(249,232,230,.65); }
-
 /* ---------- 统一列表行 ---------- */
 .track-list{ flex: 1; overflow-y: auto; padding: 8px 10px 16px; min-height: 0; }
-.track-list::-webkit-scrollbar{ width: 6px; }
-.track-list::-webkit-scrollbar-thumb{ background: rgba(140,130,160,.25); border-radius: 3px; }
 .track-row{
   display: flex; align-items: center; gap: 12px;
   padding: 8px 12px; border: 1px solid transparent; border-radius: 10px;
@@ -614,8 +538,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out);
   /* P2-01：移除 will-change——300 行会创建 300 个合成层，反而更易 hover 抖动 */
 }
-.track-row:hover{ background: rgba(var(--surface),.55); border-color: var(--glass-line); }
-.track-row.active{ background: var(--glass-strong); border-color: var(--glass-line); }
 .row-index{
   width: 22px; flex-shrink: 0; text-align: center;
   font-size: calc(11px * var(--fs, 1)); color: #a0a0ac; font-variant-numeric: tabular-nums;
@@ -632,14 +554,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
 .row-meta{ flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .row-title{ font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-artist{ font-size: calc(10.5px * var(--fs, 1)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.src-tag{
-  display: inline-block; font-size: calc(10px * var(--fs, 1)); line-height: 1.4;
-  padding: 0 4px; margin-right: 5px; border-radius: 3px; vertical-align: 1px;
-  color: var(--accent); border: 1px solid var(--accent-soft); background: var(--accent-soft);
-}
-.src-tag.lx{ color: #4a8f7a; border-color: rgba(74,143,122,.3); background: rgba(74,143,122,.12); }
-.src-tag.netease{ color: #d4384c; border-color: rgba(212,56,76,.3); background: rgba(212,56,76,.1); }
-.src-tag.qishui{ color: #2f7ec4; border-color: rgba(47,126,196,.3); background: rgba(47,126,196,.12); }
 .row-play{
   width: 26px; height: 26px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
@@ -672,9 +586,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   content: '⋮⋮'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   color: var(--muted); font-size: calc(12px * var(--fs, 1)); letter-spacing: -2px;
 }
-/* N16-13：危险操作按钮弱化到描边但仍可辨识 */
-.soft-btn.danger{ color: #c25a42; border-color: rgba(194,90,66,.4); }
-.soft-btn.danger:hover{ background: rgba(194,90,66,.1); }
 /* N16-18：队列行密度收紧到 ~46px，100 首翻页成本更低 */
 .queue-list .track-row{ padding: 5px 12px; gap: 10px; }
 .queue-list .row-cover{ width: 32px; height: 32px; }
@@ -701,8 +612,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   box-shadow: var(--glass-hi), 0 10px 30px var(--accent-shadow);
   margin-bottom: 6px;
 }
-/* 空态外圈虚环已被 ui-v2 关闭（display:none），定义随删 */
-.empty-hint p{ font-size: calc(15px * var(--fs, 1)); font-weight: 600; color: #4e4e5a; }
 .empty-hint span{ font-size: calc(11.5px * var(--fs, 1)); line-height: 1.6; max-width: 260px; }
 .empty-hint > .soft-btn{ margin-top: 6px; } /* U8：空状态登录按钮间距 */
 
@@ -729,10 +638,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
 .login-dot{ width: 7px; height: 7px; border-radius: 50%; background: #c0c0cc; flex-shrink: 0; }
 .login-dot.on{ background: #5cc07a; box-shadow: 0 0 0 3px rgba(92,192,122,.18); }
 .login-btn, .logout-btn{ font-size: calc(11px * var(--fs, 1)); padding: 6px 13px; border-radius: 8px; white-space: nowrap; transition: all var(--ios-dur-hover) var(--ios-ease-out); }
-.login-btn{ color: #fff; background: linear-gradient(135deg, var(--accent-2), var(--accent)); border: 1px solid rgba(var(--surface),.4); box-shadow: 0 2px 10px var(--accent-shadow); }
-.login-btn:hover{ filter: brightness(1.05); }
-.logout-btn{ color: #999; border: 1px solid var(--glass-line); background: rgba(var(--surface),.4); }
-.logout-btn:hover{ color: #c55; border-color: #e8c0bd; }
 
 /* ---------- 正在播放：黑胶 + 歌词分栏详情页 ---------- */
 .stage{
@@ -754,7 +659,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   z-index: 2;
 }
 .stage-back svg{ width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.stage-back:hover{ color: var(--accent); background: rgba(var(--surface),.7); }
 .stage-inner{
   flex: 1; min-height: 0;
   /* F-15：最小列宽 220/280 + gap 46 = 546，加 padding 68 需 614，超过最小窗口 content 566 导致右列被裁。
@@ -822,7 +726,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
 /* P2-13：换歌词入口 + 手动歌词标记 */
 .lyric-manual-tag{ font-style: normal; font-size: calc(9px * var(--fs, 1)); font-weight: 600; color: var(--accent); margin-left: 6px; padding: 1px 5px; border-radius: 5px; background: var(--accent-soft); letter-spacing: 0; }
 .lyric-tool-btn{ font-size: calc(10px * var(--fs, 1)); font-weight: 500; letter-spacing: 0; padding: 3px 9px; border-radius: 6px; color: var(--muted); background: rgba(var(--surface),.5); border: 1px solid var(--glass-line); }
-.lyric-tool-btn:hover{ color: var(--accent); }
 /* 11.3：偏移控件标签 + 去掉那条"坏滑杆"长横线 */
 .lyric-offset-label{ font-size: calc(10px * var(--fs, 1)); color: var(--muted); font-weight: 400; letter-spacing: 0; cursor: help; }
 /* U14：歌词时间轴偏移控件 */
@@ -831,9 +734,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   width: 22px; height: 22px; border: none; border-radius: 6px; cursor: pointer;
   background: rgba(var(--surface),.7); color: var(--accent); font-size: calc(14px * var(--fs, 1)); line-height: 1;
 }
-.lyric-offset button:hover{ background: rgba(var(--surface),.95); }
 .lyric-offset button.reset{ color: #888; font-size: calc(12px * var(--fs, 1)); }
-.lyric-offset > span{ min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); }
 .stage-lyrics{
   position: relative; /* 让 active 行的 offsetTop 相对歌词容器自身，滚动定位才准确 */
   flex: 1; min-height: 0; overflow-y: auto;
@@ -841,8 +742,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
 }
-.stage-lyrics::-webkit-scrollbar{ width: 5px; }
-.stage-lyrics::-webkit-scrollbar-thumb{ background: rgba(140,130,160,.22); border-radius: 3px; }
 .stage-lyrics .lyric-line{ padding: 7px 12px; cursor: pointer; border-radius: 8px; transition: background var(--ios-dur-hover) var(--ios-ease-out); }
 .stage-lyrics .lyric-line:hover{ background: rgba(var(--surface),.4); }
 .stage-lyrics .lyric-text{ display: block; font-size: calc(14px * var(--fs, 1)); line-height: 1.55; color: #7a7a88; transition: color .25s var(--ios-ease-out), font-size .25s var(--ios-ease-out); }
@@ -891,8 +790,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
 /* .bar-next（"下一曲"文字提示）已被 ui-v2 关闭，排版定义随删 */
 .bar-center{ display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .controls{ display: flex; align-items: center; gap: 11px; }
-.controls button{ font-size: calc(11px * var(--fs, 1)); color: #777784; transition: color var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-hover) var(--ios-ease-out); }
-.controls button:active{ transform: scale(.9); }
 .controls .play-btn{
   width: 31px; height: 31px; border-radius: 50%;
   background: linear-gradient(135deg, var(--accent-2), var(--accent));
@@ -903,7 +800,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .entry-card, html:is([data-them
   transition: transform var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
 }
 .controls .play-btn:hover{ color: #fff; transform: scale(1.06); box-shadow: 0 7px 18px var(--accent-shadow), inset 0 1px 1px rgba(var(--surface),.45); }
-.controls .desktop-lyric-btn{ font-size: calc(11px * var(--fs, 1)); letter-spacing: .3px; padding: 3px 5px; border-radius: 6px; }
 .progress{ display: flex; align-items: center; gap: 8px; width: 100%; }
 .time{ font-size: calc(10.5px * var(--fs, 1)); color: var(--muted); width: 36px; text-align: center; font-variant-numeric: tabular-nums; }
 input[type="range"]{
@@ -920,8 +816,6 @@ input[type="range"]::-webkit-slider-thumb{
 /* 拇指固定尺寸：hover 时不再放大，"点"的位置和大小只由数值决定 */
 input[type="range"]:hover::-webkit-slider-thumb{ opacity: 1; }
 .bar-volume{ display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.bar-volume button{ font-size: calc(14px * var(--fs, 1)); }
-.bar-volume input[type="range"]{ max-width: 100px; }
 
 /* ---------- 登录弹窗 ---------- */
 .modal-mask{
@@ -943,7 +837,6 @@ input[type="range"]:hover::-webkit-slider-thumb{ opacity: 1; }
 }
 .modal-head{ display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .modal-head h3{ font-size: calc(14px * var(--fs, 1)); font-weight: 600; }
-.modal-close{ font-size: calc(20px * var(--fs, 1)); color: #bbb; line-height: 1; }
 /* 自建歌单弹层 */
 .pl-dialog{ width: 320px; }
 .pl-dialog-body{ display: flex; flex-direction: column; gap: 12px; }
@@ -951,7 +844,6 @@ input[type="range"]:hover::-webkit-slider-thumb{ opacity: 1; }
   width: 100%; box-sizing: border-box; font-size: calc(13px * var(--fs, 1)); padding: 9px 11px; color: var(--text);
   background: rgba(var(--surface),.7); border: 1px solid var(--glass-line); border-radius: 9px; outline: none;
 }
-.pl-name-input:focus{ border-color: var(--accent); box-shadow: 0 0 0 3px rgba(120,110,200,.15); }
 .pl-dialog-actions{ display: flex; justify-content: flex-end; gap: 8px; }
 .pl-pick-list{ display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
 /* P2-09：快捷键说明弹层 */
@@ -998,15 +890,10 @@ input[type="range"]:hover::-webkit-slider-thumb{ opacity: 1; }
   font-size: calc(13px * var(--fs, 1)); color: #666;
 }
 .qr-overlay.success{ color: #5cc07a; font-size: calc(16px * var(--fs, 1)); font-weight: 600; }
-.qr-overlay button{ font-size: calc(11px * var(--fs, 1)); padding: 6px 14px; color: #fff; background: linear-gradient(135deg, var(--accent-2), var(--accent)); border-radius: 7px; box-shadow: 0 2px 10px var(--accent-shadow); }
 .qr-hint{ display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 14px; font-size: calc(12px * var(--fs, 1)); color: #777784; text-align: center; }
 .qr-status-dot{ width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; animation: pulse 1.4s ease-in-out infinite; }
-.qr-hint.scanned .qr-status-dot{ background: #e8a13a; }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
 .login-switch{ display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--glass-line); font-size: calc(11px * var(--fs, 1)); color: #9a9aa6; }
-.login-switch button{ font-size: calc(11px * var(--fs, 1)); color: #8a8a96; padding: 3px 8px; border-radius: 6px; }
-.login-switch button.active{ color: var(--accent); background: rgba(var(--surface),.5); font-weight: 600; }
-.login-switch button:hover{ color: var(--accent); }
 
 /* 窄窗口：发现卡片堆叠。P2-18：旧值 820 与窗口 minWidth 820 同值几乎不可达，改为 900 让其真正生效 */
 @media (max-width: 900px){
@@ -1028,8 +915,6 @@ input[type="range"]:hover::-webkit-slider-thumb{ opacity: 1; }
   background: rgba(var(--surface),.92); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(var(--surface),.75); box-shadow: 0 12px 40px rgba(60,50,90,.22), 0 2px 8px rgba(60,50,90,.12); }
 .ctx-menu button{ display: block; width: 100%; text-align: left; font-size: calc(12px * var(--fs, 1)); color: #4a4a58; padding: 9px 12px; border-radius: 8px; white-space: nowrap; }
-.ctx-menu button:hover{ background: linear-gradient(135deg, rgba(126,132,240,.14), rgba(240,140,180,.12)); color: var(--accent); }
-.ctx-menu button.danger{ color: #d2687a; }
 .ctx-menu button.danger:hover{ background: rgba(210,104,122,.12); }
 
 /* U15：播放设置弹层（倍速 / 睡眠定时 / 均衡器） */
@@ -1048,12 +933,7 @@ input[type="range"]:hover::-webkit-slider-thumb{ opacity: 1; }
 .ps-row:last-child{ border-bottom: none; }
 .ps-label{ font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: #4e4e5a; width: 60px; flex-shrink: 0; }
 .ps-opts{ display: flex; flex-wrap: wrap; gap: 5px; }
-.ps-opts button{ font-size: calc(11px * var(--fs, 1)); color: #6a6a78; padding: 5px 9px; border-radius: 7px; background: rgba(var(--surface),.55); }
-.ps-opts button:hover{ color: var(--accent); }
-.ps-opts button.active{ color: #fff; background: linear-gradient(135deg, var(--accent-2), var(--accent)); font-weight: 600; }
 .ps-hint{ font-size: calc(10.5px * var(--fs, 1)); color: #9a9aa6; width: 100%; }
-.ps-eq-switch{ font-size: calc(11px * var(--fs, 1)); padding: 5px 12px; border-radius: 7px; color: #6a6a78; background: rgba(var(--surface),.55); }
-.ps-eq-switch.on{ color: #fff; background: linear-gradient(135deg, var(--accent-2), var(--accent)); }
 .ps-eq-band{ display: flex; align-items: center; gap: 6px; width: 100%; font-size: calc(11px * var(--fs, 1)); color: #6a6a78; }
 .ps-eq-band span{ width: 30px; flex-shrink: 0; }
 .ps-eq-band input{ flex: 1; }

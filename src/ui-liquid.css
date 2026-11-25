@@ -201,14 +201,6 @@
   /* 1px 边框只上色不改尺寸：颜色由上面的 .side-nav, .playerbar 段置为 transparent */
   border: 1px solid transparent;
 }
-
-.side-nav .nav-group{ margin-bottom: 4px; }
-.side-nav .nav-group-label{
-  font-size: calc(10.5px * var(--fs, 1));
-  letter-spacing: .6px;
-  color: #8d8d99;
-  padding: 1px 10px 3px;
-}
 .side-nav .nav-item{
   gap: 9px;
   padding: 7px 10px;
@@ -290,17 +282,6 @@
 .side-nav.nav-hover .nav-item.active{ color: #4e4e5a; font-weight: 500; }
 .side-nav.nav-hover .nav-item.active .ic{ fill: none; stroke-width: 1.7; }
 
-/* ---------------------------------------------- 垂直居中
-   原来 .body 是 padding 14 / 92（底部要让位给悬浮播放条），
-   于是整排在窗口里贴顶：上边距 12px、下边距 80px，看上去偏上。
-   把留白调成"上 ≈ 下"：顶部按视口高度取 6.5vh（728 高时 ≈47px），
-   底部固定 58px（正好让开播放条，播放条底边到窗口还有 12px）。
-   两块面板（侧栏 / 内容）同高、同留白，所以顶边依然对齐。 */
-.body{
-  padding-top: clamp(14px, 6.25vh, 46px);
-  padding-bottom: 10px;
-}
-
 /* 顶部那条空白带（标题栏 42 下面 46 的空隙）整块收掉：面板上移到 16，
    标题区自己的上内边距也从 20 收到 16，标题不再悬空。
    侧栏与内容卡顶边依然对齐，播放岛位置不动。 */
@@ -339,17 +320,6 @@
     background: rgba(255, 255, 255, .22);
     background-clip: padding-box;
   }
-}
-
-/* ---------------------------------------------- 内容显示到窗口底部 + 控制栏变悬浮岛
-   1) 播放条原本在 .app 的文档流末尾（靠 bottom:12px 视觉上浮），它把 .body 挤矮了 64px，
-      列表因此停在面板中段。改成脱离文档流，.body 自然长到窗口底部。
-   2) 播放条改成居中的胶囊岛：宽 min(720, 100%-96)、高 60、圆角 30、离底 18。
-   3) 列表底部留出岛的净空，滚到底时最后一行能滚到岛的上方，不被岛压住。 */
-/* 批 4：这里只留"脱离文档流 + 水平居中"的定位。尺寸 / 圆角 / 内边距 / 栅格
-   统一由下面的 v4 块定义（原先两处各写一套、后写的赢，调参时很容易改错地方）。 */
-.content .track-list, .content .queue-list, .content .lx-home, .content .discover-area{
-  padding-bottom: 96px;
 }
 
 /* 侧栏是"居中浮卡"：只有内容列铺到窗口底部。
@@ -490,7 +460,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
   justify-content: center;
   border-radius: 12px;
 }
-.entry-cover.fav, .entry-cover.hot{ background: rgba(88, 74, 112, .065); }
 .entry-cover > img{ width: 100%; height: 100%; object-fit: cover; opacity: 1; }
 .entry-cover-icon{ font-size: calc(40px * var(--fs, 1)); color: rgba(58, 50, 74, .30); filter: none; }
 .entry-cover-icon .ic{ width: 32px; height: 32px; opacity: 1; }
@@ -639,9 +608,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 .content .track-list{ padding-top: 8px; }
 /* 悬停那条淡色带跟着行变矮，这里把它压得更轻，避免和上面奶白玻璃打架 */
 .content .track-row:hover{ background: rgba(255, 255, 255, .34); }
-/* 原来这里是"淡橙一层"，跟停用强调色口径冲突，改成跟其它行同族的奶白薄底 */
-.content .track-row.active{ background: rgba(255, 255, 255, .52); }
-html:is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{ background: rgba(255, 255, 255, .09); }
 
 
 
@@ -758,9 +724,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{ bac
 .playerbar .controls button:not(.play-btn){ width: 36px; height: 36px; }
 .playerbar .controls .play-btn{ flex: 0 0 38px; width: 38px; height: 38px; box-sizing: border-box; }
 .playerbar .controls > button:not(.play-btn) .ic{ width: 24px; height: 24px; }
-/* 播放/暂停字形：这里原来写的是 `height: 8px`（高度被砍成 8），
-   于是按钮看着像"38 的圆里一个 8 高的小三角"。跟其它走带图标一样取 18×18。 */
-.playerbar .controls .play-btn .ic{ width: 18px; height: 18px; }
 .playerbar .bar-volume button .ic{ width: 18px; height: 18px; }
 /* 音量滑杆右端的固定锚点（大喇叭）：只做刻度说明，不可交互，所以压低一档 */
 .playerbar .bar-volume .vol-tail{ flex: 0 0 auto; opacity: .48; }
@@ -774,8 +737,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{ bac
   color: #fff; border: 0;
   box-shadow: 0 6px 16px rgba(44, 30, 70, .24), inset 0 1px 0 rgba(255, 255, 255, .14);
 }
-.playerbar .controls .play-btn:hover{ color: #fff; transform: scale(1.05); }
-.playerbar .controls .play-btn:active{ transform: scale(.94); }
 
 /* ---------- 右：音量 + 分隔线 + 两个图标按钮 ---------- */
 .playerbar .bar-tools{ display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
@@ -955,14 +916,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{ bac
   transform: scale(1);
   transform-origin: 50% 50%;
   transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
-}
-:is([data-theme="dark"], [data-ink="light"]) .seg-liquid-face{
-  background:
-    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .34), rgba(255, 255, 255, .22) 55%, rgba(255, 255, 255, .16));
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .22),
-    inset 0 1px 0 rgba(255, 255, 255, .22),
-    0 10px 22px -12px rgba(0, 0, 0, .70);
 }
 .seg-liquid-face.is-press{
   transform: scale(1.08, .80);
@@ -1410,39 +1363,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
     0 1px 2px rgba(44, 30, 70, .10),
     0 6px 16px -10px rgba(44, 30, 70, .18);
 }
-:is([data-theme="dark"], [data-ink="light"]) .login-modal, :is([data-theme="dark"], [data-ink="light"]) .ctx-menu, :is([data-theme="dark"], [data-ink="light"]) .player-settings-pop{
-  box-shadow:
-    inset 0 0 0 1px var(--lg-line),
-    0 1px 2px rgba(58, 50, 74, .12),
-    0 6px 16px -10px rgba(0, 0, 0, .34);
-}
 
 /* B. 玻璃上的实体件：侧栏胶囊 / 分段胶囊 */
 .nav-pill-face, .seg-liquid-face{
   background: linear-gradient(180deg, var(--lg-face-strong), var(--lg-face));
   border: 1px solid var(--lg-line);
   box-shadow: none;
-}
-
-/* B. 玻璃上的实体件：列表选中行 / 悬停行 */
-.content .track-row.active{
-  background: var(--lg-row);
-  box-shadow: inset 0 0 0 1px var(--lg-line-soft);
-}
-
-/* 弹窗 / 菜单需要压底才读得清：给一层很薄的膜，但绝不做 blur */
-.modal-mask{
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: rgba(38, 32, 52, .22);
-}
-:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0, 0, 0, .42); }
-
-.login-modal, .ctx-menu, .player-settings-pop{
-  background: rgba(255, 255, 255, .26);
-}
-:is([data-theme="dark"], [data-ink="light"]) .login-modal, :is([data-theme="dark"], [data-ink="light"]) .ctx-menu, :is([data-theme="dark"], [data-ink="light"]) .player-settings-pop{
-  background: rgba(22, 20, 30, .55);
 }
 .modal-mask > div{
   background: transparent;
@@ -1485,8 +1411,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
 /* 右键菜单 / 播放器设置弹层没有遮罩兜底，需要靠自身底色压住后面的列表文字 */
 .ctx-menu{ background: rgba(255, 255, 255, .84); }
 :is([data-theme="dark"], [data-ink="light"]) .ctx-menu{ background: rgba(24, 22, 32, .80); }
-.player-settings-pop{ background: rgba(255, 255, 255, .84); }
-:is([data-theme="dark"], [data-ink="light"]) .player-settings-pop{ background: rgba(24, 22, 32, .80); }
 
 /* 这三个量平时不吃：--ps-fill 面料密度、--ps-line 内描边、--ps-sh 投影强度。
    液滴动画期间由 App 逐帧写 —— 鼓包期它是"条自己的一截料"（很薄、没影），
@@ -1579,14 +1503,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
 :is([data-theme="dark"], [data-ink="light"]) .playerbar.ps-morphing{
   box-shadow: 0 18px 44px -16px rgba(58, 50, 74, .22);
 }
-
-/* ===== 全局玻璃：内容卡片 / 面板内的件 全部换成真折射 =====
-   底色只留极薄一层，轮廓统一交给 inset 1px。backdrop-filter 由
-   glassSurface.js 逐个写入（每块按自身尺寸与圆角生成位移图）。 */
-.set-row, .account-card, .entry-card, .lx-card, .chart-card{
-  background: rgba(255, 255, 255, .22);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
-}
 :is([data-theme="dark"], [data-ink="light"]) .set-row, :is([data-theme="dark"], [data-ink="light"]) .account-card, :is([data-theme="dark"], [data-ink="light"]) .entry-card, :is([data-theme="dark"], [data-ink="light"]) .lx-card, :is([data-theme="dark"], [data-ink="light"]) .chart-card{
   background: rgba(22, 20, 30, .28);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
@@ -1599,11 +1515,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
 :is([data-theme="dark"], [data-ink="light"]) .nav-pill-face, :is([data-theme="dark"], [data-ink="light"]) .seg-liquid-face{
   background: rgba(255, 255, 255, .06);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-.content .track-row.active{
-  background: rgba(255, 255, 255, .10);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
 }
 :is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{
   background: rgba(255, 255, 255, .06);
@@ -1618,18 +1529,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
   isolation: auto;
   filter: none;
   opacity: 1;
-}
-
-/* 场景卡 / 封面位：这两处此前漏在统一之外（.scenario-card 仍是
-   --glass-strong 的奶白底，封面位是实心灰块），一并换成折射玻璃。 */
-.scenario-card, .scenario-card:hover, .scenario-card:focus-visible, .scenario-card.tone-heart, .scenario-card.tone-roam, .scenario-card.tone-radar, .scenario-card.tone-radio, .scenario-card.tone-fav, .scenario-card.tone-hot{
-  background: rgba(255, 255, 255, .22);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
-}
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card, :is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-heart, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-roam, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-radar, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-radio, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-fav, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-hot{
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
 }
 
 .entry-card:hover, .entry-card:focus-visible{
@@ -2025,11 +1924,6 @@ input[type="range"]:focus-visible{
   background: rgba(255, 255, 255, .92);
   border: 1px solid rgba(255, 255, 255, .5);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 2px 10px rgba(60, 50, 80, .08);
-}
-.scenario-card:hover, .scenario-card:focus-visible,
-.scenario-card[class*="tone-"]:hover{
-  background: rgba(255, 255, 255, .97);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .68), 0 4px 14px rgba(60, 50, 80, .11);
 }
 :is([data-theme="dark"], [data-ink="light"]) .scenario-card,
 :is([data-theme="dark"], [data-ink="light"]) .scenario-card[class*="tone-"]{

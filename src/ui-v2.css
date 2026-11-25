@@ -104,17 +104,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .row-cover{ background: rgba(25
 html:is([data-theme="dark"], [data-ink="light"]) .row-cover-ph{ background: rgba(255, 255, 255, .07); }
 /* 变体优先于上面的通用深色底 */
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary{ background: var(--accent); border-color: transparent; color: #fff; }
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary:hover{ background: var(--accent-2); color: #fff; }
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.ghost{ background: transparent; border-color: transparent; color: var(--muted); }
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.ghost:hover{ background: var(--fill-ui-hover); color: var(--text); }
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{
   background: rgba(224, 116, 90, .10);
   border-color: rgba(224, 116, 90, .30);
   color: #f0a291;
-}
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger:hover{
-  background: rgba(224, 116, 90, .18);
-  border-color: rgba(224, 116, 90, .45);
 }
 
 /* ------------------------------------------------------------ 2. 背景壁纸 */
@@ -154,10 +149,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
 .global-search input{ font-size: var(--t-sm); }
 /* 聚焦只改描边，不再在搜索框外面套一圈 3px 橙色光环 */
 .global-search, .global-search input{ outline: none; }
-.global-search:focus-within, .global-search.search-active{
-  border-color: rgba(224, 116, 90, .45);
-  box-shadow: inset 0 1px 0 rgba(var(--surface), .9);
-}
 .titlebar-controls button{ width: 40px; border-radius: 0; }
 
 /* 搜索框的提交键：不再是漂浮的橙色胶囊，改成与输入框同高的 ghost 图标键 */
@@ -389,7 +380,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
   color: #c4553f;
   background: rgba(196, 85, 63, .07);
 }
-.soft-btn.danger:hover{ background: rgba(196, 85, 63, .14); border-color: rgba(196, 85, 63, .36); color: #b34a35; }
 
 .soft-btn.sm{ height: 28px; padding: 0 10px; font-size: var(--t-cap); }
 .soft-btn:active{ transform: none; }
@@ -413,22 +403,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
   color: var(--accent);
   font-weight: 600;
 }
-
-/* -------------------------------------------------------------- 6. 卡片 */
-/* 内容卡：去阴影，只用描边；hover 只改边框与底色 */
-.entry-card{
-  background: var(--card-bg);
-  border: 1px solid var(--card-stroke);
-  border-radius: var(--r-md);
-  box-shadow: none;
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out);
-}
-.entry-card:hover, .entry-card:focus-visible{
-  transform: none;
-  box-shadow: none;
-  background: rgba(var(--surface), .52);
-  border-color: rgba(var(--surface), .7);
-}
 .entry-badge{ border-radius: var(--r-pill); }
 
 /* 落雪页的"按需加载"槽位：收成紧凑一行，别做成一块大白板 */
@@ -440,25 +414,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
   border: 1px solid var(--card-stroke);
 }
 .lx-load-slot span{ font-size: var(--t-sm); color: var(--muted); }
-
-/* 场景卡：从"7 套硬编码渐变"收敛为"玻璃 + 单一色相薄雾" */
-.scenario-card{
-  background:
-    linear-gradient(150deg, hsla(var(--tone, 220 20% 70%) / .30), rgba(var(--surface), .30) 58%),
-    var(--g1-bg);
-  -webkit-backdrop-filter: var(--g1-blur);
-  backdrop-filter: var(--g1-blur);
-  border: 1px solid var(--g-stroke);
-  border-radius: var(--r-md);
-  box-shadow: var(--g-top), var(--e-2);
-  padding: var(--s4) 34px var(--s3);
-  transition: border-color var(--ios-dur-hover) var(--ios-ease-out), background-color var(--ios-dur-hover) var(--ios-ease-out);
-}
-.scenario-card:hover{
-  transform: none;
-  box-shadow: var(--g-top), var(--e-2);
-  border-color: rgba(var(--surface), .72);
-}
 /* 场景卡 ::before 已被 ui-liquid.css 整体关闭，此处的渐变覆盖无意义，随删 */
 
 /* 每个 tone 的 --tone 也不再在这里给：ui-liquid.css 把八种 tone 统一成 220 12% 70%
@@ -480,16 +435,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover{ filter: n
 .scenario-text h3{ color: var(--text); font-size: var(--t-xl); font-weight: 600; letter-spacing: 0; }
 .scenario-text p{ color: var(--muted); font-size: var(--t-sm); }
 .scenario-song{ color: var(--text); font-size: var(--t-sm); }
-.scenario-src{ color: var(--accent); font-size: var(--t-cap); }
-.scenario-play{
-  width: 40px; height: 40px;
-  background: var(--accent);
-  box-shadow: var(--e-2);
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out);
-}
 .scenario-play:hover{ background: var(--accent-2); box-shadow: var(--e-2); transform: none; }
 .scenario-play:active{ transform: none; }
-.scenario-play .ic{ width: 18px; height: 18px; stroke: #fff; }
 .scenario-nav{
   width: 24px; height: 28px;
   background: rgba(var(--surface), .22);
@@ -498,9 +445,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover{ filter: n
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
 }
 .scenario-nav:hover{ background: rgba(var(--surface), .55); color: var(--text); transform: translateY(-50%); }
-/* 场景卡 ::before 已整体关闭，此覆盖无意义 */
-.scenario-cover{ border-radius: var(--r-sm); box-shadow: var(--e-2); }
-.scenario-cover-ph{ background: rgba(var(--surface), .3); color: var(--accent); font-size: 0; }
 .scenario-cover-ph .ic{ width: 30px; height: 30px; opacity: .62; }
 html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity: .8; }
 
@@ -533,7 +477,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   box-shadow: inset 2px 0 0 var(--accent);
 }
 .track-row.select-mode:hover{ background: rgba(var(--surface), .38); }
-.track-row.select-mode.selected:hover{ background: var(--accent-soft); }
 
 .row-index{
   width: auto;
@@ -588,7 +531,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 }
 .row-play .ic{ width: 15px; height: 15px; }
 .track-row:hover .row-play, .track-row.active .row-play{ opacity: 1; pointer-events: auto; }
-.track-row.active .row-play{ color: var(--accent); }
 
 .row-remove{
   width: 24px; height: 24px;
@@ -602,7 +544,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 }
 .row-remove .ic{ width: 14px; height: 14px; }
 .track-row:hover .row-remove, .track-row:focus-within .row-remove{ opacity: .9; pointer-events: auto; }
-.row-remove:hover{ background: rgba(196, 85, 63, .12); color: #c4553f; }
 
 .row-checkbox{
   width: 18px; height: 18px;
@@ -613,7 +554,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   font-size: 0;
 }
 .row-checkbox .ic{ width: 12px; height: 12px; stroke: #fff; }
-.row-checkbox.checked{ background: var(--accent); border-color: var(--accent); }
 
 /* 拖拽把手 */
 .track-row.draggable:hover .row-index::after{ font-size: var(--t-sm); color: var(--accent); }
@@ -695,7 +635,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   background: var(--accent);
   opacity: .65;
 }
-.tip-box.error{ color: #b05050; background: rgba(196, 85, 63, .07); border-color: rgba(196, 85, 63, .2); }
 .tip-box.error::before{ background: #c4553f; opacity: .9; }
 
 /* -------------------------------------------------------------- 9. 空态 */
@@ -800,7 +739,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
     inset 0 1px 0 rgba(255, 255, 255, .08);
 }
 .stage-disc-ring{ border-color: rgba(255, 255, 255, .10); }
-.stage-cover{ border: 2px solid rgba(255, 255, 255, .62); box-shadow: 0 6px 18px rgba(20, 14, 30, .3); }
 .stage-disc-hole{
   background: radial-gradient(circle at 35% 30%, #f6f2fa, #cfc7dc);
   box-shadow: inset 0 0 0 1px rgba(60, 50, 80, .2), 0 1px 2px rgba(58, 50, 74, .12);
@@ -858,7 +796,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
 }
 .controls button:hover{ background: rgba(var(--surface), .38); color: var(--text); }
 .controls button:active{ transform: none; }
-.controls button.on{ color: var(--accent); background: var(--accent-soft); }
 .controls button .ic{ width: 17px; height: 17px; }
 .controls .play-btn{
   width: 34px; height: 34px;
@@ -922,14 +859,6 @@ input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:focus-visib
 .bar-volume button:hover{ background: rgba(var(--surface), .38); color: var(--text); }
 .bar-volume button .ic{ width: 17px; height: 17px; }
 .bar-volume input[type="range"]{ max-width: 84px; }
-
-/* -------------------------------------------------------------- 11. 弹层 */
-/* z 三档：内容 0 / 遮罩+弹窗 950 / 悬浮菜单 901；同一时刻只开一个 */
-.modal-mask{
-  background: rgba(38, 32, 52, .30);
-  -webkit-backdrop-filter: blur(10px) saturate(120%);
-  backdrop-filter: blur(10px) saturate(120%);
-}
 html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0, 0, 0, .46); }
 .login-modal, .modal-mask > div{
   background: var(--g2-bg);
@@ -977,9 +906,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
   color: var(--text);
 }
 .ctx-menu button .ic{ width: 15px; height: 15px; color: var(--muted); }
-.ctx-menu button:hover{ background: rgba(var(--surface), .45); color: var(--text); }
-.ctx-menu button.danger{ color: #c4553f; }
-.ctx-menu button.danger .ic{ color: #c4553f; }
 .player-settings-pop{ padding: var(--s4); }
 .ps-head h3{ font-size: var(--t-base); }
 .ps-row{ padding: 9px 0; border-bottom: 1px solid rgba(var(--surface), .22); }
