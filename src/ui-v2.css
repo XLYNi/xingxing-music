@@ -183,15 +183,17 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{
 }
 html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55; }
 /* 光斑更慢、更散，避免"彩色糊团" */
-.app::before, .app::after{ filter: blur(96px); }
+.app::before, .app::after{ filter: blur(96px);   content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+}
 .app::before{ opacity: .55; animation-duration: 46s; }
 .app::after{ opacity: .5; animation-duration: 58s; }
 
 /* 顶栏 */
-.titlebar{
-  height: 42px;
-  border-bottom: 1px solid rgba(var(--surface), .28);
-}
+
 .titlebar-brand{
   font-size: var(--t-base);
   font-weight: 600;
@@ -201,10 +203,22 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
 }
 .titlebar-brand .ic{ width: var(--i-sm); height: var(--i-sm); }
 .global-search{ height: 32px; border-radius: var(--r-pill); }
-.global-search input{ font-size: var(--t-sm); }
+.global-search input{ font-size: var(--t-sm);   flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  letter-spacing: .2px;
+}
 /* 聚焦只改描边，不再在搜索框外面套一圈 3px 橙色光环 */
 .global-search, .global-search input{ outline: none; }
-.titlebar-controls button{ width: 40px; border-radius: 0; }
+.titlebar-controls button{ width: 40px; border-radius: 0;   height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  transition: background var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
+}
 
 /* 搜索框的提交键：不再是漂浮的橙色胶囊，改成与输入框同高的 ghost 图标键 */
 .gs-submit{
@@ -216,7 +230,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   color: var(--muted);
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
 }
-.gs-submit svg{ width: 14px; height: 14px; stroke: currentColor; }
+.gs-submit svg{ width: 14px; height: 14px; stroke: currentColor;   fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
 .gs-submit:hover{ background: var(--accent-soft); color: var(--accent); filter: none; }
 .gs-submit:active{ transform: none; }
 /* 搜索中：提交键变成转圈，给"正在搜索"一个真实反馈（空态里不再只有一个音符） */
@@ -232,7 +249,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
 }
 .gs-submit:disabled{ cursor: default; opacity: 1; }
 @keyframes v2-spin { to { transform: rotate(360deg); } }
-.gs-clear{ width: 20px; height: 20px; border-radius: 6px; }
+.gs-clear{ width: 20px; height: 20px; border-radius: 6px;   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 /* -------------------------------------------------------------- 3. 侧栏 */
 /* 批 4.2：整套背景 / blur / 描边 / 投影都被 ui-liquid 覆盖，块已删除。
@@ -240,7 +261,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
 .side-nav::-webkit-scrollbar{ width: 0; }
 
 /* 分组标题一律不显示（11 个导航项用间距分组即可），保留 aria */
-.nav-group-label{ display: none; }
+.nav-group-label{ display: none;   font-size: calc(10px * var(--fs, 1));
+  color: #9a9aa6;
+  letter-spacing: 1px;
+  padding: 0 10px 6px;
+}
 .nav-group{ margin-bottom: var(--s1); }
 .nav-group + .nav-group{ border-top: 1px solid rgba(var(--surface), .22); padding-top: var(--s1); }
 
@@ -278,9 +303,17 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   height: var(--i-md);
   color: inherit;
   opacity: .96;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(12px * var(--fs, 1));
 }
 .nav-icon .ic{ width: 18px; height: 18px; }
-.nav-dot{ width: 6px; height: 6px; box-shadow: none; }
+.nav-dot{ width: 6px; height: 6px; box-shadow: none;   border-radius: 50%;
+  background: #5cc07a;
+  margin-left: auto;
+}
 .nav-foot{
   font-size: var(--t-cap);
   padding: var(--s3) var(--s3) var(--s1);
@@ -289,6 +322,9 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   gap: 3px;
   text-align: left;
   line-height: 1.45;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
 }
 .nav-err, .nav-toast{ font-size: var(--t-cap); }
 
@@ -302,6 +338,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   padding: var(--s5) var(--s6) var(--s3);
   border-bottom: 1px solid rgba(var(--surface), .28);
   align-items: flex-start;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
 }
 .content-head h2{
   font-size: var(--t-2xl);
@@ -309,8 +349,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   letter-spacing: -.2px;
   line-height: 1.2;
 }
-.content-sub{ font-size: var(--t-sm); margin-top: var(--s1); color: var(--muted); }
-.head-actions{ gap: var(--s2); align-items: center; }
+.content-sub{ font-size: var(--t-sm); margin-top: var(--s1); color: var(--muted);   display: block;
+}
+.head-actions{ gap: var(--s2); align-items: center;   display: flex;
+}
 
 /* ----------------------------------------------------------------- 5. 按钮 */
 /* 统一 4 变体 × 3 尺寸；默认 = Secondary */
@@ -388,7 +430,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
 }
 .lx-load-btn:hover{ background: rgba(var(--surface), .45); color: var(--accent); border-color: rgba(var(--surface), .65); }
 .lx-load-btn .ic{ width: 12px; height: 12px; }
-.nav-retry:hover{ background: rgba(var(--surface), .45); }
+
 
 /* 入口卡封面上的"查看列表"浮层：小胶囊，不用描边按钮尺寸 */
 .entry-open{
@@ -483,9 +525,9 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover{ filter: n
 }
 .scenario-card .scenario-label{ background: rgba(var(--surface), .18); color: var(--text); }
 .scenario-text h3{ color: var(--text); font-weight: 600; }
-.scenario-text p{ color: var(--muted); }
+
 .scenario-song{ color: var(--text); }
-.scenario-play:hover{ box-shadow: var(--e-2); }
+
 .scenario-play:active{ transform: none; }
 .scenario-nav{
   width: 24px; height: 28px;
@@ -500,7 +542,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 
 /* ------------------------------------------------------------- 7. 列表行 */
 /* 一个网格定生死：序号 28 / 封面 40 / 主信息 1fr / 时长 56 / 操作 26，行高 52 */
-.track-list{ padding: 6px 12px 16px; }
+.track-list{ padding: 6px 12px 16px;   flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
 .track-list::-webkit-scrollbar{ width: 8px; }
 .track-list::-webkit-scrollbar-thumb{ background: rgba(140, 130, 160, .22); border-radius: 4px; }
 .track-row{
@@ -534,19 +579,24 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   color: var(--muted);
   opacity: .8;
 }
-.track-row.active .row-index{ opacity: 1; }
+
 .row-cover{
   width: 40px; height: 40px;
   border-radius: var(--r-sm);
   /* 封面加载失败会被换成 1px 透明图，这里给个底色，避免留一个"洞" */
   background: rgba(var(--surface), .35);
   box-shadow: none;
+  flex-shrink: 0;
+  object-fit: cover;
 }
 .row-cover-ph{
   font-size: 0;
   background: rgba(var(--surface), .35);
   box-shadow: inset 0 0 0 1px rgba(var(--surface), .35);
   color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .row-cover-ph .ic{ width: 18px; height: 18px; }
 .row-meta{ gap: 2px; }
@@ -558,6 +608,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   align-items: center;
   gap: 6px;
   min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .row-duration{
   width: auto;
@@ -575,6 +629,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
 }
 .row-play .ic{ width: 15px; height: 15px; }
 .track-row:hover .row-play, .track-row.active .row-play{ opacity: 1; pointer-events: auto; }
@@ -603,7 +662,14 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 .row-checkbox .ic{ width: 12px; height: 12px; stroke: #fff; }
 
 /* 拖拽把手 */
-.track-row.draggable:hover .row-index::after{ font-size: var(--t-sm); color: var(--accent); }
+.track-row.draggable:hover .row-index::after{ font-size: var(--t-sm); color: var(--accent);   content: '⋮⋮';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: -2px;
+}
 
 /* -------------------------------------------------------------- 8. 标签 */
 /* 中性 pill + 6px 色点；来源辨识靠点色，不靠彩色底 */
@@ -620,12 +686,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   vertical-align: 0;
   margin-right: 0;
 }
-.src-tag::before{
-  content: "";
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
+
 .src-tag.lx::before{ background: #4a8f7a; }
 .src-tag.netease::before{ background: #d4384c; }
 .src-tag.qishui::before{ background: #2f7ec4; }
@@ -641,6 +702,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   padding: 5px 22px;
   background: transparent;
   border-bottom: 1px solid rgba(120, 110, 140, .12);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(11px * var(--fs, 1));
+  color: var(--muted);
+  flex-wrap: wrap;
 }
 .filter-row > span:first-child, .filter-row.history-row > span:first-child{ font-size: var(--t-cap); color: var(--muted); min-width: 58px; }
 .filter-row button{ height: 26px; font-size: var(--t-cap); padding: 0 10px; }
@@ -720,7 +787,9 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
 }
 .stage-back:hover{ background: rgba(var(--surface), .45); color: var(--text); }
-.stage-back svg{ width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+.stage-back svg{ width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.7;   stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
 .stage-source{
   border-radius: var(--r-pill);
@@ -728,7 +797,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   padding: 2px 10px;
   box-shadow: none;
 }
-.stage-cover-ph{ font-size: 0; color: var(--accent); }
+.stage-cover-ph{ font-size: 0; color: var(--accent);   display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .stage-cover-ph .ic{ width: 40px; height: 40px; opacity: .6; }
 
 /* 歌词工具条：换成统一的 Secondary 小按钮，不再是一颗橙色药丸 */
@@ -745,7 +817,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); }
 .lyric-tool-btn:hover{ background: rgba(var(--surface), .45); color: var(--text); border-color: rgba(var(--surface), .7); }
 .lyric-offset-label{ font-size: var(--t-cap); color: var(--muted); }
-.lyric-offset{ gap: 2px; }
+.lyric-offset{ gap: 2px;   display: inline-flex;
+  align-items: center;
+  letter-spacing: 0;
+  font-weight: 400;
+}
 .lyric-offset button{
   width: 24px; height: 24px;
   border-radius: 6px;
@@ -778,18 +854,34 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
     0 2px 8px rgba(44, 30, 62, .16),
     inset 0 0 0 1px rgba(255, 255, 255, .12),
     inset 0 1px 0 rgba(255, 255, 255, .08);
+  position: relative;
+  z-index: 1;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .stage-disc-ring{ border-color: rgba(255, 255, 255, .10); }
 .stage-disc-hole{
   background: radial-gradient(circle at 35% 30%, #f6f2fa, #cfc7dc);
   box-shadow: inset 0 0 0 1px rgba(60, 50, 80, .2), 0 1px 2px rgba(58, 50, 74, .12);
+  position: absolute;
+  width: 5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  z-index: 3;
 }
 
 /* 歌词工具行：歌词 · 换歌词 ———— 时间校准 − 0.0s +（分隔线居中，不挤在左边） */
 .stage-lyric-head{ display: flex; align-items: center; gap: 8px; }
 .stage-lyric-head > span:first-child{ order: 0; }
 .stage-lyric-head .lyric-tool-btn{ order: 1; }
-.stage-lyric-head::after{ order: 2; margin: 0 6px; }
+.stage-lyric-head::after{ order: 2; margin: 0 6px;   content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--glass-line);
+}
 .stage-lyric-head .lyric-offset-label{ order: 3; }
 .stage-lyric-head .lyric-offset{ order: 4; margin-left: 0; }
 
@@ -800,20 +892,33 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
    唯一要保住的是 1px 边框（只改颜色不改宽度），已并入 v4 块。 */
 .playerbar.css-glass::before{ display: none; }
 
-.bar-info{ gap: 10px; }
+.bar-info{ gap: 10px;   min-width: 0;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
 .bar-cover{
   width: 40px; height: 40px;
   border-radius: var(--r-sm);
   box-shadow: none;
+  flex-shrink: 0;
+  object-fit: cover;
 }
 .bar-cover-ph{
   font-size: 0;
   background: rgba(var(--surface), .35);
   color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .bar-cover-ph .ic{ width: 18px; height: 18px; }
 .bar-title{ font-size: var(--t-base); font-weight: 600; }
-.bar-artist{ font-size: var(--t-sm); margin-top: 1px; }
+.bar-artist{ font-size: var(--t-sm); margin-top: 1px;   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* 第三行"下一首"文案在 64px 高的条里会挤掉主信息：不再常驻，信息并入 .bar-info 的 tooltip */
 .bar-next{ display: none; }
 .bar-buffering{
@@ -825,8 +930,13 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
   animation: buffer-pulse 1.2s ease-in-out infinite;
 }
 
-.bar-center{ gap: 4px; justify-content: center; }
-.controls{ gap: 2px; }
+.bar-center{ gap: 4px; justify-content: center;   display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.controls{ gap: 2px;   display: flex;
+  align-items: center;
+}
 .controls button{
   width: 30px; height: 30px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -848,7 +958,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
   margin: 0 2px;
 }
 .controls .play-btn .ic{ width: 18px; height: 18px; stroke: #fff; }
-.controls .play-btn:hover{ background: var(--accent-2); transform: none; box-shadow: var(--e-1); }
+.controls .play-btn:hover{ background: var(--accent-2); transform: none; box-shadow: var(--e-1);   color: #fff;
+}
 /* 「桌面歌词」是文字按钮，给它一层薄壳，否则混在图标里像漂浮的字 */
 .controls .desktop-lyric-btn{
   width: auto; height: 28px;
@@ -869,12 +980,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
 }
 .controls .player-settings-btn{ width: 32px; }
 
-.progress{ gap: 10px; }
-.time{ font-size: var(--t-cap); width: 38px; opacity: 1; }
-input[type="range"]{
-  height: 4px;
-  border-radius: 2px;
+.progress{ gap: 10px;   display: flex;
+  align-items: center;
+  width: 100%;
 }
+.time{ font-size: var(--t-cap); width: 38px; opacity: 1; }
+
 /* 播放条里的滑块拇指：常显（见 ui-liquid.css 的最终口径）。
    原来这里是"鼠标落在播放条任意位置就浮出拇指"，等于只要指针在条上就
    同时亮两个点，读起来像"这两根条在动" —— 这条规则已删。 */
@@ -883,7 +994,10 @@ input[type="range"]{
 }
 input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:focus-visible::-webkit-slider-thumb{ transform: none; }
 
-.bar-volume{ gap: 6px; }
+.bar-volume{ gap: 6px;   display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
 .bar-volume button{
   width: 28px; height: 28px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -907,7 +1021,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
   padding: var(--s5);
 }
 
-.modal-head{ margin-bottom: var(--s4); }
+.modal-head{ margin-bottom: var(--s4);   display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 .modal-head h3{ font-size: var(--t-lg); }
 .modal-close{
   width: 28px; height: 28px;
@@ -922,7 +1039,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
 .modal-close .ic{ width: 15px; height: 15px; }
 .modal-close:hover{ background: rgba(var(--surface), .4); color: var(--text); }
 
-.ctx-mask{ background: rgba(30, 26, 42, .18); }.ctx-menu {
+.ctx-mask{ background: rgba(30, 26, 42, .18);   position: fixed;
+  inset: 0;
+  z-index: var(--z-ctx-mask, 900);
+}.ctx-menu {
   -webkit-backdrop-filter: var(--g2-blur);
   backdrop-filter: var(--g2-blur);
   border: 1px solid var(--g-stroke);
@@ -956,14 +1076,22 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
   border-radius: 6px;
   font-size: var(--t-sm);
   color: var(--text);
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
 }
 .ctx-menu button .ic{ width: 15px; height: 15px; color: var(--muted); }
 .player-settings-pop{ padding: var(--s4); }
 .ps-head h3{ font-size: var(--t-base); }
-.ps-row{ padding: 9px 0; border-bottom: 1px solid rgba(var(--surface), .22); }
+.ps-row{ padding: 9px 0; border-bottom: 1px solid rgba(var(--surface), .22);   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .ps-row + .ps-row{ padding-top: 9px; }
 .ps-label{ font-size: var(--t-sm); color: var(--muted); }
-.ps-hint{ font-size: var(--t-cap); color: var(--muted); line-height: 1.5; }
+.ps-hint{ font-size: var(--t-cap); color: var(--muted); line-height: 1.5;   width: 100%;
+}
 
 /* 均衡器：开关去渐变，三根滑杆必须有可见轨道（此前 --fill 为空导致轨道完全透明） */
 .ps-eq-switch{
@@ -980,7 +1108,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
   color: var(--accent);
   border-color: transparent;
 }
-.ps-eq-band{ font-size: var(--t-cap); color: var(--muted); gap: 8px; }
+.ps-eq-band{ font-size: var(--t-cap); color: var(--muted); gap: 8px;   display: flex;
+  align-items: center;
+  width: 100%;
+}
 .ps-eq-band span{ width: 34px; }
 /* 均衡器三条已换成自绘滑杆（LiquidSlider）：轨道更薄，拇指保持 12px，
    否则弹层里会出现"原生小圆点 + 两条自绘滑块"三种手感。 */

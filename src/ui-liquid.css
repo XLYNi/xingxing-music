@@ -23,7 +23,7 @@
 .app .bg-texture, .app::before, .app::after{ display: none; }
 
 /* 内容层要压在壁纸画布之上 */
-.titlebar{ position: relative; z-index: 3; }
+
 .body{ position: relative; z-index: 2; }.side-nav {
   position: relative;
   isolation: isolate;
@@ -67,7 +67,7 @@
   backdrop-filter: none;
 }
 /* 内容贴在壁纸上后，页头分隔线要更淡，否则像卡片的边 */
-.content .content-head{ border-bottom-color: rgba(44, 44, 58, .08); }
+
 
 /* ---------------------------------------------- 侧栏液态胶囊指示器
    胶囊由 NavLiquid 用弹簧驱动（位置/尺寸每帧写内联样式），
@@ -104,17 +104,7 @@
   corner-shape: squircle;
 }
 
-.nav-pill-face{
-  width: 100%;
-  height: 100%;
-  border-radius: 10px;
-  position: relative;
-  overflow: hidden;
-  filter: brightness(1);
-  transform: scale(1);
-  transform-origin: 50% 50%;
-  transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
-}
+
 :is([data-theme="dark"], [data-ink="light"]) .nav-pill-face{
   border-color: rgba(255, 255, 255, .22);
 }
@@ -275,7 +265,8 @@
    内容既然直接铺在壁纸上，就再往上抬到 `.body` 的顶边 —— 标题的顶线与
    侧栏面板的顶边齐平，中间那条空白带整块消失。
    往下沿不跟着抬：页头底下的分隔线、列表首行位置相对不变，只是整体上移 16。 */
-.content .content-head{ padding-top: 0; }
+.content .content-head{ padding-top: 0;   border-bottom-color: rgba(44, 44, 58, .08);
+}
 
 /* ---------------------------------------------- 列表的"还有更多"提示
    面板底部会把滚到一半的行硬切一刀，看上去像"只显示到这里"。
@@ -347,9 +338,7 @@
 .set-label{ display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .set-label span{ font-size: calc(13px * var(--fs, 1)); color: var(--text); line-height: 1.3; }
 .set-label em{ font-style: normal; font-size: calc(11.5px * var(--fs, 1)); color: rgba(58, 50, 74, .72); line-height: 1.3; }
-.set-seg{
-  display: flex; flex-shrink: 0; border-radius: 9px;
-}
+
 .set-seg button{
   height: 20px; padding: 0 11px; border-radius: 9px;
   border: none; background: transparent; cursor: pointer;
@@ -432,9 +421,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
   border-radius: 16px;
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
 }
-.entry-card:hover, .entry-card:focus-visible{
-  transform: none;
-}
+
 .entry-cover{
   position: relative;
   height: 168px;
@@ -449,7 +436,9 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 .entry-cover > img{ width: 100%; height: 100%; object-fit: cover; opacity: 1; }
 .entry-cover-icon{ font-size: calc(40px * var(--fs, 1)); color: rgba(58, 50, 74, .30); filter: none; }
 .entry-cover-icon .ic{ width: 32px; height: 32px; opacity: 1; }
-.lx-card-grid .entry-cover{ height: auto; aspect-ratio: 1 / 1; }
+.lx-card-grid .entry-cover{ height: auto; aspect-ratio: 1 / 1;   flex: none;
+  min-height: 0;
+}
 
 /* 图上的"查看列表"：从黑胶囊改成贴合的奶白小片，不再压暗封面 */
 .entry-open{
@@ -490,24 +479,22 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
   border-radius: 16px;
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
 }
-.scenario-card:hover{
-  transform: none;
-}
+
 /* 顶上那道白色渐隐、以及每张卡各自的色相雾，全部关掉 */
 .scenario-card::before{ display: none; }
 .scenario-card.tone-radio, .scenario-card.tone-heart, .scenario-card.tone-roam, .scenario-card.tone-radar, .scenario-card.tone-qishui, .scenario-card.tone-qishuiscene, .scenario-card.tone-hot, .scenario-card.tone-fav{ --tone: 220 12% 70%; }
 
 /* 黑胶唱片底图去掉：奶白卡上一块旋转的深色圆盘太重 */
 .scenario-vinyl{ display: none; }
-.scenario-art{ width: 96px; height: 96px; }
+.scenario-art{ width: 96px; height: 96px;   position: relative;
+  flex-shrink: 0;
+}
 .scenario-cover{
   border-radius: 10px;
 }
-.scenario-cover-ph{
-  font-size: 22px;
-}
+
 .scenario-cover-ph .ic{ stroke: currentColor; opacity: 1; }
-.scenario-preview-tag{ display: none; }
+
 /* 加载态不摆那块空封面，只留文字，卡片高度用 min-height 锁住不跳 */
 .scenario-loading .scenario-art{ display: none; }
 .scenario-loading .scenario-inner{ min-height: 174px; align-items: flex-start; }
@@ -521,7 +508,14 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
   letter-spacing: .04em;
 }
 .scenario-text h3{ font-size: calc(19px * var(--fs, 1)); letter-spacing: -.2px; }
-.scenario-text p{ font-size: calc(11.5px * var(--fs, 1)); }
+.scenario-text p{ font-size: calc(11.5px * var(--fs, 1));   margin: 0 0 10px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted);
+}
 /* 播放键改成深色玻璃圆钮：奶白卡上一枚浅色按钮几乎看不见，这里用最深的一档色做唯一实心元素 */
 .scenario-play{
   width: 36px; height: 30px;
@@ -535,6 +529,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 .scenario-play:hover{
   background: rgba(46, 38, 60, .94);
   transform: scale(1.04);
+  box-shadow: var(--e-2);
 }
 .scenario-play .ic{ width: 15px; height: 15px; stroke: currentColor; }
 .scenario-foot{
@@ -574,10 +569,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
    行原本是一格挨一格（52 高、0 间距），选中/悬停那条圆角淡色带会和上下行连成一片，
    读起来像表格而不是一条条曲目。行高 52 → 48、行间留 4，整体节奏仍是 52：
    滚动位置、行数、列表总高都没变，但每条各自成块；列表顶部与表头线之间也统一成 8。 */
-.content .track-row{
-  height: 48px;
-  border-radius: 10px;
-}
+
 .content .track-row + .track-row{ margin-top: 4px; }
 .content .track-list{ padding-top: 8px; }
 /* 悬停那条淡色带跟着行变矮，这里把它压得更轻，避免和上面奶白玻璃打架 */
@@ -593,6 +585,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 .content .track-row{
   padding: 5px 12px;
   gap: 10px;
+  height: 48px;
+  border-radius: 10px;
 }
 .content .track-row .row-cover, .content .track-row .row-cover-ph{
   width: 36px;
@@ -870,16 +864,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
   will-change: transform, width, height;
   transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
 }
-.seg-liquid-face{
-  width: 100%;
-  height: 100%;
-  border-radius: 9px;
-  position: relative;
-  overflow: hidden;
-  transform: scale(1);
-  transform-origin: 50% 50%;
-  transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
-}
+
 .seg-liquid-face.is-press{
   transform: scale(1.08, .80);
   transition-duration: .085s;
@@ -912,7 +897,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 :is([data-theme="dark"], [data-ink="light"]) .seg-liquid button:hover{ background: transparent; color: rgba(255, 255, 255, .92); }
 :is([data-theme="dark"], [data-ink="light"]) .seg-liquid button.is-on{ color: rgba(255, 255, 255, .95); }
 /* 设置页那颗旧灰槽整个作废；轨道已由 .seg-liquid 本体承担 */
-.set-seg{ padding: 0; background: transparent; gap: 0; }
+.set-seg{ padding: 0; background: transparent; gap: 0;   display: flex;
+  flex-shrink: 0;
+  border-radius: 9px;
+}
 
 /* ------------------------------------------------------------- 主按钮
    这里原本有一段"深墨玻璃"版本（渐变底 + 白字 + 内侧高光），
@@ -924,10 +912,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 .scenario-preview-tag{
   background: rgba(46, 38, 60, .86);
   color: #fff;
+  display: none;
 }
 /* 场景卡来源小字：橙色 → 次要文字 */
 .scenario-src{ color: var(--muted); }
-.scenario-cover-ph{ color: var(--muted); }
+
 
 /* 批量选择的橙色块：勾选框 / 选中行 */
 .row-checkbox.checked, html:is([data-theme="dark"], [data-ink="light"]) .row-checkbox.checked{
@@ -952,6 +941,13 @@ html:is([data-theme="dark"], [data-ink="light"]) .track-row.selected, html:is([d
 /* 滑杆（进度 / 音量 / 均衡器）：橙色填充换深墨，跟主按钮同一支笔 */
 input[type="range"]{
   background: linear-gradient(to right, rgba(58, 50, 74, .92) var(--fill, 50%), rgba(46, 40, 62, .22) var(--fill, 50%));
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  outline: none;
+  cursor: pointer;
+  height: 4px;
+  border-radius: 2px;
 }
 input[type="range"]::-webkit-slider-thumb{
   background: rgba(58, 50, 74, .95);
@@ -965,7 +961,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .playerbar input[type="range"]:
 }
 
 /* 正在播放的那一行：序号与右侧播放标原来是橙色，改成墨色（靠字重区分，不靠颜色） */
-.track-row.active .row-index{ color: rgba(60, 52, 76, .92); }
+.track-row.active .row-index{ color: rgba(60, 52, 76, .92);   opacity: 1;
+}
 .track-row.active .row-play{ color: rgba(60, 52, 76, .88); }
 html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-index{ color: rgba(255, 255, 255, .86); }
 html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-play{ color: rgba(255, 255, 255, .82); }.account-icon {
@@ -1033,6 +1030,13 @@ html:is([data-theme="dark"], [data-ink="light"]) .logout-btn:hover{
   flex-direction: column;
   justify-content: center;
   gap: 8px;
+  display: flex;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--glass-line);
+  font-size: calc(11px * var(--fs, 1));
+  color: #9a9aa6;
 }
 .login-switch-label{
   font-size: calc(11px * var(--fs, 1));
@@ -1050,6 +1054,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .logout-btn:hover{
   align-items: center;
   white-space: nowrap;
   font-size: calc(11.5px * var(--fs, 1));
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 14px;
+  color: #777784;
+  text-align: center;
 }
 .qr-hint .qr-status-dot{
   margin-top: 0;
@@ -1066,6 +1076,14 @@ html:is([data-theme="dark"], [data-ink="light"]) .qr-hint.expired .qr-status-dot
 .qr-overlay{
   color: var(--text);
   font-size: calc(12.5px * var(--fs, 1));
+  position: absolute;
+  inset: 0;
+  background: rgba(var(--surface),.93);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
 }
 .qr-overlay button, html:is([data-theme="dark"], [data-ink="light"]) .qr-overlay button{
   height: 28px;
@@ -1101,11 +1119,18 @@ html:is([data-theme="dark"], [data-ink="light"]){
 }
 
 /* 身份色 1：标题栏 logo（品牌橙，唯一保留的橙） */
-.brand-star{ color: #e0745a; text-shadow: 0 1px 4px rgba(214, 108, 82, .32); }
+.brand-star{ color: #e0745a; text-shadow: 0 1px 4px rgba(214, 108, 82, .32);   font-size: calc(14px * var(--fs, 1));
+  line-height: 1;
+}
 .titlebar-brand .ic{ color: #e0745a; }
 /* 身份色 2：来源小标签圆点。QQ 原来是 accent（会跟着变墨），改回它的品牌绿；
    落雪/网易/汽水各自的色不受影响（选择器更具体）。 */
-.src-tag::before{ background: #31c27c; }.soft-btn.danger {
+.src-tag::before{ background: #31c27c;   content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}.soft-btn.danger {
   background: rgba(120, 116, 134, .17);
   border: 1px solid transparent;
   color: #b3402e;
@@ -1139,7 +1164,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .track-row.active:hover{ backgr
 
 /* 剩下两处硬编码的青紫/紫粉，一并收掉 */
 .pl-name-input:focus{ border-color: rgba(58, 50, 74, .60); box-shadow: 0 0 0 3px rgba(58, 50, 74, .12); }
-.pl-pick:hover{ border-color: rgba(58, 50, 74, .40); }
+.pl-pick:hover{ border-color: rgba(58, 50, 74, .40);   background: rgba(var(--surface),.9);
+}
 .ctx-menu button:hover{ background: rgba(255, 255, 255, .55); color: var(--text); }
 html:is([data-theme="dark"], [data-ink="light"]) .ctx-menu button:hover{ background: rgba(255, 255, 255, .10); }
 
@@ -1147,6 +1173,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .ctx-menu button:hover{ backgro
 .global-search:focus-within, .global-search.search-active{
   border-color: rgba(58, 50, 74, .38);
   box-shadow: inset 0 1px 0 rgba(var(--surface), .90);
+  background: rgba(var(--surface),.72);
 }
 html:is([data-theme="dark"], [data-ink="light"]) .global-search:focus-within, html:is([data-theme="dark"], [data-ink="light"]) .global-search.search-active{
   border-color: rgba(255, 255, 255, .30);
@@ -1160,10 +1187,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .gs-submit:disabled::after{
   border-top-color: rgba(255, 255, 255, .70);
 }
 /* 最后几处零散的红字/淡红底（重试、行内移除、右键菜单的删除项）：一并转墨 */
-.nav-retry:hover{ color: var(--text); }
+.nav-retry:hover{ color: var(--text);   background: rgba(var(--surface), .45);
+}
 .row-remove:hover{
   background: rgba(255, 255, 255, .55);
   color: var(--text);
+  opacity: 1;
 }
 html:is([data-theme="dark"], [data-ink="light"]) .row-remove:hover{ background: rgba(255, 255, 255, .10); }
 .ctx-menu button.danger, .ctx-menu button.danger .ic{ color: var(--text); }
@@ -1415,6 +1444,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
   -webkit-backdrop-filter: blur(12px) saturate(112%);
   backdrop-filter: blur(12px) saturate(112%);
   background: rgba(38, 32, 52, .20);
+  position: absolute;
+  inset: 42px 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: var(--z-modal, 950);
 }
 :is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0, 0, 0, .38); }
 
@@ -1537,13 +1572,19 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
 :is([data-theme="dark"], [data-ink="light"]) .set-row, :is([data-theme="dark"], [data-ink="light"]) .account-card, :is([data-theme="dark"], [data-ink="light"]) .entry-card, :is([data-theme="dark"], [data-ink="light"]) .lx-card, :is([data-theme="dark"], [data-ink="light"]) .chart-card{
   background: rgba(22, 20, 30, .28);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}.nav-pill-face {
-  background: rgba(255, 255, 255, .08);
 }
 
 .seg-liquid-face {
   background: rgba(255, 255, 255, .08);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .26);
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  position: relative;
+  overflow: hidden;
+  transform: scale(1);
+  transform-origin: 50% 50%;
+  transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
 }
 :is([data-theme="dark"], [data-ink="light"]) .nav-pill-face {
   background: rgba(255, 255, 255, .06);
@@ -1571,6 +1612,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
 
 .scenario-card:hover {
   border: none;
+  transform: none;
 }
 
 .scenario-card:focus-visible {
@@ -1646,6 +1688,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
 
 .entry-card:hover, .entry-card:focus-visible{
   border: none;
+  transform: none;
 }
 :is([data-theme="dark"], [data-ink="light"]) .entry-card:hover, :is([data-theme="dark"], [data-ink="light"]) .entry-card:focus-visible{
   background: rgba(255, 255, 255, .10);
@@ -1657,6 +1700,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
   background: rgba(255, 255, 255, .06);
   border: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  color: var(--muted);
 }
 
 .scenario-cover.fav {
@@ -1710,6 +1758,16 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
     inset 0 0 0 1px rgba(255, 255, 255, .44),
     inset 1.5px 1.5px 1px rgba(255, 255, 255, .40),
     inset -1px -1px 1px rgba(255, 255, 255, .14);
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  position: relative;
+  overflow: hidden;
+  filter: brightness(1);
+  transform: scale(1);
+  transform-origin: 50% 50%;
+  transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
+  background: rgba(255, 255, 255, .08);
 }
 :is([data-theme="dark"], [data-ink="light"]) .nav-pill-face{
   box-shadow:
@@ -2103,6 +2161,15 @@ input[type="range"]:focus-visible{
   backdrop-filter: none;
   background: rgba(255, 255, 255, .62);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .5);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding-left: 16px;
+  -webkit-app-region: drag;
+  height: 42px;
+  border-bottom: 1px solid rgba(var(--surface), .28);
+  position: relative;
+  z-index: 3;
 }
 :is([data-theme="dark"], [data-ink="light"]) .titlebar{
   background: rgba(18, 16, 26, .58);
@@ -2157,6 +2224,7 @@ input[type="range"]:focus-visible{
   display: flex;
   flex-direction: column;
   max-height: min(86vh, 740px);
+  width: 360px;
 }
 .shortcuts-list{
   flex: 1 1 auto;

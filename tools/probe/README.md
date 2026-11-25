@@ -38,6 +38,9 @@ node tools/probe/css-shadow.mjs          # 报告死规则 / 部分遮蔽（只�
 node tools/probe/css-dup.mjs             # 选择器+声明体逐字相同的重复块（实测 0 命中）
 node tools/probe/css-dead-sweep.mjs      # 批量删除（dry run；--write 真删；--only-full 只删整条死的）
 node tools/probe/css-split-groups.mjs    # 把组规则拆成单选择器规则（dry run；--write 真拆）
+node tools/probe/css-merge-dup.mjs       # 同一选择器的多条规则合并成一条（--watch 只出观察名单）
+node tools/probe/sel-style-snapshot.mjs  # 逐元素样式快照（某选择器命中的每个元素、只取相关属性）
+node tools/probe/sel-style-diff.mjs      # 两份逐元素快照比对，DIFF=0 才算等价
 ```
 
 判死口径：**同选择器字符串 = 同特异性，后写必胜**，所以后置规则按**属性名**写过就算死，值不同也算；
@@ -50,6 +53,30 @@ node tools/probe/css-split-groups.mjs    # 把组规则拆成单选择器规则�
 **组规则的坑（踩过）**：`A, B { prop: x }` 删一条声明会同时影响 A 和 B。
 若只有 A 被更晚的同选择器规则覆盖、B 没有，整条删掉会把 B 唯一生效的那份样式一起带走 —— 像素基线能查到（当时库页 0.511、解析器还在 `.scenario-card.tone-*` 上误删了渐变）。
 所以删除器按**组内交集**判定：只有每个选择器都各自被覆盖，才算死。交集之外的先 `css-split-groups.mjs` 拆成单选择器规则再扫，拆分不改变任何选择器的相对级联顺序，属渲染零变化的重构。
+
+## 重复选择器合并（去重）
+
+三层 `styles → ui-v2 → ui-liquid` 叠出来的后果是：同一个选择器在三个文件里各写一段（各写不同属性），
+全站 157 组重复。死声明清完之后，剩下的重复不是冗余，是"同一块砖被拆成三片放在三个文件里"。
+
+```powershell
+node tools/probe/css-merge-dup.mjs            # 报告：哪些组能合、哪些有风险
+node tools/probe/css-merge-dup.mjs --watch    # 只生成统一观察名单 _probe/watch-plan.json
+node tools/probe/css-merge-dup.mjs --write    # 只合无风险的组
+```
+
+合并口径：把组内各处的声明追加到**最后一处出现的那条规则**的 `}` 之前，其它几处删掉（原地不动选择器头，
+上面描述性的注释留得住）。级联上"越晚越强"，所以被合并的声明只会变强、不会变弱。
+
+两种必须跳过的组（都真踩过）：
+- **简写 vs 长写**：`padding` 和 `padding-bottom` 属性名不同、抢同一个结果，一挪位置长写就反超简写
+  （实测 `.body` 的 `padding-bottom` 从 0 变 92px，整页内容上移 46px）。判定用同族表，同族出现两次就不合。
+- **主题层**：`html / :root / [data-theme] / [data-ink]` 上的自定义属性是"浅色块、深色块、tokens 块各写一遍"，
+  一挪就深浅反超（实测 `--lg-line` 深浅两套 .16/.42 直接对调）。选择器碰主题或声明里有 `--*` 就整组跳过。
+
+2026-11-25 实测：157 组里 67 组安全合并（其余 90 组按上面两条跳过）。
+验收必须是同一份观察名单前后各拍一次：`sel-style-snapshot.mjs ... _probe/watch-plan.json`，
+五个状态（库页浅色 / 库页深色 / 队列 / 设置 / 网易云）DIFF 全 0，外加像素基线 6 状态 MAE=0、四态计算样式 DIFF=0。
 
 ## 运行态巡检
 
@@ -96,6 +123,11 @@ node tools/probe/bf-perf.mjs         # 换不同 backdrop-filter 半径，量转
 ## 已知坑
 
 - 探针按文字定位侧栏项（`.side-nav .nav-item`），别用坐标——播放条坐标会落到歌单行上把播放切歌。
+- 切页**别用 CDP 鼠标事件**打 `.nav-item` 中心：踩过"`nav` 返回 true 但页面没切"（子元素把事件吞了），快照就抓错页。
+  `sel-style-snapshot.mjs` 改用 `el.click()`，并且打完把当前 `active` 页打出来，一眼能看出是否切成功。
+- `backdrop-toggle.mjs` 那种「改 inline style」的手法要配 `!important`，否则会被每帧写回的样式盖掉。
+- 前后对照的观察名单必须**前后同一份**：名单变了，比对里就是一堆 `undefined`（不是样式差异）。
+  名单统一由 `css-merge-dup.mjs --watch` 从改动前的 CSS 生成，两份快照都传同一个路径。
 - 点 `.bar-info` 后约 400ms 才会挂载 `.stage-sheet`，等不够会拍到「没打开」。
 - 钉帧（驱动自定义 `paint`）只重绘 GL，CSS 过渡不会走完；钉帧截图里看到的半透明 sheet 是假象。
 - 抓底图是异步的，必须轮询 `window.__stageGL.bg === true` 再钉帧。
