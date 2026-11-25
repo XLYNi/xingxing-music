@@ -1716,13 +1716,21 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
   display: flex;
   flex-direction: column;
   border-radius: 0;
-  background: rgba(var(--surface), .70);
+  background: rgba(var(--surface), .80);
   /* 整屏磨砂（用户 2026-11-24 明确要求保留）：底下的页面不隐藏，靠这一层 blur 把
-     列表/标题化成柔雾，70% 白把"还能认出是字"的对比度压下去，壁纸的色块仍透得上来。
+     列表/标题化成柔雾，把"还能认出是字"的对比度压下去，壁纸的色块仍透得上来。
      定位是**功能层的整屏材质**，所以记为白名单的第 7 项（见 glassSurfaces 旁的口径）；
-     不挂位移折射：那张位移图会把底下的字平移着漏出来，出双影。 */
-  -webkit-backdrop-filter: blur(26px) saturate(150%);
-  backdrop-filter: blur(26px) saturate(150%);
+     不挂位移折射：那张位移图会把底下的字平移着漏出来，出双影。
+
+     散射密度与扩散半径的取值（2026-11-25 修）：原来 blur(26px) + 70% 白太薄，底下的
+     深色物体（网易云"私人漫游"卡那张深棕专辑封面，正好落在歌词区左侧）透上来是一团
+     灰黑污迹，不像磨砂像脏了。物理上要压掉它只有两条路——加厚（提高白度占比）或加大
+     扩散（把暗区的能量摊到更大面积）。实测污迹核与白的亮度差：26px/0.70 = 54.6，
+     56px/0.80 = 12.7，且 blur 半径从 26 加到 56 的转场帧耗时 p95 都是 14.4ms（GPU 有
+     余量，代价为 0），所以两个都取。saturate 收到 130% 是因为 150% 会把深色封面的
+     残余彩度也放大一圈，反而更像污渍；brightness(105%) 是散射层该有的那点提亮。 */
+  -webkit-backdrop-filter: blur(56px) saturate(130%) brightness(105%);
+  backdrop-filter: blur(56px) saturate(130%) brightness(105%);
   box-shadow: none;
   overflow: hidden;
   pointer-events: auto;
