@@ -1541,7 +1541,8 @@ export default function App() {
              两个函数都按 t 取值，所以倒放（closing）时自动反向，不需要另写一套。 */
           /* 入场不再淡入：GL 一上来就必须不透明。
              因为抓底图时真实播放条会藏掉两帧，那段空窗要靠 GL 在同位置画的胶囊填住。 */
-          const xf = smooth(0.86, 1.0, tv)
+          /* 面板已经长到和 sheet 同尺寸（0.78）以后再交接，否则 0.78-0.86 这段是一块没有内容的空白料 */
+          const xf = smooth(STAGE.PANEL_FROM_SHEET, 0.94, tv)
           fieldCanvas.style.opacity = String(1 - xf)
           sheet.style.opacity = String(xf)
           sheet.style.visibility = ''
