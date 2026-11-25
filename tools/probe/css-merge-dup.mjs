@@ -176,11 +176,9 @@ for (const [sel, entries] of dup) {
     risky.push({ sel, why: '主题层（html/:root/[data-theme]/自定义属性），位置一动深浅会反超' })
     continue
   }
-  // 同属性双写 / 同族简写长写，都不合（前者应该已被死声明清扫清掉，这里兜底）
-  const props = entries.flatMap(e => e.rule.decls.map(d => d.prop))
-  const fams = props.map(familyOf)
-  const dupProp = fams.filter((p, i) => fams.indexOf(p) !== i)
-  if (dupProp.length) { risky.push({ sel, why: `同族/同属性双写: ${[...new Set(dupProp)].join(',')}` }); continue }
+  // 同族简写/长写不再一刀切跳过：合并时**按原来的级联顺序**把各处的声明串进同一条规则里，
+  // 简写与长写的先后关系保持不变，赢家自然不变（`padding-bottom` 先、`padding` 后 → 仍是简写赢）。
+  // 唯一要防的是"位置一挪，被别的选择器同样的属性反超"，下面按特密度+类名共现去查。
 
   const target = entries[entries.length - 1]
   const flags = []
@@ -236,11 +234,12 @@ if (!WRITE) { process.exit(0) }
 const chosen = ALL ? [...safe, ...dup.filter(([sel]) => risky.some(r => r.sel === sel)).map(([sel, entries]) => ({ sel, entries, target: entries[entries.length - 1] }))] : safe
 
 /* 生成每个文件的新内容：
-   - 目标规则**原地不动**，把其它几处的声明追加进它的 } 之前（不动选择器头，就不动上面那段注释）；
+   - 目标规则原地不动（选择器头与上方注释都不动），把它的 body 换成**按级联顺序拼接的多段 body**
+     （先出现的文件在前、后出现的在后）—— 简写/长写、同族声明之间的先后关系因此原样保留；
    - 其它几处整块删掉，但先算一个"选择器起点"，只删选择器本身、把上面描述性的注释留下来
      （多行选择器头 / 同一行前面还有别的选择器时退回整块删，此时注释会一起没，脚本会报数量）。
 */
-const edits = new Map()   // file -> {del: [[from,to]], ins: [[pos, text]]}
+const edits = new Map()   // file -> {del: [[from,to]], ins: [[from,to,text]]}
 const addEdit = (f, kind, item) => {
   if (!edits.has(f)) edits.set(f, { del: [], ins: [] })
   edits.get(f)[kind].push(item)
@@ -249,13 +248,8 @@ let merged = 0
 let fallbackDeletes = 0
 for (const g of chosen) {
   const target = g.target
-  const targetSheet = sheets.get(target.file)
-  const targetCode = maskComments(targetSheet.raw)
-  const bodyIndent = (target.rule.body.match(/\n(\s*)/) || [, '  '])[1]
-  const extra = g.entries.filter(e => e !== target)
-    .flatMap(e => e.rule.decls.map(d => (d.raw.trim() ? `${bodyIndent}${d.raw.trim()};\n` : '')))
-    .join('')
-  if (extra) addEdit(target.file, 'ins', [target.rule.close, target.rule.close, extra])
+  const bodyText = g.entries.map(e => e.rule.body.replace(/\s+$/, '') + '\n').join('')
+  addEdit(target.file, 'ins', [target.rule.brace + 1, target.rule.close, bodyText])
 
   for (const e of g.entries) {
     if (e === target) continue

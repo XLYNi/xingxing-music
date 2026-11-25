@@ -1,62 +1,188 @@
-/* ============================================================
-   内容层标准材质（阶段 2）
-   ------------------------------------------------------------
-   这批元素已从 glassSurfaces 白名单移出，不再有 SVG 位移折射。
-   依据 HIG《材质》：内容层不使用 Liquid Glass，改用标准材质
-   （纯色 / 半透明 / 标准模糊）来建立区分。
+.set-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-line);
 
-   硬规则（重构期间不得违反）：
-   - 禁止给这里加位移图、高光、白包或描边模拟玻璃；
-   - 禁止 backdrop-filter 大面积铺开：内容层会滚动、数量多，
-     性能预算留给功能层；
-   - 层级靠间距与字号，不靠底色深浅的无限叠加。
-
-   与 tokens.css 的关系：颜色一律取 --ios-content-*，不写死。
-   ============================================================ */
-
-.set-row,
-.account-card,
-.entry-card,
-.lx-card,
-.chart-card,
-.scenario-card,
-.scenario-cover,
-.entry-cover{
   background: var(--ios-content-fill);
   box-shadow: inset 0 0 0 1px var(--ios-content-line);
   border-color: transparent;
 }
 
-/* hover / focus 只提亮一档，不做位移、不加光 */
-.entry-card:hover,
-.entry-card:focus-visible,
-.scenario-card:hover,
-.scenario-card:focus-visible{
+.account-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--glass-line);
+  border-radius: 12px;
+
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+  border-color: transparent;
+}
+
+.entry-card {
+  display: flex; flex-direction: column;
+  min-width: 0; cursor: pointer; overflow: hidden;
+  outline: none;
+
+  padding: 10px 10px 0;
+  border: 1px solid var(--glass-line);
+  border-radius: 16px;
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
+
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+  border-color: transparent;
+}
+
+.lx-card {
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+  border-color: transparent;
+}
+
+.chart-card {
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+  border-color: transparent;
+}
+
+.scenario-card {
+  position: relative; min-width: 0;
+  display: flex; flex-direction: column; justify-content: space-between;
+  overflow: hidden;
+
+  padding: 16px 18px 14px;
+  min-height: 204px;
+  border-radius: 16px;
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
+
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid rgba(255, 255, 255, .5);
+
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+  border-color: transparent;
+}
+
+.scenario-cover {
+  position: absolute; top: 50%; left: 0; transform: translateY(-50%);
+  width: 92px; height: 92px; object-fit: cover;
+  z-index: 1;
+
+  border-radius: 10px;
+
+  border: none;
+
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+  border-color: transparent;
+}
+
+.entry-cover {
+  position: relative;
+  height: 168px;
+  min-height: 0;
+  flex: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+
+  border: none;
+
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+  border-color: transparent;
+}
+.entry-card:hover {
   background: rgba(255,255,255,.97);
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.72);
   border-color: transparent;
 }
 
-html:is([data-theme="dark"], [data-ink="light"]) .set-row,
-html:is([data-theme="dark"], [data-ink="light"]) .account-card,
-html:is([data-theme="dark"], [data-ink="light"]) .entry-card,
-html:is([data-theme="dark"], [data-ink="light"]) .lx-card,
-html:is([data-theme="dark"], [data-ink="light"]) .chart-card,
-html:is([data-theme="dark"], [data-ink="light"]) .scenario-card,
-html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover,
-html:is([data-theme="dark"], [data-ink="light"]) .entry-cover{
+.entry-card:focus-visible {
+  background: rgba(255,255,255,.97);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.72);
+  border-color: transparent;
+}
+
+.scenario-card:hover {
+  background: rgba(255,255,255,.97);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.72);
+  border-color: transparent;
+}
+
+.scenario-card:focus-visible {
+  background: rgba(255,255,255,.97);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.72);
+  border-color: transparent;
+}
+html:is([data-theme="dark"], [data-ink="light"]) .set-row {
   background: var(--ios-content-fill);
   box-shadow: inset 0 0 0 1px var(--ios-content-line);
 }
 
-html:is([data-theme="dark"], [data-ink="light"]) .entry-card:hover,
-html:is([data-theme="dark"], [data-ink="light"]) .entry-card:focus-visible,
-html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover,
-html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:focus-visible{
-  /* 深色下不能再用"白 10%"——那会把 56% 的深底整个换掉，hover 反而变透 */
+html:is([data-theme="dark"], [data-ink="light"]) .account-card {
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .entry-card {
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .lx-card {
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .chart-card {
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .scenario-card {
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover {
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .entry-cover {
+  background: var(--ios-content-fill);
+  box-shadow: inset 0 0 0 1px var(--ios-content-line);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .entry-card:hover {
+                                                  
   background: rgba(38, 35, 52, .72);
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.24);
 }
+
+html:is([data-theme="dark"], [data-ink="light"]) .entry-card:focus-visible {
+                                                  
+  background: rgba(38, 35, 52, .72);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.24);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover {
+                                                  
+  background: rgba(38, 35, 52, .72);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.24);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:focus-visible {
+                                                  
+  background: rgba(38, 35, 52, .72);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.24);
+}
+
 
 /* 当前播放行：内容层的高亮语义（导航型 = 持续高亮），
    只给底色与一条内描边，不挂折射、不做动效 */

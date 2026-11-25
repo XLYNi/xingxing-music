@@ -14,6 +14,37 @@
    ============================================================ */
 
 .side-nav{
+  corner-shape: squircle;
+
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+                                                
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .40), 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
+
+  width: 212px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 10px 6px;
+                                                                  
+  border: 1px solid transparent;
+
+  transition: margin-top .3s cubic-bezier(.32, .88, .3, 1);
+
+  align-self: center;
+  height: auto;
+  max-height: 100%;
+  margin-top: 0;
+  margin-bottom: 68px;
+ margin-left: 11px;
+ border-radius: 18px;
+
   background: rgba(255,255,255,.20);
 }
 
@@ -23,7 +54,41 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav{
 
 /* 播放条：与侧栏同一套"面"。条体比侧栏矮，白量略低一点，
    避免把 40px 封面边缘压出灰边。 */
-.playerbar{
+.playerbar{ z-index: 1;
+
+  isolation: isolate;
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+                                                
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .40), 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
+
+                                                         
+                                                   
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  transform: none;
+  bottom: 12px;
+  height: 76px;
+  border-radius: 38px;
+  width: min(920px, calc(100% - 192px));
+  padding: 0 20px;
+  display: grid;
+                                              
+                                                           
+                                               
+                                               
+                                                   
+  grid-template-columns: minmax(0, 1fr) 260px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+                                           
+  overflow: hidden;
+  border: 1px solid transparent;
+
   background: rgba(255,255,255,.18);
 }
 

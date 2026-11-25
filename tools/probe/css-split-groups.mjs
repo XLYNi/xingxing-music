@@ -20,6 +20,7 @@ const FILES = [
 ]
 
 const WRITE = process.argv.includes('--write')
+const ALL = process.argv.includes('--all')   // 拆掉所有组规则（不只看覆盖不一致的），为跨文件去重铺路
 
 function maskComments(text) {
   const out = text.split('')
@@ -132,7 +133,7 @@ for (const sh of sheets) {
     const counts = sels.map(s => coversCount(s, r))
     const some = counts.some(c => c > 0)
     const all = counts.every(c => c === r.decls.length)
-    if (!some || all) continue                     // 全没覆盖 / 全被覆盖：交给 sweep 处理
+    if (!ALL && (!some || all)) continue            // 全没覆盖 / 全被覆盖：交给 sweep 处理
     const indent = sh.raw.slice(0, r.start).split('\n').pop().match(/^\s*/)[0]
     const parts = sels.map(s => `${indent}${s} {${r.body}}`)
     ranges.push({ from: r.start, to: r.end, text: parts.join('\n\n') + '\n' })

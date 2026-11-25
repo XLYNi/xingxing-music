@@ -12,17 +12,117 @@
    ============================================================ */
 
 :root{
-  /* ---- 语义色（浅色） ------------------------------------ */
+                                                                             
+  --surface:      255, 255, 255;
+  --fs:           1;
+  --app-bg:       linear-gradient(135deg, #dbe4f6 0%, #ece2f4 30%, #f9e7df 62%, #e0f0e8 100%);
+  --spot-a:       radial-gradient(circle at 35% 35%, #a9bcff 0%, #8398f5 55%, #6d86ec 100%);
+  --spot-b:       radial-gradient(circle at 60% 40%, #ffc0a4 0%, #f79b7c 55%, #ed8468 100%);
+
+  --glass:        rgba(var(--surface), 0.55);
+  --glass-thin:   rgba(var(--surface), 0.38);
+  --glass-strong: rgba(var(--surface), 0.72);
+  --glass-line:   rgba(var(--surface), 0.75);
+  --glass-hi:     inset 0 1px 0 rgba(var(--surface),1), inset 0 -1px 0 rgba(var(--surface),.45), inset 0 0 18px rgba(var(--surface),.25);
+  --shadow:       0 8px 30px rgba(70, 60, 90, 0.12);
+  --float-shadow: 0 18px 46px rgba(60,45,85,.22), 0 4px 14px rgba(60,45,85,.12);
+
+  --text:  #2c2c3a;
+  --muted: #5f5f6b;
+  --line:  rgba(var(--surface), 0.55);
+
+                 
+                                                     
+                                       
+                                  
+                                     
+                                                
+                                          
+                                        
+                                          
+                                                                  
+                    
+  --z-ctx-mask:   900;
+  --z-ctx-menu:   901;
+  --z-popover:    905;
+  --z-popover-deco: 907;
+  --z-modal:      950;
+  --z-crash:      9999;
+
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: var(--text);
+
+                             
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --r-pill: 999px;
+
+                 
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s7: 32px;
+
+                                          
+  --t-cap: calc(11px * var(--fs, 1));
+  --t-sm: calc(12px * var(--fs, 1));
+  --t-base: calc(14px * var(--fs, 1));
+  --t-lg: calc(16px * var(--fs, 1));
+  --t-xl: calc(20px * var(--fs, 1));
+  --t-2xl: calc(26px * var(--fs, 1));
+
+          
+  --i-sm: 16px; --i-md: 20px; --i-lg: 24px;
+
+              
+  --e-1: 0 1px 2px rgba(32, 26, 48, .06);
+  --e-2: 0 6px 18px rgba(32, 26, 48, .10);
+  --e-3: 0 18px 48px rgba(32, 26, 48, .18);
+
+                              
+  --g1-bg: rgba(var(--surface), .44);
+  --g2-bg: rgba(var(--surface), .62);
+  --g1-blur: blur(18px) saturate(140%);
+  --g2-blur: blur(26px) saturate(160%);
+  --g-stroke: rgba(var(--surface), .5);
+  --g-top: inset 0 1px 0 rgba(var(--surface), .92);
+  --g-bottom: inset 0 -1px 0 rgba(var(--surface), .28);
+
+                                               
+  --noise: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+
+                    
+  --card-bg: rgba(var(--surface), .38);
+  --card-stroke: rgba(var(--surface), .45);
+
+                        
+  --tone-radio: 18 72% 62%;
+  --tone-heart: 336 62% 66%;
+  --tone-roam: 168 52% 52%;
+  --tone-radar: 262 52% 64%;
+  --tone-qishui: 208 62% 60%;
+
+  --accent: #3b3547;
+  --accent-2: #4a4258;
+  --accent-soft: rgba(58, 50, 74, .10);
+  --accent-shadow: rgba(46, 30, 74, .26);
+
+  --lg-line: rgba(255, 255, 255, .42);                  
+  --lg-line-soft: rgba(255, 255, 255, .30);
+  --lg-face: rgba(255, 255, 255, .18);                     
+  --lg-face-strong: rgba(255, 255, 255, .26);
+  --lg-row: rgba(255, 255, 255, .20);
+ --stage-morph: .82s; --stage-morph-out: .66s;
+
+                                                         
   --ios-label:        #2c2c3a;
-  --ios-label-2:      #71717f;              /* 次级文字 */
-  --ios-label-3:      rgba(44,44,58,.38);   /* 三级文字 / 禁用 */
-  --ios-separator:    rgba(44,44,58,.12);   /* 分隔线，优先用间距替代它 */
-  --ios-bg-base:      #f4f2ef;              /* 底层背景 */
-  --ios-bg-elevated:  #ffffff;              /* 提升层（弹层内部） */
-  --ios-tint:         #e0745a;              /* 强调色，只用于含义，不做装饰 */
+  --ios-label-2:      #71717f;                        
+  --ios-label-3:      rgba(44,44,58,.38);                  
+  --ios-separator:    rgba(44,44,58,.12);                     
+  --ios-bg-base:      #f4f2ef;                        
+  --ios-bg-elevated:  #ffffff;                             
+  --ios-tint:         #e0745a;                                  
   --ios-tint-soft:    rgba(224,116,90,.16);
 
-  /* ---- 间距（4pt 栅格） ---------------------------------- */
+                                                          
   --ios-space-1: 4px;
   --ios-space-2: 8px;
   --ios-space-3: 12px;
@@ -33,21 +133,21 @@
   --ios-space-8: 32px;
   --ios-space-10: 40px;
 
-  /* ---- 同心圆角（外层必须大于内层，四周等距） ------------- */
-  --ios-r-control: 12px;   /* 按钮、分段、输入框 */
-  --ios-r-panel:   20px;   /* 侧栏、播放条、卡片容器 */
-  --ios-r-sheet:   28px;   /* 表单 / 弹层 */
-  --ios-r-pill:    999px;  /* 胶囊 */
+                                              
+  --ios-r-control: 12px;                  
+  --ios-r-panel:   20px;                    
+  --ios-r-sheet:   28px;                
+  --ios-r-pill:    999px;          
 
-  /* ---- 字号 / 行高（桌面基准；括号内为 iOS 对应） --------- */
+                                                
   --ios-text-caption: 11px;  --ios-leading-caption: 16px;
-  --ios-text-body:    13px;  --ios-leading-body:    18px;   /* iOS 17/22 */
-  --ios-text-title3:  15px;  --ios-leading-title3:  20px;   /* iOS 20/25 */
-  --ios-text-title2:  17px;  --ios-leading-title2:  22px;   /* iOS 22/28 */
-  --ios-text-title1:  22px;  --ios-leading-title1:  28px;   /* iOS 28/34 */
+  --ios-text-body:    13px;  --ios-leading-body:    18px;                  
+  --ios-text-title3:  15px;  --ios-leading-title3:  20px;                  
+  --ios-text-title2:  17px;  --ios-leading-title2:  22px;                  
+  --ios-text-title1:  22px;  --ios-leading-title1:  28px;                  
 
-  /* ---- 液态玻璃三档（供 glassSurface 读取） --------------- */
-  /* band=折射棱宽度  thickness=虚拟板厚  specular=高光强度 */
+                                                      
+                                                 
   --ios-glass-pill-band:       10px;
   --ios-glass-pill-thickness:  44px;
   --ios-glass-pill-specular:   0.85;
@@ -60,28 +160,28 @@
   --ios-glass-panel-thickness:  80px;
   --ios-glass-panel-specular:   0.60;
 
-  /* ---- 内容层标准材质（不是 Liquid Glass） ---------------- */
-  /* 18% 白时卡片在壁纸上不成形，壁纸的粉/青色块直接横穿卡片。
-     iOS 的分组列表底色是不透明填充，这里取 92%：卡片成形，只留一层壁纸色调的余韵。
-     内容层仍然不挂位移图、不做折射——区分靠底色和间距，不靠材质。 */
+                                                      
+                                     
+                                                 
+                                       
   --ios-content-fill:  rgba(255,255,255,.92);
   --ios-content-line:  rgba(255,255,255,.55);
   --ios-content-blur:  18px;
 
-  /* ---- 动效时长（弹簧参数见下方 --ios-spring-*） ----------- */
-  --ios-dur-press:   0ms;    /* 按下：同帧 */
+                                                     
+  --ios-dur-press:   0ms;               
   --ios-dur-hover:   100ms;
-  --ios-dur-control: 260ms;  /* 控件形变 / 菜单展开 */
-  --ios-dur-sheet:   340ms;  /* 表单半高 <-> 全高 */
+  --ios-dur-control: 260ms;                   
+  --ios-dur-sheet:   340ms;                   
 
-  /* ---- 弹簧（k 刚度 + ζ 阻尼比，成对出现；禁止只写 damping 绝对值） ----
-     V9 的原片给的是 `spring(120, 8)`（绝对刚度+绝对阻尼），V4 给的是
-     `spring(11, 0.72)`（刚度+**阻尼比**）。本项目一律折成后者：
-       ζ = damping / (2√k)        过冲 = exp(−πζ/√(1−ζ²))
-     这两行是唯一真值，`ui/springTokens.js` 读它，组件不再写死数字。
-     数值与原代码逐位等价 —— 只做中央化，不改手感：
-       press 380/0.67（原 damping 26）· release 250/0.60（19）
-       slider 250/0.60 · knob 300/0.50 · pill 1400/0.70（原 C≈52） */
+                                                      
+                                                  
+                                               
+                                                        
+                                                
+                               
+                                                          
+                                                                  
   --ios-spring-press-k:   380;
   --ios-spring-press-z:   0.67;
   --ios-spring-release-k: 250;
@@ -93,26 +193,56 @@
   --ios-spring-pill-k:    1400;
   --ios-spring-pill-z:    0.70;
 
-  /* ---- 缓动曲线（WWDC18-803 的减速 / 加速两条，加一条双向） --
-     减速曲线起步快、收尾慢：进场、松开落位、悬停都用它，因为"东西到了"才收住。
-     加速曲线反之，用于退场。最后一条带过冲，只允许手势松开后用，
-     无动量的点击不许用它——那会变成无理由的回弹。 */
+                                               
+                                            
+                                    
+                               
   --ios-ease-out:     cubic-bezier(.20, 1, .36, 1);
   --ios-ease-in:      cubic-bezier(.40, 0, 1, 1);
   --ios-ease-std:     cubic-bezier(.40, 0, .20, 1);
   --ios-ease-release: cubic-bezier(.34, 1.2, .64, 1);
-
-  /* ---- 层级：沿用 styles.css 的 --z-* 表，此处不重复定义 ---- */
 }
 
 /* 深色：与现有主题选择器保持一致，语义色整体切换，不做简单反色 */
 html:is([data-theme="dark"], [data-ink="light"]){
+  --surface:      36, 38, 52;
+  --text:         #ecebf4;
+  --muted:        #a5a4b6;
+  --line:         rgba(var(--surface), 0.55);
+  --shadow:       0 8px 30px rgba(0, 0, 0, 0.38);
+  --float-shadow: 0 18px 46px rgba(0, 0, 0, 0.5), 0 4px 14px rgba(0, 0, 0, 0.32);
+  --app-bg:       linear-gradient(135deg, #191b28 0%, #211d30 30%, #2a2029 62%, #1a2422 100%);
+  --spot-a:       radial-gradient(circle at 35% 35%, #3b4a8a 0%, #2e3a70 55%, #222c55 100%);
+  --spot-b:       radial-gradient(circle at 60% 40%, #8a4a3e 0%, #6e3a34 55%, #502a28 100%);
+  color-scheme: dark;
+
+  --e-1: 0 1px 2px rgba(0, 0, 0, .28);
+  --e-2: 0 8px 22px rgba(0, 0, 0, .38);
+  --e-3: 0 20px 54px rgba(0, 0, 0, .5);
+  --g1-bg: rgba(var(--surface), .40);
+  --g2-bg: rgba(var(--surface), .58);
+  --g-stroke: rgba(255, 255, 255, .10);
+  --g-top: inset 0 1px 0 rgba(255, 255, 255, .10);
+  --g-bottom: inset 0 -1px 0 rgba(0, 0, 0, .3);
+  --card-bg: rgba(var(--surface), .34);
+  --card-stroke: rgba(255, 255, 255, .08);
+
+  --stroke-ui: rgba(255, 255, 255, .14);
+  --stroke-ui-strong: rgba(255, 255, 255, .22);
+  --fill-ui: rgba(255, 255, 255, .06);
+  --fill-ui-hover: rgba(255, 255, 255, .11);
+
+  --accent: rgba(255, 255, 255, .88);
+  --accent-2: rgba(255, 255, 255, .72);
+  --accent-soft: rgba(255, 255, 255, .12);
+  --accent-shadow: rgba(0, 0, 0, .50);
+
   --ios-label:        #ecebf4;
   --ios-label-2:      #a5a4b6;
   --ios-label-3:      rgba(236,235,244,.38);
   --ios-separator:    rgba(236,235,244,.14);
   --ios-bg-base:      #191b28;
-  --ios-bg-elevated:  #24263a;   /* 提升层比底层亮，才有"前移"感 */
+  --ios-bg-elevated:  #24263a;                        
   --ios-tint:         #f08a70;
   --ios-tint-soft:    rgba(240,138,112,.18);
   --ios-content-fill: rgba(26,24,36,.88);
