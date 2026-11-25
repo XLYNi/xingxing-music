@@ -48,7 +48,11 @@ export function shapeFrame({ t: tv, geo, sheetRect = null, W, H }) {
     root: { x: seedCX - rootW * 0.5, y: geo.bt + 2 - rootH * 0.5, w: rootW, h: rootH, r: rootR },
     baseY: geo.bt,
     strength: 12,
-    bgBlur: 0.0042,
+    bgBlur: 0.012,   // 磨砂：把背后糊成色块，糊得不够面板就与背景同色、看不见
+    /* 取色支路只留鼓包段（按时间切，不按面板尺寸切）：
+       鼓包段用"向上拽"的位移（uvLift），拉丝断开前后一律换成"面板反查条内"（uvScale）。
+       之前按宽度切，面板长到 330 前的一段时间两支混着，落下那道竖向糊纹。 */
+    liftW: 1 - smooth(0.54, 0.62, tv),
     chroma: 0.12,
     k: lerpv(STAGE.K_WELD, STAGE.K_GONE, gNeck),
     fade: 1,

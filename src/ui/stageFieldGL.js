@@ -35,6 +35,7 @@ uniform float uDebugPhi;   // >0.5 时直接把 φ 当灰度输出，用来判�
 uniform float uBgBlur;     // 底图采样的 uv 半径：把抓来的整窗糊成色块
 uniform float uFade;       // 鼓包的整体显隐：0 = 一点都看不见（条还是原样）
 uniform float uClipBar;    // 1 = 条上沿以下不画（条本体与按钮留给 DOM）
+uniform float uLift;       // 1 = 鼓包段向上拽取色；0 = 面板反查条内
 uniform float uBaseY;      // 容器（播放条）上沿的 y：脖子从这条边埋进去，埋进去的部分不显示
 uniform float uCutY;       // 同一条边，用作裁切线：泡埋在条里的下半截不画
 
@@ -167,11 +168,15 @@ void main(){
        还用上面那套固定位移的话，面板长到 700 高时会取到条范围以外的背景，
        内容就散成一片 —— 0.90 帧里进度条和按钮被放大到不讲理，就是这个原因。
        这里按 panel 内的归一化坐标反查条内同一个归一化点。 */
-    vec2 nrm = (p - uPanel.xy) / max(uPanel.zw, vec2(1.0));
-    vec2 srcPx = uBar.xy + nrm * uBar.zw;
-    vec2 uvScale = vec2((srcPx.x - p.x) / cssW, (1.0 - srcPx.y / cssH) - uv0.y);
-    vec2 uvD = mix(uvLift, uvScale, smoothstep(210.0, 330.0, uPanel.z));
+    /* 面板段不做位移：料面直接取"背后那一块"的糊色。
+       之前把面板坐标反查条内，等于把 76px 高的条横带拉满整块面板 ——
+       条里又没有内容（底图是藏条抓的），拉出来就是一片竖糊纹。
+       磨砂玻璃本来就只该透出背后的色块，不该把远处的东西搬过来。 */
+    vec2 uvD = uvLift * uLift;
     tint = bgAt(uv0 + uvD, uBgBlur);
+    /* 磨砂玻璃不是"透明"：它把背后的光提亮、加一层奶白。
+       只取原色的话，面板与背后的库页同色，整块就看不见了。 */
+    tint = mix(tint, vec3(0.97, 0.975, 1.0), 0.22);
     shade = 1.0;
   }
 
@@ -308,6 +313,7 @@ export function createStageField(canvas) {
     gl.uniform1f(U.uCutY, frame.baseY == null ? 0 : frame.baseY)
     gl.uniform1f(gl.getUniformLocation(prog, 'uBgBlur'), frame.bgBlur || 0.0018)
     gl.uniform1f(gl.getUniformLocation(prog, 'uClipBar'), frame.clipBar == null ? 0 : frame.clipBar)
+    gl.uniform1f(gl.getUniformLocation(prog, 'uLift'), frame.liftW == null ? 0 : frame.liftW)
     gl.uniform1f(gl.getUniformLocation(prog, 'uDebugPhi'), (import.meta.env.DEV && window.__stagePhiDebug === true) ? 1 : 0)
     gl.uniform1f(U.uHasBg, hasBg ? 1 : 0)
     if (hasBg) {
