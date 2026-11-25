@@ -18,6 +18,7 @@ import ProgressBar from './components/ProgressBar.jsx'
 import LiquidSlider from './ui/LiquidSlider.jsx'
 import { createStageField } from './ui/stageFieldGL.js'
 import { STAGE } from './ui/stageConstants.js'
+import { shapeFrame } from './ui/stageShape.js'
 import { applyStageFrame, STAGE_DUR } from './ui/liquidStage.js'
 import { psGeom, psPouchRoom, PS_DUR } from './ui/psMorph.js'
 import { installPsDevHooks } from './ui/psDevHooks.js'
@@ -1510,77 +1511,14 @@ export default function App() {
        拉出一条脖子，越拉越细直到破，剩下一颗玻璃水珠；水珠一边飞一边长大，
        到位置上再展开。这里把播放条上沿当"工具栏底边"，泡长在封面那一列。
        断开不靠透明度遮 —— 脖子的宽窄由场的融合自己算，细到极限自己破。 */
-    const lerpv = (a, b, k) => a + (b - a) * k
-    const frameOf = (tv) => {
-      const W = window.innerWidth
-      const H = window.innerHeight
-      /* 鼓起点在条的上沿、中左段 —— 刻意避开封面那一列（bl+~50），
-         否则泡看起来像"封面被提了起来"，会和封面扯上关系。 */
-      const seedCX = geo.bl + 66
-      const g1 = smooth(0.04, 0.20, tv)    // 根：条上沿长出一小块，只突出上半截
-      const g2 = smooth(0.20, 0.40, tv)    // 头：从根上冒出来，只抬 16 —— 泡底正好贴在条顶
-      const g3 = smooth(0.40, 0.46, tv)    // 定型：再抬一点就停住，为收腰留出静止段
-      const g4 = smooth(0.62, 0.86, tv)    // 断开 + 飞行长大（推迟到收腰收完才起飞）
-      const g5 = smooth(0.82, 1.0, tv)     // 展开铺满整页
+    const frameOf = (tv) => shapeFrame({
+      t: tv,
+      geo,
+      sheetRect: tv >= STAGE.PANEL_FROM_SHEET && sheetRef.current ? sheetRef.current.getBoundingClientRect() : null,
+      W: window.innerWidth,
+      H: window.innerHeight,
+    })
 
-      /* 头的起点就压在条的上沿（bt-10），不高高悬在上方：
-         它一开始要埋在根的里面，两者才会融成"钟形"而不是"圆 + 圆"。
-         之后靠上升拉长，腰自然在根与头之间被抽细 —— 断是抽到极细的结果，不是另做的切换。 */
-      const headStartY = geo.bt - STAGE.HEAD_LIFT
-      const gNeck = smooth(0.46, 0.66, tv) // 收腰段：头缓慢上升 + k 收紧，颈从宽变细
-      /* 最后一层：铺满时中心必须走到 H*0.5。
-         只到 H*0.40 的话，面板底边停在 0.885H，屏幕底露出约 85px 背景，
-         四角圆角就变成"底部两个缺口 + 中间凹进去"。 */
-      const cY = lerpv(lerpv(lerpv(lerpv(lerpv(headStartY, headStartY - 16, g2), headStartY - 26, g3), headStartY - 116, gNeck), H * 0.40, g4), H * 0.5, g5)
-      const cX = lerpv(seedCX, W * 0.5, g4)
-      /* 尺度是这一版的核心：头最宽 52，只有条高（76）的 0.7，条宽的 6%。
-         上一版 150 宽、近百高，一鼓就把条吞了 —— 那就不是"条鼓起来"，是"另贴一块"。 */
-      /* 尺度照你给的图：宽 138（条宽的 15%）、高 104，向上鼓出台沿以上约 100px。
-         位置在条的最左端（bl+66），和你圈的那一处对齐。 */
-      const bw0 = lerpv(lerpv(lerpv(6, 78, g1), 66, g2), 26, g3)
-      const bh0 = lerpv(lerpv(lerpv(6, 92, g1), 90, g2), 82, g3)
-      const pw = lerpv(lerpv(bw0, W * 0.40, g4), W, g5)
-      const ph = lerpv(lerpv(bh0, H * 0.56, g4), H, g5)
-      /* 根：中心压在上沿上，下半截由裁切线切掉，露出来的只有一半高。
-         它存在的唯一意义是给头一个"从条里挤出来"的来源，断开后被切平、看不出来。 */
-      const rootW = lerpv(lerpv(lerpv(50, 132, g1), 96, g2), 0, g4)
-      const rootH = lerpv(lerpv(lerpv(24, 44, g1), 40, g2), 0, g4)
-      const rootR = Math.min(rootW, rootH) * 0.5
-      return {
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
-        t: tv,
-        tau: STAGE.TAU,      // 固定：两形状融合的等值线，抖动会让尺寸跟着呼吸
-        /* σ 从 5 放到 13：σ 决定"两个形状还能隔多远才彻底分开"。
-           5 的时候头离开根十几像素腰就没了，看上去是"断开"而不是"抽细"；
-           13 能把腰拉到四十像素上下、还在慢慢收，那一段才是丝。 */
-        sig: STAGE.SIG,
-        /* 锚点整个埋在上沿以下 40px，被 seal 抹掉，所以看不见。
-           它唯一的作用是留在场里拉住泡 —— 这是脖子的来源。 */
-        /* 锚点缩到 r=10、埋在上沿以下 14px：被 seal 12~26 全抹掉，看不见；
-           但它的场还在，泡离得越远腰越细 —— 那截腰就是脖子。 */
-        /* 条本体重新进场 —— 鼓包和条是同一块料，底边才会无缝连成一片。
-           这正是之前做过、又被"条不能被吞"那句话撤掉的那一版。 */
-        bar: { x: geo.bl, y: geo.bt, w: geo.bw, h: geo.bh, r: geo.R },
-        /* 圆角夹到半宽：泡才会长成视频里那颗竖长椭圆，
-           而不是一块圆角方块；尺寸小于圆角时也不会算坏。 */
-        panel: (() => { const el = sheetRef.current; const rr = (tv >= STAGE.PANEL_FROM_SHEET && el) ? el.getBoundingClientRect() : null; if (rr && rr.width > 120) { return { x: rr.left, y: rr.top, w: rr.width, h: rr.height, r: Math.min(26, Math.min(rr.width, rr.height) * 0.5) } } return { x: cX - pw * 0.5, y: cY - ph * 0.5, w: pw, h: ph, r: Math.min(lerpv(lerpv(34, 30, g2), 26, g5), Math.min(pw, ph) * 0.5) } })(),
-        root: { x: seedCX - rootW * 0.5, y: geo.bt + 2 - rootH * 0.5, w: rootW, h: rootH, r: rootR },
-        baseY: geo.bt,
-        strength: 12,
-        chroma: 0.12,
-        /* k 是唯一驱动"鼓起→拉丝→断开"的量：
-           44 = 与条完全融成一块（条的上沿被平滑抬起）；9 = 收出腰；→0 = 自己断。
-           不再用透明度做渐显 —— 渐显就是"凭空出现"，这里改成形状从零长起来。 */
-        /* k 只在最后那一段（0.40→0.50）收。
-           提前收的话，头还没离开条就先断，腰根本没长出来 —— 刚才 0.40 帧就是这样：
-           泡已经浮在条上方、中间没有丝，因为 k=26 < 两者间距 38。
-           让 k 全程保持 44，等头抬到 100px 外才收，腰才有时间被拉细。 */
-        /* 收腰单独占一段：0.46→0.66 头只缓慢上升、k 一路收到 0。
-           头升得比 k 收得慢，泡才不是"整块变窄"，而是被拉出一条越来越细的颈。 */
-        k: lerpv(STAGE.K_WELD, STAGE.K_GONE, gNeck),
-        fade: 1,
-      }
-    }
     const paint = (tv) => {
       applyStageFrame(els, tv, geo)
       /* __stageGLOnly：判读模式。把 sheet 与 path 版那条条一起藏起来，
