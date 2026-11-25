@@ -7,6 +7,13 @@ const FILES = ['src/styles.css', 'src/ui-v2.css', 'src/ui-liquid.css', 'src/desi
 
 function stripComments(s) { return s.replace(/\/\*[\s\S]*?\*\//g, '') }
 
+/* 后写的声明能不能赢过先写的：两边都 !important 或都不重要时才按先后；先写重要、后写不重要则先写仍赢 */
+function beatsImportance(earlyVal, lateVal) {
+  const early = /!important/.test(earlyVal)
+  const late = /!important/.test(lateVal)
+  return early === late ? true : late
+}
+
 /* 按顶层逗号切选择器列表：:is(a, b) / [attr=a,b] 里的逗号不算分隔符 */
 function splitSel(head) {
   const out = []
@@ -22,8 +29,7 @@ function splitSel(head) {
   return out
 }
 
-function parseRules(text, ctx = '') {
-  const out = []
+function parseRules(text, ctx = '') {  const out = []
   let i = 0
   const s = stripComments(text)
   while (i < s.length) {
@@ -82,15 +88,24 @@ for (const [sel, rules] of bySel) {
       covered.add(k)
     }
   }
-  // 逐条判断：某条规则的所有属性都被「它之后」的同选择器规则同值覆盖 => 死规则
+  // 逐条判断：某条规则的所有属性都被「它之后」的同选择器规则覆盖 => 死规则
+  // 判定按**属性名**是否被后面写过，不看值：后面写了同一个属性，值不同也照样赢（后写优先）。
+  // 值不同只是"曾经有别的心思"，仍然算死，所以单独列出来供人核对。
   for (let idx = 0; idx < rules.length - 1; idx++) {
     const r = rules[idx]
     const after = rules.slice(idx + 1)
     const keys = Object.keys(r.decls)
-    const same = keys.filter(k => after.some(a => a.decls[k] === r.decls[k]))
-    const missing = keys.filter(k => !after.some(a => a.decls[k] === r.decls[k]))
-    if (keys.length && missing.length === 0) { dead++; report.push(['DEAD  ', r.file + '  ' + sel, keys.join(',')]) }
-    else if (same.length > keys.length * 0.6) { partial++; report.push(['PARTIAL', r.file + '  ' + sel, '被覆盖: ' + same.join(',') + ' | 独有: ' + missing.join(',')]) }
+    const covered = keys.filter(k => after.some(a => k in a.decls && beatsImportance(r.decls[k], a.decls[k])))
+    const sameValue = keys.filter(k => after.some(a => a.decls[k] === r.decls[k]))
+    const diffValue = covered.filter(k => !sameValue.includes(k))
+    const missing = keys.filter(k => !covered.includes(k))
+    if (keys.length && missing.length === 0) {
+      dead++
+      report.push(['DEAD  ', r.file + '  ' + sel, keys.join(',') + (diffValue.length ? '（其中值已不同的: ' + diffValue.join(',') + '）' : '')])
+    } else if (covered.length > keys.length * 0.6) {
+      partial++
+      report.push(['PARTIAL', r.file + '  ' + sel, '被覆盖: ' + covered.join(',') + ' | 独有: ' + missing.join(',')])
+    }
   }
 }
 
