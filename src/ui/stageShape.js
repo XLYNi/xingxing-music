@@ -51,5 +51,8 @@ export function shapeFrame({ t: tv, geo, sheetRect = null, W, H }) {
     chroma: 0.12,
     k: lerpv(STAGE.K_WELD, STAGE.K_GONE, gNeck),
     fade: 1,
+    /* 条本体交给 DOM：料的 alpha 在条上沿以下切掉，按钮和封面才不会消失。
+       面板铺到一定宽度以后（开始盖整屏）这个切口自动放开，交给 sheet 淡入接。 */
+    clipBar: 1 - smooth(320, 620, pw),
   }
 }

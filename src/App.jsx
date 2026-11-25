@@ -1481,10 +1481,12 @@ export default function App() {
              藏掉条就等于连内容一起藏了 —— 那就又变成"另一块新玻璃"。 */
           /* 底图只留壁纸：抓之前把条藏起来，泡里就不会映出条自己的封面和歌名 */
           const pbCap = document.querySelector('.playerbar')
-          if (pbCap) { pbCap.style.visibility = 'hidden'; window.__stageBarHidden = true }
+          /* 探针开关：__stageBgWithBar = true 时底图连条一起抓，用来对照"泡里有没有内容" */
+          const withBar = import.meta.env.DEV && window.__stageBgWithBar === true
+          if (pbCap && !withBar) { pbCap.style.visibility = 'hidden'; window.__stageBarHidden = true }
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
           const url = await window.electronAPI.captureStage().catch(() => null)
-          if (pbCap) { pbCap.style.visibility = ''; window.__stageBarHidden = false }
+          if (pbCap && !withBar) { pbCap.style.visibility = ''; window.__stageBarHidden = false }
             if (!url) return
             img = new Image()
             img.src = url

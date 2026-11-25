@@ -34,6 +34,7 @@ uniform sampler2D uBg;
 uniform float uDebugPhi;   // >0.5 时直接把 φ 当灰度输出，用来判读场值
 uniform float uBgBlur;     // 底图采样的 uv 半径：把抓来的整窗糊成色块
 uniform float uFade;       // 鼓包的整体显隐：0 = 一点都看不见（条还是原样）
+uniform float uClipBar;    // 1 = 条上沿以下不画（条本体与按钮留给 DOM）
 uniform float uBaseY;      // 容器（播放条）上沿的 y：脖子从这条边埋进去，埋进去的部分不显示
 uniform float uCutY;       // 同一条边，用作裁切线：泡埋在条里的下半截不画
 
@@ -105,6 +106,11 @@ float neckField(vec2 p){
      k 大 = 融成一整块（鼓起）；k 中 = 收腰（拉丝）；k→0 = 各是各的（断开）。
      这一个数在时间上的下降，就是整段动画，不需要另做"断开"。 */
   float k = max(uK, 1e-3);
+  /* 融合半径只在鼓包那一段生效：不加横向衰减的话，k=96 会把整条上沿一起吹起来，
+     读数变成"整条控制栏被拉伸"。这里按离泡心的横向距离衰减，条本体一寸不动。 */
+  float cx = uRoot.x + uRoot.w * 0.5;
+  float wx = exp(-pow((p.x - cx) / 150.0, 2.0));
+  k *= wx;
   float h = clamp(0.5 + 0.5 * (sd.y - sd.x) / k, 0.0, 1.0);
   /* smin 会顺带把整块都"吹胀" k/4 —— 那样条本身会整体变胖、位置往上飘，
      看起来像"整条被换掉"。减去 k/4 抵消这个膨胀：条留在原位一寸不动，
@@ -134,6 +140,11 @@ void main(){
   /* 条进场后不再需要"只露上沿以上"的裁切线：整块料一起画，条的轮廓由它自己的 SDF 给出。 */
   float seal = 1.0;
   float inside = smoothstep(uTau - 0.012, uTau + 0.012, phi) * uFade * seal;
+  /* 条本体不参与成像：料只画在条上沿以上。
+     之前整条都画，等于用一层没有内容的料盖住真实播放条 ——
+     按钮、封面、歌名全被盖掉，读数就是"控制栏被拉伸了、按钮不见了"。 */
+  float clip = mix(1.0, step(p.y, uBar.y - 0.5), uClipBar);
+  inside *= clip;
 
   // 折射：只在有背景纹理时生效。位移量按 Φ - τ 的余量给，越靠边越大
   vec3 tint = vec3(0.0);
@@ -188,7 +199,7 @@ void main(){
   float sdUnion = min(sdU.x, sdU.y);
   float ao = (sdUnion > 0.0) ? (1.0 - smoothstep(0.0, 9.0, sdUnion)) : 0.0;
   vec3  aoCol = vec3(0.227, 0.196, 0.290);
-  float aoA = ao * 0.30 * uFade;
+  float aoA = ao * 0.30 * uFade * clip;
 
   vec3 col = mix(vec3(0.0), face, inside);
   float a = inside;
@@ -290,6 +301,7 @@ export function createStageField(canvas) {
     gl.uniform1f(U.uBaseY, frame.baseY == null ? 0 : frame.baseY)
     gl.uniform1f(U.uCutY, frame.baseY == null ? 0 : frame.baseY)
     gl.uniform1f(gl.getUniformLocation(prog, 'uBgBlur'), frame.bgBlur || 0.0018)
+    gl.uniform1f(gl.getUniformLocation(prog, 'uClipBar'), frame.clipBar == null ? 0 : frame.clipBar)
     gl.uniform1f(gl.getUniformLocation(prog, 'uDebugPhi'), (import.meta.env.DEV && window.__stagePhiDebug === true) ? 1 : 0)
     gl.uniform1f(U.uHasBg, hasBg ? 1 : 0)
     if (hasBg) {
