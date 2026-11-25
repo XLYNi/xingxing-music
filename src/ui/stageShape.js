@@ -20,11 +20,11 @@ export function shapeFrame({ t: tv, geo, sheetRect = null, W, H }) {
   const g5 = smooth(0.82, 1.0, tv)     // 展开铺满整页
 
   const headStartY = geo.bt - STAGE.HEAD_LIFT
-  const gNeck = smooth(0.46, 0.66, tv) // 收腰：头缓慢上升 + k 收紧
+  const gNeck = smooth(0.46, 0.60, tv) // 收腰：头缓慢上升 + k 收紧（提前收完，细颈要出现在断开之前）
   const cY = lerpv(lerpv(lerpv(lerpv(lerpv(headStartY, headStartY - 16, g2), headStartY - 26, g3), headStartY - 116, gNeck), H * 0.40, g4), H * 0.5, g5)
   const cX = lerpv(seedCX, W * 0.5, g4)
 
-  const bw0 = lerpv(lerpv(lerpv(6, 78, g1), 66, g2), 26, g3)
+  const bw0 = lerpv(lerpv(lerpv(6, 78, g1), 66, g2), 72, g3)
   const bh0 = lerpv(lerpv(lerpv(6, 92, g1), 90, g2), 82, g3)
   const pw = lerpv(lerpv(bw0, W * 0.40, g4), W, g5)
   const ph = lerpv(lerpv(bh0, H * 0.56, g4), H, g5)
@@ -48,6 +48,7 @@ export function shapeFrame({ t: tv, geo, sheetRect = null, W, H }) {
     root: { x: seedCX - rootW * 0.5, y: geo.bt + 2 - rootH * 0.5, w: rootW, h: rootH, r: rootR },
     baseY: geo.bt,
     strength: 12,
+    bgBlur: 0.0042,
     chroma: 0.12,
     k: lerpv(STAGE.K_WELD, STAGE.K_GONE, gNeck),
     fade: 1,
