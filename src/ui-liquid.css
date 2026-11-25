@@ -1002,8 +1002,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{ bac
    这里原本有一段"深墨玻璃"版本（渐变底 + 白字 + 内侧高光），
    已被文末「主按钮：全部收成透明描边」那一段完整覆盖（用户样板是「添加文件夹」：
    无填充、细描边、墨色字），连同它的 :hover / :disabled 一起删掉了。
-   只留下面这条图标描边色。 */
-.soft-btn.primary .ic{ stroke: currentColor; }
+   图标描边色也统一到文件后面「主按钮」那一段（.soft-btn.primary .ic, .login-btn .ic）。 */
 
 /* 场景卡上的"试听"角标：橙圆点换深墨小片 */
 .scenario-preview-tag{

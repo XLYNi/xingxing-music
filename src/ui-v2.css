@@ -374,10 +374,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
   color: #fff;
   box-shadow: var(--e-1);
 }
-.soft-btn.primary:hover{
-  background: var(--accent-2);
-  color: #fff;
-}
 
 /* Ghost：无边框，仅文字 */
 .soft-btn.ghost{
@@ -491,7 +487,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover{ filter: n
 .scenario-text p{ color: var(--muted); font-size: var(--t-sm); }
 .scenario-song{ color: var(--text); font-size: var(--t-sm); }
 .scenario-src{ color: var(--accent); font-size: var(--t-cap); }
-.scenario-src-idle{ color: var(--muted); }
 .scenario-play{
   width: 40px; height: 40px;
   background: var(--accent);
