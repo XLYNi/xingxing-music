@@ -50,6 +50,38 @@ node tools/probe/smoke-ps.mjs     # 播放设置弹层：开 → Esc 关 → 再
 
 这三个只做无破坏操作：不删歌单、不删文件、不退出登录。
 
+## 时序：钉帧 vs 真实连拍
+
+```powershell
+node tools/probe/cap4.mjs '0.62,0.7,0.85,0.95'   # 钉帧：直接调 window.__stagePaint(t)
+node tools/probe/live-burst.mjs                   # 真实点封面后连拍 26 帧到 _probe/live/
+```
+
+两者验的东西不一样：钉帧只驱动自定义 `paint`（GL 那条时间轴），CSS 过渡（sheet 透明度、内容模糊）不会跟着走，
+所以钉帧只能验形状与几何，**不能**用它判断 sheet 该多透。真实连拍才是用户看到的时序。
+
+## 图层定位：这团东西到底是谁画的
+
+```powershell
+node tools/probe/gl-toggle.mjs       # 隐藏 z 极大的 GL 画布，看剩下的东西还在不在
+node tools/probe/shadow-toggle.mjs   # 隐藏 .stage-shadow（整屏投影 SVG）
+node tools/probe/hide-tour.mjs       # 逐层 hide .stage-sheet / .stage / .stage-blob / .stage-bar-rim
+node tools/probe/blob-bisect.mjs     # 对候选节点逐个 visibility:hidden，量区域平均亮度
+node tools/probe/backdrop-toggle.mjs # 关键一招：把 sheet 背景改纯白 / 关掉 backdrop-filter
+```
+
+`backdrop-toggle.mjs` 是判「污迹是不是这层玻璃自己采样出来的」最省事的一招：把 `backgroundColor` 换成纯白后污迹消失，
+就说明它来自 `backdrop-filter` 采到的**下层内容**，不是多出来的图层 —— 别再继续找"多余的元素"。
+
+## 材质参数与性能
+
+```powershell
+node tools/probe/bf-perf.mjs         # 换不同 backdrop-filter 半径，量转场期间 rAF 帧间隔
+```
+
+实测结论：整屏 `backdrop-filter` 半径从 26px 加到 56px，转场帧间隔 avg/p95 都是 14.4ms 不变
+（Chromium 会先降采样再模糊），所以"加大扩散半径"在这个项目里是零代价的调参手段。
+
 ## 已知坑
 
 - 探针按文字定位侧栏项（`.side-nav .nav-item`），别用坐标——播放条坐标会落到歌单行上把播放切歌。
@@ -57,3 +89,7 @@ node tools/probe/smoke-ps.mjs     # 播放设置弹层：开 → Esc 关 → 再
 - 钉帧（驱动自定义 `paint`）只重绘 GL，CSS 过渡不会走完；钉帧截图里看到的半透明 sheet 是假象。
 - 抓底图是异步的，必须轮询 `window.__stageGL.bg === true` 再钉帧。
 - CSS 热更新后的 1~2 秒里有过渡动画在跑（`box-shadow`、`grid` 列宽都会动），这时拍的快照会带假差异；脚本默认等 4.2 秒，跨版本比对照样建议手拍两次同版本确认本底噪声。
+- `.stage-sheet` 的背景色**是 JS 每帧写进去的**（`src/ui/liquidStage.js` 的 `fillOf` → `els.sheet.style.backgroundColor`），CSS 里那条 `background` 只是首帧兜底。只改 CSS 会发现计算样式没变——要改得改 `fillOf`。
+- 改 `data-theme` 属性不等于切了深色主题：`--surface` 之类会在下一帧被 JS 覆写；要看深色就用应用自己的主题开关。同理，探针里对元素写 inline style 时，先确认它不会被 JS 每帧覆盖（sheet 的 `backgroundColor` 就会被覆盖，必须用 `!important` 的注入样式或直接改代码）。
+- `s7-netease` 同版本连拍的 MAE 本底就有 2~4（远端封面异步换图），别把它当回归信号。
+- 想量某块区域的亮度，PowerShell 里 `System.Drawing` + `Bitmap.GetPixel` 就够；注意截图是 1670×1127 设备像素、CSS 视口是 1113×751（dpr 1.5），换算错了会量到别的地方。
