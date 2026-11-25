@@ -189,6 +189,11 @@ void main(){
 
   // 边缘光：落在 Φ == τ 那一圈，按法线朝光方向加权
   float rimD = exp(-abs(phi - uTau) / 0.030) * inside;
+  /* 边光只属于泡/球/面板自己的轮廓：条的 SDF 在上沿也会给出一圈 φ==τ，
+     不遮掉就成了一条横贯整宽的亮线 —— 那正是"多出的一根边"。 */
+  vec2 dp = (p - (uPanel.xy + uPanel.zw * 0.5)) / max(uPanel.zw * 0.5, vec2(20.0));
+  float rimMask = 1.0 - smoothstep(1.0, 1.30, max(abs(dp.x), abs(dp.y)));
+  rimD *= rimMask;
   float lit = clamp(0.5 + 0.5 * dot(n, normalize(vec2(-0.72, -0.69))), 0.0, 1.0);
   float rim = rimD * (0.26 + 1.10 * lit);
 
@@ -200,6 +205,7 @@ void main(){
   float ao = (sdUnion > 0.0) ? (1.0 - smoothstep(0.0, 9.0, sdUnion)) : 0.0;
   vec3  aoCol = vec3(0.227, 0.196, 0.290);
   float aoA = ao * 0.30 * uFade * clip;
+  aoA *= 1.0 - smoothstep(1.0, 1.45, max(abs((p.x - (uPanel.x + uPanel.z * 0.5)) / max(uPanel.z * 0.5, 20.0)), abs((p.y - (uPanel.y + uPanel.w * 0.5)) / max(uPanel.w * 0.5, 20.0))));
 
   vec3 col = mix(vec3(0.0), face, inside);
   float a = inside;
