@@ -1,0 +1,2408 @@
+/* ============================================================
+   液态玻璃（v3 覆盖层）
+   在 ui-v2.css 之后加载：把 v2 的"磨砂玻璃"换成真实折射玻璃。
+
+   实现事实（2026-11-25 纠偏；旧注释写的是阶段 1 方案，已不成立）：
+   · 面板**就是** backdrop-filter: [blur(Npx) url(#lgfN)]，不是 WebGL 画布；
+     glass.js 只有壁纸 shader（WALL_FS），没有面板 shader；
+   · Glass.jsx 只是 applyGlass 的挂载壳（19 行），材质全部在 ui/glassSurface.js；
+   · 圆角外的裁剪由"边框形状"决定（border-radius；连续曲率走 corner-shape）。
+   ============================================================ */
+
+/* ---------------------------------------------- 壁纸层 */
+.wall-canvas{
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+/* CSS 那套壁纸（渐变 / 两团白光斑 / 噪点层）全部让位给 shader，避免双重曝光 */
+.app .bg-texture, .app::before, .app::after{ display: none; }
+
+/* 内容层要压在壁纸画布之上 */
+.titlebar{ position: relative; z-index: 3; }
+.body{ position: relative; z-index: 2; }
+
+/* ---------------------------------------------- 面板
+   内容区不在这组里：它直接铺在壁纸上，不该有描边和投影（见下方 .content） */
+.side-nav, .playerbar{
+  position: relative;
+  isolation: isolate;           /* 让 z-index:-1 的画布落在面板背景之上、内容之下 */
+  background: transparent;
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  /* 玻璃板要"浮"在壁纸上：外投影由 CSS 画（shader 只能在形状内部作画） */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .40), 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
+}
+:is([data-theme="dark"], [data-ink="light"]) .side-nav, :is([data-theme="dark"], [data-ink="light"]) .playerbar{
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 18px 44px -16px rgba(58, 50, 74, .22);
+}
+
+/* 播放条原本靠 left:50% + translateX(-50%) 居中；只要祖先带 transform，
+   它内部的 position:fixed 玻璃层就会以它为包含块 → 玻璃整体错位。
+   改成左右贴边 + margin 自动居中，几何完全等价，但没有 transform。
+   这五条已经并进下面「胶囊岛」那处 .playerbar（含 left/right/margin/transform:none），
+   这里不再重复声明。 */
+
+/* ---------------------------------------------- 内容区：不再是一张浮起来的白卡
+   直接把页面内容铺在壁纸上（类似 Apple Music 的 full-bleed 内容 + 悬浮控件），
+   只有侧栏和播放条保留玻璃面板。 */
+.content{
+  position: relative;
+  isolation: isolate;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+  /* 内容区不参与玻璃：一不许描边投影，二不许模糊（ui-v2 里那条 backdrop blur 要压掉） */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* 内容贴在壁纸上后，页头分隔线要更淡，否则像卡片的边 */
+.content .content-head{ border-bottom-color: rgba(44, 44, 58, .08); }
+
+/* ---------------------------------------------- 侧栏液态胶囊指示器
+   胶囊由 NavLiquid 用弹簧驱动（位置/尺寸每帧写内联样式），
+   CSS 只管"材质"和按下/回弹这类瞬间形变。 */
+.nav-liquid{
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.nav-pill{
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
+  will-change: transform, width, height;
+}
+/* ------------------------------------------------- 连续曲率（corner-shape）
+   V5「弹窗是 squircle」、V2「80→500 的形变在角上不是圆的」。
+   Chromium 150 原生支持（_probe/corner-shape 实测：CSS.supports 全 true，
+   getComputedStyle 读得回，且 backdrop-filter 跟随 corner-shape 裁剪 ——
+   没有"外轮廓 squircle + 内部圆弧裁边"那第二道梯度）。
+   只改角的曲线，不动 border-radius 的半径语义：半径仍是 14px，角从圆弧变连续曲率。
+   与 glassSurface 的 SDF 幂同源：squircle ≈ superellipse(3)（沿 45° 截面差 3.12%），
+   所以 shapeSDF 里 SQUIRCLE_K = 3 —— 不是 4，"iOS 就是 k4"是把两种曲线当成一种。
+   胶囊（radius ≥ 短边一半）不列：四角已两两相切，再抬指数会鼓出轮廓。
+   .playerbar 高 76 / r38 就是胶囊，故不在名单里。 */
+.side-nav,
+.ctx-menu,
+.player-settings-pop,
+.nav-pill-face,
+.seg-liquid-face {
+  corner-shape: squircle;
+}
+
+.nav-pill-face{
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  position: relative;
+  overflow: hidden;
+  /* HIG：栏体半透明、选中项是"玻璃上的着色胶囊"。
+     原先 90%+ 的白接近实心白板，会在透明栏体上跳出来；
+     降到 70% 档，保留清晰度，同时让胶囊与栏体同属一块玻璃。 */
+  background:
+    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .82), rgba(255, 255, 255, .72) 55%, rgba(252, 250, 255, .66));
+  border: 1px solid rgba(255, 255, 255, .58);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(255, 255, 255, .45),
+    0 8px 18px -10px rgba(46, 30, 74, .30),
+    0 1px 2px rgba(46, 30, 74, .08);
+  filter: brightness(1);
+  transform: scale(1);
+  transform-origin: 50% 50%;
+  transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
+}
+:is([data-theme="dark"], [data-ink="light"]) .nav-pill-face{
+  background:
+    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .34), rgba(255, 255, 255, .22) 55%, rgba(255, 255, 255, .16));
+  border-color: rgba(255, 255, 255, .22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .22),
+    inset 0 0 16px rgba(255, 255, 255, .06),
+    0 10px 22px -12px rgba(0, 0, 0, .70);
+}
+/* 按下：只有形变——纵向收、横向涨，像按在果冻上；不叠任何阴影或压暗 */
+.nav-pill-face.is-press{
+  transform: scale(1.08, .80);
+  transition-duration: .085s;
+  transition-timing-function: cubic-bezier(.2, .9, .3, 1);
+}
+/* 长按拖动中：微微压扁表示"捏住了"，位置由 JS 跟手 */
+.nav-pill-face.is-drag{
+  transform: scale(1.02, .96);
+  transition-duration: .1s;
+}
+.side-nav.is-pill-drag{ cursor: grabbing; }
+.side-nav.is-pill-drag .nav-item{ cursor: grabbing; }
+/* 松开：先过冲再落回 */
+.nav-pill-face.is-rebound{ animation: nav-pill-rebound .55s cubic-bezier(.33, 0, .25, 1); }
+@keyframes nav-pill-rebound {
+  0% { transform: translateY(0) scale(1.08, .78); }
+  18% { transform: translateY(-2px) scale(.93, 1.2); }
+  60% { transform: translateY(0) scale(1.03, .955); }
+  82% { transform: scale(.997, 1.008); }
+  100% { transform: none; }
+}
+
+/* 胶囊存在时，导航项自己不再画底色（否则会和胶囊叠成两层） */
+.side-nav .nav-item:hover, .side-nav .nav-item.active{
+  background: transparent;
+  box-shadow: none;
+}
+.side-nav .nav-item.active:hover{ background: transparent; }
+
+/* 玻璃画布：fixed 定位，位置尺寸由 JS 按宿主面板的 rect 写内联样式 */
+.glass-layer{
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  contain: strict;
+}
+.glass-canvas{ display: block; width: 100%; height: 100%; }
+
+/* WebGL 不可用时退回磨砂玻璃，至少不是一层面粉 */
+.side-nav:has(.glass-layer[data-glass="failed"]), .content:has(.glass-layer[data-glass="failed"]), .playerbar:has(.glass-layer[data-glass="failed"]){
+  background: rgba(var(--surface), .55);
+  border-color: var(--g-stroke);
+  -webkit-backdrop-filter: var(--g1-blur);
+  backdrop-filter: var(--g1-blur);
+}
+
+/* ---------------------------------------------- 按下/松开：只有形变
+   不叠柔光、不叠高光扫过、不加阴影——按下去看到的就是胶囊被压扁，
+   松开走一次过冲回弹。 */
+
+/* ---------------------------------------------- HIG 对齐：栏内不画"卡片"
+   · 选中项 = 唯一的不透明胶囊；未选中项完全透明，没有边框、没有底色
+   · 强调色只用在选中项的图标与文字上，不再整块填渐变（那会造成"两个选中"） */
+/* 批 4.2：侧栏的唯一几何定义处。width / gap / flex 容器 / 滚动
+   从 styles.css 的旧块并过来；padding 用这里的最终值。 */
+.side-nav{
+  width: 212px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 10px 6px;
+  border-radius: var(--r-md);
+  /* 1px 边框只上色不改尺寸：颜色由上面的 .side-nav, .playerbar 段置为 transparent */
+  border: 1px solid transparent;
+}
+
+.side-nav .nav-group{ margin-bottom: 4px; }
+.side-nav .nav-group-label{
+  font-size: calc(10.5px * var(--fs, 1));
+  letter-spacing: .6px;
+  color: #8d8d99;
+  padding: 1px 10px 3px;
+}
+.side-nav .nav-item{
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: calc(12.5px * var(--fs, 1));
+  color: #4e4e5a;
+  transition: color var(--ios-dur-hover) var(--ios-ease-out);
+}
+.side-nav .nav-item.active{ font-weight: 600; }
+/* 平台入口的"已登录"小点：从会发光的绿点收成安静的状态点（HIG 的红色徽标只留给未读计数） */
+.side-nav .nav-dot{
+  width: 5px;
+  height: 5px;
+  background: rgba(92, 168, 120, .52);
+  box-shadow: none;
+}
+:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-stage{ color: rgba(255, 255, 255, .62); }
+:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-item{ color: rgba(255, 255, 255, .66); }
+
+/* 底部状态区：toast / 播放错误 / 快捷键提示共用一条，压到两行内，
+   避免把 12 行导航挤出侧栏（原样式 52px 会把「快捷键」挤出可视区） */
+.side-nav .nav-foot{
+  padding: 7px 6px 0;
+  gap: 1px;
+  font-size: calc(9px * var(--fs, 1));
+  line-height: 1.35;
+  letter-spacing: -.1px;
+}
+.side-nav .nav-foot span{ white-space: nowrap; }
+
+/* ---------------------------------------------- 搜索进栏（HIG：搜索是栏里的条目） */
+.side-nav .nav-search{
+  position: static;
+  left: auto;
+  transform: none;
+  width: 100%;
+  height: 32px;
+  margin: 2px 0 8px;
+  padding: 0 4px 0 10px;
+  gap: 7px;
+}
+
+/* ---------------------------------------------- 内容滚动时的"栏体收拢"
+   不下隐藏，只做物理上的下压 + 亮度收敛；用 margin 而不是 transform，
+   因为 transform 会成为内部 fixed 玻璃层的包含块，导致画布错位 */
+.side-nav{
+  transition: margin-top .3s cubic-bezier(.32, .88, .3, 1);
+}
+/* 注意：不能在这里用 filter / transform —— 它们会让面板变成 fixed 子元素的
+   包含块，内嵌的玻璃画布会整体错位（实测偏了 59px）。只动 margin 与内容透明度 */
+.side-nav.is-lifted{
+  margin-top: 4px;
+}
+.side-nav.is-lifted .nav-item{ opacity: .95; }
+.side-nav.is-lifted .nav-search{ opacity: .94; }
+
+/* 焦点要可见，但不再用品牌橙——玻璃上的焦点只用"玻璃自己变亮"来表示：
+   描边收成白色极细边，图标保持中性灰，输入框不带任何色相 */
+.side-nav .nav-search:has(input:focus-visible){
+  outline: 1.5px solid rgba(255, 255, 255, .72);
+  outline-offset: 1px;
+  border-radius: 999px;
+}
+/* 输入框行高只有 15px，闪烁的插入符跟着变矮；把行高抬到 20px，光标是正常高度，
+   文字仍垂直居中在 32px 的槽里 */
+.side-nav .nav-search input{
+  line-height: 8px;
+  height: 20px;
+  padding: 0;
+}
+.side-nav .nav-search input:focus-visible{ outline: none; }
+.side-nav .nav-search:focus-within, .side-nav .nav-search.search-active{
+  border-color: rgba(255, 255, 255, .78);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(90, 75, 110, .08);
+}
+.side-nav .nav-search:focus-within .gs-icon{ stroke: #8a8a98; }
+
+/* 胶囊停在悬停项上时，原选中项退回普通态（避免"两个选中"同时存在） */
+.side-nav.nav-hover .nav-item.active{ color: #4e4e5a; font-weight: 500; }
+.side-nav.nav-hover .nav-item.active .ic{ fill: none; stroke-width: 1.7; }
+
+/* ---------------------------------------------- 垂直居中
+   原来 .body 是 padding 14 / 92（底部要让位给悬浮播放条），
+   于是整排在窗口里贴顶：上边距 12px、下边距 80px，看上去偏上。
+   把留白调成"上 ≈ 下"：顶部按视口高度取 6.5vh（728 高时 ≈47px），
+   底部固定 58px（正好让开播放条，播放条底边到窗口还有 12px）。
+   两块面板（侧栏 / 内容）同高、同留白，所以顶边依然对齐。 */
+.body{
+  padding-top: clamp(14px, 6.25vh, 46px);
+  padding-bottom: 10px;
+}
+
+/* 顶部那条空白带（标题栏 42 下面 46 的空隙）整块收掉：面板上移到 16，
+   标题区自己的上内边距也从 20 收到 16，标题不再悬空。
+   侧栏与内容卡顶边依然对齐，播放岛位置不动。 */
+.body{ padding-top: 16px; }
+/* 内容区那张卡已经拆掉了，页头不再需要"卡内边距"这一层：
+   `.body` 的 16 是给侧栏那块玻璃面板的留白（面板要靠它离标题栏），
+   内容既然直接铺在壁纸上，就再往上抬到 `.body` 的顶边 —— 标题的顶线与
+   侧栏面板的顶边齐平，中间那条空白带整块消失。
+   往下沿不跟着抬：页头底下的分隔线、列表首行位置相对不变，只是整体上移 16。 */
+.content .content-head{ padding-top: 0; }
+
+/* ---------------------------------------------- 列表的"还有更多"提示
+   面板底部会把滚到一半的行硬切一刀，看上去像"只显示到这里"。
+   给滚动区加 12px 顶部 / 16px 底部的渐隐遮罩：内容在视口边缘淡出，
+   滚到底时最后一行正好落在渐隐区之外（列表本身有 16px 内边距），不会变灰。
+   再把滚动条做成常显的细条，让人一眼看出还能继续滚。 */
+.content .track-list, .content .queue-list, .content .lx-home, .content .discover-area{
+  padding-bottom: 30px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
+}
+
+.content .track-list::-webkit-scrollbar, .content .queue-list::-webkit-scrollbar, .content .lx-home::-webkit-scrollbar, .content .discover-area::-webkit-scrollbar{ width: 8px; }
+
+.content .track-list::-webkit-scrollbar-track, .content .queue-list::-webkit-scrollbar-track, .content .lx-home::-webkit-scrollbar-track, .content .discover-area::-webkit-scrollbar-track{ background: transparent; }
+
+.content .track-list::-webkit-scrollbar-thumb, .content .queue-list::-webkit-scrollbar-thumb, .content .lx-home::-webkit-scrollbar-thumb, .content .discover-area::-webkit-scrollbar-thumb{
+  background: rgba(88, 78, 108, .26);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 6px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .content .track-list::-webkit-scrollbar-thumb, .content .queue-list::-webkit-scrollbar-thumb{
+    background: rgba(255, 255, 255, .22);
+    background-clip: padding-box;
+  }
+}
+
+/* ---------------------------------------------- 内容显示到窗口底部 + 控制栏变悬浮岛
+   1) 播放条原本在 .app 的文档流末尾（靠 bottom:12px 视觉上浮），它把 .body 挤矮了 64px，
+      列表因此停在面板中段。改成脱离文档流，.body 自然长到窗口底部。
+   2) 播放条改成居中的胶囊岛：宽 min(720, 100%-96)、高 60、圆角 30、离底 18。
+   3) 列表底部留出岛的净空，滚到底时最后一行能滚到岛的上方，不被岛压住。 */
+/* 批 4：这里只留"脱离文档流 + 水平居中"的定位。尺寸 / 圆角 / 内边距 / 栅格
+   统一由下面的 v4 块定义（原先两处各写一套、后写的赢，调参时很容易改错地方）。 */
+.playerbar{
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  transform: none;
+}
+
+.content .track-list, .content .queue-list, .content .lx-home, .content .discover-area{
+  padding-bottom: 96px;
+}
+
+/* 侧栏是"居中浮卡"：只有内容列铺到窗口底部。
+   卡片不拉伸（height:auto），在 .body 的纵向空间里居中；
+   底部再让出 68px 给悬浮播放岛（岛顶 653），所以居中点落在"标题栏下沿 → 岛顶"这一段的正中。
+   同时显式把纵向 margin 归零——切到「正在播放」时它曾莫名多出 4px 上边距，卡片整体会往下跳一下。 */
+.side-nav{
+  align-self: center;
+  height: auto;
+  max-height: 100%;
+  margin-top: 0;
+  margin-bottom: 68px;
+}
+
+/* ---------------------------------------------- 设置页
+   直接对齐「账号」页的卡片节奏（那里是这套 UI 里唯一的"卡片列表"样板）：
+   容器 16/22、卡片 gap 10、卡片 padding 14/16、圆角 12、同一套玻璃基色与投影。
+   文字落在 258+16=274、卡片盒落在 258，与账号页逐像素同源。 */
+.settings-list{
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 16px 22px;
+}
+.set-row{
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-hi), 0 3px 12px rgba(70, 60, 90, .06);
+}
+.set-label{ display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.set-label span{ font-size: calc(13px * var(--fs, 1)); color: var(--text); line-height: 1.3; }
+.set-label em{ font-style: normal; font-size: calc(11.5px * var(--fs, 1)); color: rgba(58, 50, 74, .72); line-height: 1.3; }
+.set-seg{
+  display: flex; gap: 3px; flex-shrink: 0;
+  padding: 0; border-radius: 9px;
+  /* 不再要灰槽：和侧栏一样，胶囊直接浮在这张卡上 */
+  background: transparent;
+}
+.set-seg button{
+  height: 20px; padding: 0 11px; border-radius: 9px;
+  border: none; background: transparent; cursor: pointer;
+  font-size: calc(11.5px * var(--fs, 1));
+  color: #67616f;
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
+}
+.set-seg button:hover{ color: var(--text); background: rgba(255, 255, 255, .42); }
+.set-seg button.on{
+  background:
+    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .97), rgba(255, 255, 255, .90) 55%, rgba(252, 250, 255, .86));
+  color: #3b3547;
+  font-weight: 600;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .78),
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(255, 255, 255, .45),
+    0 8px 18px -10px rgba(46, 30, 74, .30),
+    0 1px 2px rgba(46, 30, 74, .08);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .set-label em{ color: rgba(255, 255, 255, .5); }
+html:is([data-theme="dark"], [data-ink="light"]) .set-seg{ background: transparent; }
+html:is([data-theme="dark"], [data-ink="light"]) .set-seg button{ color: rgba(255, 255, 255, .58); }
+html:is([data-theme="dark"], [data-ink="light"]) .set-seg button:hover{ background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .92); }
+html:is([data-theme="dark"], [data-ink="light"]) .set-seg button.on{
+  background: radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .34), rgba(255, 255, 255, .22) 55%, rgba(255, 255, 255, .16));
+  color: rgba(255, 255, 255, .95);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .22),
+    inset 0 1px 0 rgba(255, 255, 255, .22),
+    0 10px 22px -12px rgba(0, 0, 0, .70);
+}
+
+/* ---------------------------------------------- 搜索框"看得见"
+   面板本身是奶白玻璃，搜索框再用白色半透明就等于没有形状。
+   改成玻璃内凹的输入槽：淡灰填充 + 上沿内阴影，图标与占位符压深一档 */
+.side-nav .nav-search{
+  background: rgba(70, 62, 92, .13);
+  border-color: rgba(255, 255, 255, .62);
+  box-shadow: inset 0 2px 5px rgba(60, 50, 84, .10), inset 0 1px 0 rgba(255, 255, 255, .30), 0 1px 0 rgba(255, 255, 255, .50);
+}
+.side-nav .nav-search .gs-icon{ stroke: #6a6a7a; }
+/* 左端已经有一枚放大镜，回车即可提交；右侧那枚提交键在侧栏里是重复的第二个放大镜，隐藏 */
+.side-nav .nav-search .gs-submit{ display: none; }
+.side-nav .nav-search input::placeholder{ color: rgba(58, 50, 74, .58); }
+html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search{
+  background: rgba(255, 255, 255, .09);
+  border-color: rgba(255, 255, 255, .16);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .10);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search .gs-icon, html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search .gs-submit{ stroke: rgba(255, 255, 255, .62); color: rgba(255, 255, 255, .62); }
+html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::placeholder{ color: rgba(255, 255, 255, .45); }
+
+/* ============================================================
+   在线音源的卡片（我的收藏 / 热歌榜 / 猜你喜欢 / 雷达推荐 …）
+
+   规则：
+   1. 一套卡，不再一张一个颜色 —— 原先 7 种 tone 色雾（粉、绿、紫、蓝）
+      被全部关掉，卡片统一奶白玻璃，色彩只由封面图提供；
+   2. 几何与「账号 / 设置」同一套：容器 16/22、间距 14、卡片圆角 16、
+      内边距 10（封面内嵌 12px 圆角）；
+   3. hover 只提一档亮度和描边，不位移、不发光、不压暗；
+   4. 电台卡的旋转黑胶、"荐/雷"红标、左右贴边箭头全部收掉，
+      上一首 / 下一首改成右上角一对 24px 小键，弱化到需要用才看见。
+   ============================================================ */
+
+.content .discover-area{
+  padding: 16px 22px 28px;
+  gap: 14px;
+}
+.content .discover-area.lx-card-grid{
+  padding: 12px 22px 4px;
+  gap: 12px;
+}
+
+/* ---------- 入口卡（我的收藏 / 热歌榜 / 榜单 / 歌单） */
+.entry-card{
+  padding: 10px 10px 0;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-line);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 10px 26px -14px rgba(52, 40, 78, .22);
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
+}
+.entry-card:hover, .entry-card:focus-visible{
+  transform: none;
+  background: rgba(255, 255, 255, .56);
+  border-color: rgba(255, 255, 255, .74);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 14px 32px -14px rgba(52, 40, 78, .28);
+}
+.entry-cover{
+  height: 168px;
+  min-height: 0;
+  flex: none;
+  border-radius: 12px;
+  background: rgba(88, 74, 112, .065);
+}
+.entry-cover.fav, .entry-cover.hot{ background: rgba(88, 74, 112, .065); }
+.entry-cover > img{ opacity: 1; }
+.entry-cover-icon{ color: rgba(58, 50, 74, .30); filter: none; }
+.entry-cover-icon .ic{ width: 32px; height: 32px; opacity: 1; }
+.lx-card-grid .entry-cover{ height: auto; aspect-ratio: 1 / 1; }
+
+/* 图上的"查看列表"：从黑胶囊改成贴合的奶白小片，不再压暗封面 */
+.entry-open{
+  right: 8px;
+  bottom: 8px;
+  height: 22px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .78);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  backdrop-filter: blur(10px) saturate(1.1);
+  color: rgba(42, 36, 56, .86);
+  box-shadow: 0 2px 8px rgba(50, 40, 70, .14);
+  font-weight: 500;
+}
+.entry-open .ic{ stroke: rgba(42, 36, 56, .86); }
+
+.entry-meta{ padding: 11px 6px 13px; }
+.entry-meta h3{
+  font-size: calc(14px * var(--fs, 1));
+  letter-spacing: -.2px;
+  margin: 0 0 3px;
+}
+.entry-meta span{ font-size: calc(11.5px * var(--fs, 1)); }
+
+/* ---------- 电台卡（猜你喜欢 / 雷达推荐 / 心动 / 漫游 / 推荐流） */
+.scenario-card{
+  padding: 16px 18px 14px;
+  min-height: 204px;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-line);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 10px 26px -14px rgba(52, 40, 78, .22);
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
+}
+.scenario-card:hover{
+  transform: none;
+  background: rgba(255, 255, 255, .56);
+  border-color: rgba(255, 255, 255, .74);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 14px 32px -14px rgba(52, 40, 78, .28);
+}
+/* 顶上那道白色渐隐、以及每张卡各自的色相雾，全部关掉 */
+.scenario-card::before{ display: none; }
+.scenario-card.tone-radio, .scenario-card.tone-heart, .scenario-card.tone-roam, .scenario-card.tone-radar, .scenario-card.tone-qishui, .scenario-card.tone-qishuiscene, .scenario-card.tone-hot, .scenario-card.tone-fav{ --tone: 220 12% 70%; }
+
+/* 黑胶唱片底图去掉：奶白卡上一块旋转的深色圆盘太重 */
+.scenario-vinyl{ display: none; }
+.scenario-art{ width: 96px; height: 96px; }
+.scenario-cover{
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .62);
+  background: rgba(88, 74, 112, .07);
+  box-shadow: 0 5px 12px -11px rgba(50, 40, 70, .26);
+}
+.scenario-cover-ph{
+  background: rgba(88, 74, 112, .07);
+  color: rgba(58, 50, 74, .42);
+  font-size: 22px;
+}
+.scenario-cover-ph .ic{ stroke: currentColor; opacity: 1; }
+.scenario-preview-tag{ display: none; }
+/* 加载态不摆那块空封面，只留文字，卡片高度用 min-height 锁住不跳 */
+.scenario-loading .scenario-art{ display: none; }
+.scenario-loading .scenario-inner{ min-height: 174px; align-items: flex-start; }
+
+.scenario-label{
+  background: none;
+  border: none;
+  padding: 0;
+  color: rgba(52, 46, 68, .52);
+  font-weight: 500;
+  letter-spacing: .04em;
+}
+.scenario-text h3{ font-size: calc(19px * var(--fs, 1)); letter-spacing: -.2px; }
+.scenario-text p{ font-size: calc(11.5px * var(--fs, 1)); }
+/* 播放键改成深色玻璃圆钮：奶白卡上一枚浅色按钮几乎看不见，这里用最深的一档色做唯一实心元素 */
+.scenario-play{
+  width: 36px; height: 30px;
+  border-radius: 50%;
+  background: rgba(46, 38, 60, .84);
+  border: none;
+  color: #fff;
+  box-shadow: 0 3px 8px -5px rgba(40, 30, 60, .26);
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-hover) var(--ios-ease-out);
+}
+.scenario-play:hover{
+  background: rgba(46, 38, 60, .94);
+  transform: scale(1.04);
+}
+.scenario-play .ic{ width: 15px; height: 15px; stroke: currentColor; }
+.scenario-foot{
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, .35);
+}
+.scenario-song{ font-size: calc(11.5px * var(--fs, 1)); }
+.scenario-src, .scenario-src-idle{ font-size: calc(10.5px * var(--fs, 1)); color: var(--muted); }
+
+/* 上一首 / 下一首：挂在封面上的滑轮式小键（22px 圆），平时隐、悬停显 */
+.scenario-art .scenario-nav{
+  position: absolute;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .82);
+  color: rgba(45, 38, 58, .88);
+  box-shadow: 0 2px 8px rgba(40, 30, 60, .18);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ios-dur-hover) var(--ios-ease-out), background-color var(--ios-dur-hover) var(--ios-ease-out);
+}
+.scenario-art .scenario-nav.prev{ left: -9px; right: auto; }.scenario-art .scenario-nav.next{ right: -9px; left: auto; }
+.scenario-card:hover .scenario-art .scenario-nav{ opacity: .96; pointer-events: auto; }
+.scenario-art .scenario-nav:hover{
+  transform: translateY(-50%) scale(1.06);
+  background: rgba(255, 255, 255, .95);
+}
+
+/* ---------------------------------------------- 列表行距
+   行原本是一格挨一格（52 高、0 间距），选中/悬停那条圆角淡色带会和上下行连成一片，
+   读起来像表格而不是一条条曲目。行高 52 → 48、行间留 4，整体节奏仍是 52：
+   滚动位置、行数、列表总高都没变，但每条各自成块；列表顶部与表头线之间也统一成 8。 */
+.content .track-row{
+  height: 48px;
+  border-radius: 10px;
+}
+.content .track-row + .track-row{ margin-top: 4px; }
+.content .track-list{ padding-top: 8px; }
+/* 悬停那条淡色带跟着行变矮，这里把它压得更轻，避免和上面奶白玻璃打架 */
+.content .track-row:hover{ background: rgba(255, 255, 255, .34); }
+/* 原来这里是"淡橙一层"，跟停用强调色口径冲突，改成跟其它行同族的奶白薄底 */
+.content .track-row.active{ background: rgba(255, 255, 255, .52); }
+html:is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{ background: rgba(255, 255, 255, .09); }
+
+
+
+/* ---------------------------------------------- 行内尺寸统一
+   播放队列页原本有一套更紧的行内规则（封面 32、左右内边距 5/12、列间距 10），
+   其他列表是封面 40、左右 10、间距 12 —— 所以队列看着更"密"，别处更"松"，
+   两边节奏虽然都是 52，内部疏密却不一样。这里把队列那套"小封面 + 更松的行内留白"
+   推广到全部歌曲列表：封面 32、左右内边距 5/12、列间距 10。 */
+.content .track-row{
+  padding: 5px 12px;
+  gap: 10px;
+}
+.content .track-row .row-cover, .content .track-row .row-cover-ph{
+  width: 36px;
+  height: 36px;
+}
+
+/* ---------------------------------------------- 侧栏分节标题
+   ui-v2 里 .nav-group-label 被 display:none 关掉了，最初侧栏的「我的音乐 / 在线音源」
+   两级结构跟着消失。这里把它放回来，但只做安静的小字：不加分割线、不加底色，
+   靠字重和灰阶分层，避免侧栏重新变成一列带横线的表格。 */
+.side-nav .nav-group-label{
+  display: block;
+  margin: 9px 0 3px;
+  padding: 0 10px;
+  font-size: calc(10px * var(--fs, 1));
+  font-weight: 500;
+  letter-spacing: .7px;
+  color: rgba(58, 50, 72, .78);
+}
+:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-group-label{ color: rgba(255, 255, 255, .62); }
+/* 拿到标题以后整体长高约 40px，把项内上下留白各收 1px、组间距收 2px 补回来 */
+.side-nav .nav-item{ padding: 6px 10px; }
+.side-nav .nav-group{ margin-bottom: 2px; }
+
+/* ---------------------------------------------- 悬停反馈换成"项自身变色"
+   原来鼠标一动，胶囊就被拖着在项之间跑（还带拉伸），像一团气泡跟着光标。
+   现在胶囊只属于当前选中项、点一下才滑过去；悬停只给该项一块很轻的白底，
+   不再有任何会跟手移动的元素。 */
+.side-nav .nav-item:not(.active):hover, .side-nav .nav-stage:not(.active):hover{
+  background: rgba(255, 255, 255, .40);
+  box-shadow: none;
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out);
+}
+:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-item:not(.active):hover, :is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-stage:not(.active):hover{
+  background: rgba(255, 255, 255, .09);
+}
+
+/* ---------------------------------------------- 侧栏的水平位置
+   量"居中"要量到眼睛能看见的边界：内容卡没有底色，能看见的第一条边
+   是卡片本身（内容盒 236 + 卡片内边距 22 = 258），不是盒边、也不是
+   标题下那条横线，所以之前算出来的 12/12、18/17 都不算居中。
+   现在把比值拉成 23 / 23：左到窗口 23，右到可见卡片 258 - 235 = 23。
+   内容区位置不变（仍是 236…1080），侧栏只是往右多让 11px。 */
+.body{ gap: 0; column-gap: 0; }
+.side-nav{ margin-left: 11px; }
+.content{ margin-left: 1px; }
+
+/* ================================================== 播放条收尾（v4）
+   上一版的进度线贴在条底，像胶囊漏出来的一道缝；这版把进度收回走带下面，
+   位置、粗细、颜色都明确是一组控件而不是边框。
+   条内只留一条主行（封面 + 标题/歌手 | 走带 | 音量 + 工具），
+   走带下挂一条 320 宽的进度，时间贴在两端。 */
+.playerbar{
+  /* 批 4：.playerbar 的唯一几何定义处。position/居中/overflow/1px 边框
+     从 styles.css 与 ui-v2.css 的旧块并过来，其余被覆盖的声明已删。 */
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-left: auto;
+  margin-right: auto;
+  transform: none;
+  bottom: 12px;
+  height: 76px;
+  border-radius: 38px;
+  width: min(920px, calc(100% - 192px));
+  padding: 0 20px;
+  display: grid;
+  /* 左右两列严格等宽 —— 中列才会落在播放条的正中（走带按钮的视觉中心就是条心）。
+     原来 1fr 340px 1fr 时右列只有 252px，六个件被 flex 压小（模式键 28→18）；
+     换成 max-content 是不压了，但左右不等宽、走带整体偏左 60 多像素。
+     真正的解法是把右侧内容收到能装进对称列里：gap 8→6、校准数值位 30→26，
+     内容 ~291 ≤ 292.5。中列同步收到 260（进度条正好 260，不再留空）。 */
+  grid-template-columns: minmax(0, 1fr) 260px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  /* 折射画布要按胶囊轮廓裁掉；边框宽度 1px 只上色不改尺寸，保持原外框 */
+  overflow: hidden;
+  border: 1px solid transparent;
+}
+
+/* ---------- 左：封面 + 标题 / 歌手 ---------- */
+.playerbar .bar-info{ gap: 11px; min-width: 0; }
+.playerbar .bar-cover{
+  width: 40px; height: 40px; border-radius: 9px;
+  box-shadow: 0 3px 10px rgba(70, 60, 90, .18), 0 0 0 1px rgba(255, 255, 255, .55);
+}
+.playerbar .bar-title{ font-size: calc(13px * var(--fs, 1)); font-weight: 600; letter-spacing: .1px; }
+.playerbar .bar-artist{ font-size: calc(10.5px * var(--fs, 1)); margin-top: 3px; color: rgba(70, 62, 86, .78); }
+
+/* ---------- 中：走带 + 下面一组进度 ---------- */
+.playerbar .bar-center{ display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.playerbar .controls{ gap: 12px; position: relative; }
+/* 走带只剩三枚（上一 / 播放 / 下一），自然对称地压在条的中线上。
+   播放模式已移到右侧工具组（见 App.jsx 注释），所以这里不再需要
+   "把第一枚拎出去钉在左边"的绝对定位。 */
+.playerbar .controls button{
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(74, 68, 92, .72);
+  transition: color var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-hover) var(--ios-ease-out);
+}
+/* 走带按钮跟着图标一起放大：按钮盒 30→36，图标 20/24，播放钮 38 不动。
+   ui-v2 里 .controls button .ic 被写死 17px，这里必须 顶掉。 */
+.playerbar .controls button:not(.play-btn){ width: 36px; height: 36px; }
+.playerbar .controls .play-btn{ flex: 0 0 38px; width: 38px; height: 38px; box-sizing: border-box; }
+.playerbar .controls > button:not(.play-btn) .ic{ width: 24px; height: 24px; }
+/* 播放/暂停字形：这里原来写的是 `height: 8px`（高度被砍成 8），
+   于是按钮看着像"38 的圆里一个 8 高的小三角"。跟其它走带图标一样取 18×18。 */
+.playerbar .controls .play-btn .ic{ width: 18px; height: 18px; }
+.playerbar .bar-volume button .ic{ width: 18px; height: 18px; }
+/* 音量滑杆右端的固定锚点（大喇叭）：只做刻度说明，不可交互，所以压低一档 */
+.playerbar .bar-volume .vol-tail{ flex: 0 0 auto; opacity: .48; }
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume .vol-tail{ opacity: .42; }
+.playerbar .bar-icon-btn .ic{ width: 18px; height: 18px; }
+.playerbar .controls button:hover{ color: #2f2a3d; }
+.playerbar .controls button.on{ color: #2f2a3d; }
+.playerbar .controls .play-btn{
+  width: 38px; height: 38px; border-radius: 50%;
+  background: rgba(48, 40, 64, .92);
+  color: #fff; border: 0;
+  box-shadow: 0 6px 16px rgba(44, 30, 70, .24), inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+.playerbar .controls .play-btn:hover{ color: #fff; transform: scale(1.05); }
+.playerbar .controls .play-btn:active{ transform: scale(.94); }
+
+/* ---------- 右：音量 + 分隔线 + 两个图标按钮 ---------- */
+.playerbar .bar-tools{ display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+/* 工具组内每个件保持自己的尺寸：宁可这一列变宽、让左侧标题多吃几个省略号，
+   也不要把 28px 的方块压成 18px 的窄条。 */
+.playerbar .bar-tools > *{ flex-shrink: 0; }
+.playerbar .bar-volume{ display: flex; align-items: center; gap: 8px; }
+.playerbar .bar-volume button{ display: flex; align-items: center; color: rgba(74, 68, 92, .68); transition: color var(--ios-dur-hover) var(--ios-ease-out); }
+.playerbar .bar-volume button:hover{ color: #2f2a3d; }
+/* 分隔线不再自己加 2px 外边距：靠 flex gap 的 8 就够，
+   否则两侧变成 10，破坏 4pt 栅格的整数倍。 */
+.playerbar .bar-div{ width: 1px; height: 36px; flex-shrink: 0; background: rgba(46, 40, 62, .12); }
+.playerbar .bar-icon-btn{
+  width: 28px; height: 28px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(74, 68, 92, .82);   /* .68 时「词」这类字形图标在条上只有 3.48:1，压到 4.5 以下；.82 回到 4.8 */
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
+}
+.playerbar .bar-icon-btn:hover{ background: rgba(255, 255, 255, .42); color: #2f2a3d; }
+.playerbar .bar-icon-btn.on{ color: #2f2a3d; }
+/* 桌面歌词按钮用「词」字当图标：跟着按钮字号走，不用 SVG 描边 */
+.playerbar .bar-icon-btn .lyric-glyph{
+  font-size: calc(14px * var(--fs, 1)); font-weight: 600; line-height: 1;
+  letter-spacing: 0; transform: translateY(.5px);
+}
+
+/* 歌词时间校准（从浮层搬到条上常驻）：− 0.0s + ↺
+   字号跟着条内小字口径（10.5），数值用等宽数字，避免 ±0.5 时宽度抖动；
+   ↺ 只在偏移非 0 时出现（用 opacity 占位，不出跳）。 */
+.playerbar .bar-calib{
+  display: flex; align-items: center; gap: 1px; flex-shrink: 0;
+  font-size: calc(10.5px * var(--fs, 1));
+  color: rgba(80, 72, 96, .86);
+  font-variant-numeric: tabular-nums;
+}
+.playerbar .bar-calib button{
+  width: 18px; height: 18px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: calc(12px * var(--fs, 1)); line-height: 1;
+  color: rgba(74, 68, 92, .86);
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
+}
+.playerbar .bar-calib button:hover{ background: rgba(255, 255, 255, .5); color: #2f2a3d; }
+.playerbar .bar-calib .val{ width: 26px; text-align: center; }
+.playerbar .bar-calib .reset{ opacity: 0; pointer-events: none; }
+.playerbar .bar-calib.dirty .reset{ opacity: 1; pointer-events: auto; }
+.playerbar .bar-calib.dirty .val{ color: rgba(48, 40, 64, .9); font-weight: 600; }
+/* 深色主题：条底变深，锁定色会掉到 1.6:1，这里换成亮色但比正文仍低一档 */
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib{ color: rgba(216, 210, 238, .8); }
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib button{ color: rgba(226, 220, 244, .84); }
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib.dirty .val{ color: rgba(240, 236, 255, .95); }
+
+/* ---------- 进度：320 宽、3px，时间在两端 ---------- */
+.playerbar .bar-progress{ display: flex; align-items: center; gap: 10px; width: 260px; }
+.playerbar .bar-progress .time{
+  width: 34px; flex-shrink: 0; font-variant-numeric: tabular-nums;
+  font-size: calc(10.5px * var(--fs, 1)); color: rgba(80, 72, 96, .82);
+}
+.playerbar .bar-progress .time:last-child{ text-align: right; }
+.playerbar .bar-progress input[type="range"]{ flex: 1 1 auto; }
+.playerbar input[type="range"]{
+  height: 18px; border-radius: 2px;
+  background: linear-gradient(to right, rgba(58, 50, 74, .92) var(--fill, 50%), rgba(46, 40, 62, .16) var(--fill, 50%));
+}
+.playerbar .bar-volume input[type="range"]{
+  width: 76px; flex: 0 0 76px;
+  background: linear-gradient(to right, rgba(46, 40, 62, .5) var(--fill), rgba(46, 40, 62, .11) var(--fill));
+}
+/* 细线口径：滑块盒子留 18px（好点、好拖），但**画的轨道只有 3px** ——
+   渐变横向铺满、纵向只取 3px 并居中。原来没有这几条，渐变把 18px 整块都填满，
+   两条就变成两块实心厚条（旧版的 3px 细线是这么来的）。
+   音量那条要连带写，因为上面 `.playerbar .bar-volume input…` 的 `background:` 简写
+   会把 background-size 重置成 auto（简写重置全部长写，且它的特异度更高）。 */
+.playerbar input[type="range"],
+.playerbar .bar-volume input[type="range"]{
+  background-size: 100% 3px;
+  background-position: 0 50%;
+  background-repeat: no-repeat;
+}
+
+/* 拇指常显：不随 hover 出现/消失，也不在 hover 时放大。
+   原来拇指 opacity 0、靠 :hover 亮起来（ui-v2 里甚至是"整个播放条 hover"就亮），
+   指针随便落在条上，进度和音量两个点同时冒出来，看着像两根条自己在动。 */
+.playerbar input[type="range"]::-webkit-slider-thumb{
+  width: 9px; height: 9px; border-radius: 50%;
+  background: rgba(58, 50, 74, .95); border: 0;
+  box-shadow: 0 1px 4px rgba(44, 30, 70, .26);
+  opacity: 1; transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
+}
+.playerbar .bar-volume input[type="range"]::-webkit-slider-thumb{ background: rgba(46, 40, 62, .7); }
+.playerbar input[type="range"]:active::-webkit-slider-thumb{ opacity: 1; }
+.playerbar .bar-progress.no-duration input[type="range"]{ cursor: default; }
+
+/* 深色 */
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls button, :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume button, :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-icon-btn{ color: rgba(255, 255, 255, .66); }
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn{ background: rgba(255, 255, 255, .92); color: #221e30; }
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-icon-btn:hover{ background: rgba(255, 255, 255, .10); color: #fff; }
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-div{ background: rgba(255, 255, 255, .14); }
+:is([data-theme="dark"], [data-ink="light"]) .playerbar input[type="range"]{
+  background: linear-gradient(to right, rgba(255, 255, 255, .74) var(--fill, 50%), rgba(255, 255, 255, .14) var(--fill, 50%));
+}
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume input[type="range"]{
+  background: linear-gradient(to right, rgba(255, 255, 255, .6) var(--fill), rgba(255, 255, 255, .12) var(--fill));
+}
+/* 深色下同样把轨道压回 3px：上面两条深色规则也是 `background:` 简写 */
+:is([data-theme="dark"], [data-ink="light"]) .playerbar input[type="range"],
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume input[type="range"]{
+  background-size: 100% 3px;
+  background-position: 0 50%;
+  background-repeat: no-repeat;
+}
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume input[type="range"]::-webkit-slider-thumb{ background: rgba(255, 255, 255, .8); }
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-progress .time, :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-artist{ color: rgba(255, 255, 255, .55); }
+
+/* 条长高到 76：列表末尾让位，滚到底也不会被盖住 */
+.content .track-list{ padding-bottom: 100px; }
+
+
+
+
+
+
+
+
+
+
+/* ---------------------------------------------- 页内分段选择器：轨道 + 选中面
+   平台 / 来源 / 排序 / 主题 / 字号 —— 选中态是一枚会滑动、会压缩、会回弹的奶白玻璃胶囊，
+   由 SegLiquid.jsx 逐帧写内联样式；未选只是文字，悬停不加底（底由胶囊承担）。
+   搜索历史那排是标签不是选项，不参与。
+
+   【2026-11-24 重绘】补上被漏掉的「轨道」。
+   iOS 的分段控件是两层：浅灰轨道 + 白色选中面。选中面的可见性来自「它与轨道的差」，
+   不来自它自己的亮度 —— 之前白面直接坐在白 92% 的内容卡上，等于选中态消失。
+   轨道只是 1px 内缩 + 2px padding，不改变任何雪球/弹簧手感。 */
+.seg-liquid{
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 2px;
+  border-radius: 11px;
+  background: rgba(120, 116, 134, .13);
+  box-shadow:
+    inset 0 0 0 .5px rgba(255, 255, 255, .55),
+    inset 0 1px 2px rgba(58, 50, 74, .07);
+}
+:is([data-theme="dark"], [data-ink="light"]) .seg-liquid{
+  background: rgba(255, 255, 255, .10);
+  box-shadow:
+    inset 0 0 0 .5px rgba(255, 255, 255, .10),
+    inset 0 1px 2px rgba(0, 0, 0, .28);
+}
+.seg-liquid-pill{
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, width, height;
+  transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
+}
+.seg-liquid-face{
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .97), rgba(255, 255, 255, .90) 55%, rgba(252, 250, 255, .86));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .78),
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(255, 255, 255, .45),
+    0 8px 18px -10px rgba(46, 30, 74, .30),
+    0 1px 2px rgba(46, 30, 74, .08);
+  transform: scale(1);
+  transform-origin: 50% 50%;
+  transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
+}
+:is([data-theme="dark"], [data-ink="light"]) .seg-liquid-face{
+  background:
+    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .34), rgba(255, 255, 255, .22) 55%, rgba(255, 255, 255, .16));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .22),
+    inset 0 1px 0 rgba(255, 255, 255, .22),
+    0 10px 22px -12px rgba(0, 0, 0, .70);
+}
+.seg-liquid-face.is-press{
+  transform: scale(1.08, .80);
+  transition-duration: .085s;
+  transition-timing-function: cubic-bezier(.2, .9, .3, 1);
+}
+.seg-liquid-face.is-drag{ transform: scale(1.02, .96); transition-duration: .1s; }
+.seg-liquid-face.is-rebound{ animation: nav-pill-rebound .55s cubic-bezier(.33, 0, .25, 1); }
+.seg-liquid.is-pill-drag{ cursor: grabbing; }
+.seg-liquid.is-pill-drag button{ cursor: grabbing; }
+.seg-liquid button{
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  box-shadow: none;
+  color: #67616f;
+  font-weight: 500;
+  font-size: calc(11.5px * var(--fs, 1));
+  letter-spacing: .1px;
+  transition: color var(--ios-dur-hover) var(--ios-ease-out);
+}
+.seg-liquid button:hover{ background: transparent; color: var(--text); }
+.seg-liquid button.is-on{ color: #3b3547; font-weight: 600; }
+.seg-liquid button.is-on:hover{ color: #3b3547; }
+.seg-liquid button:disabled{ opacity: .38; }
+:is([data-theme="dark"], [data-ink="light"]) .seg-liquid button{ color: rgba(255, 255, 255, .58); }
+:is([data-theme="dark"], [data-ink="light"]) .seg-liquid button:hover{ background: transparent; color: rgba(255, 255, 255, .92); }
+:is([data-theme="dark"], [data-ink="light"]) .seg-liquid button.is-on{ color: rgba(255, 255, 255, .95); }
+/* 设置页那颗旧灰槽整个作废；轨道已由 .seg-liquid 本体承担 */
+.set-seg{ padding: 0; background: transparent; gap: 0; }
+
+/* ------------------------------------------------------------- 主按钮
+   这里原本有一段"深墨玻璃"版本（渐变底 + 白字 + 内侧高光），
+   已被文末「主按钮：全部收成透明描边」那一段完整覆盖（用户样板是「添加文件夹」：
+   无填充、细描边、墨色字），连同它的 :hover / :disabled 一起删掉了。
+   只留下面这条图标描边色。 */
+.soft-btn.primary .ic{ stroke: currentColor; }
+
+/* 场景卡上的"试听"角标：橙圆点换深墨小片 */
+.scenario-preview-tag{
+  background: rgba(46, 38, 60, .86);
+  color: #fff;
+}
+/* 场景卡来源小字：橙色 → 次要文字 */
+.scenario-src{ color: var(--muted); }
+.scenario-cover-ph{ color: var(--muted); }
+
+/* 批量选择的橙色块：勾选框 / 选中行 */
+.row-checkbox.checked, html:is([data-theme="dark"], [data-ink="light"]) .row-checkbox.checked{
+  background: rgba(52, 44, 66, .90);
+  border-color: rgba(52, 44, 66, .90);
+}
+.track-row.selected, .track-row.selected:hover, .track-row.select-mode.selected:hover{
+  background: rgba(255, 255, 255, .58);
+  box-shadow: inset 2px 0 0 rgba(60, 52, 76, .55);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .track-row.selected, html:is([data-theme="dark"], [data-ink="light"]) .track-row.selected:hover, html:is([data-theme="dark"], [data-ink="light"]) .track-row.select-mode.selected:hover{
+  background: rgba(255, 255, 255, .10);
+  box-shadow: inset 2px 0 0 rgba(255, 255, 255, .34);
+}
+
+/* 播放条上"开启态"的图标：橙色退成群青灰，只留字重 */
+.controls button.on{
+  color: var(--text);
+  background: rgba(var(--surface), .44);
+}
+
+/* 滑杆（进度 / 音量 / 均衡器）：橙色填充换深墨，跟主按钮同一支笔 */
+input[type="range"]{
+  background: linear-gradient(to right, rgba(58, 50, 74, .92) var(--fill, 50%), rgba(46, 40, 62, .22) var(--fill, 50%));
+}
+input[type="range"]::-webkit-slider-thumb{
+  background: rgba(58, 50, 74, .95);
+  box-shadow: 0 2px 6px rgba(30, 22, 48, .28);
+}
+html:is([data-theme="dark"], [data-ink="light"]) input[type="range"]{
+  background: linear-gradient(to right, rgba(255, 255, 255, .74) var(--fill), rgba(255, 255, 255, .14) var(--fill));
+}
+html:is([data-theme="dark"], [data-ink="light"]) .playerbar input[type="range"]::-webkit-slider-thumb{
+  background: rgba(255, 255, 255, .82);
+}
+
+/* 正在播放的那一行：序号与右侧播放标原来是橙色，改成墨色（靠字重区分，不靠颜色） */
+.track-row.active .row-index{ color: rgba(60, 52, 76, .92); }
+.track-row.active .row-play{ color: rgba(60, 52, 76, .88); }
+html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-index{ color: rgba(255, 255, 255, .86); }
+html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-play{ color: rgba(255, 255, 255, .82); }
+
+/* ------------------------------------------------------------ 账号页去橙
+   平台字母块原来是橙色渐变方块、扫码登录是橙色实心块 —— 跟主按钮同一口径收掉：
+   方块换奶白玻璃（墨字），扫码登录换深墨玻璃（白字），退出收成奶白薄片。
+   登录弹层里的「切换平台」换成同一套 SegLiquid 胶囊，点一下能看见胶囊滑过去。 */
+.account-icon, html:is([data-theme="dark"], [data-ink="light"]) .account-icon{
+  background:
+    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .96), rgba(255, 255, 255, .84) 60%, rgba(250, 248, 254, .76));
+  border: 1px solid rgba(255, 255, 255, .72);
+  color: #3b3547;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .98),
+    inset 0 -1px 0 rgba(255, 255, 255, .40),
+    0 6px 14px -10px rgba(46, 30, 74, .30);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .account-icon{
+  background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .09));
+  border-color: rgba(255, 255, 255, .20);
+  color: rgba(255, 255, 255, .92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .12),
+    0 8px 18px -12px rgba(0, 0, 0, .62);
+}
+
+.login-btn, html:is([data-theme="dark"], [data-ink="light"]) .login-btn{
+  background: linear-gradient(180deg, rgba(62, 53, 78, .93) 0%, rgba(41, 34, 54, .95) 100%);
+  border: 1px solid rgba(255, 255, 255, .17);
+  border-radius: 9px;
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .15),
+    0 8px 20px -13px rgba(26, 18, 44, .60);
+}
+.login-btn:hover, html:is([data-theme="dark"], [data-ink="light"]) .login-btn:hover{
+  background: linear-gradient(180deg, rgba(76, 66, 94, .95) 0%, rgba(50, 42, 66, .96) 100%);
+  border-color: rgba(255, 255, 255, .24);
+  color: #fff;
+  filter: none;
+}
+
+.logout-btn{
+  background: rgba(255, 255, 255, .70);
+  border: 1px solid rgba(255, 255, 255, .78);
+  border-radius: 9px;
+  color: #67616f;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .92);
+}
+.logout-btn:hover{
+  background: rgba(255, 255, 255, .90);
+  border-color: rgba(255, 255, 255, .95);
+  color: var(--text);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .logout-btn{
+  background: rgba(255, 255, 255, .10);
+  border-color: rgba(255, 255, 255, .18);
+  color: rgba(255, 255, 255, .66);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .logout-btn:hover{
+  background: rgba(255, 255, 255, .16);
+  border-color: rgba(255, 255, 255, .32);
+  color: rgba(255, 255, 255, .92);
+}
+
+/* 登录弹层的「切换平台」：标签一行、胶囊一行居中（弹层内宽只有 ~210，一行放不下） */
+.login-switch{
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+.login-switch-label{
+  font-size: calc(11px * var(--fs, 1));
+  color: var(--muted);
+  letter-spacing: .2px;
+  white-space: nowrap;
+}
+.seg-liquid button{ white-space: nowrap; }
+
+/* --------------------------------------------------------- 登录弹层扫码提示
+   一行到底（用户要的），圆点在左、整体居中；字号收到 11.5，让"网易云音乐 App
+   扫码，手机上确认登录"这句在"特大"字号下也不会折。橙点换墨色，状态只靠深浅/绿区分：
+   超时不再染红，只靠文案本身说明。 */
+.qr-hint{
+  align-items: center;
+  white-space: nowrap;
+  font-size: calc(11.5px * var(--fs, 1));
+}
+.qr-hint .qr-status-dot{
+  margin-top: 0;
+  background: rgba(92, 84, 106, .55);
+}
+.qr-hint.scanned .qr-status-dot{ background: rgba(58, 50, 74, .88); }
+.qr-hint.success .qr-status-dot{ background: #5cc07a; animation: none; }
+.qr-hint.expired .qr-status-dot, .qr-hint.error .qr-status-dot{ background: rgba(92, 84, 106, .55); animation: none; }
+html:is([data-theme="dark"], [data-ink="light"]) .qr-hint .qr-status-dot{ background: rgba(255, 255, 255, .46); }
+html:is([data-theme="dark"], [data-ink="light"]) .qr-hint.scanned .qr-status-dot{ background: rgba(255, 255, 255, .82); }
+html:is([data-theme="dark"], [data-ink="light"]) .qr-hint.expired .qr-status-dot, html:is([data-theme="dark"], [data-ink="light"]) .qr-hint.error .qr-status-dot{ background: rgba(255, 255, 255, .46); }
+
+/* 请求超时那层：文案回墨色，"重新获取"跟主按钮同一块深墨玻璃 */
+.qr-overlay{
+  color: var(--text);
+  font-size: calc(12.5px * var(--fs, 1));
+}
+.qr-overlay button, html:is([data-theme="dark"], [data-ink="light"]) .qr-overlay button{
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, .17);
+  border-radius: 9px;
+  color: #fff;
+  font-size: calc(11.5px * var(--fs, 1));
+  background: linear-gradient(180deg, rgba(62, 53, 78, .93) 0%, rgba(41, 34, 54, .95) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .15),
+    0 8px 20px -13px rgba(26, 18, 44, .60);
+}
+.qr-overlay button:hover{ background: linear-gradient(180deg, rgba(76, 66, 94, .95) 0%, rgba(50, 42, 66, .96) 100%); }
+
+/* ------------------------------------------------------- 强调色令牌归零（收尾）
+   橙红强调之前仍有零星漏点：播放中行列的跳动条、空态大图标、歌词译文/提示、
+   搜索框聚焦环与清除/提交按钮、拖拽把手、"清空队列"的淡红块、加载转圈、
+   右键菜单那条紫粉 hover 等。逐个补丁既漏又难维护，所以直接把两支强调令牌
+   改成墨：所有 `var(--accent*)` 引用点一次性变中性。只留三处身份色 ——
+   标题栏 logo、来源小圆点、登录状态绿点/错误红字。 */
+:root{
+  --accent: #3b3547;
+  --accent-2: #4a4258;
+  --accent-soft: rgba(58, 50, 74, .10);
+  --accent-shadow: rgba(46, 30, 74, .26);
+}
+html:is([data-theme="dark"], [data-ink="light"]){
+  --accent: rgba(255, 255, 255, .88);
+  --accent-2: rgba(255, 255, 255, .72);
+  --accent-soft: rgba(255, 255, 255, .12);
+  --accent-shadow: rgba(0, 0, 0, .50);
+}
+
+/* 身份色 1：标题栏 logo（品牌橙，唯一保留的橙） */
+.brand-star{ color: #e0745a; text-shadow: 0 1px 4px rgba(214, 108, 82, .32); }
+.titlebar-brand .ic{ color: #e0745a; }
+/* 身份色 2：来源小标签圆点。QQ 原来是 accent（会跟着变墨），改回它的品牌绿；
+   落雪/网易/汽水各自的色不受影响（选择器更具体）。 */
+.src-tag::before{ background: #31c27c; }
+
+/* "清空队列"这类危险按钮：与普通按钮同一块灰填充，只把字染红。
+   HIG：破坏性动作永不做成 primary、也永不用大色块抢注意力 —— 红只给文字。 */
+.soft-btn.danger, html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{
+  background: rgba(120, 116, 134, .17);
+  border: 1px solid transparent;
+  color: #b3402e;
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .55);
+}
+.soft-btn.danger:hover, html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger:hover{
+  background: rgba(200, 88, 66, .15);
+  border-color: transparent;
+  color: #9c3325;
+}
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{ color: #e8917f; }
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger:hover{ color: #f2a795; }
+
+/* 正在播放的那一行：底色不再是橙调（color-mix 会被上面令牌带成灰，这里直接写死） */
+.track-row.active{ background: rgba(255, 255, 255, .52); }
+html:is([data-theme="dark"], [data-ink="light"]) .track-row.active{ background: rgba(255, 255, 255, .09); }
+.track-row.active:hover{ background: rgba(255, 255, 255, .62); }
+html:is([data-theme="dark"], [data-ink="light"]) .track-row.active:hover{ background: rgba(255, 255, 255, .13); }
+
+/* 剩下两处硬编码的青紫/紫粉，一并收掉 */
+.pl-name-input:focus{ border-color: rgba(58, 50, 74, .60); box-shadow: 0 0 0 3px rgba(58, 50, 74, .12); }
+.pl-pick:hover{ border-color: rgba(58, 50, 74, .40); }
+.ctx-menu button:hover{ background: rgba(255, 255, 255, .55); color: var(--text); }
+html:is([data-theme="dark"], [data-ink="light"]) .ctx-menu button:hover{ background: rgba(255, 255, 255, .10); }
+
+/* 搜索框聚焦：橙描边 → 墨描边；转圈的橙环 → 墨环 */
+.global-search:focus-within, .global-search.search-active{
+  border-color: rgba(58, 50, 74, .38);
+  box-shadow: inset 0 1px 0 rgba(var(--surface), .90);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .global-search:focus-within, html:is([data-theme="dark"], [data-ink="light"]) .global-search.search-active{
+  border-color: rgba(255, 255, 255, .30);
+}
+.gs-submit:disabled::after{
+  border-color: rgba(58, 50, 74, .20);
+  border-top-color: rgba(58, 50, 74, .62);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .gs-submit:disabled::after{
+  border-color: rgba(255, 255, 255, .18);
+  border-top-color: rgba(255, 255, 255, .70);
+}
+/* 最后几处零散的红字/淡红底（重试、行内移除、右键菜单的删除项）：一并转墨 */
+.nav-retry:hover{ color: var(--text); }
+.row-remove:hover{
+  background: rgba(255, 255, 255, .55);
+  color: var(--text);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .row-remove:hover{ background: rgba(255, 255, 255, .10); }
+.ctx-menu button.danger, .ctx-menu button.danger .ic{ color: var(--text); }
+
+
+
+
+/* ---------------------------------------------- 播放按钮：两套主题都钉成深墨玻璃
+   原来它跟着 --accent 走，浅色是深墨、深色是白片，同一颗按钮两个主题两个样。
+   这里把底色写死成深墨玻璃，图标统一白，两个主题下完全一致。
+   （原先靠 !important 压过上面 .playerbar .controls .play-btn 那条，
+    收敛 !important 后改为把选择器抬到同一权重并放在后面 —— 层叠结果不变，不再需要 !important。） */
+/* ---------------------------------------------- 播放主控：纯符号，不加容器（HIG 修正）
+   之前是"深墨实心圆盘 + 白三角 + 投影"——那是自创的第三套语言：
+   系统里没有任何播放器把主控做成一块盘。Apple Music / Apple Music Classical 的实证是
+   「三个纯符号并排，play/pause 不套任何底」，主次由位置（正中）承担，不由容器承担。
+   桌面额外保留一条 iOS 没有的东西：指针悬停时给一层极淡的圆形高亮（这是桌面 affordance，
+   不做位移、不加大、不投影）。 */
+.playerbar .controls .play-btn, html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn{
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  box-shadow: none;
+  border-radius: 50%;
+}
+.playerbar .controls .play-btn:hover, html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn:hover{
+  background: rgba(120, 116, 134, .14);
+  color: var(--text);
+  transform: none;
+}
+html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn:hover{
+  background: rgba(255, 255, 255, .10);
+}
+.playerbar .controls .play-btn:active, html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn:active{
+  background: rgba(120, 116, 134, .22);
+  /* 形变交给 pressFx（横宽竖矮 + 真弹簧），这里不再做等比缩小 */
+  transform: none;
+}
+.playerbar .controls .play-btn svg, .playerbar .controls .play-btn .ic,
+html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn svg,
+html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn .ic{
+  color: inherit;
+  fill: currentColor;
+  stroke: currentColor;
+  width: 26px;
+  height: 26px;
+}
+/* 播放条里那根竖分隔线：iOS 不用线分组，用固定间距分组。 */
+.playerbar .bar-div{ display: none; }
+/* ---------------------------------------------- 主按钮：改成"着色填充"（HIG 修正）
+   此前按用户的描边样板，把主按钮做成了"透明底 + 细描边 + 墨字"，与次按钮同款。
+   这违反 HIG 两条：① 独立悬浮的按钮必须自带可辨认的形状与填充，
+   无填充只在工具栏/菜单/弹窗这类"外层已给形状"的容器里成立；
+   ② 主次必须靠样式区分，只靠位置与文案是不够的。
+   iOS 的对照物是 glassProminent：一块着色面 + 反白文字。
+   所以：primary = 品牌墨紫填充 + 白字；次级 = 灰填充（定义在 ui-v2.css）。 */
+.soft-btn.primary, .login-btn, html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary, html:is([data-theme="dark"], [data-ink="light"]) .login-btn{
+  background: var(--accent);
+  border: 1px solid transparent;
+  color: #fff;
+  font-weight: 600;
+  /* 着色面也要有"边"：上边亮、下边弱反光、左右极弱 —— 否则墨紫面会像一张贴纸 */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .26),
+    inset 0 -1px 0 rgba(255, 255, 255, .10),
+    inset 1px 0 0 rgba(255, 255, 255, .06),
+    inset -1px 0 0 rgba(255, 255, 255, .06),
+    0 6px 16px -11px var(--accent-shadow);
+  filter: none;
+}
+.soft-btn.primary:hover, .login-btn:hover{
+  background: var(--accent-2);
+  border-color: transparent;
+  color: #fff;
+}
+.soft-btn.primary:active, .login-btn:active{
+  background: var(--accent);
+  /* 同上：按下形变由 pressFx 提供，不在这里等比缩小 */
+  transform: none;
+}
+.soft-btn.primary:disabled{
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+  opacity: .45;
+  box-shadow: none;
+}
+.soft-btn.primary .ic, .login-btn .ic{
+  color: inherit;
+  stroke: currentColor;
+}
+/* 深色主题：--accent 是白 → 白面必须配墨字，否则白字白底 */
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary, html:is([data-theme="dark"], [data-ink="light"]) .login-btn{
+  background: rgba(255, 255, 255, .92);
+  color: #2a2436;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .60), 0 6px 16px -12px rgba(58, 50, 74, .16);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary:hover, html:is([data-theme="dark"], [data-ink="light"]) .login-btn:hover{
+  background: rgba(255, 255, 255, 1);
+  color: #221d2d;
+}
+/* ---------------------------------------------- 说明条 / 提示条：羊皮纸暖色 → 中性玻璃
+   .note-box / .tip-box 还是最早那套"浅黄纸 + 褐色字"（深色下是一层棕），
+   跟内容卡的奶白玻璃、墨色文字是两套语言。统一成同族玻璃条，文字退到次要灰。
+   只有 .error 那种真错误仍保留红色语义（底色也收成一档淡红玻璃）。 */
+.note-box, .tip-box{
+  color: rgba(70, 62, 86, .94);
+  background: rgba(255, 255, 255, .44);
+  border: 1px solid rgba(255, 255, 255, .62);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .70);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .note-box, html:is([data-theme="dark"], [data-ink="light"]) .tip-box{
+  color: rgba(255, 255, 255, .60);
+  background: rgba(255, 255, 255, .07);
+  border-color: rgba(255, 255, 255, .13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+.note-box.error, .tip-box.error{
+  color: #a8543f;
+  background: rgba(200, 88, 66, .10);
+  border-color: rgba(200, 88, 66, .22);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-theme="dark"], [data-ink="light"]) .tip-box.error{
+  color: #e8a99a;
+  background: rgba(200, 88, 66, .16);
+  border-color: rgba(200, 88, 66, .30);
+}
+/* ============================================================================
+   全局液态玻璃统一（最后一段，优先级最高）
+   层级只有两层：
+     A. 浮层面板 → backdrop 折射（真玻璃，弯折背后真实像素）
+     B. 面板里的件 → 玻璃上的实体件（不可能再做折射，只给同一套线/膜）
+   ============================================================================ */
+
+:root{
+  --lg-line: rgba(255, 255, 255, .42);      /* 玻璃轮廓细线 */
+  --lg-line-soft: rgba(255, 255, 255, .30);
+  --lg-face: rgba(255, 255, 255, .18);      /* 玻璃上的实体件底色 */
+  --lg-face-strong: rgba(255, 255, 255, .26);
+  --lg-row: rgba(255, 255, 255, .20);       /* 列表选中/悬停 */
+}
+:is([data-theme="dark"], [data-ink="light"]){
+  --lg-line: rgba(255, 255, 255, .16);
+  --lg-line-soft: rgba(255, 255, 255, .10);
+  --lg-face: rgba(255, 255, 255, .07);
+  --lg-face-strong: rgba(255, 255, 255, .12);
+  --lg-row: rgba(255, 255, 255, .08);
+}
+
+/* A. 浮层：弹窗 / 右键菜单 / 播放器设置 —— 材质全交给 backdrop 折射 */
+/* 投影口径（2026-11-24 按 V3 改）：折射玻璃不挂「漂在空中的大扩散影」。
+   V3 原话「加阴影 = 错，阴影让玻璃显脏」；V5 又留了第五层「阴影让玻璃浮起来」。
+   两者不冲突，冲突的是**量**：V3 反对的是 22px/50px 那种云状扩散（玻璃会被读成一张
+   贴纸）；V5 要的是「极轻、只贴边」的一层。所以这里收到 1px 接触影 + 16px/−10 的
+   贴边影，追踪到的是一圈厚度，不是一块悬浮的板。 */
+.login-modal, .login-modal.lyric-modal, .login-modal.pl-dialog, .login-modal.shortcuts-modal, .ctx-menu, .player-settings-pop{
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--lg-line),
+    0 1px 2px rgba(44, 30, 70, .10),
+    0 6px 16px -10px rgba(44, 30, 70, .18);
+}
+:is([data-theme="dark"], [data-ink="light"]) .login-modal, :is([data-theme="dark"], [data-ink="light"]) .ctx-menu, :is([data-theme="dark"], [data-ink="light"]) .player-settings-pop{
+  box-shadow:
+    inset 0 0 0 1px var(--lg-line),
+    0 1px 2px rgba(58, 50, 74, .12),
+    0 6px 16px -10px rgba(0, 0, 0, .34);
+}
+
+/* B. 玻璃上的实体件：侧栏胶囊 / 分段胶囊 */
+.nav-pill-face, .seg-liquid-face{
+  background: linear-gradient(180deg, var(--lg-face-strong), var(--lg-face));
+  border: 1px solid var(--lg-line);
+  box-shadow: none;
+}
+
+/* B. 玻璃上的实体件：列表选中行 / 悬停行 */
+.content .track-row.active{
+  background: var(--lg-row);
+  box-shadow: inset 0 0 0 1px var(--lg-line-soft);
+}
+
+/* 弹窗 / 菜单需要压底才读得清：给一层很薄的膜，但绝不做 blur */
+.modal-mask{
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(38, 32, 52, .22);
+}
+:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0, 0, 0, .42); }
+
+.login-modal, .ctx-menu, .player-settings-pop{
+  background: rgba(255, 255, 255, .26);
+}
+:is([data-theme="dark"], [data-ink="light"]) .login-modal, :is([data-theme="dark"], [data-ink="light"]) .ctx-menu, :is([data-theme="dark"], [data-ink="light"]) .player-settings-pop{
+  background: rgba(22, 20, 30, .55);
+}
+.modal-mask > div{
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  box-shadow: none;
+}
+
+/* 修正：弹窗背后的遮罩要"融掉"底下内容（模糊只允许出现在遮罩，
+   不属于玻璃本身）——没有这一层模糊，半透明弹窗会和底层文字打架。 */
+.modal-mask{
+  -webkit-backdrop-filter: blur(12px) saturate(112%);
+  backdrop-filter: blur(12px) saturate(112%);
+  background: rgba(38, 32, 52, .20);
+}
+:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0, 0, 0, .38); }
+
+/* 选择器要带上 `.modal-mask > div` 那一档（0,2,1）：上面 1394 行附近有一条
+   `.modal-mask > div{ background: transparent; box-shadow: none }` 正在把弹层抹平，
+   单写 `.login-modal`（0,1,0）压不过它 —— 这也是"改了半天膜还是不出现"的原因。 */
+.login-modal, .modal-mask > div.login-modal{
+  background: rgba(255, 255, 255, .26);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .70),
+    inset 0 1px 0 rgba(255, 255, 255, .88),
+    0 1px 2px rgba(44, 30, 70, .10),
+    0 6px 16px -10px rgba(44, 30, 70, .18);
+}
+:is([data-theme="dark"], [data-ink="light"]) .login-modal,
+:is([data-theme="dark"], [data-ink="light"]) .modal-mask > div.login-modal{
+  background: rgba(24, 22, 34, .56);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .13),
+    inset 0 1px 0 rgba(255, 255, 255, .16),
+    0 1px 2px rgba(58, 50, 74, .12),
+    0 6px 16px -10px rgba(0, 0, 0, .36);
+}
+
+/* 右键菜单 / 播放器设置弹层没有遮罩兜底，需要靠自身底色压住后面的列表文字 */
+.ctx-menu{ background: rgba(255, 255, 255, .84); }
+:is([data-theme="dark"], [data-ink="light"]) .ctx-menu{ background: rgba(24, 22, 32, .80); }
+.player-settings-pop{ background: rgba(255, 255, 255, .84); }
+:is([data-theme="dark"], [data-ink="light"]) .player-settings-pop{ background: rgba(24, 22, 32, .80); }
+
+/* 这三个量平时不吃：--ps-fill 面料密度、--ps-line 内描边、--ps-sh 投影强度。
+   液滴动画期间由 App 逐帧写 —— 鼓包期它是"条自己的一截料"（很薄、没影），
+   断丝之后才渐渐加厚、长出描边和投影；t=1 正好回到这里的默认值（.84 / .8 / 1），
+   收尾把变量清掉也看不出跳。 */
+.player-settings-pop{
+  background: rgba(var(--surface), var(--ps-fill, .84));
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--surface), var(--ps-line, .8)),
+    0 1px 2px rgba(44, 30, 70, calc(.10 * var(--ps-sh, 1))),
+    0 6px 16px -10px rgba(44, 30, 70, calc(.18 * var(--ps-sh, 1)));
+}
+:is([data-theme="dark"], [data-ink="light"]) .player-settings-pop{
+  background: rgba(var(--surface), var(--ps-fill, .84));
+  box-shadow:
+    inset 0 0 0 1px rgba(var(--surface), var(--ps-line, .8)),
+    0 1px 2px rgba(58, 50, 74, calc(.12 * var(--ps-sh, 1))),
+    0 6px 16px -10px rgba(0, 0, 0, calc(.34 * var(--ps-sh, 1)));
+}
+
+/* ---------------------------------------------- 播放设置弹层的出入场
+   形状由 psMorph.js 逐帧算（贴条沿鼓起 → 收腰出丝 → 断丝 → 原地长大），
+   App 每帧往面板写 clip-path、往 .ps-inner 写位移+缩放。
+   这里只留一件静态的事：内容的缩放原点钉在底边中点（种子长在那里）。 */
+.player-settings-pop .ps-inner{ transform-origin: 50% 100%; }
+
+/* 口袋那块料：条自己的透光梯度（上亮下沉的一层薄膜），被 clip 成口袋的形状。
+   跟封面页的 .stage-blob / .stage-blob-body 是同一套配方，别另起一格白。 */
+.ps-blob{
+  position: fixed;
+  /* 料是面板的底，必须压在面板下面（原来和面板同为 901、只靠 DOM 顺序决定） */
+  z-index: calc(var(--z-popover, 905) - 4);
+  pointer-events: none;
+  filter: blur(1.2px);
+}
+/* 料的亮度要跟条自己的玻璃**对齐**：条是 WebGL 折射的近透明一层（实测只比壁纸
+   亮 +2 左右），所以口袋不能是一层 .39 的白 —— 那样接缝处会横着一道明度台阶，
+   读起来又变成"白包压沿"。三档取 .22 / .10 / .03：顶上留一点高光立体积，到袋脚
+   正好落到 .03（≈条顶那层），两边接上就不再有台阶。 */
+.ps-blob-body{
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    to bottom,
+    rgba(var(--surface), var(--b1, .22)) 0%,
+    rgba(var(--surface), var(--b2, .10)) 46%,
+    rgba(var(--surface), var(--b3, .03)) 100%
+  );
+  background-size: 100% var(--bh, 100%);
+  background-position: 0 var(--bt, 0);
+  background-repeat: no-repeat;
+  will-change: clip-path;
+}
+:is([data-theme="dark"], [data-ink="light"]) .ps-blob-body{
+  background-image: linear-gradient(
+    to bottom,
+    rgba(var(--surface), calc(var(--b1, .22) * .8)) 0%,
+    rgba(var(--surface), calc(var(--b2, .10) * .85)) 46%,
+    rgba(var(--surface), var(--b3, .03)) 100%
+  );
+}
+/* 两条路径：一条是条的一整圈（口袋挂着时用 stroke-dasharray 在两只袋脚之间挖断，
+   等于"条沿被顶开了"），一条是口袋自己那圈开口线，接上去就是同一根笔迹。
+   第三条是断丝后水珠自己的边。全窗 SVG，所以这里不放 drop-shadow —— 那会让
+   每帧整层重绘，而且条本来也没有那道暗线。 */
+.ps-rim{
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: var(--z-popover-deco, 907);
+  pointer-events: none;
+}
+.ps-rim path{
+  fill: none;
+  stroke: rgba(255, 255, 255, .40);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+:is([data-theme="dark"], [data-ink="light"]) .ps-rim path{ stroke: rgba(255, 255, 255, .16); }
+.ps-rim .ps-drop-rim{ stroke: rgba(72, 58, 96, .22); }
+:is([data-theme="dark"], [data-ink="light"]) .ps-rim .ps-drop-rim{ stroke: rgba(255, 255, 255, .34); }
+/* 转场期间条自己那条 inset 描边让位给上面的 SVG 整圈路径（否则口袋脚下会横着
+   一道条自己的边、接缝处断成两笔）。外投影照留。 */
+.playerbar.ps-morphing{
+  box-shadow: 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
+}
+:is([data-theme="dark"], [data-ink="light"]) .playerbar.ps-morphing{
+  box-shadow: 0 18px 44px -16px rgba(58, 50, 74, .22);
+}
+
+/* ===== 全局玻璃：内容卡片 / 面板内的件 全部换成真折射 =====
+   底色只留极薄一层，轮廓统一交给 inset 1px。backdrop-filter 由
+   glassSurface.js 逐个写入（每块按自身尺寸与圆角生成位移图）。 */
+.set-row, .account-card, .entry-card, .lx-card, .chart-card{
+  background: rgba(255, 255, 255, .22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+:is([data-theme="dark"], [data-ink="light"]) .set-row, :is([data-theme="dark"], [data-ink="light"]) .account-card, :is([data-theme="dark"], [data-ink="light"]) .entry-card, :is([data-theme="dark"], [data-ink="light"]) .lx-card, :is([data-theme="dark"], [data-ink="light"]) .chart-card{
+  background: rgba(22, 20, 30, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+.nav-pill-face, .seg-liquid-face{
+  background: rgba(255, 255, 255, .08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .26);
+}
+:is([data-theme="dark"], [data-ink="light"]) .nav-pill-face, :is([data-theme="dark"], [data-ink="light"]) .seg-liquid-face{
+  background: rgba(255, 255, 255, .06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+.content .track-row.active{
+  background: rgba(255, 255, 255, .10);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+:is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{
+  background: rgba(255, 255, 255, .06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
+
+/* 胶囊折射的前提：祖先不能自建 backdrop root。
+   .nav-pill 的 will-change:transform 会把胶囊的 backdrop 掐成空，
+   造成"怎么调强度都只有一圈白线"。这里退掉这个提示位。 */
+.nav-pill, .nav-liquid{
+  will-change: auto;
+  isolation: auto;
+  filter: none;
+  opacity: 1;
+}
+
+/* 场景卡 / 封面位：这两处此前漏在统一之外（.scenario-card 仍是
+   --glass-strong 的奶白底，封面位是实心灰块），一并换成折射玻璃。 */
+.scenario-card, .scenario-card:hover, .scenario-card:focus-visible, .scenario-card.tone-heart, .scenario-card.tone-roam, .scenario-card.tone-radar, .scenario-card.tone-radio, .scenario-card.tone-fav, .scenario-card.tone-hot{
+  background: rgba(255, 255, 255, .22);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card, :is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-heart, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-roam, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-radar, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-radio, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-fav, :is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-hot{
+  background: rgba(22, 20, 30, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+.entry-card:hover, .entry-card:focus-visible{
+  background: rgba(255, 255, 255, .27);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .52);
+}
+:is([data-theme="dark"], [data-ink="light"]) .entry-card:hover, :is([data-theme="dark"], [data-ink="light"]) .entry-card:focus-visible{
+  background: rgba(255, 255, 255, .10);
+}
+
+.scenario-cover, .scenario-cover-ph, .scenario-cover.fav, .scenario-cover.hot, .entry-cover, .entry-cover.fav, .entry-cover.hot{
+  background: rgba(255, 255, 255, .06);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
+}
+:is([data-theme="dark"], [data-ink="light"]) .scenario-cover, :is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph, :is([data-theme="dark"], [data-ink="light"]) .entry-cover{
+  background: rgba(255, 255, 255, .04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
+
+/* 正在播放页的封面占位圆：之前是 30% 白实心块，一并归零 */
+.stage-cover-ph, .stage-cover{
+  background: rgba(255, 255, 255, .05);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .30);
+}
+:is([data-theme="dark"], [data-ink="light"]) .stage-cover-ph, :is([data-theme="dark"], [data-ink="light"]) .stage-cover{
+  background: rgba(255, 255, 255, .03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+}
+
+/* 按 01 包（画心人 / 透明液态玻璃·边缘折射）的 rim 配方给胶囊描边：
+   1px 线 + 左上 1.5px 内嵌高光 + 右下 -1px 内嵌，外投影不加大（悬浮件不要影） */
+.nav-pill-face{
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .44),
+    inset 1.5px 1.5px 1px rgba(255, 255, 255, .40),
+    inset -1px -1px 1px rgba(255, 255, 255, .14);
+}
+:is([data-theme="dark"], [data-ink="light"]) .nav-pill-face{
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .20),
+    inset 1.5px 1.5px 1px rgba(255, 255, 255, .12),
+    inset -1px -1px 1px rgba(255, 255, 255, .05);
+}
+
+/* ------------------------------------------------ 自定义背景 */
+.wall-scrim{
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: #000;
+  pointer-events: none;
+}
+
+/* 设置页「背景」行：缩略图 + 按钮同排，不做成卡片 */
+.set-wall-ctrl{ display: flex; align-items: center; gap: 8px; }
+.set-wall-thumb{
+  width: 46px; height: 26px; border-radius: 6px;
+  background-size: cover; background-position: center;
+  box-shadow: inset 0 0 0 1px var(--lg-line-soft);
+}
+.set-dim-ctrl{ display: flex; align-items: center; gap: 10px; flex: 0 0 190px; }
+.set-dim-ctrl input[type="range"]{ flex: 1 1 auto; }
+.set-dim-num{
+  font-size: calc(11px * var(--fs, 1)); color: var(--muted);
+  font-variant-numeric: tabular-nums; width: 34px; text-align: right;
+}
+
+/* -------------------------------------------- 正在播放：全屏浮层（Apple Music 式）
+   浮层只有一个出处：播放条这条胶囊的**轮廓**。不是"在条边上叠一个包" ——
+   是条自己那条边线被液体从里往外顶起、拉成喉管、绷细、断开，断开后水珠
+   飞起长大、摊成整屏。所以鼓起那一段，条的上沿不再画直线：
+   整圈轮廓由 liquidStage.js 每帧算成一条 path，形状和描边共用同一条路径。
+   封面全程不动。 */
+/* 转场时长：JS 从这里读。留成变量是为了能用探针脚本改成 20s 慢放逐帧判读 */
+:root{ --stage-morph: .82s; --stage-morph-out: .66s; }
+
+.stage-sheet{
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+  background: rgba(var(--surface), .70);
+  /* 整屏磨砂（用户 2026-11-24 明确要求保留）：底下的页面不隐藏，靠这一层 blur 把
+     列表/标题化成柔雾，70% 白把"还能认出是字"的对比度压下去，壁纸的色块仍透得上来。
+     定位是**功能层的整屏材质**，所以记为白名单的第 7 项（见 glassSurfaces 旁的口径）；
+     不挂位移折射：那张位移图会把底下的字平移着漏出来，出双影。 */
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
+  box-shadow: none;
+  overflow: hidden;
+  pointer-events: auto;
+  /* 首帧由 JS 在 paint 之前写进来；这里先给一个看不见的退化形状 */
+  clip-path: path("M0 0 L2 0 L2 2 L0 2 Z");
+}
+
+/* 鼓起来那块料：就是浮层自己的料 —— 同一块玻璃被挤出去。
+   外面这层只负责盒子与柔边（filter 不能跟在同一个元素上，否则会被 clip 一起切掉）；
+   里面那层才是被液体改道的形状。 */
+.stage-blob{
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 232px;
+  height: 168px;
+  /* 压在条**下面**：鼓包和条重叠的那块（角上的月牙）由条自己的料盖住，
+     否则叠两层白、条的左端会亮出一块；条之上露出来的那部分才是鼓包 */
+  z-index: 3;
+  pointer-events: none;
+  /* 只柔化"料与条的交界"那个密度台阶。不能给大：4px 时料会糊出描边之外，
+     条那圈边就被埋进白里、读不出形状了 */
+  filter: blur(1.2px);
+  will-change: left, top, width, height;
+}
+.stage-blob-body{
+  position: absolute;
+  inset: 0;
+  /* 料不能是一块平白（条内实测 ≈ 壁纸 +2，平白就成了一块纸片）。
+     给它一点"上亮下沉"的透光梯度：顶上那道是玻璃的高光，靠它立起体积。 */
+  /* 注意：`rgb(255, 255, 255 / .5)` 这种**逗号 + 斜杠**混写在这个 Chromium 里是
+     非法值，整条声明会被丢掉（背景一直是 none —— 这就是鼓包一直"没有料、
+     只剩一圈描边"的真因）。必须用 rgba() 的老写法。 */
+  background-image: linear-gradient(
+    to bottom,
+    rgba(var(--surface), var(--b1, .3)) 0%,
+    rgba(var(--surface), var(--b2, .1)) 46%,
+    rgba(var(--surface), var(--b3, 0)) 100%
+  );
+  /* 梯度锚在口袋自己的身上（JS 每帧给 --bt / --bh）：顶上那道高光落在口袋顶边 */
+  background-size: 100% var(--bh, 100%);
+  background-position: 0 var(--bt, 0);
+  background-repeat: no-repeat;
+  will-change: clip-path;
+}
+
+/* 影：鼓包与种子各一只；浅色壁纸上"浮起来"全靠这一层 */
+.stage-shadow{
+  position: fixed;
+  left: 0;
+  top: 0;
+  /* svg 是替换元素：只写 inset:0 拉不满，会退回默认 300×150、把内容全裁掉 */
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+/* 影要先"落下去"才有影：不位移的话它整条压在形状底下、等于没画。
+   鼓包用一环窄描边 + 位移：实心块在近乎透明的料下面会透出来、读成"框里放了一张灰卡片" */
+.stage-shadow .sh-lobe{
+  fill: none;
+  stroke: rgba(30, 22, 52, .22);
+  stroke-width: 5;
+  filter: blur(4px);
+  transform: translate(0, 6px);
+}
+/* 种子/面板本身够实，直接落一块实的 */
+.stage-shadow .sh-sheet{
+  fill: rgba(30, 22, 52, .40);
+  stroke: none;
+  filter: blur(13px);
+  transform: translate(0, 12px);
+}
+:is([data-theme="dark"], [data-ink="light"]) .stage-shadow path{ fill: rgba(0, 0, 0, .55); }
+:is([data-theme="dark"], [data-ink="light"]) .stage-shadow .sh-lobe{ fill: none; stroke: rgba(0, 0, 0, .6); }
+
+/* 条的轮廓用 SVG 描边：一条路径同时管形状和边线，
+   鼓起来的地方边线跟着鼓起来，断开处条自己平滑收口。
+   drop-shadow 那一层是"亮边 + 暗沿"：浅色壁纸上白色高光读不出来，
+   加一道 1px 的暗沿才有厚度。 */
+.stage-bar-rim{
+  position: fixed;
+  left: 0;
+  top: 0;
+  /* 同上：svg 必须显式给宽高，否则退成 300×150、条在 y=660 根本进不了视口 */
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+}
+.stage-bar-rim path{
+  fill: none;
+  stroke: rgba(255, 255, 255, .40);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 0 rgba(28, 20, 44, .22));
+}
+:is([data-theme="dark"], [data-ink="light"]) .stage-bar-rim path{ stroke: rgba(255, 255, 255, .16); }
+/* 鼓出来那段：**不加硬描边**。参考片里那圈边是软/发亮的，玻璃的形靠"上亮下沉"
+   的料和底下的柔影立住；这里只留一丝极淡的暗，帮它在同一色域的壁纸上有个界 */
+.stage-bar-rim .stage-arch-rim{
+  stroke: rgba(72, 58, 96, .14);
+  stroke-width: 2;
+  filter: blur(1.1px) drop-shadow(0 1px 1px rgba(28, 20, 44, .10));
+}
+/* 种子自己的那圈边更亮一点：它是"玻璃水珠"唯一的厚度线索 */
+.stage-bar-rim .stage-drop-rim{ stroke: rgba(72, 58, 96, .22); }
+:is([data-theme="dark"], [data-ink="light"]) .stage-bar-rim .stage-arch-rim{ stroke: rgba(255, 255, 255, .34); }
+:is([data-theme="dark"], [data-ink="light"]) .stage-bar-rim .stage-drop-rim{ stroke: rgba(255, 255, 255, .34); }
+
+/* 条自己那圈 inset 描边在转场期间让位给 SVG 那条路径：
+   只在鼓起的那一段消失不行（那样两头接不上），整圈交给同一条路径画，
+   所以"边"从开始到断颈始终是一笔连续的线。外投影照留。 */
+.app:has(> .stage-sheet) > .playerbar{
+  box-shadow: 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
+}
+:is([data-theme="dark"], [data-ink="light"]) .app:has(> .stage-sheet) > .playerbar{
+  box-shadow: 0 18px 44px -16px rgba(58, 50, 74, .22);
+}
+
+/* 浮层要压在侧栏与内容之上，但播放条仍是唯一控制面，得留在最上层 */
+.app > .playerbar{ z-index: 4; }
+/* 浮层打开时底下那三块**不隐藏**：让浮层自己长上去把页面盖住（这才是"覆盖"）。
+   前提是浮层长到整屏时得足够实（`fillOf` 的 0.94），否则 0.86 会让底下的字
+   透出 14%，成双影。所以这里什么都不做，靠料盖。 */
+
+/* 全屏后要给顶部标题栏与底部悬浮播放条让位，否则歌词压到它们下面 */
+.stage-sheet .stage{ padding: 56px 56px 112px; }
+.stage-sheet .stage-inner{ position: relative; z-index: 1; max-width: 1000px; }
+.stage-sheet .stage-disc{ cursor: pointer; }
+.stage-sheet .stage-back{ letter-spacing: .5px; margin-bottom: 6px; }
+.stage-sheet .stage-back svg{ transform: none; }
+
+
+.stage-sheet .stage-lyrics::-webkit-scrollbar{ width: 0; }
+
+/* 内容要铺到窗口最底边：body 原来留了 10px 底衬，播放条又离底 18px，
+   两段叠起来就成了"最底部一条什么都没有"。列表现在直接落到窗口底，
+   播放条只留 12px 悬浮。 */
+.body{ padding-bottom: 0; }
+.playerbar{ bottom: 12px; }
+
+/* ------------------------------------------------------- 崩溃兜底屏
+   以前任何一处渲染抛错都是整窗白屏、连标题栏都没了，只能手动关窗重开。
+   ErrorBoundary 接住之后给一屏可读的说明 + 两个出口（重载 / 只重试这次渲染）。 */
+.crash-screen{
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-crash, 9999);
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: var(--panel-fallback, rgba(244, 243, 247, .94));
+  color: var(--text);
+  font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+:is([data-theme="dark"], [data-ink="light"]) .crash-screen{ background: rgba(24, 25, 36, .94); }
+.crash-box{
+  width: min(520px, 100%);
+  padding: 28px 30px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .06);
+  box-shadow: 0 20px 48px -20px rgba(58, 50, 74, .20);
+}
+:is([data-theme="dark"], [data-ink="light"]) .crash-box{ background: rgba(255, 255, 255, .04); }
+.crash-title{ margin: 0 0 8px; font-size: 17px; font-weight: 600; letter-spacing: .2px; }
+.crash-msg{
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, .06);
+  color: var(--muted);
+  font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  word-break: break-word;
+  max-height: 120px;
+  overflow: auto;
+}
+:is([data-theme="dark"], [data-ink="light"]) .crash-msg{ background: rgba(255, 255, 255, .07); }
+.crash-actions{ display: flex; gap: 10px; flex-wrap: wrap; }
+.crash-btn{
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+:is([data-theme="dark"], [data-ink="light"]) .crash-btn{ color: #1a1a22; }
+.crash-btn.ghost{ background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.crash-hint{ margin: 14px 0 0; color: var(--muted); font-size: 12px; }
+
+/* ---------------------------------------------- 增强对比度（系统辅助功能）
+   默认态保留 iOS 的次级层级：分节标题、进度时间、校准数值都比正文安静一档。
+   系统开启「增强对比度」时，把这批次级文字推到 ≥4.5:1，层级让位于可读性。 */
+@media (prefers-contrast: more) {
+  .side-nav .nav-group-label{ color: rgba(38, 32, 50, .92); }
+  .playerbar .bar-progress .time,
+  .playerbar .bar-calib,
+  .playerbar .bar-calib button{ color: rgba(38, 32, 50, .96); }
+  .playerbar .bar-icon-btn,
+  .playerbar .bar-volume button{ color: rgba(38, 32, 50, .9); }
+  .playerbar .bar-artist{ color: rgba(38, 32, 50, .9); }
+  /* 深色主题下上面这批"压暗"值会把字压到看不清，改成推亮 */
+  :is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-group-label{ color: rgba(236, 232, 250, .95); }
+  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-progress .time,
+  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib,
+  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib button{ color: rgba(240, 236, 255, .95); }
+  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-icon-btn,
+  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume button{ color: rgba(236, 232, 250, .92); }
+  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-artist{ color: rgba(236, 232, 250, .92); }
+}
+
+/* ---------------------------------------------- 降低透明度
+   与 iOS「降低透明度」同一语义：材质不再透出背后内容，换成实色面。
+   折射画布同时隐藏——滤镜已撤，留着只是白画。 */
+html[data-transparency="solid"] .side-nav,
+html[data-transparency="solid"] .playerbar,
+html[data-transparency="solid"] .ctx-menu,
+html[data-transparency="solid"] .player-settings-pop,
+html[data-transparency="solid"] .login-modal,
+html[data-transparency="solid"] .seg-liquid-face,
+html[data-transparency="solid"] .nav-pill-face,
+html[data-transparency="solid"] .pl-chip{
+  background: #f1eef7 !important;
+  border-color: rgba(118, 110, 138, .26) !important;
+  box-shadow: 0 2px 12px rgba(50, 40, 70, .12) !important;
+}
+html[data-transparency="solid"][data-theme="dark"] .side-nav,
+html[data-transparency="solid"][data-theme="dark"] .playerbar,
+html[data-transparency="solid"][data-theme="dark"] .ctx-menu,
+html[data-transparency="solid"][data-theme="dark"] .player-settings-pop,
+html[data-transparency="solid"][data-theme="dark"] .login-modal,
+html[data-transparency="solid"][data-theme="dark"] .seg-liquid-face,
+html[data-transparency="solid"][data-theme="dark"] .nav-pill-face,
+html[data-transparency="solid"][data-theme="dark"] .pl-chip{
+  background: #1b1d29 !important;
+  border-color: rgba(255, 255, 255, .14) !important;
+  box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
+}
+html[data-transparency="solid"] .lg-canvas{ display: none; }
+html[data-transparency="solid"] .nav-pill{ box-shadow: none !important; }
+/* 内容层卡片：iOS「降低透明度」会把所有细胞/分组背景一并换成不透明填充，
+   内容层虽然本来没有模糊，但半透明底同样会让背后壁纸干扰阅读，这里一并做实色。
+   卡片比功能层更白一档（iOS 的 secondarySystemGroupedBackground 在页面背景上更亮）。 */
+html[data-transparency="solid"] :is(.set-row, .account-card, .entry-card, .scenario-card, .playlist-card, .queue-row){
+  background-color: #fdfcff !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(118, 110, 138, .3) !important;
+}
+html[data-transparency="solid"][data-theme="dark"] :is(.set-row, .account-card, .entry-card, .scenario-card, .playlist-card, .queue-row){
+  background-color: #232633 !important;
+  border-color: rgba(255, 255, 255, .16) !important;
+  box-shadow: 0 1px 3px rgba(58, 50, 74, .14) !important;
+}
+
+/* 键盘焦点补漏：顶部全局搜索的 input 自带 outline:none，播放条音量按钮同样没有环。
+   环画在容器/按钮上，与侧栏搜索框的焦点样式保持一致。只在键盘导航时出现。 */
+.global-search:has(input:focus-visible){
+  outline: 2px solid rgba(110, 98, 168, .92);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+.playerbar .bar-volume button:focus-visible{
+  outline: 2px solid rgba(110, 98, 168, .92);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+:is([data-theme="dark"], [data-ink="light"]) .global-search:has(input:focus-visible),
+:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume button:focus-visible{
+  outline-color: rgba(196, 188, 255, .95);
+}
+/* 滑块（进度、音量）原本 outline:none，键盘聚焦时补环，强度与 hover 一致 */
+input[type="range"]:focus-visible{
+  outline: 2px solid rgba(110, 98, 168, .92);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+:is([data-theme="dark"], [data-ink="light"]) input[type="range"]:focus-visible{
+  outline-color: rgba(196, 188, 255, .95);
+}
+/* ---------------------------------------------- 走查：内容层彻底去玻璃
+   场景卡、封面角标、封面小按钮原本挂着纯 CSS 模糊（blur 18 / 6 / 10），
+   没有任何位移折射——属于"用模糊冒充材质"。内容层按规范本就不挂材质，
+   这里去掉滤镜，改用提高底色浓度来压住背后的壁纸图案。 */
+.scenario-card,
+.scenario-card[class*="tone-"]{
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(255, 255, 255, .92);
+  border: 1px solid rgba(255, 255, 255, .5);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 2px 10px rgba(60, 50, 80, .08);
+}
+.scenario-card:hover, .scenario-card:focus-visible,
+.scenario-card[class*="tone-"]:hover{
+  background: rgba(255, 255, 255, .97);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .68), 0 4px 14px rgba(60, 50, 80, .11);
+}
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card,
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card[class*="tone-"]{
+  background: rgba(26, 24, 36, .62);
+  border-color: rgba(255, 255, 255, .14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 2px 10px -4px rgba(58, 50, 74, .16);
+}
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover,
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card:focus-visible,
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card[class*="tone-"]:hover{
+  background: rgba(40, 37, 54, .72);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), 0 4px 14px -6px rgba(58, 50, 74, .20);
+}
+.entry-open{
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(255, 255, 255, .94);
+}
+.entry-badge, .entry-preview-tag{
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* 角标靠底色浓度而不是模糊去压封面图，白字对比随之提上来 */
+.entry-badge{ background: rgba(0, 0, 0, .58); }
+/* 标题栏：42px 高的窄条上 22px 模糊看不出折射，只是把顶部壁纸糊成一团，
+   既不是液态玻璃也不是内容层标准材质。这里退成薄着色面，壁纸透过来但保持清晰。 */
+.titlebar{
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(255, 255, 255, .62);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .5);
+}
+:is([data-theme="dark"], [data-ink="light"]) .titlebar{
+  background: rgba(18, 16, 26, .58);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .08);
+}
+/* ==== 动效：按下即同帧（WWDC18-803 / Response）
+   指针按下的视觉反馈必须与按下同帧发生。按下时把过渡时长压到 0，缩放与底色立刻到位；
+   松开后 :active 消失，回到 --ios-dur-hover（100ms），回弹才有过程。
+   这条路只能写在文件末尾：它要和组件级规则同特异度、靠后取胜。 */
+:is(button, [role="button"], .track-row, .nav-item, .nav-stage, .entry-card,
+    .scenario-card, .playlist-card, .row-play, .row-remove):active{
+  transition-duration: var(--ios-dur-press);
+}
+
+/* ==== 动效：菜单从触发点长出来（WWDC25-219 / Morph from source）
+   原来右键菜单是"同一帧凭空出现"，没有来处，空间关系是断的。
+   容器是 position:fixed + 内联 left/top，transform 是空的，正好用来做就地展开：
+   transform-origin 压在左上（指针处），0.96 → 1 的短程放大 + 淡入，260ms 减速停住。
+   只有进场。退场交给关闭时直接卸载——菜单不需要"收回去"的过程，
+   因为用户点完就换了焦点，硬收尾反而拖慢。 */
+@keyframes ios-menu-in{
+  from{ opacity: 0; transform: scale(.96) translateY(-2px); }
+  to{ opacity: 1; transform: scale(1) translateY(0); }
+}
+.ctx-menu{
+  transform-origin: 6px 4px;
+  animation: ios-menu-in var(--ios-dur-control) var(--ios-ease-out) both;
+}
+@media (prefers-reduced-motion: reduce){
+  .ctx-menu{ animation: none; }
+}
+
+/* ==== 动效：弹窗的进场（WWDC25-219 / Materialize + Morph）
+   登录 / 歌单 / 快捷键这几个弹层原来也是"瞬间贴上来"。它们由 .modal-mask 的 flex 居中，
+   自身没有 transform，可以安全地做就地凝聚：0.94 → 1 的短程放大 + 淡入，340ms 收住。
+   只用进场；关闭时直接卸载（点关闭后用户已经转移注意力，不需要"缩回去"的尾巴）。 */
+@keyframes ios-sheet-in{
+  from{ opacity: 0; transform: scale(.94); }
+  to{ opacity: 1; transform: scale(1); }
+}
+.login-modal{
+  animation: ios-sheet-in var(--ios-dur-sheet) var(--ios-ease-out) both;
+}
+@media (prefers-reduced-motion: reduce){
+  .login-modal{ animation: none; }
+}
+
+/* 快捷键说明从 7 条变 13 条：矮窗口下不能让整块冲出视口。
+   标题与脚注固定在两端，中间自己滚；列表必须能给 flex 一个可收缩的下限，
+   否则内容会把脚注顶出面板（之前就是脚注压在外面）。 */
+.shortcuts-modal{
+  display: flex;
+  flex-direction: column;
+  max-height: min(86vh, 740px);
+}
+.shortcuts-list{
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 110, 160, .34) transparent;
+}
+.shortcuts-list::-webkit-scrollbar{ width: 6px; }
+.shortcuts-list::-webkit-scrollbar-thumb{
+  background: rgba(120, 110, 160, .34);
+  border-radius: 6px;
+}
+.shortcuts-list::-webkit-scrollbar-track{ background: transparent; }
+.shortcuts-foot{
+  flex: 0 0 auto;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(58, 50, 74, .12);
+  color: rgba(58, 50, 74, .78);
+}
+:is([data-theme="dark"], [data-ink="light"]) .shortcuts-foot{
+  border-top-color: rgba(255, 255, 255, .14);
+  color: rgba(255, 255, 255, .68);
+}
+
+/* ===== 批 6：跨列表拖拽落点 ===== */
+/* 侧栏只开放「播放队列」一处：任意列表的行拖上来即入队。
+   悬停时整行亮起并加一圈内描边；不做位移，因为导航胶囊正在按指针位置重排，
+   再叠一个位移，看的人会分不清是胶囊在动还是落点在动。 */
+.side-nav .nav-item.drop-on{
+  background: rgba(255, 255, 255, .92);
+  box-shadow: inset 0 0 0 1.5px rgba(120, 110, 200, .55), 0 8px 22px -12px rgba(80, 64, 170, .45);
+  color: #3d3663;
+}
+.side-nav .nav-item.drop-on .nav-icon{ opacity: 1; }
+:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-item.drop-on{
+  background: rgba(72, 66, 110, .74);
+  box-shadow: inset 0 0 0 1.5px rgba(170, 158, 255, .6), 0 10px 26px -14px rgba(58, 50, 74, .24);
+  color: #ece8ff;
+}
+/* 实色（降低透明度）模式下同步换成不透明面，避免这一行在三面齐全的侧栏里显得"漏了一格" */
+html[data-transparency="solid"] .side-nav .nav-item.drop-on{ background: #f1eef7; }
+html[data-transparency="solid"]:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-item.drop-on{ background: #262a3a; }
+
+/* ===== 控件族重绘（2026-11-24）：开关 =====
+   轨道 51×31；拇指 29 —— 比 iOS 的 27 略大、上下沿各凸出 1px，
+   视频里那颗玻璃球就是撑在轨道外面的，压在里面就退化成"圆点"。
+   动效不在这里做：由 Switch.jsx 的真弹簧驱动（位移 ζ0.6 / 形变 ζ0.7，两轴不同步收口），
+   这里只管长相。静止时拇指内有一层 9s 自转的极淡流光 —— 玻璃停住也不该是一张贴图。 */
+.switch{
+  position: relative;
+  flex: 0 0 auto;
+  width: 51px;
+  height: 31px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(120, 116, 134, .26);
+  box-shadow: inset 0 0 0 .5px rgba(58, 50, 74, .12);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--ios-dur-control) var(--ios-ease-out);
+}
+.switch:hover{ background: rgba(120, 116, 134, .32); }
+.switch:active{ background: rgba(120, 116, 134, .38); }
+.switch.is-on{ background: #34c759; box-shadow: inset 0 0 0 .5px rgba(0, 90, 30, .22); }
+.switch.is-on:hover{ background: #31bd53; }
+.switch:disabled{ opacity: .45; cursor: default; }
+/* 融合（V5「糖浆里的球」）落在球这一侧，不落在轨道：
+   51×31 的轨、29 的球，球按下会长到 32.6×30.2 —— 它本来就把轨道撑满了，
+   在轨道上"顶起一圈"根本没有空间（实测辉光环半径 13.1 < 球视觉半径 16.3，全被球盖住）。
+   所以做的是边界本身：把 0.5px 的白硬边换成柔光外晕，球与轨道的交界由一条线
+   "化开"成材质过渡 —— 这才是这个尺寸下能看见、且不撒谎的融合。 */
+.switch-knob.is-glass{
+  background: rgba(255, 255, 255, .52);
+  backdrop-filter: blur(2px) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    inset 0 -3px 8px rgba(80, 60, 120, .10),
+    0 1px 3px rgba(58, 50, 74, .10),
+    0 0 4px 0 rgba(255, 255, 255, .42);
+}
+
+.switch-knob{
+  z-index: 1;
+  position: absolute;
+  left: 2px;
+  top: 1px;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  overflow: hidden;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 1), rgba(246, 244, 250, .97));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 1px 3px rgba(58, 50, 74, .10),
+    0 0 0 .5px rgba(0, 0, 0, .05);
+}
+/* 流光层：conic 扫过球面，9 秒一圈。只占球内，不参与布局。 */
+.switch-knob::after{
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: conic-gradient(from 0deg,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 255, 255, .55) 36deg,
+    rgba(255, 255, 255, 0) 96deg,
+    rgba(255, 255, 255, 0) 360deg);
+  opacity: 0;
+  transition: opacity .2s ease;
+  animation: knob-sheen 9s linear infinite;
+}
+.switch.is-on .switch-knob::after{ opacity: .5; }
+/* 按住：拇指变半透明玻璃珠（能看见底下的轨色），不是染色实心球 */
+.switch-knob.is-glass::after{ opacity: .9; }
+@keyframes knob-sheen{ to{ transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce){
+  .switch-knob::after{ animation: none; }
+}
+
+/* ===== 控件族重绘：设置页的"值 + 箭头"行 =====
+   iOS 设置里，需要一直看见当前值、且按下去会进子页的行，行尾是「值 + ›」而不是一颗按钮。
+   判据：看行尾就知道按下去会怎样。整行可点，命中区天然 ≥44。 */
+.set-row.is-link{
+  cursor: pointer;
+  border-radius: 10px;
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out);
+}
+.set-row.is-link:hover{ background: rgba(120, 116, 134, .07); }
+.set-row.is-link:active{ background: rgba(120, 116, 134, .12); }
+.set-row.is-link:focus-visible{
+  outline: 2px solid rgba(58, 50, 74, .55);
+  outline-offset: 2px;
+}
+.set-link-tail{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: calc(12px * var(--fs, 1));
+}
+.set-link-tail .set-link-value{ color: var(--muted); }
+.set-chevron{
+  width: 7px;
+  height: 12px;
+  flex: 0 0 auto;
+  color: rgba(58, 50, 74, .38);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .set-chevron{ color: rgba(255, 255, 255, .42); }
+
+/* ==================== 滑杆 LiquidSlider ====================
+   轨道、填充、拇指全部自绘。原因不是"好看"，是伪元素 thumb 吃不到
+   backdrop-filter，按住时想变成"1.5× 的透镜"只能自绘。 */
+.lq-slider{
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 44px;
+  height: 18px;
+  cursor: pointer;
+  touch-action: none;
+  --lq-h: 4px;
+}
+.lq-slider .lq-rail{
+  position: absolute; left: 0; right: 0; top: 50%;
+  height: var(--lq-h);
+  margin-top: calc(var(--lq-h) / -2);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(120, 110, 140, .30), rgba(120, 110, 140, .20));
+  /* 凹槽而不是一条平线：上沿压暗、下沿提亮，手指还没碰就知道能拖 */
+  box-shadow: inset 0 1px 1px rgba(58, 50, 74, .16), inset 0 -1px 0 rgba(255, 255, 255, .55);
+}
+.lq-slider .lq-fill{
+  position: absolute; left: 0; top: 50%;
+  height: var(--lq-h);
+  margin-top: calc(var(--lq-h) / -2);
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(255, 255, 255, .16);
+  pointer-events: none;
+}
+.lq-slider .lq-knob{
+  position: absolute; left: 0; top: 50%;
+  width: 12px; height: 12px; margin-top: -6px;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #ffffff, rgba(255, 255, 255, .88));
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .72),
+    0 1px 4px rgba(58, 50, 74, .30);
+  transform-origin: 50% 50%;
+  will-change: transform;
+  pointer-events: none;
+}
+/* 按住 = 透镜。1.5× 由 JS 弹簧给（k300 / ζ0.5，过冲 16.3%），
+   玻璃化交给 backdrop-filter；采样面积 18px，是局部透镜，不是整块玻璃。 */
+/* 融合：珠与轨道的交界不用"1.5px 白硬环 + 9px 落影"隔着（那读起来是两颗独立的东西），
+   换成 3px 的柔光贴边 + 5px 浅落影 —— 珠陷进轨道里，边界化开。 */
+.lq-slider.is-pressed .lq-knob{
+  background: rgba(255, 255, 255, .40);
+  -webkit-backdrop-filter: blur(2px) saturate(1.35) brightness(1.05);
+  backdrop-filter: blur(2px) saturate(1.35) brightness(1.05);
+  box-shadow:
+    0 0 3px .5px rgba(255, 255, 255, .70),
+    0 1px 5px rgba(58, 50, 74, .22),
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    inset 0 -1px 0 rgba(255, 255, 255, .40);
+}
+.lq-slider.is-pressed .lq-rail{
+  background: linear-gradient(180deg, rgba(120, 110, 140, .34), rgba(120, 110, 140, .22));
+}
+.lq-slider:has(.lq-input:focus-visible) .lq-rail{
+  box-shadow: 0 0 0 2.5px rgba(58, 50, 74, .22), inset 0 1px 1px rgba(58, 50, 74, .16);
+}
+/* 交互层：透明、不抢指针，只负责 Tab 聚焦与方向键 */
+.lq-slider .lq-input{
+  position: absolute; inset: 0;
+  width: 100%; height: 100%; margin: 0;
+  opacity: 0; pointer-events: none;
+  -webkit-appearance: none; appearance: none;
+  background: none;
+}
+html:is([data-theme="dark"], [data-ink="light"]) .lq-slider .lq-rail{
+  background: linear-gradient(180deg, rgba(255, 255, 255, .20), rgba(255, 255, 255, .12));
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .38), inset 0 -1px 0 rgba(255, 255, 255, .14);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .lq-slider .lq-knob{
+  background: linear-gradient(160deg, #f6f6fb, rgba(226, 226, 236, .92));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .45), 0 1px 5px rgba(58, 50, 74, .16);
+}
+/* 播放条：进度条滑块吃掉原本 input 的 flex 位，音量条沿用旧宽度上限 */
+.playerbar .bar-progress .lq-slider{ flex: 1 1 auto; }
+.playerbar .bar-volume .lq-slider{ max-width: 100px; flex: 1 1 100px; }
+.playerbar .bar-progress.no-duration .lq-slider{ cursor: default; }
+
+/* 按下的元素一律掐掉 transform 过渡。
+   styles.css 里 `.controls button{transition: color, transform}` 特异性压过单个类，
+   而 transform 每帧由弹簧写一次，若还挂着 CSS 过渡，等于给弹簧再套一层平滑 —— 手感会"发泥"。
+   所以这里用重复类名把特异性抬到 0,2,0，并且本文件最后加载。 */
+.is-press-fx.is-press-fx{
+  transition-property: background-color, color, border-color, box-shadow, opacity;
+  will-change: transform;
+}
+/* 卡片按下：形变只有 0.6%，靠一层压暗表示"吃住了"。
+   放大反而会把封面顶出网格，而 iOS 的卡片按压本来就是"沉"不是"胀"。 */
+.entry-card.is-down,
+.scenario-card.is-down,
+.track-row.is-down,
+.bar-info.is-down{ filter: brightness(.975); }
+
+/* 右侧工具组的内容比它的列宽宽出 25px（播放模式键落在 706，而容器从 731 起），
+   溢出的那一段正好压在 .bar-center（z-index:1，透明）底下 —— 打点落到 center，键点不动。
+   把工具组提到 center 之上即可；布局一个像素都不用改。 */
+.playerbar .bar-tools{ position: relative; z-index: 2; }
+
+/* ============ 封面页 / 播放设置的"落位" ============
+   面板本体由 liquidStage / psMorph 逐帧长出来（贴条沿鼓包 → 抽丝 → 断 → 原地长大），
+   内容不能一开屏就整块摆在那儿 —— 那会出现"面板还很小，字已经全在"的错位感。
+   所以内容按层落位：先标题、再副题、最后歌词，每条 8–10px 的下压 + 淡入。
+   delay 落在面板长到 30% 之后，被 clip 裁掉的那段时间正好是它们还没登场的时间。 */
+@keyframes ui-item-drop{
+  from{ opacity: 0; transform: translate3d(0, 10px, 0); }
+  to{ opacity: 1; transform: none; }
+}
+.stage-sheet .stage-badges{ animation: ui-item-drop .42s cubic-bezier(.2, .7, .3, 1) .10s both; }
+.stage-sheet .stage-title{ animation: ui-item-drop .42s cubic-bezier(.2, .7, .3, 1) .17s both; }
+.stage-sheet .stage-artist{ animation: ui-item-drop .42s cubic-bezier(.2, .7, .3, 1) .23s both; }
+.stage-sheet .stage-lyric-head{ animation: ui-item-drop .42s cubic-bezier(.2, .7, .3, 1) .29s both; }
+.stage-sheet .stage-lyrics{ animation: ui-item-drop .46s cubic-bezier(.2, .7, .3, 1) .35s both; }
+
+.player-settings-pop .ps-inner > :nth-child(1){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .14s both; }
+.player-settings-pop .ps-inner > :nth-child(2){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .19s both; }
+.player-settings-pop .ps-inner > :nth-child(3){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .24s both; }
+.player-settings-pop .ps-inner > :nth-child(4){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .29s both; }
+.player-settings-pop .ps-inner > :nth-child(5){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .34s both; }
+.player-settings-pop .ps-inner > :nth-child(6){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .39s both; }
+.player-settings-pop .ps-inner > :nth-child(7){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .44s both; }
+
+@media (prefers-reduced-motion: reduce){
+  .stage-sheet .stage-badges,
+  .stage-sheet .stage-title,
+  .stage-sheet .stage-artist,
+  .stage-sheet .stage-lyric-head,
+  .stage-sheet .stage-lyrics,
+  .player-settings-pop .ps-inner > *{ animation: none; }
+}
+
+
+/* ---------------------------------------------- 半径口径微调（2026-11-25）
+   实测（_probe/audit-radius.mjs）：.player-settings-pop 是 909×587，r=14px，
+   r/min = 0.02 —— 那么大一块玻璃四条边几乎是直角，而且 squircle 的连续曲率
+   只有 14px 的活动范围，在 909px 的边上等于没生效。
+   按 iOS 大 sheet 的比例（r/min ≈ 0.044）提到 26px；侧栏 212×527 从 14 → 18。
+   写在这里而不是改 --r-md：那个变量还被胶囊一类的小件复用，改它会连带一片。
+   glassSurface 的位移场按"相对半径"生成，半径一变自动重建，不用手动清缓存。 */
+.player-settings-pop{ border-radius: 26px; }
+.side-nav{ border-radius: 18px; }

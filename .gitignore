@@ -1,0 +1,35 @@
+# 依赖与构建产物
+node_modules/
+dist/
+
+# 明文账号凭证（P2-15 / S-1）：绝不入库或随目录分发
+qq-cookie.txt
+netease-cookie.txt
+qishui-session.json
+*-cookie.txt
+*session.json
+
+# 运行时落盘（续播现场 / 窗口位置 / 界面偏好）：开发时写在工程根，属本机状态
+xx-playback-state.json
+xx-window-state.json
+xx-app-settings.json
+xx-playlists.json
+
+# 日志与临时文件
+*.log
+.harness/
+.DS_Store
+
+# 调试截图与 Vite 配置时间戳（vite 每次启动会生成一个新的）
+preview-*.png
+shot*.png
+vite.config.js.timestamp-*.mjs
+
+# 重构快照与探针产物（本机历史备份，不入库）
+.css-backup/
+.liquid-refactor-backup/
+_liquid-refactor-backup/
+_probe/
+build/
+release/
+.tooling/

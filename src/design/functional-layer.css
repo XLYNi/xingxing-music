@@ -1,0 +1,131 @@
+/* ============================================================
+   功能层材质（阶段 3 起步）
+   ------------------------------------------------------------
+   液态玻璃的折射只弯边缘、中心恒为 0（内容在中间原样透出），
+   所以功能层必须额外有一层极轻的"面"，否则文字会直接压在
+   壁纸的色块边界上，读起来发飘。
+
+   这一层是"染色 + 内描边"，不是 blur：
+   - 不引入 backdrop-filter，避免掐掉 SVG 折射；
+   - 不改变已有的外投影（浮起感由 ui-liquid.css 的 box-shadow 负责）。
+
+   只允许用在功能层：侧栏、播放条、工具栏、弹层。
+   内容层（卡片 / 列表行 / 封面）禁止套用本文件。
+   ============================================================ */
+
+.side-nav{
+  background: rgba(255,255,255,.20);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .side-nav{
+  background: rgba(22,20,30,.26);
+}
+
+/* 播放条：与侧栏同一套"面"。条体比侧栏矮，白量略低一点，
+   避免把 40px 封面边缘压出灰边。 */
+.playerbar{
+  background: rgba(255,255,255,.18);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .playerbar{
+  background: rgba(22,20,30,.24);
+}
+
+/* ============================================================
+   自绘拖拽预览（批 6 补完）
+   ------------------------------------------------------------
+   这不是一块新的玻璃：它是"被拿起来的那张内容卡"，材质跟内容卡一致
+   （实色面 + 内描边），只是浮起来了 —— 所以只有阴影，没有 backdrop-filter。
+   拖动路径会经过侧栏和播放条，此处若再挂一层玻璃就成了叠玻璃。
+   位置由 dragGhost.js 每帧写 transform；本文件只管长相。
+   ============================================================ */
+
+.drag-ghost{
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 228px;
+  height: 60px;
+  z-index: 9999;               /* 高于播放条与一切浮层：拖动物理上就在最上面 */
+  pointer-events: none;        /* 绝不能挡住落点 */
+  will-change: transform;
+  contain: layout paint style; /* 拖动时每帧只重绘这张卡片 */
+}
+
+.drag-ghost-in{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 8px;
+  border-radius: 14px;         /* 外 14 / 内 6：同心几何 */
+  /* 拿起 = 面加厚：内容卡静置 92%，浮在文字上时提到 98%。
+     8% 的透明会让人读出下面的行标题，像两张卡片重影；
+     加厚之后仍然是"实色面"，没有变成玻璃。 */
+  background: rgba(255,255,255,.98);
+  box-shadow:
+    0 16px 32px -10px rgba(20,16,40,.34),
+    0 2px 8px rgba(20,16,40,.14),
+    inset 0 0 0 1px var(--ios-content-line);
+  transform: scale(.94);
+  opacity: 0;
+  transition: transform 200ms var(--ios-ease-release), opacity 120ms linear;
+}
+
+.drag-ghost.is-in .drag-ghost-in{
+  transform: scale(1);
+  opacity: 1;
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .drag-ghost-in{
+  background: rgba(26,24,36,.96);
+  box-shadow:
+    0 18px 36px -10px rgba(0,0,0,.62),
+    0 2px 8px rgba(0,0,0,.36),
+    inset 0 0 0 1px var(--ios-content-line);
+}
+
+.drag-ghost-cover{
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 8px;
+  object-fit: cover;
+  background: rgba(120,116,140,.14);
+}
+
+.drag-ghost-cover.is-ph{
+  display: block;
+  background: rgba(120,116,140,.18);
+}
+
+.drag-ghost-text{
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drag-ghost-title{
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ios-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drag-ghost-sub{
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ios-label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce){
+  .drag-ghost-in{ transition: none }
+}

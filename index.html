@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- N-P1-05：发布版以 file:// 加载，主进程 onHeadersReceived 的 CSP 不覆盖该协议，
+         这里补一条 meta CSP 兜底。此条与 electron/main.cjs 的 CSP_POLICY 逐字一致
+         （含 script-src 'self' 'unsafe-inline'，用于挡住任意远端脚本；dev 也不再依赖 unsafe-eval）。 -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob: local-audio: http: https: file:; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https: file:; media-src 'self' data: blob: local-audio: file: http: https:; connect-src 'self' http: https: ws:" />
+    <title>星星music · 音乐播放器</title>
+    <!-- 内联 SVG 图标：public/ 为空，不写这条时浏览器会去请求 /favicon.ico 并吃一个 404 -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMzYTMwNDYiLz48Y2lyY2xlIGN4PSIyMiIgY3k9IjQ1IiByPSI3IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iNDUiIGN5PSIzOSIgcj0iNyIgZmlsbD0iI2ZmZiIvPjxwYXRoIGQ9Ik0yOSA0NVYyMWwyMy01djIzIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNSIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+" />
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
