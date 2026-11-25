@@ -27,6 +27,15 @@ const clickNav = async (name) => {
   for (const t of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type: t, x: r[0], y: r[1], button: 'left', clickCount: 1 })
   await sleep(1200); return true
 }
+/* 按可见文字点按钮：这个工程里播放条上的小按钮大多没有 class，只有 aria-label 或文字 */
+const clickText = async (text, scope = 'button') => {
+  const r = await ev(`(() => { const arr=[...document.querySelectorAll(${JSON.stringify(scope)})]; const el=arr.find(e=>e.textContent.trim()===${JSON.stringify(text)}); if(!el) return null; const b=el.getBoundingClientRect(); return [Math.round(b.left+b.width/2), Math.round(b.top+b.height/2)] })()`)
+  if (!r) { console.log('  MISS text', text); return false }
+  for (const t of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type: t, x: r[0], y: r[1], button: 'left', clickCount: 1 })
+  await sleep(500); return true
+}
+const clickAria = async (label) => clickSel(`button[aria-label="${label}"]`)
+
 const step = async (label, fn) => { const before = errs.length; await fn(); const added = errs.slice(before); console.log(`${label}: ${added.length ? 'ERR ' + added.join(' // ') : 'ok'}`) }
 
 // 1 搜索
@@ -41,39 +50,54 @@ await step('搜索「周杰伦」', async () => {
   console.log('  结果行数 =', await ev(`document.querySelectorAll('.search-result-row, .song-row, .track-row').length`), ' 提示 =', await ev(`document.querySelector('.search-notice')?.textContent || ''`))
 })
 
-// 2 队列页 + 双击/单击行
+// 2 队列页 + 点一行（行是 .track-row，不是 .queue-row）
 await clickNav('播放队列')
-await step('队列页操作', async () => { await clickSel('.queue-row', 0); await sleep(300) })
+await step('队列页点一行', async () => {
+  console.log('  行数 =', await ev(`document.querySelectorAll('.queue-list .track-row').length`))
+  await clickSel('.queue-list .track-row', 0); await sleep(300)
+})
 
-// 3 歌词弹层
-await step('打开歌词弹层并关闭', async () => {
-  const ok = await clickSel('.bar-icon-btn[aria-label*="歌词"]')
-  if (!ok) { console.log('  没有歌词按钮，跳过'); return }
-  await sleep(1500)
+// 3 播放页里的「换歌词」弹层（.lyric-modal 就是这个对话框）
+await step('打开播放页 → 换歌词弹层 → Esc 关闭', async () => {
+  await clickSel('.bar-cover'); await sleep(1600)
+  if (!(await ev(`!!document.querySelector('.stage-sheet')`))) { console.log('  播放页没打开，跳过'); return }
+  const ok = await clickText('换歌词', '.stage-sheet button')
+  if (!ok) return
+  await sleep(1000)
   console.log('  打开后 =', await ev(`!!document.querySelector('.lyric-modal')`))
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`)
   await ev(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`)
-  await sleep(1200)
+  await sleep(1000)
   console.log('  关闭后 =', await ev(`!!document.querySelector('.lyric-modal')`))
+  await clickText('收起', '.stage-sheet button'); await sleep(1400)
+  console.log('  已收起 =', !(await ev(`!!document.querySelector('.stage-sheet')`)))
 })
 
-// 4 主题与透明度
+// 4 主题与透明度（主题按钮没有 class，只有「浅色」「深色」两个文字）
 await clickNav('设置')
-await step('切深色再切回', async () => {
+await step('切深色再切回浅色', async () => {
   const before = await ev(`document.documentElement.dataset.theme`)
-  await clickSel('.seg-btn, .set-row button', 0); await sleep(900)
+  await clickText('深色'); await sleep(900)
   const mid = await ev(`document.documentElement.dataset.theme`)
   console.log('  theme', before, '->', mid)
-  await clickSel('.seg-btn, .set-row button', 0); await sleep(900)
+  await clickText('浅色'); await sleep(900)
   console.log('  回到', await ev(`document.documentElement.dataset.theme`))
 })
+await step('切换降低透明度再切回', async () => {
+  const on = () => ev(`document.documentElement.dataset.transparency || ''`)
+  const before = await on()
+  await clickSel('.switch'); await sleep(800)
+  console.log('  transparency', JSON.stringify(before), '->', JSON.stringify(await on()))
+  await clickSel('.switch'); await sleep(800)
+  console.log('  回到', JSON.stringify(await on()))
+})
 
-// 5 播放控制
+// 5 播放控制（上一曲/下一曲没有 class，靠 aria-label）
 await step('播放/暂停/下一首', async () => {
   await clickSel('.controls .play-btn'); await sleep(1500)
-  console.log('  播放中 =', await ev(`document.querySelector('.controls .play-btn')?.getAttribute('aria-label')`))
+  console.log('  状态 =', await ev(`document.querySelector('.controls .play-btn')?.getAttribute('aria-label')`))
   await clickSel('.controls .play-btn'); await sleep(800)
-  await clickSel('.controls .next-btn, .bar-tools .next-btn'); await sleep(1200)
+  await clickAria('下一曲'); await sleep(1200)
   console.log('  当前曲 =', await ev(`document.querySelector('.bar-info .title, .bar-info')?.textContent?.slice(0,30)`))
 })
 
