@@ -92,34 +92,6 @@ export default function App() {
   const [sleepLeft, setSleepLeft] = useState(0)            // 剩余秒数（展示用）
   const [showPlayerSettings, setShowPlayerSettings] = useState(false) // 播放设置弹层
   const psClosingRef = useRef(false)
-  /* 播放设置弹层不直接 setShowPlayerSettings(false)：先把形状倒放完（PS_DUR.out）
-     再真正卸载。所有关闭入口（遮罩 / × / Esc / 打开别的弹层）都走这一个函数。 */
-  const closePlayerSettings = () => {
-    if (psClosingRef.current) return
-    const el = psPopRef.current
-    if (!el) { setShowPlayerSettings(false); return }
-    psClosingRef.current = true
-    cancelAnimationFrame(psRafRef.current)
-    /* 入场还没跑完就关（此刻盒子还撑着 920 宽、贴底 12）—— 先把盒子还原再量，
-       否则量到的是那块大板，倒放会从一块 920×436 的玻璃板开始。
-       keepSide：保留入场的测量值，退场的 psBoxOn 就不必再强制量一次（见 psBoxOff 注释）。 */
-    if (psSideRef.current) psBoxOff(el, true)
-    el.style.pointerEvents = 'none'          // 倒放期间不收鼠标
-    /* 退场前重量一次（面板高度可能随字号变过），把盒子重新撑开再倒放 */
-    psGeoRef.current = psMeasure(el)
-    psBoxOn(el)
-    const g = psGeoRef.current
-    if (g.m) psApply(el, psGeom(1, g.m))
-    psRun(el, -1, () => {
-      psClosingRef.current = false
-      /* 卸载前先把面板判成不可见：最后一帧 t=0 虽然已经裁成一条 6px 的小片，
-         但从这一帧到 React 真正把它摘掉之间还有一个提交周期。把 visibility
-         关掉，中间态无论被绘制几次都不会出现"面板又完整地闪一下"。 */
-      el.style.visibility = 'hidden'
-      psFinish()                 // 只收口袋与条上的 class，不还原面板样式
-      setShowPlayerSettings(false)
-    })
-  }
   const openPlayerSettings = () => { psClosingRef.current = false; setShowPlayerSettings(true) }
   /* 弹层的入场/退场不再走 CSS 关键帧：跟封面页浮层同一套"贴条沿鼓起 → 收腰出丝 →
      断丝 → 原地长大"的液滴动作，由 psMorph.js 逐帧算 clip-path（见文件头注释）。 */
@@ -310,6 +282,35 @@ export default function App() {
     }
     psRafRef.current = requestAnimationFrame(tick)
   }, [])
+  /* 播放设置弹层不直接 setShowPlayerSettings(false)：先把形状倒放完（PS_DUR.out）
+     再真正卸载。所有关闭入口（遮罩 / × / Esc / 打开别的弹层）都走这一个函数。
+     定义在 psRun 之后：依赖数组在创建那一刻就要读到 psRun（放在前面会撞上 TDZ）。 */
+  const closePlayerSettings = useCallback(() => {
+    if (psClosingRef.current) return
+    const el = psPopRef.current
+    if (!el) { setShowPlayerSettings(false); return }
+    psClosingRef.current = true
+    cancelAnimationFrame(psRafRef.current)
+    /* 入场还没跑完就关（此刻盒子还撑着 920 宽、贴底 12）—— 先把盒子还原再量，
+       否则量到的是那块大板，倒放会从一块 920×436 的玻璃板开始。
+       keepSide：保留入场的测量值，退场的 psBoxOn 就不必再强制量一次（见 psBoxOff 注释）。 */
+    if (psSideRef.current) psBoxOff(el, true)
+    el.style.pointerEvents = 'none'          // 倒放期间不收鼠标
+    /* 退场前重量一次（面板高度可能随字号变过），把盒子重新撑开再倒放 */
+    psGeoRef.current = psMeasure(el)
+    psBoxOn(el)
+    const g = psGeoRef.current
+    if (g.m) psApply(el, psGeom(1, g.m))
+    psRun(el, -1, () => {
+      psClosingRef.current = false
+      /* 卸载前先把面板判成不可见：最后一帧 t=0 虽然已经裁成一条 6px 的小片，
+         但从这一帧到 React 真正把它摘掉之间还有一个提交周期。把 visibility
+         关掉，中间态无论被绘制几次都不会出现"面板又完整地闪一下"。 */
+      el.style.visibility = 'hidden'
+      psFinish()                 // 只收口袋与条上的 class，不还原面板样式
+      setShowPlayerSettings(false)
+    })
+  }, [psRun])
   useLayoutEffect(() => {
     if (!showPlayerSettings) return
     const el = psPopRef.current
@@ -548,6 +549,10 @@ export default function App() {
     neteaseFavorite: null, neteaseHeartbeat: null, neteaseRoaming: null, neteaseRadar: null,
     qishuiLiked: null, qishuiRecent: null, qishuiFeed: null, qishuiScene: null,
   })
+  // 发现页 effect 只看「登录态 + 页面」来发请求，判断"要不要清旧数据"时直接读最新值 ——
+  // 通过 ref 读，既不会把 discover 列进依赖（否则每回填一次就整页重跑），也不会读到过期闭包。
+  const discoverRef = useRef(discover)
+  discoverRef.current = discover
   // 入口卡片下钻打开的列表：null 或 { kind, title, sub, total }
   const [detailList, setDetailList] = useState(null)
   // 汽水 4 张卡请求去重：避免 effect 因其他卡片数据回填反复重跑而重复发起慢速 feed 请求
@@ -656,9 +661,7 @@ export default function App() {
     if (keep !== 'playlist' && playlistDialog) setPlaylistDialog(null)
     if (keep !== 'addTo' && addToPlaylistFor) setAddToPlaylistFor(null)
     if (keep !== 'ctx' && ctxMenu) setCtxMenu(null)
-    // closePlayerSettings 是每次渲染新建的普通函数；列进依赖会让这段互斥逻辑每个 commit 都跑一遍。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showLogin, showPlayerSettings, showShortcuts, showLyricDialog, playlistDialog, addToPlaylistFor, ctxMenu])
+  }, [showLogin, showPlayerSettings, showShortcuts, showLyricDialog, playlistDialog, addToPlaylistFor, ctxMenu, closePlayerSettings])
 
   const startLogin = async (platform = 'qq', type = 'qq') => {
     const api = ElectronAPI()
@@ -829,7 +832,7 @@ export default function App() {
     setNav, setView, setAllFilter, setKeyword, setSearchHistory,
   })
 
-  const selectNav = (key) => {
+  const selectNav = useCallback((key) => {
     setNav(key)
     setView('browse')
     setDetailList(null)
@@ -842,7 +845,7 @@ export default function App() {
       searchTokenRef.current++   // F-03：让进行中的搜索失效，切页后旧结果不得回填
     }
     if (key === 'downloads') refreshDownloads()
-  }
+  }, [refreshDownloads])
 
   // ---------- QQ 发现页数据：进入 QQ 页时加载收藏 / 推荐 / 热歌榜 ----------
   useEffect(() => {
@@ -865,11 +868,10 @@ export default function App() {
       if (!req.favorite) { req.favorite = true; api.qqFavorite().then((res) => put('favorite', res)).catch(() => put('favorite', fail())) }
     } else {
       // 退出登录后清空收藏数据和请求标记，下次登录可重新拉取
-      if (discover.favorite) { req.favorite = false; setDiscover((d) => ({ ...d, favorite: null })) }
+      if (discoverRef.current.favorite) { req.favorite = false; setDiscover((d) => ({ ...d, favorite: null })) }
     }
-    // 只跟登录态走：discover.favorite 在这里只是"要不要顺手清掉旧收藏"的判断，
-    // 列进依赖会让整个发现页接口每当数据回填就重跑一遍（和 P0-01 的请求锁设计冲突）。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 只跟登录态走；清旧数据读的是 discoverRef.current 的最新值。
+    // 把 discover 列进依赖会让整页接口每当回填就重跑（与 P0-01 的请求锁冲突）。
   }, [nav, view, statuses.qq.loggedIn])
 
   // ---------- 落雪聚合页：P2-14 首屏请求预算 ----------
@@ -933,7 +935,7 @@ export default function App() {
         // 失败要解锁：否则卡片永远停在"加载失败"，再进此页也不会重试
         api.neteaseFavorite?.().then((res) => put('neteaseFavorite', res)).catch(() => { req.favorite = false; put('neteaseFavorite', fail()) })
       }
-    } else if (discover.neteaseFavorite?.ok) {
+    } else if (discoverRef.current.neteaseFavorite?.ok) {
       setDiscover((d) => ({ ...d, neteaseFavorite: null }))
     }
     // 心动模式 / 私人漫游 / 私人雷达（均需登录）
@@ -943,13 +945,12 @@ export default function App() {
       if (!req.radar) { req.radar = true; api.neteaseRadar?.().then((res) => put('neteaseRadar', res)).catch(() => { req.radar = false; put('neteaseRadar', fail()) }) }
     } else {
       // 退出登录后清空这三张卡数据和请求标记
-      if (discover.neteaseHeartbeat || discover.neteaseRoaming || discover.neteaseRadar) {
+      if (discoverRef.current.neteaseHeartbeat || discoverRef.current.neteaseRoaming || discoverRef.current.neteaseRadar) {
         neteaseReqRef.current = { favorite: false, heartbeat: false, roaming: false, radar: false }
         setDiscover((d) => ({ ...d, neteaseHeartbeat: null, neteaseRoaming: null, neteaseRadar: null }))
       }
     }
-    // 同上：discover.* 只是"要不要清旧数据"的标记，不作为依赖。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 同上：清旧数据读 discoverRef.current，不把 discover 列进依赖。
   }, [nav, view, statuses.netease.loggedIn])
 
   // ---------- 汽水发现页：进入汽水页且已登录时加载喜欢/最近播放/推荐流/场景电台 ----------
@@ -967,13 +968,12 @@ export default function App() {
       if (!req.recent) { req.recent = true; api.qishuiRecent?.().then((res) => put('qishuiRecent', res)).catch(() => { req.recent = false; put('qishuiRecent', fail()) }) }
       if (!req.feed) { req.feed = true; api.qishuiFeed?.().then((res) => put('qishuiFeed', res)).catch(() => { req.feed = false; put('qishuiFeed', fail()) }) }
       if (!req.scene) { req.scene = true; api.qishuiSceneFeed?.().then((res) => put('qishuiScene', res)).catch(() => { req.scene = false; put('qishuiScene', fail()) }) }
-    } else if (discover.qishuiLiked || discover.qishuiRecent || discover.qishuiFeed || discover.qishuiScene) {
+    } else if (discoverRef.current.qishuiLiked || discoverRef.current.qishuiRecent || discoverRef.current.qishuiFeed || discoverRef.current.qishuiScene) {
       // 退出登录后清空汽水卡片数据和请求标记
       qishuiReqRef.current = { liked: false, recent: false, feed: false, scene: false }
       setDiscover((d) => ({ ...d, qishuiLiked: null, qishuiRecent: null, qishuiFeed: null, qishuiScene: null }))
     }
-    // 同上：这些 discover.* 只用作"有没有旧数据要清"的标记，列进依赖会让整个发现页每当回填就重跑。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 同上：这些标记一律读 discoverRef.current。
   }, [nav, view, statuses.qishui.loggedIn])
 
   // ---------- 歌词（hooks/useLyrics.js） ----------
@@ -1077,9 +1077,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-    // closePlayerSettings 是每次渲染新建的普通函数；列进依赖会让全局键盘监听每渲染重绑一次。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showLogin, showPlayerSettings, showShortcuts, showLyricDialog, ctxMenu, addToPlaylistFor, playlistDialog, togglePlay, nextTrack, prevTrack, view, volume])
+  }, [showLogin, showPlayerSettings, showShortcuts, showLyricDialog, ctxMenu, addToPlaylistFor, playlistDialog, togglePlay, nextTrack, prevTrack, view, volume, closePlayerSettings, selectNav])
 
   // ---------- 系统集成（hooks/useSystemMedia.js） ----------
   useSystemMedia({ audioRef, isPlaying, current, togglePlay, nextTrack, prevTrack, setIsPlaying })

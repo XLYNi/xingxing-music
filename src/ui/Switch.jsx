@@ -20,10 +20,13 @@ export default function Switch({ checked, onChange, label, disabled = false }) {
   const springs = useRef(null)
   const press = useRef(false)
 
+  // 首帧状态只在挂载那一枪用一次；后面所有变化由下面那个 effect 推给弹簧。
+  const initialChecked = useRef(checked)
+
   useEffect(() => {
     const el = knob.current
     if (!el) return
-    const tx = createSpring({ stiffness: 250, damping: dampingFor(250, 0.6), value: checked ? TRAVEL : 0 })
+    const tx = createSpring({ stiffness: 250, damping: dampingFor(250, 0.6), value: initialChecked.current ? TRAVEL : 0 })
     const sx = createSpring({ stiffness: 250, damping: dampingFor(250, 0.7), value: 1 })
     const sy = createSpring({ stiffness: 250, damping: dampingFor(250, 0.7), value: 1 })
     const paint = (x, ix, iy) => {
@@ -56,8 +59,6 @@ export default function Switch({ checked, onChange, label, disabled = false }) {
       sy.stop()
       springs.current = null
     }
-    // 只在挂载时建一次；状态变化走下面的 effect
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
