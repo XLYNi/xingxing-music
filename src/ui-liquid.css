@@ -24,20 +24,25 @@
 
 /* 内容层要压在壁纸画布之上 */
 .titlebar{ position: relative; z-index: 3; }
-.body{ position: relative; z-index: 2; }
-
-/* ---------------------------------------------- 面板
-   内容区不在这组里：它直接铺在壁纸上，不该有描边和投影（见下方 .content） */
-.side-nav, .playerbar{
+.body{ position: relative; z-index: 2; }.side-nav {
   position: relative;
-  isolation: isolate;           /* 让 z-index:-1 的画布落在面板背景之上、内容之下 */
-  background: transparent;
+  isolation: isolate;
   border-color: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  /* 玻璃板要"浮"在壁纸上：外投影由 CSS 画（shader 只能在形状内部作画） */
+                                                
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .40), 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
 }
+
+.playerbar {
+  isolation: isolate;
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+                                                
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .40), 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
+}
+
 :is([data-theme="dark"], [data-ink="light"]) .side-nav, :is([data-theme="dark"], [data-ink="light"]) .playerbar{
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 18px 44px -16px rgba(58, 50, 74, .22);
 }
@@ -79,9 +84,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  opacity: 0;
   transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
-  will-change: transform, width, height;
 }
 /* ------------------------------------------------- 连续曲率（corner-shape）
    V5「弹窗是 squircle」、V2「80→500 的形变在角上不是圆的」。
@@ -107,30 +110,13 @@
   border-radius: 10px;
   position: relative;
   overflow: hidden;
-  /* HIG：栏体半透明、选中项是"玻璃上的着色胶囊"。
-     原先 90%+ 的白接近实心白板，会在透明栏体上跳出来；
-     降到 70% 档，保留清晰度，同时让胶囊与栏体同属一块玻璃。 */
-  background:
-    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .82), rgba(255, 255, 255, .72) 55%, rgba(252, 250, 255, .66));
-  border: 1px solid rgba(255, 255, 255, .58);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 rgba(255, 255, 255, .45),
-    0 8px 18px -10px rgba(46, 30, 74, .30),
-    0 1px 2px rgba(46, 30, 74, .08);
   filter: brightness(1);
   transform: scale(1);
   transform-origin: 50% 50%;
   transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
 }
 :is([data-theme="dark"], [data-ink="light"]) .nav-pill-face{
-  background:
-    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .34), rgba(255, 255, 255, .22) 55%, rgba(255, 255, 255, .16));
   border-color: rgba(255, 255, 255, .22);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .22),
-    inset 0 0 16px rgba(255, 255, 255, .06),
-    0 10px 22px -12px rgba(0, 0, 0, .70);
 }
 /* 按下：只有形变——纵向收、横向涨，像按在果冻上；不叠任何阴影或压暗 */
 .nav-pill-face.is-press{
@@ -197,13 +183,11 @@
   min-height: 0;
   overflow-y: auto;
   padding: 10px 10px 6px;
-  border-radius: var(--r-md);
   /* 1px 边框只上色不改尺寸：颜色由上面的 .side-nav, .playerbar 段置为 transparent */
   border: 1px solid transparent;
 }
 .side-nav .nav-item{
   gap: 9px;
-  padding: 7px 10px;
   border-radius: 10px;
   font-size: calc(12.5px * var(--fs, 1));
   color: #4e4e5a;
@@ -299,7 +283,6 @@
    滚到底时最后一行正好落在渐隐区之外（列表本身有 16px 内边距），不会变灰。
    再把滚动条做成常显的细条，让人一眼看出还能继续滚。 */
 .content .track-list, .content .queue-list, .content .lx-home, .content .discover-area{
-  padding-bottom: 30px;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
           mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
 }
@@ -321,6 +304,19 @@
     background-clip: padding-box;
   }
 }
+
+.content .queue-list {
+  padding-bottom: 96px;
+}
+
+.content .lx-home {
+  padding-bottom: 96px;
+}
+
+.content .discover-area {
+  padding-bottom: 96px;
+}
+
 
 /* 侧栏是"居中浮卡"：只有内容列铺到窗口底部。
    卡片不拉伸（height:auto），在 .body 的纵向空间里居中；
@@ -346,18 +342,13 @@
   display: flex; align-items: center; justify-content: space-between; gap: 18px;
   padding: 14px 16px;
   border-radius: 12px;
-  background: var(--glass-strong);
   border: 1px solid var(--glass-line);
-  box-shadow: var(--glass-hi), 0 3px 12px rgba(70, 60, 90, .06);
 }
 .set-label{ display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .set-label span{ font-size: calc(13px * var(--fs, 1)); color: var(--text); line-height: 1.3; }
 .set-label em{ font-style: normal; font-size: calc(11.5px * var(--fs, 1)); color: rgba(58, 50, 74, .72); line-height: 1.3; }
 .set-seg{
-  display: flex; gap: 3px; flex-shrink: 0;
-  padding: 0; border-radius: 9px;
-  /* 不再要灰槽：和侧栏一样，胶囊直接浮在这张卡上 */
-  background: transparent;
+  display: flex; flex-shrink: 0; border-radius: 9px;
 }
 .set-seg button{
   height: 20px; padding: 0 11px; border-radius: 9px;
@@ -437,17 +428,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 /* ---------- 入口卡（我的收藏 / 热歌榜 / 榜单 / 歌单） */
 .entry-card{
   padding: 10px 10px 0;
-  background: var(--glass-strong);
   border: 1px solid var(--glass-line);
   border-radius: 16px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 10px 26px -14px rgba(52, 40, 78, .22);
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
 }
 .entry-card:hover, .entry-card:focus-visible{
   transform: none;
-  background: rgba(255, 255, 255, .56);
-  border-color: rgba(255, 255, 255, .74);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 14px 32px -14px rgba(52, 40, 78, .28);
 }
 .entry-cover{
   position: relative;
@@ -473,9 +459,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
   padding: 0 9px;
   border: none;
   border-radius: 999px;
-  background: rgba(255, 255, 255, .78);
-  -webkit-backdrop-filter: blur(10px) saturate(1.1);
-  backdrop-filter: blur(10px) saturate(1.1);
   color: rgba(42, 36, 56, .86);
   box-shadow: 0 2px 8px rgba(50, 40, 70, .14);
   font-weight: 500;
@@ -504,17 +487,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 .scenario-card{
   padding: 16px 18px 14px;
   min-height: 204px;
-  background: var(--glass-strong);
-  border: 1px solid var(--glass-line);
   border-radius: 16px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 10px 26px -14px rgba(52, 40, 78, .22);
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
 }
 .scenario-card:hover{
   transform: none;
-  background: rgba(255, 255, 255, .56);
-  border-color: rgba(255, 255, 255, .74);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 14px 32px -14px rgba(52, 40, 78, .28);
 }
 /* 顶上那道白色渐隐、以及每张卡各自的色相雾，全部关掉 */
 .scenario-card::before{ display: none; }
@@ -525,13 +502,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 .scenario-art{ width: 96px; height: 96px; }
 .scenario-cover{
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, .62);
-  background: rgba(88, 74, 112, .07);
-  box-shadow: 0 5px 12px -11px rgba(50, 40, 70, .26);
 }
 .scenario-cover-ph{
-  background: rgba(88, 74, 112, .07);
-  color: rgba(58, 50, 74, .42);
   font-size: 22px;
 }
 .scenario-cover-ph .ic{ stroke: currentColor; opacity: 1; }
@@ -570,8 +542,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
   padding-top: 9px;
   border-top: 1px solid rgba(255, 255, 255, .35);
 }
-.scenario-song{ font-size: calc(11.5px * var(--fs, 1)); }
-.scenario-src, .scenario-src-idle{ font-size: calc(10.5px * var(--fs, 1)); color: var(--muted); }
+.scenario-song{ font-size: calc(11.5px * var(--fs, 1)); }.scenario-src { font-size: calc(10.5px * var(--fs, 1)); }
+
+.scenario-src-idle { font-size: calc(10.5px * var(--fs, 1)); color: var(--muted); }
+
 
 /* 上一首 / 下一首：挂在封面上的滑轮式小键（22px 圆），平时隐、悬停显 */
 .scenario-art .scenario-nav{
@@ -722,7 +696,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 /* 走带按钮跟着图标一起放大：按钮盒 30→36，图标 20/24，播放钮 38 不动。
    ui-v2 里 .controls button .ic 被写死 17px，这里必须 顶掉。 */
 .playerbar .controls button:not(.play-btn){ width: 36px; height: 36px; }
-.playerbar .controls .play-btn{ flex: 0 0 38px; width: 38px; height: 38px; box-sizing: border-box; }
+.playerbar .controls .play-btn{ flex: 0 0 38px; box-sizing: border-box; }
 .playerbar .controls > button:not(.play-btn) .ic{ width: 24px; height: 24px; }
 .playerbar .bar-volume button .ic{ width: 18px; height: 18px; }
 /* 音量滑杆右端的固定锚点（大喇叭）：只做刻度说明，不可交互，所以压低一档 */
@@ -732,10 +706,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 .playerbar .controls button:hover{ color: #2f2a3d; }
 .playerbar .controls button.on{ color: #2f2a3d; }
 .playerbar .controls .play-btn{
-  width: 38px; height: 38px; border-radius: 50%;
-  background: rgba(48, 40, 64, .92);
-  color: #fff; border: 0;
-  box-shadow: 0 6px 16px rgba(44, 30, 70, .24), inset 0 1px 0 rgba(255, 255, 255, .14);
+  width: 38px; height: 38px;
 }
 
 /* ---------- 右：音量 + 分隔线 + 两个图标按钮 ---------- */
@@ -905,14 +876,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
   border-radius: 9px;
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .97), rgba(255, 255, 255, .90) 55%, rgba(252, 250, 255, .86));
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .78),
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 rgba(255, 255, 255, .45),
-    0 8px 18px -10px rgba(46, 30, 74, .30),
-    0 1px 2px rgba(46, 30, 74, .08);
   transform: scale(1);
   transform-origin: 50% 50%;
   transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
@@ -1005,13 +968,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .playerbar input[type="range"]:
 .track-row.active .row-index{ color: rgba(60, 52, 76, .92); }
 .track-row.active .row-play{ color: rgba(60, 52, 76, .88); }
 html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-index{ color: rgba(255, 255, 255, .86); }
-html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-play{ color: rgba(255, 255, 255, .82); }
-
-/* ------------------------------------------------------------ 账号页去橙
-   平台字母块原来是橙色渐变方块、扫码登录是橙色实心块 —— 跟主按钮同一口径收掉：
-   方块换奶白玻璃（墨字），扫码登录换深墨玻璃（白字），退出收成奶白薄片。
-   登录弹层里的「切换平台」换成同一套 SegLiquid 胶囊，点一下能看见胶囊滑过去。 */
-.account-icon, html:is([data-theme="dark"], [data-ink="light"]) .account-icon{
+html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-play{ color: rgba(255, 255, 255, .82); }.account-icon {
   background:
     radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .96), rgba(255, 255, 255, .84) 60%, rgba(250, 248, 254, .76));
   border: 1px solid rgba(255, 255, 255, .72);
@@ -1021,6 +978,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-play{ co
     inset 0 -1px 0 rgba(255, 255, 255, .40),
     0 6px 14px -10px rgba(46, 30, 74, .30);
 }
+
+html:is([data-theme="dark"], [data-ink="light"]) .account-icon {
+  border: 1px solid rgba(255, 255, 255, .72);
+}
+
 html:is([data-theme="dark"], [data-ink="light"]) .account-icon{
   background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .09));
   border-color: rgba(255, 255, 255, .20);
@@ -1031,20 +993,16 @@ html:is([data-theme="dark"], [data-ink="light"]) .account-icon{
 }
 
 .login-btn, html:is([data-theme="dark"], [data-ink="light"]) .login-btn{
-  background: linear-gradient(180deg, rgba(62, 53, 78, .93) 0%, rgba(41, 34, 54, .95) 100%);
-  border: 1px solid rgba(255, 255, 255, .17);
   border-radius: 9px;
-  color: #fff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .15),
-    0 8px 20px -13px rgba(26, 18, 44, .60);
-}
-.login-btn:hover, html:is([data-theme="dark"], [data-ink="light"]) .login-btn:hover{
-  background: linear-gradient(180deg, rgba(76, 66, 94, .95) 0%, rgba(50, 42, 66, .96) 100%);
-  border-color: rgba(255, 255, 255, .24);
-  color: #fff;
+}.login-btn:hover {
   filter: none;
 }
+
+html:is([data-theme="dark"], [data-ink="light"]) .login-btn:hover {
+  border-color: rgba(255, 255, 255, .24);
+  filter: none;
+}
+
 
 .logout-btn{
   background: rgba(255, 255, 255, .70);
@@ -1147,21 +1105,29 @@ html:is([data-theme="dark"], [data-ink="light"]){
 .titlebar-brand .ic{ color: #e0745a; }
 /* 身份色 2：来源小标签圆点。QQ 原来是 accent（会跟着变墨），改回它的品牌绿；
    落雪/网易/汽水各自的色不受影响（选择器更具体）。 */
-.src-tag::before{ background: #31c27c; }
-
-/* "清空队列"这类危险按钮：与普通按钮同一块灰填充，只把字染红。
-   HIG：破坏性动作永不做成 primary、也永不用大色块抢注意力 —— 红只给文字。 */
-.soft-btn.danger, html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{
+.src-tag::before{ background: #31c27c; }.soft-btn.danger {
   background: rgba(120, 116, 134, .17);
   border: 1px solid transparent;
   color: #b3402e;
   box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .55);
 }
-.soft-btn.danger:hover, html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger:hover{
+
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger {
+  background: rgba(120, 116, 134, .17);
+  border: 1px solid transparent;
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .55);
+}
+.soft-btn.danger:hover {
   background: rgba(200, 88, 66, .15);
   border-color: transparent;
   color: #9c3325;
 }
+
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger:hover {
+  background: rgba(200, 88, 66, .15);
+  border-color: transparent;
+}
+
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{ color: #e8917f; }
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger:hover{ color: #f2a795; }
 
@@ -1222,12 +1188,17 @@ html:is([data-theme="dark"], [data-ink="light"]) .row-remove:hover{ background: 
   color: var(--text);
   box-shadow: none;
   border-radius: 50%;
-}
-.playerbar .controls .play-btn:hover, html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn:hover{
+}.playerbar .controls .play-btn:hover {
   background: rgba(120, 116, 134, .14);
   color: var(--text);
   transform: none;
 }
+
+html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn:hover {
+  color: var(--text);
+  transform: none;
+}
+
 html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn:hover{
   background: rgba(255, 255, 255, .10);
 }
@@ -1246,20 +1217,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn 
   height: 26px;
 }
 /* 播放条里那根竖分隔线：iOS 不用线分组，用固定间距分组。 */
-.playerbar .bar-div{ display: none; }
-/* ---------------------------------------------- 主按钮：改成"着色填充"（HIG 修正）
-   此前按用户的描边样板，把主按钮做成了"透明底 + 细描边 + 墨字"，与次按钮同款。
-   这违反 HIG 两条：① 独立悬浮的按钮必须自带可辨认的形状与填充，
-   无填充只在工具栏/菜单/弹窗这类"外层已给形状"的容器里成立；
-   ② 主次必须靠样式区分，只靠位置与文案是不够的。
-   iOS 的对照物是 glassProminent：一块着色面 + 反白文字。
-   所以：primary = 品牌墨紫填充 + 白字；次级 = 灰填充（定义在 ui-v2.css）。 */
-.soft-btn.primary, .login-btn, html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary, html:is([data-theme="dark"], [data-ink="light"]) .login-btn{
+.playerbar .bar-div{ display: none; }.soft-btn.primary {
   background: var(--accent);
   border: 1px solid transparent;
   color: #fff;
   font-weight: 600;
-  /* 着色面也要有"边"：上边亮、下边弱反光、左右极弱 —— 否则墨紫面会像一张贴纸 */
+                                               
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .26),
     inset 0 -1px 0 rgba(255, 255, 255, .10),
@@ -1268,6 +1231,34 @@ html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn 
     0 6px 16px -11px var(--accent-shadow);
   filter: none;
 }
+
+.login-btn {
+  background: var(--accent);
+  border: 1px solid transparent;
+  color: #fff;
+  font-weight: 600;
+                                               
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .26),
+    inset 0 -1px 0 rgba(255, 255, 255, .10),
+    inset 1px 0 0 rgba(255, 255, 255, .06),
+    inset -1px 0 0 rgba(255, 255, 255, .06),
+    0 6px 16px -11px var(--accent-shadow);
+  filter: none;
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary {
+  border: 1px solid transparent;
+  font-weight: 600;
+  filter: none;
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .login-btn {
+  border: 1px solid transparent;
+  font-weight: 600;
+  filter: none;
+}
+
 .soft-btn.primary:hover, .login-btn:hover{
   background: var(--accent-2);
   border-color: transparent;
@@ -1346,15 +1337,13 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
   --lg-face: rgba(255, 255, 255, .07);
   --lg-face-strong: rgba(255, 255, 255, .12);
   --lg-row: rgba(255, 255, 255, .08);
+}.login-modal {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
 }
 
-/* A. 浮层：弹窗 / 右键菜单 / 播放器设置 —— 材质全交给 backdrop 折射 */
-/* 投影口径（2026-11-24 按 V3 改）：折射玻璃不挂「漂在空中的大扩散影」。
-   V3 原话「加阴影 = 错，阴影让玻璃显脏」；V5 又留了第五层「阴影让玻璃浮起来」。
-   两者不冲突，冲突的是**量**：V3 反对的是 22px/50px 那种云状扩散（玻璃会被读成一张
-   贴纸）；V5 要的是「极轻、只贴边」的一层。所以这里收到 1px 接触影 + 16px/−10 的
-   贴边影，追踪到的是一圈厚度，不是一块悬浮的板。 */
-.login-modal, .login-modal.lyric-modal, .login-modal.pl-dialog, .login-modal.shortcuts-modal, .ctx-menu, .player-settings-pop{
+.login-modal.lyric-modal {
   background-color: transparent;
   background-image: none;
   border-color: transparent;
@@ -1364,11 +1353,53 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
     0 6px 16px -10px rgba(44, 30, 70, .18);
 }
 
+.login-modal.pl-dialog {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--lg-line),
+    0 1px 2px rgba(44, 30, 70, .10),
+    0 6px 16px -10px rgba(44, 30, 70, .18);
+}
+
+.login-modal.shortcuts-modal {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--lg-line),
+    0 1px 2px rgba(44, 30, 70, .10),
+    0 6px 16px -10px rgba(44, 30, 70, .18);
+}
+
+.ctx-menu {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--lg-line),
+    0 1px 2px rgba(44, 30, 70, .10),
+    0 6px 16px -10px rgba(44, 30, 70, .18);
+}
+
+.player-settings-pop {
+  background-color: transparent;
+  background-image: none;
+  border-color: transparent;
+}
+
+:is([data-theme="dark"], [data-ink="light"]) .ctx-menu {
+  box-shadow:
+    inset 0 0 0 1px var(--lg-line),
+    0 1px 2px rgba(58, 50, 74, .12),
+    0 6px 16px -10px rgba(0, 0, 0, .34);
+}
+
+
 /* B. 玻璃上的实体件：侧栏胶囊 / 分段胶囊 */
 .nav-pill-face, .seg-liquid-face{
-  background: linear-gradient(180deg, var(--lg-face-strong), var(--lg-face));
   border: 1px solid var(--lg-line);
-  box-shadow: none;
 }
 .modal-mask > div{
   background: transparent;
@@ -1506,16 +1537,23 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
 :is([data-theme="dark"], [data-ink="light"]) .set-row, :is([data-theme="dark"], [data-ink="light"]) .account-card, :is([data-theme="dark"], [data-ink="light"]) .entry-card, :is([data-theme="dark"], [data-ink="light"]) .lx-card, :is([data-theme="dark"], [data-ink="light"]) .chart-card{
   background: rgba(22, 20, 30, .28);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}.nav-pill-face {
+  background: rgba(255, 255, 255, .08);
 }
 
-.nav-pill-face, .seg-liquid-face{
+.seg-liquid-face {
   background: rgba(255, 255, 255, .08);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .26);
 }
-:is([data-theme="dark"], [data-ink="light"]) .nav-pill-face, :is([data-theme="dark"], [data-ink="light"]) .seg-liquid-face{
+:is([data-theme="dark"], [data-ink="light"]) .nav-pill-face {
+  background: rgba(255, 255, 255, .06);
+}
+
+:is([data-theme="dark"], [data-ink="light"]) .seg-liquid-face {
   background: rgba(255, 255, 255, .06);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
 }
+
 :is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{
   background: rgba(255, 255, 255, .06);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
@@ -1531,20 +1569,124 @@ html:is([data-theme="dark"], [data-ink="light"]) .note-box.error, html:is([data-
   opacity: 1;
 }
 
-.entry-card:hover, .entry-card:focus-visible{
-  background: rgba(255, 255, 255, .27);
+.scenario-card:hover {
   border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .52);
+}
+
+.scenario-card:focus-visible {
+  border: none;
+}
+
+.scenario-card.tone-heart {
+  background: rgba(255, 255, 255, .22);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+
+.scenario-card.tone-roam {
+  background: rgba(255, 255, 255, .22);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+
+.scenario-card.tone-radar {
+  background: rgba(255, 255, 255, .22);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+
+.scenario-card.tone-radio {
+  background: rgba(255, 255, 255, .22);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+
+.scenario-card.tone-fav {
+  background: rgba(255, 255, 255, .22);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+
+.scenario-card.tone-hot {
+  background: rgba(255, 255, 255, .22);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-heart {
+  background: rgba(22, 20, 30, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-roam {
+  background: rgba(22, 20, 30, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-radar {
+  background: rgba(22, 20, 30, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-radio {
+  background: rgba(22, 20, 30, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-fav {
+  background: rgba(22, 20, 30, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-hot {
+  background: rgba(22, 20, 30, .28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+
+
+.entry-card:hover, .entry-card:focus-visible{
+  border: none;
 }
 :is([data-theme="dark"], [data-ink="light"]) .entry-card:hover, :is([data-theme="dark"], [data-ink="light"]) .entry-card:focus-visible{
   background: rgba(255, 255, 255, .10);
+}.scenario-cover {
+  border: none;
 }
 
-.scenario-cover, .scenario-cover-ph, .scenario-cover.fav, .scenario-cover.hot, .entry-cover, .entry-cover.fav, .entry-cover.hot{
+.scenario-cover-ph {
   background: rgba(255, 255, 255, .06);
   border: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
 }
+
+.scenario-cover.fav {
+  background: rgba(255, 255, 255, .06);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
+}
+
+.scenario-cover.hot {
+  background: rgba(255, 255, 255, .06);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
+}
+
+.entry-cover {
+  border: none;
+}
+
+.entry-cover.fav {
+  background: rgba(255, 255, 255, .06);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
+}
+
+.entry-cover.hot {
+  background: rgba(255, 255, 255, .06);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
+}
+
 :is([data-theme="dark"], [data-ink="light"]) .scenario-cover, :is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph, :is([data-theme="dark"], [data-ink="light"]) .entry-cover{
   background: rgba(255, 255, 255, .04);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
@@ -1912,19 +2054,25 @@ input[type="range"]:focus-visible{
 }
 :is([data-theme="dark"], [data-ink="light"]) input[type="range"]:focus-visible{
   outline-color: rgba(196, 188, 255, .95);
+}.scenario-card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid rgba(255, 255, 255, .5);
 }
-/* ---------------------------------------------- 走查：内容层彻底去玻璃
-   场景卡、封面角标、封面小按钮原本挂着纯 CSS 模糊（blur 18 / 6 / 10），
-   没有任何位移折射——属于"用模糊冒充材质"。内容层按规范本就不挂材质，
-   这里去掉滤镜，改用提高底色浓度来压住背后的壁纸图案。 */
-.scenario-card,
-.scenario-card[class*="tone-"]{
+
+.scenario-card[class*="tone-"] {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: rgba(255, 255, 255, .92);
   border: 1px solid rgba(255, 255, 255, .5);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 2px 10px rgba(60, 50, 80, .08);
 }
+
+.scenario-card[class*="tone-"]:hover {
+  background: rgba(255, 255, 255, .97);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .68), 0 4px 14px rgba(60, 50, 80, .11);
+}
+
 :is([data-theme="dark"], [data-ink="light"]) .scenario-card,
 :is([data-theme="dark"], [data-ink="light"]) .scenario-card[class*="tone-"]{
   background: rgba(26, 24, 36, .62);

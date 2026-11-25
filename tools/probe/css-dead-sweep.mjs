@@ -131,11 +131,11 @@ for (const f of FILES) {
 const bySel = new Map()
 for (const e of seq) { if (!bySel.has(e.sel)) bySel.set(e.sel, []); bySel.get(e.sel).push(e) }
 let touched = 0
-let deadRules = 0
 
 // 2. 判定：某条声明被它之后的同选择器规则按属性名覆盖（且重要性不弱于自己）
-const deadDecl = new Map()   // `${file}#${ruleIndex}` -> Set(prop)
-const ruleOf = new Map()     // 同键 -> rule 引用
+//    注意组规则 `A, B { prop: x }`：删一条声明会同时影响 A 和 B，
+//    所以只有当「rule 里每个选择器都各自被更晚的同选择器规则覆盖」时才动手 —— 少删，不乱删。
+const ruleDead = new Map()   // `${file}#${ruleStart}` -> { file, rule, perSel: Map(sel -> Set(prop)) }
 for (const [sel, entries] of bySel) {
   if (entries.length < 2) continue
   for (let i = 0; i < entries.length; i++) {
@@ -146,22 +146,33 @@ for (const [sel, entries] of bySel) {
     const dead = decls.filter(d => later.some(l => l.rule.decls?.some(x => x.prop === d.prop && beats(d.value, x.value))))
     if (!dead.length) continue
     const key = `${e.file}#${e.rule.start}`
-    ruleOf.set(key, e.rule)
-    if (!deadDecl.has(key)) deadDecl.set(key, new Set())
-    for (const d of dead) deadDecl.get(key).add(d.prop)
+    if (!ruleDead.has(key)) ruleDead.set(key, { file: e.file, rule: e.rule, perSel: new Map() })
+    ruleDead.get(key).perSel.set(sel, new Set(dead.map(d => d.prop)))
     touched++
-    if (dead.length === decls.length) deadRules++
   }
+}
+/* 取组内交集：只有所有选择器都判死的属性才算真死 */
+const deadDecl = new Map()
+let deadRules = 0
+let skippedGroupPartial = 0
+for (const [key, info] of ruleDead) {
+  const sels = splitSel(info.rule.sel)
+  const decls = info.rule.decls
+  const props = new Set(decls.filter(d => sels.every(s => info.perSel.get(s)?.has(d.prop))).map(d => d.prop))
+  if (!props.size) { skippedGroupPartial++; continue }
+  if (props.size < decls.length) skippedGroupPartial++
+  deadDecl.set(key, props)
+  if (props.size === decls.length) deadRules++
 }
 
 console.log('参与判定的重复选择器组 =', [...bySel.values()].filter(v => v.length > 1).length)
-console.log('涉及规则 =', touched, ' 其中整条规则全死 =', deadRules)
+console.log('涉及规则 =', touched, ' 其中整条规则全死 =', deadRules, ' 组内只部分选择器被覆盖（跳过部分声明）=', skippedGroupPartial)
 
 // 3. 汇总每个文件要删的区间：整条死规则删整段；部分死只删那几条声明
 const perFile = new Map()
 let totalDecls = 0
 for (const [key, props] of deadDecl) {
-  const rule = ruleOf.get(key)
+  const rule = ruleDead.get(key).rule
   const file = key.split('#')[0]
   if (!perFile.has(file)) perFile.set(file, { rules: [], decls: [] })
   const bucket = perFile.get(file)

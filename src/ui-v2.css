@@ -76,19 +76,77 @@ html:is([data-theme="dark"], [data-ink="light"]){
   --stroke-ui-strong: rgba(255, 255, 255, .22);
   --fill-ui: rgba(255, 255, 255, .06);
   --fill-ui-hover: rgba(255, 255, 255, .11);
+}html:is([data-theme="dark"], [data-ink="light"]) .soft-btn {
+  border-color: var(--stroke-ui);
+  color: var(--text);
 }
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn, html:is([data-theme="dark"], [data-ink="light"]) .filter-row button, html:is([data-theme="dark"], [data-ink="light"]) .ps-opts button, html:is([data-theme="dark"], [data-ink="light"]) .login-switch button, html:is([data-theme="dark"], [data-ink="light"]) .stage-back, html:is([data-theme="dark"], [data-ink="light"]) .lx-load-btn, html:is([data-theme="dark"], [data-ink="light"]) .nav-retry{
+
+html:is([data-theme="dark"], [data-ink="light"]) .filter-row button {
   border-color: var(--stroke-ui);
   background: var(--fill-ui);
   color: var(--text);
 }
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:hover, html:is([data-theme="dark"], [data-ink="light"]) .filter-row button:hover, html:is([data-theme="dark"], [data-ink="light"]) .ps-opts button:hover, html:is([data-theme="dark"], [data-ink="light"]) .login-switch button:hover, html:is([data-theme="dark"], [data-ink="light"]) .stage-back:hover, html:is([data-theme="dark"], [data-ink="light"]) .lx-load-btn:hover{
+
+html:is([data-theme="dark"], [data-ink="light"]) .ps-opts button {
+  border-color: var(--stroke-ui);
+  background: var(--fill-ui);
+  color: var(--text);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .login-switch button {
+  border-color: var(--stroke-ui);
+  background: var(--fill-ui);
+  color: var(--text);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .stage-back {
+  border-color: var(--stroke-ui);
+  background: var(--fill-ui);
+  color: var(--text);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .lx-load-btn {
+  border-color: var(--stroke-ui);
+  background: var(--fill-ui);
+  color: var(--text);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .nav-retry {
+  border-color: var(--stroke-ui);
+  background: var(--fill-ui);
+  color: var(--text);
+}
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:hover {
+  border-color: var(--stroke-ui-strong);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .filter-row button:hover {
   border-color: var(--stroke-ui-strong);
   background: var(--fill-ui-hover);
 }
+
+html:is([data-theme="dark"], [data-ink="light"]) .ps-opts button:hover {
+  border-color: var(--stroke-ui-strong);
+  background: var(--fill-ui-hover);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .login-switch button:hover {
+  border-color: var(--stroke-ui-strong);
+  background: var(--fill-ui-hover);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .stage-back:hover {
+  border-color: var(--stroke-ui-strong);
+  background: var(--fill-ui-hover);
+}
+
+html:is([data-theme="dark"], [data-ink="light"]) .lx-load-btn:hover {
+  border-color: var(--stroke-ui-strong);
+  background: var(--fill-ui-hover);
+}
+
 html:is([data-theme="dark"], [data-ink="light"]) .track-row:hover{ background: rgba(255, 255, 255, .06); }
 html:is([data-theme="dark"], [data-ink="light"]) .track-row.active{
-  background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, .05));
   border-color: rgba(255, 255, 255, .14);
 }
 html:is([data-theme="dark"], [data-ink="light"]) .content-head{ border-bottom-color: rgba(255, 255, 255, .08); }
@@ -103,13 +161,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .controls .desktop-lyric-btn{
 html:is([data-theme="dark"], [data-ink="light"]) .row-cover{ background: rgba(255, 255, 255, .07); }
 html:is([data-theme="dark"], [data-ink="light"]) .row-cover-ph{ background: rgba(255, 255, 255, .07); }
 /* 变体优先于上面的通用深色底 */
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary{ background: var(--accent); border-color: transparent; color: #fff; }
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary{ border-color: transparent; }
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.ghost{ background: transparent; border-color: transparent; color: var(--muted); }
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.ghost:hover{ background: var(--fill-ui-hover); color: var(--text); }
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{
-  background: rgba(224, 116, 90, .10);
   border-color: rgba(224, 116, 90, .30);
-  color: #f0a291;
 }
 
 /* ------------------------------------------------------------ 2. 背景壁纸 */
@@ -135,7 +191,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
 .titlebar{
   height: 42px;
   border-bottom: 1px solid rgba(var(--surface), .28);
-  background: transparent;
 }
 .titlebar-brand{
   font-size: var(--t-base);
@@ -144,7 +199,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   color: var(--text);
   gap: 8px;
 }
-.titlebar-brand .ic{ color: var(--accent); width: var(--i-sm); height: var(--i-sm); }
+.titlebar-brand .ic{ width: var(--i-sm); height: var(--i-sm); }
 .global-search{ height: 32px; border-radius: var(--r-pill); }
 .global-search input{ font-size: var(--t-sm); }
 /* 聚焦只改描边，不再在搜索框外面套一圈 3px 橙色光环 */
@@ -172,7 +227,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   width: 13px; height: 13px;
   margin: 0 auto;
   border: 1.6px solid rgba(224, 116, 90, .28);
-  border-top-color: var(--accent);
   border-radius: 50%;
   animation: v2-spin .7s linear infinite;
 }
@@ -239,15 +293,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
 .nav-err, .nav-toast{ font-size: var(--t-cap); }
 
 /* ---------------------------------------------------------- 4. 内容区 */
-.body{ padding: var(--s3) var(--s3) 92px; gap: var(--s3); }
+.body{ padding: var(--s3) var(--s3) 92px; }
 
 .content{
-  background: var(--g1-bg);
-  -webkit-backdrop-filter: var(--g1-blur);
-  backdrop-filter: var(--g1-blur);
-  border: 1px solid var(--g-stroke);
   border-radius: var(--r-md);
-  box-shadow: var(--g-top), var(--e-2);
 }
 .content-head{
   padding: var(--s5) var(--s6) var(--s3);
@@ -339,31 +388,20 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
 }
 .lx-load-btn:hover{ background: rgba(var(--surface), .45); color: var(--accent); border-color: rgba(var(--surface), .65); }
 .lx-load-btn .ic{ width: 12px; height: 12px; }
-.nav-retry:hover{ background: rgba(var(--surface), .45); color: #c4553f; }
+.nav-retry:hover{ background: rgba(var(--surface), .45); }
 
 /* 入口卡封面上的"查看列表"浮层：小胶囊，不用描边按钮尺寸 */
 .entry-open{
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--r-pill);
   font-size: var(--t-cap);
-  color: #fff;
-  background: rgba(30, 26, 44, .45);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  border: none;
 }
-.entry-open .ic{ width: 11px; height: 11px; stroke: #fff; }
+.entry-open .ic{ width: 11px; height: 11px; }
 
 /* Primary：实心主色，每屏最多 1 个 */
 .soft-btn.primary{
-  background: var(--accent);
   border-color: transparent;
-  color: #fff;
-  box-shadow: var(--e-1);
 }
 
 /* Ghost：无边框，仅文字 */
@@ -377,15 +415,19 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
 /* Danger：危险/删除，淡红底 + 红字，避免只剩一行裸红字 */
 .soft-btn.danger{
   border-color: rgba(196, 85, 63, .22);
-  color: #c4553f;
-  background: rgba(196, 85, 63, .07);
 }
 
 .soft-btn.sm{ height: 28px; padding: 0 10px; font-size: var(--t-cap); }
-.soft-btn:active{ transform: none; }
+.soft-btn:active{ transform: none; }.filter-row button {
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid rgba(var(--surface), .45);
+  box-shadow: none;
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out);
+}
 
-/* 其它页内小按钮：过滤条、设置弹层选项 */
-.filter-row button, .ps-opts button, .login-switch button{
+.ps-opts button {
   height: 28px;
   padding: 0 10px;
   border-radius: var(--r-sm);
@@ -396,6 +438,19 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
   box-shadow: none;
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out);
 }
+
+.login-switch button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-cap);
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid rgba(var(--surface), .45);
+  box-shadow: none;
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out), border-color var(--ios-dur-hover) var(--ios-ease-out);
+}
+
 .filter-row button:hover, .ps-opts button:hover, .login-switch button:hover{ background: rgba(var(--surface), .45); color: var(--text); }
 .filter-row button.active, .ps-opts button.active, .login-switch button.active{
   background: var(--accent-soft);
@@ -424,18 +479,13 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover{ filter: n
 
 .scenario-label{
   font-size: var(--t-cap);
-  font-weight: 600;
-  color: var(--text);
-  background: rgba(var(--surface), .55);
-  border: 1px solid rgba(var(--surface), .35);
   border-radius: var(--r-pill);
-  padding: 2px 10px;
 }
 .scenario-card .scenario-label{ background: rgba(var(--surface), .18); color: var(--text); }
-.scenario-text h3{ color: var(--text); font-size: var(--t-xl); font-weight: 600; letter-spacing: 0; }
-.scenario-text p{ color: var(--muted); font-size: var(--t-sm); }
-.scenario-song{ color: var(--text); font-size: var(--t-sm); }
-.scenario-play:hover{ background: var(--accent-2); box-shadow: var(--e-2); transform: none; }
+.scenario-text h3{ color: var(--text); font-weight: 600; }
+.scenario-text p{ color: var(--muted); }
+.scenario-song{ color: var(--text); }
+.scenario-play:hover{ box-shadow: var(--e-2); }
 .scenario-play:active{ transform: none; }
 .scenario-nav{
   width: 24px; height: 28px;
@@ -445,7 +495,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover{ filter: n
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
 }
 .scenario-nav:hover{ background: rgba(var(--surface), .55); color: var(--text); transform: translateY(-50%); }
-.scenario-cover-ph .ic{ width: 30px; height: 30px; opacity: .62; }
+.scenario-cover-ph .ic{ width: 30px; height: 30px; }
 html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity: .8; }
 
 /* ------------------------------------------------------------- 7. 列表行 */
@@ -467,14 +517,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 .track-row:hover{ background: rgba(var(--surface), .38); border-color: transparent; }
 /* 正在播放：用主色薄染而不是白块，白块在玻璃底上像"打了补丁" */
 .track-row.active{
-  background: color-mix(in srgb, var(--accent) 9%, rgba(var(--surface), .30));
   border-color: rgba(var(--surface), .5);
 }
 /* 批量选中：同主色 8% 填充 + 左条，和 hover 不打架 */
 .track-row.selected, .track-row.selected:hover{
-  background: var(--accent-soft);
   border-color: transparent;
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .track-row.select-mode:hover{ background: rgba(var(--surface), .38); }
 
@@ -487,7 +534,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   color: var(--muted);
   opacity: .8;
 }
-.track-row.active .row-index{ color: var(--accent); opacity: 1; }
+.track-row.active .row-index{ opacity: 1; }
 .row-cover{
   width: 40px; height: 40px;
   border-radius: var(--r-sm);
@@ -568,8 +615,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   height: 18px;
   font-size: var(--t-cap);
   line-height: 1;
-  color: var(--muted);
-  background: rgba(var(--surface), .38);
   border: 1px solid rgba(var(--surface), .4);
   border-radius: var(--r-pill);
   vertical-align: 0;
@@ -579,7 +624,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   content: "";
   width: 6px; height: 6px;
   border-radius: 50%;
-  background: var(--accent);
   flex-shrink: 0;
 }
 .src-tag.lx::before{ background: #4a8f7a; }
@@ -600,20 +644,18 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 }
 .filter-row > span:first-child, .filter-row.history-row > span:first-child{ font-size: var(--t-cap); color: var(--muted); min-width: 58px; }
 .filter-row button{ height: 26px; font-size: var(--t-cap); padding: 0 10px; }
-.filter-row.history-row > span{ font-size: var(--t-cap); color: var(--muted); }
-
-/* 页内提示条：note-box 是整段说明（占满宽），tip-box 是一句旁注（不要拉成一条横幅） */
-.note-box, .tip-box{
+.filter-row.history-row > span{ font-size: var(--t-cap); color: var(--muted); }.note-box {
   margin: var(--s3) 22px 0;
   padding: 10px 12px;
   font-size: var(--t-sm);
   line-height: 1.55;
-  color: var(--muted);
-  background: rgba(var(--surface), .30);
-  border: 1px solid var(--card-stroke);
-  border-radius: var(--r-sm);
-  box-shadow: none;
 }
+
+.tip-box {
+  margin: var(--s3) 22px 0;
+  line-height: 1.55;
+}
+
 .tip-box{
   display: inline-flex;
   align-items: center;
@@ -625,7 +667,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   margin-top: var(--s2);
   padding: 6px 10px;
   font-size: var(--t-cap);
-  color: var(--muted);
 }
 .tip-box::before{
   content: '';
@@ -687,7 +728,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
   padding: 2px 10px;
   box-shadow: none;
 }
-.stage-cover-ph{ font-size: 0; color: var(--accent); background: rgba(var(--surface), .3); }
+.stage-cover-ph{ font-size: 0; color: var(--accent); }
 .stage-cover-ph .ic{ width: 40px; height: 40px; opacity: .6; }
 
 /* 歌词工具条：换成统一的 Secondary 小按钮，不再是一颗橙色药丸 */
@@ -833,18 +874,12 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
 input[type="range"]{
   height: 4px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--accent) var(--fill), rgba(120, 110, 140, .22) var(--fill));
 }
 /* 播放条里的滑块拇指：常显（见 ui-liquid.css 的最终口径）。
    原来这里是"鼠标落在播放条任意位置就浮出拇指"，等于只要指针在条上就
    同时亮两个点，读起来像"这两根条在动" —— 这条规则已删。 */
 .playerbar input[type="range"]::-webkit-slider-thumb{
-  width: 12px; height: 12px;
-  background: var(--accent);
-  border: none;
-  box-shadow: var(--e-1);
   transform: none;
-  transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
 }
 input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:focus-visible::-webkit-slider-thumb{ transform: none; }
 
@@ -859,16 +894,19 @@ input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:focus-visib
 .bar-volume button:hover{ background: rgba(var(--surface), .38); color: var(--text); }
 .bar-volume button .ic{ width: 17px; height: 17px; }
 .bar-volume input[type="range"]{ max-width: 84px; }
-html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0, 0, 0, .46); }
-.login-modal, .modal-mask > div{
-  background: var(--g2-bg);
+html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0, 0, 0, .46); }.login-modal {
   -webkit-backdrop-filter: var(--g2-blur);
   backdrop-filter: var(--g2-blur);
   border: 1px solid var(--g-stroke);
   border-radius: var(--r-md);
-  box-shadow: var(--g-top), var(--e-3);
   padding: var(--s5);
 }
+
+.modal-mask > div {
+  border-radius: var(--r-md);
+  padding: var(--s5);
+}
+
 .modal-head{ margin-bottom: var(--s4); }
 .modal-head h3{ font-size: var(--t-lg); }
 .modal-close{
@@ -884,8 +922,21 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
 .modal-close .ic{ width: 15px; height: 15px; }
 .modal-close:hover{ background: rgba(var(--surface), .4); color: var(--text); }
 
-.ctx-mask{ background: rgba(30, 26, 42, .18); }
-.ctx-menu, .player-settings-pop, .pl-pick{
+.ctx-mask{ background: rgba(30, 26, 42, .18); }.ctx-menu {
+  -webkit-backdrop-filter: var(--g2-blur);
+  backdrop-filter: var(--g2-blur);
+  border: 1px solid var(--g-stroke);
+  border-radius: var(--r-md);
+  padding: 6px;
+}
+
+.player-settings-pop {
+  -webkit-backdrop-filter: var(--g2-blur);
+  backdrop-filter: var(--g2-blur);
+  border: 1px solid var(--g-stroke);
+}
+
+.pl-pick {
   background: var(--g2-bg);
   -webkit-backdrop-filter: var(--g2-blur);
   backdrop-filter: var(--g2-blur);
@@ -894,6 +945,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
   box-shadow: var(--g-top), var(--e-3);
   padding: 6px;
 }
+
 .ctx-menu{ min-width: 186px; }
 .ctx-menu button{
   display: flex;
