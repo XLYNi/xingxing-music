@@ -7,7 +7,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 封面 → data URL（主进程代理，绕开渲染进程的跨域限制，供 WebGL 当纹理用）
   imageDataUrl: (url) => ipcRenderer.invoke('image-data-url', url),
   openAudioFolder: () => ipcRenderer.invoke('open-audio-folder'),
-  readAudioFile: (filePath) => ipcRenderer.invoke('read-audio-file', filePath),
   downloadTrack: (track) => ipcRenderer.invoke('download-track', track),
   revealInFolder: (filePath) => ipcRenderer.invoke('reveal-in-folder', filePath),
   openLyricFile: () => ipcRenderer.invoke('open-lyric-file'),

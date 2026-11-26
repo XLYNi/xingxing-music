@@ -2010,15 +2010,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .tip-box.error {
   pointer-events: none;
 }
 /* 影要先"落下去"才有影：不位移的话它整条压在形状底下、等于没画。
-   鼓包用一环窄描边 + 位移：实心块在近乎透明的料下面会透出来、读成"框里放了一张灰卡片" */
-.stage-shadow .sh-lobe{
-  fill: none;
-  stroke: rgba(30, 22, 52, .22);
-  stroke-width: 5;
-  filter: blur(4px);
-  transform: translate(0, 6px);
-}
-/* 种子/面板本身够实，直接落一块实的 */
+   鼓包不落影（它和播放条是同一块料），所以只有面板这一块实的。 */
 .stage-shadow .sh-sheet{
   fill: rgba(30, 22, 52, .40);
   stroke: none;
@@ -2026,7 +2018,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .tip-box.error {
   transform: translate(0, 12px);
 }
 :is([data-theme="dark"], [data-ink="light"]) .stage-shadow path{ fill: rgba(0, 0, 0, .55); }
-:is([data-theme="dark"], [data-ink="light"]) .stage-shadow .sh-lobe{ fill: none; stroke: rgba(0, 0, 0, .6); }
 
 /* 条的轮廓用 SVG 描边：一条路径同时管形状和边线，
    鼓起来的地方边线跟着鼓起来，断开处条自己平滑收口。

@@ -774,13 +774,6 @@ ipcMain.handle('open-audio-folder', async () => {
 
 // 兼容旧渲染层：保留整文件读取，但校验路径为绝对路径（S-4）并异步读取，避免同步阻塞
 // 审查修复：加上音频扩展名白名单，避免这条老通道被当成"任意文件读取"用。
-ipcMain.handle('read-audio-file', async (_event, filePath) => {
-  if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) throw new Error('非法文件路径')
-  if (!isAudioPath(filePath)) throw new Error('不是音频文件')
-  const data = await fsp.readFile(filePath)
-  return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
-})
-
 // ---------- 液态玻璃：封面取回代理 ----------
 // 音乐 CDN 的封面不返回 Access-Control-Allow-Origin，渲染进程里既不能当 WebGL 纹理，
 // 也不能经 canvas 取像素。这里在主进程侧取一次，转成 data URL 交给渲染层使用（同源数据，
