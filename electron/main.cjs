@@ -140,6 +140,9 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      // 渲染进程关进 OS 沙箱：preload 只用到 electron 的 ipcRenderer/contextBridge，
+      // 沙箱下照常工作；即使渲染层被 XSS，也拿不到 Node 的 fs/child_process。
+      sandbox: true,
     },
   }
   // 恢复位置前先确认仍在某块显示器可见区域内，避免换屏/拔外接屏后窗口跑到屏幕外找不着。
@@ -575,6 +578,7 @@ function createLyricsWindow() {
       preload: path.join(__dirname, 'lyrics-preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   })
   lyricsWindow.loadFile(path.join(__dirname, 'desktop-lyrics.html'))

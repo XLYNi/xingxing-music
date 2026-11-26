@@ -2,6 +2,8 @@
   "name": "xingxing-music",
   "version": "1.0.0",
   "private": true,
+  "description": "星星music —— 本地与在线音乐播放器，iOS 液态玻璃风格的桌面客户端",
+  "author": "星落",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -13,31 +15,70 @@
     "test": "node scripts/css-check.cjs && npm run lint",
     "check": "npm run test && npm run build",
     "electron": "electron .",
-    "start": "concurrently -k \"npm:dev\" \"node scripts/electron-wait.cjs\""
+    "start": "concurrently -k \"npm:dev\" \"node scripts/electron-wait.cjs\"",
+    "dist": "npm run build && electron-builder --win",
+    "dist:dir": "npm run build && electron-builder --dir"
   },
   "dependencies": {
     "qishui-music-api": "0.2.1",
     "qqmusic-api-enhanced": "^1.0.11",
-    "qrcode": "^1.5.4",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
-  },
-  "optionalDependencies": {
-    "@esbuild/win32-x64": "^0.21.5",
-    "@rollup/rollup-win32-x64-msvc": "^4.68.7"
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "@esbuild/win32-x64": "^0.21.5",
     "@eslint/js": "^9.39.0",
+    "@rollup/rollup-win32-x64-msvc": "^4.68.8",
     "@vitejs/plugin-react": "^4.3.1",
     "concurrently": "^8.2.2",
     "electron": "43.3.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.39.0",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^15.15.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "vite": "^5.3.0",
     "wait-on": "^7.2.0"
   },
-  "main": "electron/main.cjs"
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "com.xingxing.music",
+    "productName": "星星music",
+    "copyright": "Copyright © 2026 星星music",
+    "asar": true,
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json",
+      "!electron/**/*.map",
+      "!**/*.md"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "星星music",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    }
+  }
 }

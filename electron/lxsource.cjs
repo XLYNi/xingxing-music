@@ -151,9 +151,12 @@ async function createEngine() {
   sandbox.window = sandbox
   sandbox.self = sandbox
 
-  vm.createContext(sandbox)
+  // 关掉沙箱里的 eval / new Function / wasm 编译：这是 vm 沙箱最容易被拿去
+  // 拿到宿主 realm 的一条路，CCNET.js 正常逻辑不需要动态生成代码。
+  // （vm 仍不是完整安全边界，但先把最直接的一类逃逸通道堵上，见下方注释。）
+  vm.createContext(sandbox, { codeGeneration: { strings: false, wasm: false } })
   // 注意：vm 不是安全边界。CCNET.js 是第三方 2.2 MB 一体脚本，沙箱里给了 Buffer/crypto/request，
-  // 脚本仍可通过 Function 构造器拿到宿主 realm。这里做的是"误伤隔离"，不是"防恶意"。
+  // 这里做的是"误伤隔离 + 堵动态代码生成"，不是"防恶意"。
   // 真正的边界应是把这段放到 utilityProcess / 独立子进程里跑（后续可单独做，不影响功能）。
   vm.runInContext(script, sandbox, { timeout: 25000, filename: 'CCNET.js' })
 
