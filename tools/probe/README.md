@@ -100,6 +100,29 @@ node tools/probe/css-merge-dup.mjs --all --write      # 连"有风险"组一起�
 ⚠️ 像素基线不可用于验收 reload 类改动：**同一版 CSS 只做一次 reload，六态 MAE 就有 1.69**（比被测差异大四倍），
 0.4 左右的残余是渲染相位噪声，不是样式变化。判断真假要看全属性指纹。
 
+## 死类名清扫（永不命中的规则）
+
+前两个工具的判定都是「写了但被覆盖」，这个判的是「写了但根本选不到元素」——两回事，后者才是纯垃圾。
+
+```powershell
+node tools/probe/css-dead-classes.mjs              # 报告死类名与待删规则
+node tools/probe/css-dead-classes.mjs --write      # 真删
+node tools/probe/css-dead-classes.mjs --keep=a,b   # 人工豁免
+```
+
+判定口径：六个 CSS 文件里的类名 × `src / electron / public / index.html` 全部代码文本，代码侧字面零提及的算死。
+必须豁免两类「看不见但活着」的类名：
+- **前缀插值**：`tone-${tone}` 这种模板拼出来的类名，代码里永远搜不到 `tone-radio`。工具按「前缀以 `-` 结尾且紧跟 `${`」自动豁免。
+- **后缀/中间插值**：`x-${y}-tag` 拆开的族，自动识别不了，要 `--keep=` 手动挡。
+
+两个必须知道的坑：
+- **区间不能退到行首**：`from` 必须落在上一条规则右括号之后。退到行首会把上一条的 `}` 一起切掉，实测五个文件花括号全失衡（当次改动已整体回滚）。
+- **`@media`/`@supports` 里的规则一样要查**：只扫顶层会漏，工具已递归进块内查（块本身不动）。
+
+2026-11-26 实测：40 个零提及类名里有 7 个是 `tone-*` 动态族（保留），`discover-*` 19 个是下线页面的残留，
+其余 18 个单件（`lg-canvas` / `glass-canvas` / `queue-row` / `set-seg` / `bar-next` 等）无任何静态或拼接来源。
+共删 66 条规则、类名从 330 降到 298；同窗口 A/B 四态全属性指纹逐属性 0 差异。
+
 ## 运行态巡检
 
 ```powershell

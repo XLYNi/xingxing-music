@@ -1048,8 +1048,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
 /* < 820：音量滑杆收起，只留静音键；播放条改两行布局 */
 @media (max-width: 860px){
   .bar-volume input[type="range"] { display: none; }
-  .bar-next { display: none; }
-  .controls .desktop-lyric-btn { display: none; }
 }
 /* 矮窗：图标栏进一步压缩，11 个入口尽量一屏内够用（脚注仍保留，只是更小） */
 @media (max-height: 620px){
