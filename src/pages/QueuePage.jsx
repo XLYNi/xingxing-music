@@ -1,12 +1,14 @@
 // 由 scripts/extract-pages.cjs 从 App.jsx 原样搬运（纯镜像，逻辑零改动）
 // 页面依赖通过单个 props 对象注入，函数体内 destructure 还原成同名变量
+import { useEffect } from 'react'
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
 import Icon from '../ui/Icon.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import { trackUid } from '../lib/trackUtils.js'
 export default function QueuePage(p) {
   const { clearQueue, confirmRemoveFromQueue, contextListsRef, current, isPlaying, onDragEndStable, onDragStartStable, onDropQueue, onTrackContext, onTrackDouble, onTrackPlay, playlist, queueSelectMode, queueSelected, removeSelectedFromQueue, setAddToPlaylistFor, setQueueSelectMode, setQueueSelected, toggleQueueSelect } = p
-      contextListsRef.current.queue = playlist
+      // 登记播放上下文列表：写在 effect 里（commit 之后），不在 render 体里改共享 ref
+      useEffect(() => { contextListsRef.current.queue = playlist }, [playlist, contextListsRef])
       return (
         <>
           <ContentHead title="播放队列" sub={`${playlist.length} 首 · 点击切换${playlist.length ? ' · 可拖动排序' : ''}`}>

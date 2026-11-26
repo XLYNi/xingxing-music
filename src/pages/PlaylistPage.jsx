@@ -1,5 +1,6 @@
 // 由 scripts/extract-pages.cjs 从 App.jsx 原样搬运（纯镜像，逻辑零改动）
 // 页面依赖通过单个 props 对象注入，函数体内 destructure 还原成同名变量
+import { useEffect } from 'react'
 import { ContentHead, Empty, EntryCard } from '../components/EntryCard.jsx'
 import Icon from '../ui/Icon.jsx'
 import PlayAllButtons from '../components/PlayAllButtons.jsx'
@@ -8,9 +9,13 @@ import { trackUid } from '../lib/trackUtils.js'
 export default function PlaylistPage(p) {
   const { contextListsRef, current, deletePlaylist, detailList, dragIndexRef, dragListIdRef, dragTrackRef, isPlaying, myPlaylists, onDragEndStable, onDropPlaylist, onTrackContext, onTrackDouble, onTrackPlay, playAll, removeTrackFromPlaylist, setDetailList, setPlaylistDialog, setPlaylistName, shuffleAll } = p
       const detail = detailList?.kind === 'my-playlist' ? myPlaylists.find((p) => p.id === detailList.id) : null
+      const listId = detail ? 'myplaylist-' + detail.id : ''
+      // 登记歌单列表：必须放在条件 return 之前（hook 不能进分支），
+      // 且写在 effect 里，不在 render 体里改共享 ref。
+      useEffect(() => {
+        if (listId && detail) contextListsRef.current[listId] = detail.tracks
+      }, [listId, detail, contextListsRef])
       if (detail) {
-        const listId = 'myplaylist-' + detail.id
-        contextListsRef.current[listId] = detail.tracks
         return (
           <>
             <ContentHead title={detail.name} sub={`共 ${detail.tracks.length} 首 · 自建歌单`}>
@@ -28,7 +33,7 @@ export default function PlaylistPage(p) {
                     isPlaying={isPlaying} onPlay={onTrackPlay} listId={listId}
                     onRemove={(idx) => removeTrackFromPlaylist(detail.id, idx)} removeLabel="从歌单移除"
                     drag
-                    onDragStart={(_e, idx, track) => { dragListIdRef.current = detail.id; dragIndexRef.current = idx; if (dragTrackRef) dragTrackRef.current = track }}
+                    onDragStart={(_e, idx, track) => { dragListIdRef.current = detail.id; dragIndexRef.current = idx; dragTrackRef.current = track }}
                     onDrop={onDropPlaylist}
                     onDragEnd={onDragEndStable}
                     onContextMenu={onTrackContext} onDoubleClick={onTrackDouble} />
@@ -50,7 +55,11 @@ export default function PlaylistPage(p) {
                   sub={`${p.tracks.length} 首 · 自建`} cover={p.tracks[0]?.image}
                   badge={{ text: `${p.tracks.length} 首`, tone: 'badge-hot' }}
                   onOpen={() => setDetailList({ kind: 'my-playlist', id: p.id })} />
-              ))}<div className="entry-card" onClick={() => { setPlaylistDialog({ mode: 'create' }); setPlaylistName('') }} role="button" tabIndex={0}>
+              ))}<div className="entry-card" role="button" tabIndex={0}
+                  onClick={() => { setPlaylistDialog({ mode: 'create' }); setPlaylistName('') }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPlaylistDialog({ mode: 'create' }); setPlaylistName('') }
+                  }}>
                   <div className="entry-cover"><span className="entry-cover-icon"><Icon name="plus" size={24} /></span></div>
                   <div className="entry-meta"><h3>新建歌单</h3><span>创建一份自己的歌单</span></div>
                 </div></div>}

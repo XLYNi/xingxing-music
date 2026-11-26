@@ -34,13 +34,11 @@ function request(url, options = {}, callback) {
   }
   if (!headers['user-agent']) headers['user-agent'] = UA
   const mod = String(url).startsWith('https:') ? https : http
-  // 默认校验 TLS。个别音源 CDN 用自签/过期证书，那也只在收到证书类错误后
-  // 对"这一次请求"降级重试（见下方 on('error')），绝不全局关掉校验——
-  // 全局 rejectUnauthorized:false 等于允许任意中间人改写登录态与音频地址。
-  const insecure = options.insecure === true
+  // 永远校验证书。此前遇到证书错误会"对这一次请求降级 insecure 重放"——
+  // 那等于在任何证书告警时把整条链路交给中间人，而这些响应还会进 vm 执行。宁可失败。
   const req = mod.request(url, {
     method, headers,
-    ...(mod === https ? { rejectUnauthorized: !insecure } : {}),
+    ...(mod === https ? { rejectUnauthorized: true } : {}),
   }, (res) => {
     const chunks = []
     let total = 0
@@ -79,10 +77,8 @@ function request(url, options = {}, callback) {
   req.on('error', (err) => {
     const code = String((err && err.code) || '') + ' ' + String((err && err.message) || '')
     const isCertErr = /CERT|UNABLE_TO_VERIFY|SELF_SIGNED|ALTNAME|ISSUER|certificate/i.test(code)
-    // 证书个别异常时只对"这一次请求"降级重放，其余请求仍走完整校验
-    if (mod === https && !insecure && isCertErr) {
-      request(url, { ...options, insecure: true }, callback)
-      return
+    if (mod === https && isCertErr) {
+      err.message = `TLS 证书校验失败（已拒绝不安全重放）：${err.message}`
     }
     try { callback(err, { body: undefined }, undefined) } catch {}
   })

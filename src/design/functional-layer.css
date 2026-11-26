@@ -97,6 +97,16 @@ html:is([data-theme="dark"], [data-ink="light"]) .playerbar{
   background: rgba(22,20,30,.24);
 }
 
+/* 窄窗播放条：ui-v2.css 的紧凑栅格在同一个 @media 里，但本文件后加载、
+   这里的 .playerbar 又是同权重，会把紧凑栅格覆盖回三栏常规值（已实测）。
+   紧凑规则按最后一层的优先顺序在这里补一份，别再往 ui-v2 里加。 */
+@media (max-width: 980px){
+  .playerbar{
+    grid-template-columns: minmax(150px, 1fr) minmax(300px, 1.7fr) 96px;
+    padding: 0 var(--s4);
+  }
+}
+
 /* ============================================================
    自绘拖拽预览（批 6 补完）
    ------------------------------------------------------------

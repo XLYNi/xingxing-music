@@ -185,14 +185,25 @@ export default function usePlaybackKernel({
     restoreSeekRef.current = 0  // N16-20：删当前曲时一并清断点，防止残留断点套到下一首
   }, [audioRef, bufferingRef, currentIndexRef, logicalIndexRef, playTokenRef, restoreSeekRef, setCurrentIndex, setCurrentTime, setDuration, setIsBuffering, setIsPlaying])
 
+  // 删除队列项时同步播放上下文：队列与上下文可能已经分叉（enqueue/playNext 只动队列，
+  // 上下文仍是原来的列表），所以不能拿队列下标直接删上下文——按歌曲 key 找同一首再删。
+  const dropCtxTrack = useCallback((track) => {
+    const ctx = playContextRef.current
+    if (!ctx?.list?.length || !track?.key) return
+    const k = baseKey(track.key)
+    const at = ctx.list.findIndex((t) => baseKey(t.key) === k)
+    if (at < 0) return
+    playContextRef.current = { ...ctx, list: [...ctx.list.slice(0, at), ...ctx.list.slice(at + 1)] }
+  }, [playContextRef])
+
   // U2：从队列移除指定曲目；正在播放的那首被移除时暂停并归零
   const removeFromQueue = useCallback((i) => {
+    const removed = playlistRef.current[i]
     const next = playlistRef.current.filter((_, idx) => idx !== i)
     playlistRef.current = next
     setPlaylist(next)
     // N-P2-09：同步播放上下文队列，删歌后 next/prev 不再按旧快照切到已删曲目
-    const ctx = playContextRef.current
-    if (ctx?.list?.length) playContextRef.current = { ...ctx, list: ctx.list.filter((_, idx) => idx !== i) }
+    dropCtxTrack(removed)
     if (i === currentIndexRef.current) {
       resetCurrentAfterRemoval()
     } else if (i < currentIndexRef.current) {
@@ -201,7 +212,7 @@ export default function usePlaybackKernel({
       logicalIndexRef.current = ci
       setCurrentIndex(ci)
     }
-  }, [resetCurrentAfterRemoval, playContextRef, playlistRef, setPlaylist, currentIndexRef, logicalIndexRef, setCurrentIndex])
+  }, [resetCurrentAfterRemoval, dropCtxTrack, playlistRef, setPlaylist, currentIndexRef, logicalIndexRef, setCurrentIndex])
 
   // M-06：清空队列必须连播放上下文、索引、audio.src 一起清，否则空态按播放还能续播旧歌
   const clearQueue = useCallback(() => {
@@ -226,11 +237,12 @@ export default function usePlaybackKernel({
     const del = new Set(indices)
     if (!del.size) return
     const removedBefore = indices.filter((i) => i < currentIndexRef.current).length
+    const removedTracks = indices.map((i) => playlistRef.current[i]).filter(Boolean)
     const next = playlistRef.current.filter((_, i) => !del.has(i))
     playlistRef.current = next
     setPlaylist(next)
-    const ctx = playContextRef.current
-    if (ctx?.list?.length) playContextRef.current = { ...ctx, list: ctx.list.filter((_, i) => !del.has(i)) }
+    // 批量删同样按 key 同步上下文：队列下标与上下文下标一旦分叉就会删错
+    removedTracks.forEach(dropCtxTrack)
     if (del.has(currentIndexRef.current)) {
       resetCurrentAfterRemoval()
     } else {
@@ -240,7 +252,7 @@ export default function usePlaybackKernel({
     }
     setQueueSelected(new Set())
     setQueueSelectMode(false)
-  }, [resetCurrentAfterRemoval, playContextRef, playlistRef, setPlaylist, currentIndexRef, logicalIndexRef, setCurrentIndex, setQueueSelected, setQueueSelectMode])
+  }, [resetCurrentAfterRemoval, dropCtxTrack, playlistRef, setPlaylist, currentIndexRef, logicalIndexRef, setCurrentIndex, setQueueSelected, setQueueSelectMode])
 
   // 队列拖拽排序：移动曲目并同步当前播放索引、上下文列表
   const moveTrackInQueue = useCallback((from, to) => {

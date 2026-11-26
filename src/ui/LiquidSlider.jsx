@@ -43,6 +43,7 @@ export default function LiquidSlider({
   ariaValueText,
   className = '',
   onPressChange,
+  disabled = false,
 }) {
   const hostRef = useRef(null)
   const knobRef = useRef(null)
@@ -53,6 +54,10 @@ export default function LiquidSlider({
     onChangeRef.current = onChange
   const onPressRef = useRef(onPressChange)
     onPressRef.current = onPressChange
+  /* disabled 只影响交互入口（指针/键盘），不重建 spring：值本身仍会随外部同步。
+     放在 ref 里，pointerdown 才是唯一判定点，effect 依赖不用加它。 */
+  const disabledRef = useRef(disabled)
+    disabledRef.current = disabled
   const syncRef = useRef(null)
 
   const ratio = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0
@@ -140,6 +145,7 @@ export default function LiquidSlider({
     }
 
     const down = (e) => {
+      if (disabledRef.current) return
       if (e.pointerType === 'mouse' && e.button !== 0) return
       e.preventDefault()
       pressedRef.current = true
@@ -192,7 +198,8 @@ export default function LiquidSlider({
   }, [ratio])
 
   return (
-    <div ref={hostRef} className={`lq-slider ${pressed ? 'is-pressed' : ''} ${className}`}>
+    <div ref={hostRef} className={`lq-slider ${pressed ? 'is-pressed' : ''} ${disabled ? 'is-disabled' : ''} ${className}`}
+      aria-disabled={disabled || undefined}>
       <div className="lq-rail" />
       <div className="lq-fill" ref={fillRef} />
       <div className="lq-knob" ref={knobRef} />
@@ -203,6 +210,7 @@ export default function LiquidSlider({
         max={max}
         step={step || 'any'}
         value={value}
+        disabled={disabled}
         aria-label={ariaLabel}
         aria-valuetext={ariaValueText}
         onChange={(e) => onChangeRef.current && onChangeRef.current(Number(e.target.value))}

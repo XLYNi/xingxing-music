@@ -421,7 +421,7 @@ ipcMain.on('set-ui-settings', (_e, patch) => {
 
 // ---------- 桌面歌词浮窗 ----------
 const LYRICS_HANDLE_H = 22            // 顶部可拖动带高度（与 desktop-lyrics.html #handle 一致）
-const LYRICS_POS_FILE = path.join(app.getPath('userData'), 'lyrics-position.json')
+const LYRICS_POS_FILE = dataFile('lyrics-position.json')
 let lyricsWindow = null
 let lastLyricsData = null // P1-09：缓存最近一次歌词数据，窗口加载完成后补推，避免首帧空白
 let lyricsHoverTimer = null // 主进程轮询穿透定时器
@@ -434,10 +434,22 @@ function readLyricsPos() {
   } catch (_) {}
   return null
 }
-function saveLyricsPos() {
+let lyricsPosTimer = null
+function writeLyricsPos() {
   if (!lyricsWindow || lyricsWindow.isDestroyed()) return
   const b = lyricsWindow.getBounds()
   writeFileAtomic(LYRICS_POS_FILE, JSON.stringify({ x: b.x, y: b.y }))
+}
+/* 'moved' 在拖动期间每帧都来，不能每帧写盘；200ms 合并一次，关闭前必须强制落一次
+   （'close' 时窗口还活着，'closed' 时 getBounds 已经取不到）。 */
+function saveLyricsPos(immediate) {
+  if (immediate) {
+    if (lyricsPosTimer) { clearTimeout(lyricsPosTimer); lyricsPosTimer = null }
+    writeLyricsPos()
+    return
+  }
+  if (lyricsPosTimer) return
+  lyricsPosTimer = setTimeout(() => { lyricsPosTimer = null; writeLyricsPos() }, 200)
 }
 
 // L-01~L-03：桌面歌词"完全无法拖动"的修复——触发信号必须来自窗口之外。
@@ -512,22 +524,14 @@ function createLyricsWindow() {
   // 默认整窗穿透；命中顶部带由 startLyricsHoverWatch 轮询切换
   lyricsWindow.setIgnoreMouseEvents(true, { forward: true })
   lyricsWindow.setAlwaysOnTop(true, 'screen-saver')
-  lyricsWindow.on('moved', saveLyricsPos)   // H-11：拖动结束后落盘位置
+  lyricsWindow.on('moved', () => saveLyricsPos())   // H-11：拖动期间合并写（200ms）
+  lyricsWindow.on('close', () => saveLyricsPos(true)) // 关窗前窗口还活着，强制落一次
   lyricsWindow.on('closed', () => {
-    saveLyricsPos()
     stopLyricsHoverWatch()
     lyricsWindow = null
   })
   startLyricsHoverWatch()
 }
-
-// 兼容旧渲染层通道：不再作为唯一机制（L-01 死结），仅允许强制切换，正常路径走轮询
-ipcMain.on('lyrics-ignore-mouse', (_e, ignore) => {
-  if (lyricsWindow && !lyricsWindow.isDestroyed()) {
-    lyricsInteractive = !ignore
-    lyricsWindow.setIgnoreMouseEvents(!!ignore, { forward: true })
-  }
-})
 
 ipcMain.on('desktop-lyrics-open', () => {
   createLyricsWindow()

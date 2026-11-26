@@ -1,11 +1,12 @@
 // 由 scripts/extract-pages.cjs 从 App.jsx 原样搬运（纯镜像，逻辑零改动）
 // 页面依赖通过单个 props 对象注入，函数体内 destructure 还原成同名变量
+import { useEffect } from 'react'
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
 import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 export default function HistoryPage(p) {
   const { contextListsRef, current, history, isPlaying, onTrackContext, onTrackDouble, onTrackPlay, playAll, setHistory, shuffleAll, onDragStartStable, onDragEndStable } = p
-      contextListsRef.current.history = history
+      useEffect(() => { contextListsRef.current.history = history }, [history, contextListsRef])
       return (
         <>
           <ContentHead title="最近播放" sub={`${history.length} 首 · 本地记录`}>

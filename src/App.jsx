@@ -105,6 +105,9 @@ export default function App() {
   const loginRef = useRef(null)
   const shortcutsRef = useRef(null)
   const lyricDialogRef = useRef(null)
+  /* 歌单命名 / 加入歌单两个条件渲染弹层（此前只有 autoFocus、没有焦点陷阱） */
+  const playlistDialogRef = useRef(null)
+  const addPlaylistRef = useRef(null)
   /* 焦点 hook 的调用必须在四个 state 都声明之后（它们分散在 83 / 330 / 547 / 555 行），
      放在这里会撞上 TDZ。详见 showLyricDialog 之后。 */
   const psDropRef = useRef(null)
@@ -594,6 +597,8 @@ export default function App() {
   useModalFocus(showShortcuts, shortcutsRef)
   useModalFocus(showLogin, loginRef)
   useModalFocus(showLyricDialog, lyricDialogRef)
+  useModalFocus(!!playlistDialog, playlistDialogRef)
+  useModalFocus(!!addToPlaylistFor, addPlaylistRef)
 
   const current = currentIndex >= 0 ? playlist[currentIndex] : null
   // P2-10：下一首预告（纯派生，不切歌）。单曲循环显示本曲、随机显示提示、顺序播完即停显示结束。
@@ -858,14 +863,14 @@ export default function App() {
     const fail = () => ({ ok: false, msg: '加载失败' })
     const req = qqReqRef.current
     // 猜你想听：QQ 官方个性化推荐（雷达），取 20 页约 100 首不重复曲目做随机池
-    if (!req.recommend) { req.recommend = true; api.qqGuess(20).then((res) => put('recommend', res)).catch(() => put('recommend', fail())) }
+    if (!req.recommend) { req.recommend = true; api.qqGuess(20).then((res) => put('recommend', res)).catch(() => { req.recommend = false; put('recommend', fail()) }) }
     // 猜你喜欢电台（get_radio_track id=99），取 20 页约 100 首不重复曲目做随机池
-    if (!req.radio && api.qqRadioTrack) { req.radio = true; api.qqRadioTrack(20).then((res) => put('radio', res)).catch(() => put('radio', fail())) }
+    if (!req.radio && api.qqRadioTrack) { req.radio = true; api.qqRadioTrack(20).then((res) => put('radio', res)).catch(() => { req.radio = false; put('radio', fail()) }) }
     // 热歌榜（无需登录，入口卡 → 列表，取全部）
-    if (!req.hot) { req.hot = true; api.qqHot().then((res) => put('hot', res)).catch(() => put('hot', fail())) }
+    if (!req.hot && api.qqHot) { req.hot = true; api.qqHot().then((res) => put('hot', res)).catch(() => { req.hot = false; put('hot', fail()) }) }
     // 收藏（需登录，取全部歌曲）
     if (statuses.qq.loggedIn) {
-      if (!req.favorite) { req.favorite = true; api.qqFavorite().then((res) => put('favorite', res)).catch(() => put('favorite', fail())) }
+      if (!req.favorite) { req.favorite = true; api.qqFavorite().then((res) => put('favorite', res)).catch(() => { req.favorite = false; put('favorite', fail()) }) }
     } else {
       // 退出登录后清空收藏数据和请求标记，下次登录可重新拉取
       if (discoverRef.current.favorite) { req.favorite = false; setDiscover((d) => ({ ...d, favorite: null })) }
@@ -1469,27 +1474,28 @@ export default function App() {
          就停在没有折射的料面上，形状那一套完全不受影响。 */
       if (window.electronAPI && window.electronAPI.captureStage) {
         ;(async () => {
-          /* 底图只抓一次，之后缓存复用。
-             抓之前把播放条藏掉两帧，底图里就没有条自己 ——
-             泡和水珠里才不会映出封面（那正是"和封面扯上关系"的根源）。
-             脏一次、闪一次，之后每次转场都干净，条也不用再消失。 */
-          let img = window.__stageBgCache || null
+          /* 底图抓一次就缓存复用，但缓存必须带"失效键"：换壁纸、换主题、改窗口尺寸
+             之后再开播放页，拿旧图会让折射里还是上一张壁纸。 */
+          const wallTag = wall?.src ? `${wall.src.length}:${wall.src.slice(-32)}` : 'default'
+          const bgKey = `${theme}|${wallTag}|${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`
+          let img = window.__stageBgCache?.key === bgKey ? window.__stageBgCache.img : null
           if (!img) {
-          /* 底图必须含条内容：鼓包里的歌名、封面是从这张图里取出来放大的，
-             藏掉条就等于连内容一起藏了 —— 那就又变成"另一块新玻璃"。 */
-          /* 底图只留壁纸：抓之前把条藏起来，泡里就不会映出条自己的封面和歌名 */
-          const pbCap = document.querySelector('.playerbar')
-          /* 探针开关：__stageBgWithBar = true 时底图连条一起抓，用来对照"泡里有没有内容" */
-          const withBar = import.meta.env.DEV && window.__stageBgWithBar === true
-          if (pbCap && !withBar) { pbCap.style.visibility = 'hidden'; window.__stageBarHidden = true }
-          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-          const url = await window.electronAPI.captureStage().catch(() => null)
-          if (pbCap && !withBar) { pbCap.style.visibility = ''; window.__stageBarHidden = false }
+            /* 底图只留壁纸：抓之前把条藏起来，泡里就不会映出条自己的封面和歌名 */
+            const pbCap = document.querySelector('.playerbar')
+            /* 探针开关：__stageBgWithBar = true 时底图连条一起抓，用来对照"泡里有没有内容" */
+            const withBar = import.meta.env.DEV && window.__stageBgWithBar === true
+            if (pbCap && !withBar) { pbCap.style.visibility = 'hidden'; window.__stageBarHidden = true }
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+            const url = await window.electronAPI.captureStage().catch(() => null)
+            if (pbCap && !withBar) { pbCap.style.visibility = ''; window.__stageBarHidden = false }
             if (!url) return
             img = new Image()
             img.src = url
-            await img.decode()
-            window.__stageBgCache = img
+            /* decode 是异步可能拒绝的（截图损坏/编码异常），失败就这一次不要折射，
+               别留下未处理的 rejection，也别把半张图缓存下来。 */
+            try { await img.decode() } catch { return }
+            if (!img.naturalWidth) return
+            window.__stageBgCache = { key: bgKey, img }
           }
           const ok = field.setBackground(img)
           window.__stageGL = { on: true, field, canvas: fieldCanvas, bg: ok }
@@ -1600,7 +1606,7 @@ export default function App() {
       cancelAnimationFrame(raf)
       teardown()
     }
-  }, [view, stageClosing])
+  }, [view, stageClosing, theme, wall])
   const stageOriginStyle = view === 'stage' ? stageOriginRef.current : undefined
   // 下划收起：滚轮累计 + 触摸下滑。歌词区自己滚，不参与收起
   const swipeY = useRef(null)
@@ -1695,6 +1701,14 @@ export default function App() {
     { label: '在线音源', items: [['lx', 'snow', '落雪聚合'], ['qq', 'music', 'QQ 音乐'], ['netease', 'cloud', '网易云'], ['qishui', 'disc', '汽水音乐']] },
     { label: '', items: [['account', 'user', '账号'], ['settings', 'gear', '设置']] },
   ]
+
+  /* 歌单弹层只有一个提交入口：Enter 与「确定」都走它，避免两份逻辑漂移 */
+  const submitPlaylistDialog = () => {
+    if (!playlistDialog) return
+    if (playlistDialog.mode === 'create') createPlaylist(playlistName)
+    else renamePlaylist(playlistDialog.id, playlistName)
+    setPlaylistDialog(null)
+  }
 
   return (
     <div className="app">
@@ -2112,7 +2126,8 @@ export default function App() {
       {/* 歌单命名弹层：新建 / 改名 */}
       {playlistDialog && (
         <div className="modal-mask" onClick={() => setPlaylistDialog(null)}>
-          <div className="login-modal pl-dialog" onClick={(e) => e.stopPropagation()}>
+          <div ref={playlistDialogRef} className="login-modal pl-dialog" role="dialog" aria-modal="true"
+            aria-label={playlistDialog.mode === 'create' ? '新建歌单' : '歌单改名'} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>{playlistDialog.mode === 'create' ? '新建歌单' : '歌单改名'}</h3>
               <button className="modal-close" onClick={() => setPlaylistDialog(null)}>×</button>
@@ -2121,19 +2136,11 @@ export default function App() {
               <input className="pl-name-input" autoFocus maxLength={40} placeholder="给歌单起个名字"
                 value={playlistName} onChange={(e) => setPlaylistName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    if (playlistDialog.mode === 'create') createPlaylist(playlistName)
-                    else renamePlaylist(playlistDialog.id, playlistName)
-                    setPlaylistDialog(null)
-                  }
+                  if (e.key === 'Enter') submitPlaylistDialog()
                 }} />
               <div className="pl-dialog-actions">
                 <button className="soft-btn" onClick={() => setPlaylistDialog(null)}>取消</button>
-                <button className="soft-btn primary" onClick={() => {
-                  if (playlistDialog.mode === 'create') createPlaylist(playlistName)
-                  else renamePlaylist(playlistDialog.id, playlistName)
-                  setPlaylistDialog(null)
-                }}>确定</button>
+                <button className="soft-btn primary" onClick={submitPlaylistDialog}>确定</button>
               </div>
             </div>
           </div>
@@ -2143,7 +2150,7 @@ export default function App() {
       {/* 加入歌单弹层：选择一个自建歌单 */}
       {addToPlaylistFor && (
         <div className="modal-mask" onClick={() => setAddToPlaylistFor(null)}>
-          <div className="login-modal pl-dialog" onClick={(e) => e.stopPropagation()}>
+          <div ref={addPlaylistRef} className="login-modal pl-dialog" role="dialog" aria-modal="true" aria-label="加入歌单" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3>加入歌单</h3>
               <button className="modal-close" onClick={() => setAddToPlaylistFor(null)}>×</button>
@@ -2176,15 +2183,19 @@ export default function App() {
       {ctxMenu && (
         <>
           <div className="ctx-mask" onClick={() => setCtxMenu(null)} onContextMenu={(e) => { e.preventDefault(); setCtxMenu(null) }} />
-          <div className="ctx-menu" style={{ left: Math.min(ctxMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 190), top: Math.min(ctxMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 700) - 280) }}
+          <div className="ctx-menu" role="menu" aria-label="歌曲操作"
+            style={{
+              left: Math.max(8, Math.min(ctxMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1000) - 190)),
+              top: Math.max(8, Math.min(ctxMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 700) - 280)),
+            }}
             onClick={() => setCtxMenu(null)}>
-            <button onClick={() => onTrackPlay(ctxMenu.listId, ctxMenu.index)}><Icon name="play" size={14} />立即播放</button>
-            <button onClick={() => playNext(ctxMenu.track)}><Icon name="next" size={14} />下一首播放</button>
-            <button onClick={() => enqueueTracks([ctxMenu.track])}><Icon name="plus" size={14} />加入队尾</button>
-            <button onClick={() => { setAddToPlaylistFor([ctxMenu.track]); setCtxMenu(null) }}><Icon name="heart" size={14} />加入歌单</button>
-            <button onClick={() => playThenStage(ctxMenu.track, ctxMenu.index, ctxMenu.listId)}><Icon name="info" size={14} />查看歌曲详情</button>
-            {ctxMenu.track?.source !== 'local' && <button disabled={downloading === ctxMenu.track?.key} onClick={() => downloadTrack(ctxMenu.track)}><Icon name="download" size={14} />{downloading === ctxMenu.track?.key ? '下载中…' : '下载到本地'}</button>}
-            {ctxMenu.listId === 'queue' && <button className="danger" onClick={() => removeFromQueue(ctxMenu.index)}><Icon name="trash" size={14} />从队列移除</button>}
+            <button role="menuitem" autoFocus onClick={() => onTrackPlay(ctxMenu.listId, ctxMenu.index)}><Icon name="play" size={14} />立即播放</button>
+            <button role="menuitem" onClick={() => playNext(ctxMenu.track)}><Icon name="next" size={14} />下一首播放</button>
+            <button role="menuitem" onClick={() => enqueueTracks([ctxMenu.track])}><Icon name="plus" size={14} />加入队尾</button>
+            <button role="menuitem" onClick={() => { setAddToPlaylistFor([ctxMenu.track]); setCtxMenu(null) }}><Icon name="heart" size={14} />加入歌单</button>
+            <button role="menuitem" onClick={() => playThenStage(ctxMenu.track, ctxMenu.index, ctxMenu.listId)}><Icon name="info" size={14} />查看歌曲详情</button>
+            {ctxMenu.track?.source !== 'local' && <button role="menuitem" disabled={downloading === ctxMenu.track?.key} onClick={() => downloadTrack(ctxMenu.track)}><Icon name="download" size={14} />{downloading === ctxMenu.track?.key ? '下载中…' : '下载到本地'}</button>}
+            {ctxMenu.listId === 'queue' && <button role="menuitem" className="danger" onClick={() => removeFromQueue(ctxMenu.index)}><Icon name="trash" size={14} />从队列移除</button>}
           </div>
         </>
       )}

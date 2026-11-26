@@ -17,6 +17,11 @@ export default function usePlaybackRestore({
   setLyricOffset, setCurrentTime,
 }) {
   const lastSavedRef = useRef('')
+  /* 音量/静音/模式/倍速/歌词偏移只作为"快照内容"存在，不参与 persistPlayback 的依赖：
+     它们如果进依赖，回调每次改音量都换身份 → 下面"队列/索引变化即强写"的 effect
+     也会跟着每次重建并强写一遍，拖音量滑杆就变成每帧整份落盘。 */
+  const liveRef = useRef({})
+  liveRef.current = { volume, muted, playMode, playbackRate, lyricOffset }
 
   // ---------- 落盘 ----------
   const persistPlayback = useCallback((stateOverride, force) => {
@@ -27,7 +32,7 @@ export default function usePlaybackRestore({
       playlist: playlistRef.current,
       currentIndex: currentIndexRef.current,
       currentTime: savedTime(audioRef.current, restoreSeekRef.current),
-      volume, muted, playMode, playbackRate, lyricOffset,
+      ...liveRef.current,
       ctx: playContextRef.current,
       bag: shuffleBagRef,
     })
@@ -35,7 +40,7 @@ export default function usePlaybackRestore({
     if (!stateOverride && !force && fingerprint === lastSavedRef.current) return
     lastSavedRef.current = fingerprint
     api.savePlaybackState(s).catch?.(() => {})
-  }, [volume, muted, playMode, playbackRate, lyricOffset, audioRef, playlistRef, currentIndexRef, restoreSeekRef, playContextRef, restoredRef, shuffleBagRef])
+  }, [audioRef, playlistRef, currentIndexRef, restoreSeekRef, playContextRef, restoredRef, shuffleBagRef])
 
   // ---------- 恢复：只读回状态，不自动出声 ----------
   // 队列/曲目/进度/音量/模式/倍速全部还原，用户点一下播放键即从断点续上

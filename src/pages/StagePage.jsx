@@ -16,6 +16,11 @@ export default function StagePage(p) {
     return () => { spinRef.current?.stop(); spinRef.current = null }
   }, [])
   useEffect(() => { spinRef.current?.setPlaying(!!isPlaying) }, [isPlaying])
+  // U14：跳转时抵消偏移，点哪句唱哪句。鼠标和键盘共用这一份。
+  const seekLine = (l) => {
+    const t = Math.max(0, l.time - lyricOffset)
+    if (audioRef.current) { audioRef.current.currentTime = t; setCurrentTime(t) }
+  }
   return (
     <div className="stage">
       <button className="stage-back" onClick={closeStage} title="收起（Esc 也可以）">
@@ -54,10 +59,15 @@ export default function StagePage(p) {
           <div className="stage-lyrics" ref={lyricRef}>
             {lyrics.length > 0
               ? lyrics.map((l, i) => (
-                <div key={i} className={`lyric-line ${i === currentLyricIndex ? 'active' : ''}`} onClick={() => {
-                  const t = Math.max(0, l.time - lyricOffset) // U14：跳转时抵消偏移，点哪句唱哪句
-                  if (audioRef.current) { audioRef.current.currentTime = t; setCurrentTime(t) }
-                }}>
+                <div key={i} className={`lyric-line ${i === currentLyricIndex ? 'active' : ''}`}
+                  role="button"
+                  /* 只让"当前这句"进 Tab 顺序：歌词动辄几十行，全给 tabIndex=0 会变成一串 Tab 陷阱 */
+                  tabIndex={i === currentLyricIndex ? 0 : -1}
+                  aria-current={i === currentLyricIndex ? 'true' : undefined}
+                  onClick={() => seekLine(l)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); seekLine(l) }
+                  }}>
                     <span className="lyric-text">{l.text}</span>
                     {l.trans && <span className="lyric-trans">{l.trans}</span>}
                   </div>

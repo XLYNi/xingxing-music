@@ -7,7 +7,11 @@ import { onImgError, thumbUrl } from '../lib/trackUtils.js'
 // 入口卡片（我的收藏 / 热歌榜）：点击整卡打开列表
 export const EntryCard = memo(function EntryCard({ icon, title, sub, cover, tone, onOpen, badge }) {
   return (
-    <div className="entry-card" onClick={onOpen} role="button" tabIndex={0}>
+    <div className="entry-card" onClick={onOpen} role="button" tabIndex={0}
+      onKeyDown={(e) => {
+        /* role=button 只在鼠标上有效：Enter/Space 必须自己接，否则键盘聚焦后按了没反应 */
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen?.() }
+      }}>
       <div className={`entry-cover ${tone || ''}`}>
         {/* 卡片封面显示位约 108px（dpr1.5 ≈ 162），300 档足够；原图实测 914–2981px */}
         {cover ? <img src={thumbUrl(cover, 300)} alt="" loading="lazy" decoding="async" onError={onImgError} /> : <span className="entry-cover-icon"><Icon name={glyphName(icon)} size={24} /></span>}

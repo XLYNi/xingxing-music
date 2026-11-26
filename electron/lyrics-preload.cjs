@@ -9,6 +9,4 @@ contextBridge.exposeInMainWorld('lyricsAPI', {
     return () => ipcRenderer.removeListener('desktop-lyrics-data', handler)
   },
   close: () => ipcRenderer.send('desktop-lyrics-close'),
-  // G-04：鼠标是否落在顶部交互带；true=穿透下层，false=接收点击（拖动/关闭）
-  setIgnoreMouse: (ignore) => ipcRenderer.send('lyrics-ignore-mouse', ignore),
 })

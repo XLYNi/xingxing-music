@@ -2735,6 +2735,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .set-chevron{ color: rgba(255, 
 .lq-slider.is-pressed .lq-rail{
   background: linear-gradient(180deg, rgba(120, 110, 140, .34), rgba(120, 110, 140, .22));
 }
+/* 不可用（如时长未知的进度条）：只降视觉权重，不隐藏——位置仍要能读 */
+.lq-slider.is-disabled{ cursor: default; }
+.lq-slider.is-disabled .lq-knob{ opacity: .42; }
+.lq-slider.is-disabled .lq-fill{ opacity: .5; }
 .lq-slider:has(.lq-input:focus-visible) .lq-rail{
   box-shadow: 0 0 0 2.5px rgba(58, 50, 74, .22), inset 0 1px 1px rgba(58, 50, 74, .16);
 }

@@ -90,7 +90,7 @@ export default function SettingsPage(p) {
                     <input type="range" min="0" max={MAX_VEIL} step="0.02" value={veil}
                       aria-label="背景浓淡"
                       aria-valuetext={`${Math.round(veil * 100)}%${veil === 0 ? '（原图本色）' : ''}`}
-                      style={{ '--fill': `${(veil / 0.72) * 100}%` }}
+                      style={{ '--fill': `${(veil / MAX_VEIL) * 100}%` }}
                       onChange={(e) => changeWallVeil(Number(e.target.value))} />
                     <span className="set-dim-num">{Math.round(veil * 100)}%</span>
                   </div>

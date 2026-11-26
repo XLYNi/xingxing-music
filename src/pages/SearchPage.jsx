@@ -1,5 +1,6 @@
 // 由 scripts/extract-pages.cjs 从 App.jsx 原样搬运（纯镜像，逻辑零改动）
 // 页面依赖通过单个 props 对象注入，函数体内 destructure 还原成同名变量
+import { useEffect } from 'react'
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
 import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import { SOURCE_NAME } from '../lib/trackUtils.js'
@@ -9,7 +10,7 @@ export default function SearchPage(p) {
   const { allFilter, clearSearchHistory, contextListsRef, current, isPlaying, onTrackContext, onTrackDouble, onTrackPlay, playAll, runSearchFromHistory, searchErr, searchHistory, searchNotice, searchRows, searchSort, searchSources, searching, setAllFilter, setSearchSort, shuffleAll, onDragStartStable, onDragEndStable } = p
       // 全量映射/筛选/排序已在 renderContent 外 memo（searchPool / searchRows / searchSources）
       const tracks = searchRows
-      contextListsRef.current.all = tracks
+      useEffect(() => { contextListsRef.current.all = tracks }, [tracks, contextListsRef])
       const total = tracks.length
       const presentSources = searchSources
       return (

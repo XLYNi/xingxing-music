@@ -17,9 +17,10 @@ export default function ProgressBar({ duration, seekingRef, onSeek }) {
         className="bar-scrub"
         value={value}
         min={0}
-        max={max || 1}
+        max={max > 0 ? max : 0}
         step={0.1}
         onChange={onSeek}
+        disabled={max <= 0}
         /* P1-16：拖到条外松手也要复位 seeking，否则 timeupdate 一直不推、进度永久停更 */
         onPressChange={(down) => { seekingRef.current = down }}
         ariaLabel="播放进度"

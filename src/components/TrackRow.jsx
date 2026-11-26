@@ -9,6 +9,19 @@ const TrackRow = memo(function TrackRow({ track, index, active, isPlaying, onPla
   return (
     <div
       className={`track-row ${active ? 'active' : ''} ${drag ? 'draggable' : ''} ${selectMode ? 'select-mode' : ''} ${selected ? 'selected' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${selectMode ? (selected ? '取消选择' : '选择') : '播放'} ${track.title || ''}`}
+      aria-pressed={selectMode ? !!selected : undefined}
+      onKeyDown={(e) => {
+        /* 行里还有删除按钮：键盘事件会冒泡过来，只处理行自己收的键 */
+        if (e.target !== e.currentTarget) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          if (selectMode) onToggleSelect?.(index)
+          else onPlay(listId, index)
+        }
+      }}
       draggable={!!drag}
       onDragStart={drag ? (e) => {
         if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'copyMove'; hideNativeDragImage(e.dataTransfer) }
