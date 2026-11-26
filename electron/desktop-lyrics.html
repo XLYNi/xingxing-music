@@ -1,21 +1,34 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="UTF-8" />
 <title>桌面歌词</title>
 <style>
+  /* 动效时长与应用主窗口同一套口径：悬停 120ms、按下 0ms 同帧 */
+  :root { --t-hover: 120ms; --t-press: 0ms; --ease: cubic-bezier(.2, 1, .36, 1); }
+
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
   body {
     font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
     user-select: none;
     display: flex; flex-direction: column;
-    /* 透明窗采样不到桌面壁纸，所以用"实色深玻璃"：一块安静的石墨胶囊，
-       只留内部一道顶部细高光，不做外发光，任何壁纸上都读得清。 */
+    border-radius: 18px;
+    /* 透明窗采样不到桌面壁纸，backdrop-filter 在这里只会糊到自己——所以不冒充玻璃，
+       给一块实色胶囊：深色是石墨，浅色是暖白，都只留顶部一道细高光，任何壁纸上都读得清。 */
+    transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+  }
+  html[data-theme="dark"] body {
     background: linear-gradient(170deg, #221e2e 0%, #131120 62%, #0f0e19 100%);
     border: 1px solid rgba(255, 255, 255, .085);
-    border-radius: 18px;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13);
+    color: #fff;
+  }
+  html[data-theme="light"] body {
+    background: linear-gradient(172deg, #fdfcff 0%, #f3f0f8 58%, #e9e5f0 100%);
+    border: 1px solid rgba(64, 54, 84, .12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .90), 0 1px 2px rgba(48, 38, 68, .06);
+    color: #2a2434;
   }
 
   /* 顶部 22px 是唯一可命中的拖动带（主进程按这个高度做穿透切换，勿改数值）。
@@ -28,26 +41,33 @@
   #grip {
     position: absolute; left: 50%; top: 7px; transform: translateX(-50%);
     display: flex; gap: 4px;
-    opacity: 0; transition: opacity .16s;
+    opacity: 0; transition: opacity var(--t-hover) var(--ease);
   }
-  #grip i { width: 3px; height: 3px; border-radius: 50%; background: rgba(255, 255, 255, .62); }
+  #grip i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .62; }
   #handle:hover #grip { opacity: 1; }
+
   #close {
     position: absolute; top: 3px; right: 7px;
     -webkit-app-region: no-drag;
     width: 20px; height: 20px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
-    background: transparent; color: rgba(255, 255, 255, .55);
+    background: transparent; color: currentColor; opacity: 0;
     font-size: 15px; line-height: 1; cursor: pointer; border: none;
-    opacity: 0; transition: opacity .16s, background-color .16s, color .16s;
+    transition: opacity var(--t-hover) var(--ease), background-color var(--t-hover) var(--ease),
+                color var(--t-press) var(--ease);
+    transition-timing-function: var(--ease);
   }
-  #handle:hover #close { opacity: 1; }
-  #close:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+  #handle:hover #close { opacity: .55; }
+  #close:hover { opacity: 1; }
+  html[data-theme="dark"] #close:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+  html[data-theme="light"] #close:hover { background: rgba(58, 48, 78, .10); color: #1d1826; }
+  #close:active { background: rgba(127, 127, 127, .18); }
 
   #view {
     flex: 1; display: flex; flex-direction: column;
     align-items: center; justify-content: center;
     gap: 3px; padding: 0 28px 14px;
+    min-width: 0;
   }
   .line {
     max-width: 100%; text-align: center;
@@ -55,16 +75,21 @@
   }
   .cur {
     font-size: 24px; line-height: 34px; height: 34px;
-    color: #fff; font-weight: 600; letter-spacing: .6px; transition: opacity .2s;
+    font-weight: 600; letter-spacing: .6px;
+    transition: opacity 200ms var(--ease);
   }
   /* 副行：有译文优先显示译文，否则显示下一句当预告 */
   .sub {
     font-size: 12px; line-height: 16px; height: 16px;
-    color: rgba(255, 255, 255, .52);
   }
-  .sub.is-next { color: rgba(255, 255, 255, .38); }
+  html[data-theme="dark"] .sub { color: rgba(255, 255, 255, .52); }
+  html[data-theme="light"] .sub { color: rgba(42, 36, 52, .58); }
+  html[data-theme="dark"] .sub.is-next { color: rgba(255, 255, 255, .38); }
+  html[data-theme="light"] .sub.is-next { color: rgba(42, 36, 52, .42); }
   .cur.is-paused { opacity: .72; }
-  .empty { text-align: center; color: rgba(255, 255, 255, .6); }
+  .empty { text-align: center; }
+  html[data-theme="dark"] .empty { color: rgba(255, 255, 255, .6); }
+  html[data-theme="light"] .empty { color: rgba(42, 36, 52, .66); }
   .empty h3 { font-size: 13px; font-weight: 500; margin-bottom: 6px; letter-spacing: .4px; }
   .empty p { font-size: 11.5px; opacity: .78; }
 </style>
@@ -78,8 +103,26 @@
   <script>
     const view = document.getElementById('view')
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+
+    /* 长句不靠省略号截断：从 24px 逐档降到 15px，装不下才轮 ellipsis 兜底。
+       桌面歌词被截掉半句比字号小一点难看得多。 */
+    function fitCurrent() {
+      const el = view.querySelector('.cur')
+      if (!el) return
+      el.style.fontSize = ''
+      const max = 24, min = 15
+      let size = max
+      while (size > min && el.scrollWidth > el.clientWidth) {
+        size -= 1
+        el.style.fontSize = size + 'px'
+      }
+    }
+
     function render(d) {
       if (!d) return
+      // 老数据里可能没有 theme 字段（比如主进程补推的是本次改动之前的缓存），
+      // 这时候保持当前配色，别把已同步好的主题硬刷回深色
+      if (d.theme) document.documentElement.dataset.theme = d.theme === 'light' ? 'light' : 'dark'
       const lines = d.lines || []
       if (!lines.length) {
         // H-12：空态明确写出"顶部可拖动"，避免只剩一块看不懂的渐变条
@@ -98,17 +141,18 @@
       view.innerHTML =
         '<div class="line cur' + (d.playing ? '' : ' is-paused') + '">' + esc(cur.text) + '</div>' +
         (sub ? '<div class="line sub' + sub.cls + '">' + esc(sub.text) + '</div>' : '')
+      fitCurrent()
     }
+
+    /* 窗口可拖边改大小：宽度变了要重新量一次，否则缩字结果是旧宽度的 */
+    let rzTimer = null
+    window.addEventListener('resize', () => {
+      clearTimeout(rzTimer)
+      rzTimer = setTimeout(fitCurrent, 80)
+    })
+
     window.lyricsAPI.onData(render)
     document.getElementById('close').addEventListener('click', () => window.lyricsAPI.close())
   </script>
 </body>
 </html>
-
-
-
-
-
-
-
-

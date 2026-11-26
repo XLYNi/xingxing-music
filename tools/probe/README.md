@@ -227,3 +227,38 @@ node tools/probe/scheme-thumb.mjs       # 模拟系统配色浅/深，验证"应
 3. **媒体查询里的选择器可能早就指向不存在的 DOM**：`.bar-volume input[type="range"]` 想收音量滑杆，
    但音量滑杆是 `LiquidSlider`（`.lq-slider`），不是 `input` → 规则永不命中，窄窗里滑杆照样挤着走带键。
    改选择器前先确认 `src/**.jsx` 里真的还有这个类名。
+
+## 桌面歌词浮窗（独立 HTML，不在 React 里）
+
+```powershell
+node tools/probe/lyrics-theme.mjs        # 注入假数据：浅/深两套 + 超长句，核对字号与配色
+node tools/probe/lyrics-live-theme.mjs   # 真实链路：点条上按钮打开 → 设置页切深浅 → 看浮窗跟不跟
+```
+
+浮窗是 `electron/desktop-lyrics.html`，独立 BrowserWindow、独立 preload，**读不到应用里的 `data-theme`**。
+主题由主窗口推数据时带上（`useLyrics` 的 payload 增加 `theme`），浮窗收到后写 `html[data-theme]`。
+两个坑：
+
+- 只调 `electronAPI.desktopLyricsOpen()` 打开，React 里的 `desktopLyrics` 不会翻成 true → 推送 effect 不触发，
+  浮窗拿到的是上一轮缓存（可能没有 `theme` 字段）→ 显示成深色。**必须点条上的真按钮**才是真实链路。
+- 老缓存里没有 `theme` 时不要硬刷默认深色，保持当前配色（`if (d.theme)` 才写）。
+- 关窗按钮别用 `document.querySelectorAll('.bar-icon-btn')` 里带 `.on` 的那个找：`.on` 不止歌词一个按钮有。
+
+长句不截断：`.cur` 从 24px 逐档降到 15px 直到 `scrollWidth <= clientWidth`，装不下才走 ellipsis；
+窗口可拖边改大小，`resize` 后 80ms 重新量一次。
+
+## 高 DPI（100% / 150% / 200%）
+
+```powershell
+node tools/probe/dpi-check.mjs                                                    # 只能看布局，border 量不准（见坑）
+Get-Process electron | Stop-Process -Force                                       # 真测必须重启并强制缩放
+Start-Process "$p\node_modules\electron\dist\electron.exe" -ArgumentList '.','--remote-debugging-port=9222','--force-device-scale-factor=2' -WorkingDirectory $p
+```
+
+- **`Emulation.setDeviceMetricsOverride` 改不出真实的 border 贴像素**：它换布局视口，但 `getComputedStyle` 的
+  `border-*-width` 仍跟着**物理屏 dpr**（本机 1.5）走，四档 dsf 全都报 `0.666667px`，会把"高 DPI 没问题"误判成"细线一直偏细"。
+  真机结论只能靠 `--force-device-scale-factor` 重启拿：100% → `1px`(1 设备像素)、150% → `0.666667px`(恰好 1 设备像素)、200% → `1px`(2 设备像素)。
+- 因此 1px 声明在三档下都是实线、不发虚；200% 下会显得略粗（2 设备像素），这是 1px CSS 的固有代价，
+  想改就得给边框上 `0.5px` 一类按 dpr 分支的写法，代价是 150% 下细到 0.75 设备像素反而发灰——不值。
+- 量"被截断"别只看 `text-overflow: ellipsis`：`.bar-progress.no-duration` 右侧那个 `…` 是**时长未知占位**，
+  不是文字被裁；要判真假得看 `scrollWidth > clientWidth`，并且分清 `no-duration` 这个状态类。

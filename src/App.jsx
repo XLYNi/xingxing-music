@@ -983,7 +983,7 @@ export default function App() {
     loadLocalLyric, searchLyricCandidates, applyLyricCandidate, resetLyricOverride,
     currentLyricIndex,
   } = useLyrics({
-    current, lyricOffset, view, lyricRef, desktopLyrics, isPlaying, setShowLyricDialog,
+    current, lyricOffset, view, lyricRef, desktopLyrics, isPlaying, setShowLyricDialog, theme,
   })
 
   // ---------- 音频事件（hooks/useAudioEvents.js） ----------

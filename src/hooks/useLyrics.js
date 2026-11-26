@@ -12,7 +12,7 @@ import { parseLrc } from '../lib/trackParse.js'
 import { getTime, subscribeTime } from '../lib/timeStore.js'
 
 export default function useLyrics({
-  current, lyricOffset, view, lyricRef, desktopLyrics, isPlaying, setShowLyricDialog,
+  current, lyricOffset, view, lyricRef, desktopLyrics, isPlaying, setShowLyricDialog, theme,
 }) {
   const [lyrics, setLyrics] = useState([])
   const [lyricOverride, setLyricOverride] = useState(null)
@@ -180,8 +180,10 @@ export default function useLyrics({
       title: current?.title || '尚未播放',
       artist: current?.artist || '选择一首音乐开始',
       playing: isPlaying,
+      // 浮窗是独立 HTML，读不到应用里的 data-theme，靠这里带过去
+      theme: theme === 'dark' ? 'dark' : 'light',
     })
-  }, [desktopLyrics, lyrics, currentLyricIndex, current, isPlaying])
+  }, [desktopLyrics, lyrics, currentLyricIndex, current, isPlaying, theme])
 
 
   return {
