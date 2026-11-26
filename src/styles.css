@@ -45,7 +45,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .qr-hint { color: #b7b6c6; }
 html:is([data-theme="dark"], [data-ink="light"]) .stage-lyrics .lyric-text{ color: #9a99ab; }
 html:is([data-theme="dark"], [data-ink="light"]) .stage-lyrics .lyric-trans{ color: #7f7e92; }
 html:is([data-theme="dark"], [data-ink="light"]) .stage-lyrics .lyric-line.active .lyric-text{ color: #f0e2d8; }
-html:is([data-theme="dark"], [data-ink="light"]) .stage-title{ color: #f0eef7; }html:is([data-theme="dark"], [data-ink="light"]) .entry-card { color: #e4e2ee; }
+html:is([data-theme="dark"], [data-ink="light"]) .stage-title{ color: #f0eef7; }
 
 html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label { color: #e4e2ee; }
 .track-title { user-select: text; }
@@ -66,24 +66,14 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 
 
 
-.app .bg-texture{
-  position: absolute; inset: 0; z-index: 0; pointer-events: none;
-}
+
 @keyframes texture-drift {
   0%   { transform: translate(0, 0) scale(1); }
   100% { transform: translate(-14px, -10px) scale(1.04); }
 }
 
-.app::before{
-  width: 480px; height: 480px;
-  background: var(--spot-a);
-  top: -150px; left: -100px; animation: float-a 17s ease-in-out infinite;
-}
-.app::after{
-  width: 520px; height: 520px;
-  background: var(--spot-b);
-  bottom: -180px; right: -120px; animation: float-b 21s ease-in-out infinite;
-}
+
+
 @keyframes float-a {
   0%, 100% { transform: translate(0, 0) scale(1); }
   33%      { transform: translate(120px, 90px) scale(1.15); }
@@ -297,10 +287,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 .scenario-card.tone-radar:hover{ box-shadow: 0 16px 36px rgba(120,100,180,.28), inset 0 1px 0 rgba(var(--surface),.9); }
 .scenario-card.tone-radar .scenario-label{ background: rgba(100,80,160,.55); }
 /* 汽水两张场景卡：推荐流蓝 / 场景电台青 */
-.scenario-card.tone-qishui{ background: linear-gradient(108deg, #cfe4fb 0%, #a9cdfa 42%, #8dbaf0 72%, #a8cdfa 100%); box-shadow: 0 8px 24px rgba(70,130,190,.16), inset 0 1px 0 rgba(var(--surface),.78), inset 0 -1px 0 rgba(var(--surface),.28); }
+
 .scenario-card.tone-qishui:hover{ box-shadow: 0 16px 36px rgba(70,130,190,.28), inset 0 1px 0 rgba(var(--surface),.9); }
 .scenario-card.tone-qishui .scenario-label{ background: rgba(45,105,175,.58); }
-.scenario-card.tone-qishuiscene{ background: linear-gradient(108deg, #d6f2ea 0%, #b6e6dc 42%, #96ddcf 72%, #b3e5da 100%); box-shadow: 0 8px 24px rgba(60,160,140,.16), inset 0 1px 0 rgba(var(--surface),.78), inset 0 -1px 0 rgba(var(--surface),.28); }
+
 .scenario-card.tone-qishuiscene:hover{ box-shadow: 0 16px 36px rgba(60,160,140,.28), inset 0 1px 0 rgba(var(--surface),.9); }
 .scenario-card.tone-qishuiscene .scenario-label{ background: rgba(40,130,110,.58); }
 
@@ -595,7 +585,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 .ps-opts{ display: flex; flex-wrap: wrap; gap: 5px; }
 
 
-.ps-eq-band span{ flex-shrink: 0; }
+
 .ps-eq-band input{ flex: 1; }
 
 .ctx-menu button:disabled{ opacity: .55; cursor: default; }

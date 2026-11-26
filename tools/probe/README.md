@@ -68,31 +68,34 @@ node tools/probe/css-merge-dup.mjs --write    # 只合无风险的组
 合并口径：把组内各处的声明追加到**最后一处出现的那条规则**的 `}` 之前，其它几处删掉（原地不动选择器头，
 上面描述性的注释留得住）。级联上"越晚越强"，所以被合并的声明只会变强、不会变弱。
 
-两种必须跳过的组（都真踩过）：
+曾经必须跳过的两组（其中一条已被证伪，留教训）：
 - **简写 vs 长写**：`padding` 和 `padding-bottom` 属性名不同、抢同一个结果，一挪位置长写就反超简写
-  （实测 `.body` 的 `padding-bottom` 从 0 变 92px，整页内容上移 46px）。判定用同族表，同族出现两次就不合。
-- **主题层**：`html / :root / [data-theme] / [data-ink]` 上的自定义属性是"浅色块、深色块、tokens 块各写一遍"，
-  一挪就深浅反超（实测 `--lg-line` 深浅两套 .16/.42 直接对调）。选择器碰主题或声明里有 `--*` 就整组跳过。
+  （实测 `.body` 的 `padding-bottom` 从 0 变 92px，整页内容上移 46px）。顺序保全口径上线后这类也能合。
+- **主题层（原判"必须跳过"，实为误判）**：早先看到 dark 态 `--lg-line` 从 .42 变 .16，判成"深浅两套对调"。
+  真因是采集侧：`region-fp` 只设一次 `data-theme`，React 随后把属性重置回自身状态，
+  于是"深色"那一张其实是浅色，两份数据根本不同态。采集前重钉属性并回读之后，主题层合并实测 0 差异
+  （`html:is([data-theme=dark],[data-ink=light])` 靠特密度取胜，与书写顺序无关，body 拼接不会翻盘）。
 
 顺序保全合并（本工具的最终口径）：目标规则**原地不动**，把它的 body 换成"按级联顺序拼接的多段 body"
 （先出现的文件在前），目标规则里原有的声明仍在最后。简写/长写、同族声明的先后关系原样保留，
-赢家不变——所以简写长写那类组也能合进来，安全组从 67 升到 127。
+赢家不变——所以简写长写那类组也能合进来。
 
 组规则 `A, B {…}` 不受这套口径保护（单选择器判定会连坐 B），先拆再合：
 
 ```powershell
 node tools/probe/css-split-groups.mjs --all --write   # 拆掉所有组规则（各选择器一条独立规则，位置不变）
-node tools/probe/css-merge-dup.mjs --write            # 再合，重复组 95 → 51
+node tools/probe/css-merge-dup.mjs --write            # 再合
+node tools/probe/css-merge-dup.mjs --all --write      # 连"有风险"组一起合（实测也安全）
 ```
 
-2026-11-25 实测三轮叠加：157 组 → 127 组（首轮）→ 拆 83 条组规则后再合 44 组 → 剩 51 组（全为主题层或位置竞争，
-`--all` 强合会有硬伤：dark 态 1005 条 token 差异，`--lg-line` 直接 .16↔.42，所以不碰）。
-合并会把同一属性在同一规则里留成多份（后者胜，渲染不变），随后 `css-dead-sweep.mjs --write` 收掉 9 条全死规则，
-`css-shadow.mjs` 回到 DEAD=0 / PARTIAL=0。
+2026-11-26 实测四轮叠加，重复选择器组**彻底清零**：157 → 127（顺序保全首轮）→ 拆 83 条组规则 → 44 → 49，
+`css-merge-dup.mjs` 报"顶层重复选择器组 = 0"。合并会把同一属性在同一规则里留成多份（后者胜，渲染不变），
+随后 `css-dead-sweep.mjs --write` 收掉全死规则，`css-shadow.mjs` 回到 DEAD=0 / PARTIAL=0。
 
-验收：全页全属性指纹（`region-fp.mjs` 传 `0 0 1113 751`）四态各拍一次再逐属性 diff，
-元素数与全部 longhand 差异条数都必须为 0；同一份观察名单的 `sel-style-snapshot.mjs ... _probe/watch-plan.json`
-五态 DIFF 全 0；四态计算样式 DIFF=0。
+验收：全页全属性指纹（`region-fp.mjs` 传 `0 0 1113 751`）七态（库页浅 / 库页深 / 队列 / 设置 /
+网易云 / 浅色实底 / 深色通透）逐属性 diff 全 0；同一份观察名单的 `sel-style-snapshot.mjs ... _probe/watch-plan.json`
+五态 DIFF 全 0；四态计算样式 DIFF=0。**A/B 必须在同一个窗口里来回换文件**——重启 Electron 会让 CSS 视口
+从 1113.33 变成 1116，几何类属性（width / inline-size / transform-origin）集体假差异。
 
 ⚠️ 像素基线不可用于验收 reload 类改动：**同一版 CSS 只做一次 reload，六态 MAE 就有 1.69**（比被测差异大四倍），
 0.4 左右的残余是渲染相位噪声，不是样式变化。判断真假要看全属性指纹。

@@ -1,7 +1,4 @@
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn {
-  border-color: var(--stroke-ui);
-  color: var(--text);
-}
+
 
 html:is([data-theme="dark"], [data-ink="light"]) .filter-row button {
   border-color: var(--stroke-ui);
@@ -38,9 +35,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .nav-retry {
   background: var(--fill-ui);
   color: var(--text);
 }
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:hover {
-  border-color: var(--stroke-ui-strong);
-}
+
 
 html:is([data-theme="dark"], [data-ink="light"]) .filter-row button:hover {
   border-color: var(--stroke-ui-strong);
@@ -68,9 +63,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .lx-load-btn:hover {
 }
 
 html:is([data-theme="dark"], [data-ink="light"]) .track-row:hover{ background: rgba(255, 255, 255, .06); }
-html:is([data-theme="dark"], [data-ink="light"]) .track-row.active{
-  border-color: rgba(255, 255, 255, .14);
-}
+
 html:is([data-theme="dark"], [data-ink="light"]) .content-head{ border-bottom-color: rgba(255, 255, 255, .08); }
 html:is([data-theme="dark"], [data-ink="light"]) .global-search{
   background: rgba(255, 255, 255, .07);
@@ -83,12 +76,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .controls .desktop-lyric-btn{
 html:is([data-theme="dark"], [data-ink="light"]) .row-cover{ background: rgba(255, 255, 255, .07); }
 html:is([data-theme="dark"], [data-ink="light"]) .row-cover-ph{ background: rgba(255, 255, 255, .07); }
 /* 变体优先于上面的通用深色底 */
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary{ border-color: transparent; }
+
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.ghost{ background: transparent; border-color: transparent; color: var(--muted); }
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.ghost:hover{ background: var(--fill-ui-hover); color: var(--text); }
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{
-  border-color: rgba(224, 116, 90, .30);
-}
+
 
 /* ------------------------------------------------------------ 2. 背景壁纸 */
 /* 白光收薄：原表 .bg-texture 的两团白色径向让整屏发灰发糊，改成纯噪点 */
@@ -102,25 +93,13 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{
   background: var(--app-bg);
   background-attachment: fixed;
 }
-.app .bg-texture{
-  opacity: 1;
-  background-image: var(--noise);
-  background-size: 160px 160px;
-  animation: none;
-  mix-blend-mode: soft-light;
-}
-html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55; }.app::before {
-  content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 0;
- filter: blur(96px);
-}
 
-.app::after {
-  content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 0;
- filter: blur(96px);
-}
+html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55; }
 
-.app::before{ opacity: .55; animation-duration: 46s; }
-.app::after{ opacity: .5; animation-duration: 58s; }
+
+
+
+
 
 /* 顶栏 */
 
@@ -134,7 +113,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   color: var(--text);
   gap: 8px;
 }
-.titlebar-brand .ic{ width: var(--i-sm); height: var(--i-sm); }
+
 
 .global-search {
   -webkit-app-region: no-drag;
@@ -183,15 +162,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
 .gs-submit:active{ transform: none; }
 /* 搜索中：提交键变成转圈，给"正在搜索"一个真实反馈（空态里不再只有一个音符） */
 .gs-submit:disabled svg{ display: none; }
-.gs-submit:disabled::after{
-  content: '';
-  display: block;
-  width: 13px; height: 13px;
-  margin: 0 auto;
-  border: 1.6px solid rgba(224, 116, 90, .28);
-  border-radius: 50%;
-  animation: v2-spin .7s linear infinite;
-}
+
 .gs-submit:disabled{ cursor: default; opacity: 1; }
 @keyframes v2-spin { to { transform: rotate(360deg); } }
 .gs-clear{ flex-shrink: 0; display: flex; align-items: center; justify-content: center;
@@ -250,7 +221,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   color: inherit;
   opacity: .96;
 }
-.nav-icon .ic{ width: 18px; height: 18px; }
+
 .nav-dot{ border-radius: 50%; background: #5cc07a; margin-left: auto;
  width: 6px; height: 6px; box-shadow: none;
 }
@@ -339,10 +310,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
 /* 按下必须"塌"一下，否则用户会怀疑没响应。
    2026-11-24：形变移交 pressFx（真弹簧驱动，横宽竖矮），这里只保留颜色反馈；
    同时必须掐掉 transform 过渡，否则 GSAP/JS 每帧写的 scale 会被 CSS transition 拖慢。 */
-.soft-btn:active{
-  background: rgba(120, 116, 134, .31);
-  transition-duration: .09s;
-}.soft-btn.is-press-fx {
+.soft-btn.is-press-fx {
   transition-property: background-color, color, border-color, box-shadow, opacity;
   will-change: transform;
 }
@@ -366,6 +334,9 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
 .soft-btn:disabled{ opacity: .55; cursor: default; transform: none; }
 /* 深色主题：灰填充换成"白 13%"，否则中性灰压在深底上几乎看不见 */
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn{
+  border-color: var(--stroke-ui);
+  color: var(--text);
+
   background: rgba(255, 255, 255, .13);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .16),
@@ -373,7 +344,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn{
     inset 1px 0 0 rgba(255, 255, 255, .05),
     inset -1px 0 0 rgba(255, 255, 255, .05);
 }
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:hover{ background: rgba(255, 255, 255, .19); }
+html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:hover{
+  border-color: var(--stroke-ui-strong);
+ background: rgba(255, 255, 255, .19);
+}
 html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: rgba(255, 255, 255, .26); }.lx-load-btn { margin-left: auto; font-weight: 500;
 
   height: 24px;
@@ -410,12 +384,10 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
 
 /* 入口卡封面上的"查看列表"浮层：小胶囊，不用描边按钮尺寸 */
 
-.entry-open .ic{ width: 11px; height: 11px; }
+
 
 /* Primary：实心主色，每屏最多 1 个 */
-.soft-btn.primary{
-  border-color: transparent;
-}
+
 
 /* Ghost：无边框，仅文字 */
 .soft-btn.ghost{
@@ -429,7 +401,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
 
 
 .soft-btn.sm{ height: 28px; padding: 0 10px; font-size: var(--t-cap); }
-.soft-btn:active{ transform: none; }
+.soft-btn:active{
+  background: rgba(120, 116, 134, .31);
+  transition-duration: .09s;
+ transform: none;
+}
 
 .ps-opts button {
   height: 28px;
@@ -498,8 +474,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .soft-btn:active{ background: r
 /* 每个 tone 的 --tone 也不再在这里给：ui-liquid.css 把八种 tone 统一成 220 12% 70%
    （同特异性、后加载生效），这里逐个赋值早已被覆盖，属于死规则。 */
 /* 深色不再用 filter 直接压暗整块卡（会把文字一起压灰） */
-html:is([data-theme="dark"], [data-ink="light"]) .scenario-card{ filter: none; }
-html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover{ filter: none; }
+
+
 
 
 .scenario-card .scenario-label{ background: rgba(var(--surface), .18); color: var(--text); }
@@ -520,7 +496,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover{ filter: n
   transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
 }
 .scenario-nav:hover{ background: rgba(var(--surface), .55); color: var(--text); transform: translateY(-50%); }
-.scenario-cover-ph .ic{ width: 30px; height: 30px; }
+
 html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity: .8; }
 
 /* ------------------------------------------------------------- 7. 列表行 */
@@ -545,11 +521,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 }
 .track-row:hover{ background: rgba(var(--surface), .38); border-color: transparent; }
 /* 正在播放：用主色薄染而不是白块，白块在玻璃底上像"打了补丁" */
-.track-row.active{
-  border-color: rgba(var(--surface), .5);
-}.track-row.selected {
-  border-color: transparent;
-}
+
 
 
 
@@ -621,7 +593,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 }
 .row-play .ic{ width: 15px; height: 15px; }.track-row:hover .row-play { opacity: 1; pointer-events: auto; }
 
-.track-row.active .row-play { opacity: 1; pointer-events: auto; }
+
 
 
 .row-remove{ flex-shrink: 0; border: none;
@@ -1096,7 +1068,9 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
 .ps-eq-band{ display: flex; align-items: center; width: 100%;
  font-size: var(--t-cap); color: var(--muted); gap: 8px;
 }
-.ps-eq-band span{ width: 34px; }
+.ps-eq-band span{ flex-shrink: 0;
+ width: 34px;
+}
 /* 均衡器三条已换成自绘滑杆（LiquidSlider）：轨道更薄，拇指保持 12px，
    否则弹层里会出现"原生小圆点 + 两条自绘滑块"三种手感。 */
 .ps-eq-band .ps-eq-slider{
@@ -1157,5 +1131,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
 /* 图标基线：所有 .ic 默认不参与文本基线偏移 */
 .ic{ display: inline-block; vertical-align: middle; flex-shrink: 0; }button .ic { pointer-events: none; }
 
-.nav-icon .ic { pointer-events: none; }
+.nav-icon .ic { width: 18px; height: 18px;
+ pointer-events: none;
+}
 
