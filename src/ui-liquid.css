@@ -286,11 +286,12 @@
 }
 
 
-@media (prefers-color-scheme: dark) {
-  .content .track-list::-webkit-scrollbar-thumb, .content .queue-list::-webkit-scrollbar-thumb{
-    background: rgba(255, 255, 255, .22);
-    background-clip: padding-box;
-  }
+/* 滚动条拇指的深色版本跟随**应用主题**，不跟系统配色：
+   用户在浅色主题下把系统设成深色时，原来的 @media (prefers-color-scheme: dark) 会把拇指刷成
+   rgba(255,255,255,.22)，浅底上等于看不见。 */
+html:is([data-theme="dark"], [data-ink="light"]) :is(.content .track-list, .content .queue-list)::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .22);
+  background-clip: padding-box;
 }
 
 .content .queue-list {

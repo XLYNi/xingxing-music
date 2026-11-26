@@ -295,7 +295,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .app .bg-texture{ opacity: .55;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-tap) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
+  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-press) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
 }
 .soft-btn:hover{
   background: rgba(120, 116, 134, .24);
@@ -1027,7 +1027,8 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
 /* ---------------------------------------------------------- 12. 响应式 */
 /* < 980px：侧栏收成 64 图标栏（保留 tooltip 与 aria-label） */
 @media (max-width: 980px){
-  .side-nav { width: 64px; padding: var(--s2) 6px; }
+  /* 窄窗收成图标栏：宽度必须用变量，functional-layer.css 后加载且写死了 212px */
+  .side-nav { --side-nav-w: 64px; padding: var(--s2) 6px; }
   .nav-label, .nav-foot, .nav-dot { display: none; }
   .nav-stage, .nav-item {
     height: 40px;
@@ -1037,17 +1038,24 @@ html:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0
   }
   .nav-icon { width: 20px; height: 20px; }
   .nav-icon .ic { width: 19px; height: 19px; }
+  /* 64px 图标栏放不下文本：搜索框和分组标题会溢出铁轨外，直接收掉。
+     分组标题要带 html 前缀提一档特异性——ui-liquid.css 后加载且用 .side-nav .nav-group-label
+     把它 display:block 放回来了，同权重压不住。 */
+  .nav-search { display: none; }
+  html .side-nav .nav-group-label { display: none; }
   .content-head { padding: var(--s4) var(--s4) var(--s3); }
   .content-head h2 { font-size: var(--t-xl); }
   .playerbar {
     grid-template-columns: minmax(150px, 1fr) minmax(300px, 1.7fr) 96px;
     padding: 0 var(--s4);
   }
-  .bar-volume input[type="range"] { max-width: 56px; }
+  /* 音量条是 LiquidSlider（.lq-slider），不是 input[type=range]：旧选择器永不命中 */
+  .bar-vol { max-width: 56px; }
 }
 /* < 820：音量滑杆收起，只留静音键；播放条改两行布局 */
 @media (max-width: 860px){
-  .bar-volume input[type="range"] { display: none; }
+  .bar-vol { display: none; }
+  .bar-volume > .vol-tail { display: none; }
 }
 /* 矮窗：图标栏进一步压缩，11 个入口尽量一屏内够用（脚注仍保留，只是更小） */
 @media (max-height: 620px){

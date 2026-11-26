@@ -183,3 +183,47 @@ node tools/probe/bf-perf.mjs         # 换不同 backdrop-filter 半径，量转
 - 想量某块区域的亮度，PowerShell 里 `System.Drawing` + `Bitmap.GetPixel` 就够；注意截图是 1670×1127 设备像素、CSS 视口是 1113×751（dpr 1.5），换算错了会量到别的地方。
 - 删掉未使用的导出、想在像素上做 A/B 时，不要用 `git stash`（会触发 CSS 热重载过渡）。改成「先把新文件 `Copy-Item` 备份到 `_probe/_jsk/`，再 `git checkout <旧提交> -- 目标文件`，抓完基线再拷回来」——两次快照之间没有过渡在跑。
 - 全站样式指纹（每元素全 longhand 值压 hash）不能当证据：同版本连拍本底 DIFF≈1201（元素数抖动、popover 动画、`data-*` 残留）。要证明"删规则渲染无变化"，只有像素基线 + 计算样式四态两条路。
+
+## 结构对账（不靠肉眼）
+
+```powershell
+node tools/probe/css-var-class-audit.mjs   # A：CSS 里 var() 引用了从未定义的变量；B：代码里用了但 CSS 没有的类名
+node tools/probe/ipc-audit.mjs             # 扫 electron/*.cjs 全量 register，对账 preload 暴露 vs main 注册
+node tools/probe/q-prop.mjs ".soft-btn" "transition,transition-duration"   # 读某选择器的计算值
+```
+
+`css-var-class-audit.mjs` 是本轮最值钱的一次检查：它揪出 `--ios-dur-tap` 全项目未定义，
+而 `.soft-btn` 拿它当 `transition` 的 transform 时长 → 整条 `transition` 声明被判非法丢弃，
+实测 `transition-duration: 0s`，按压/悬停完全没有过渡。**未定义变量不一定只在"颜色变淡"这种小地方露馅，
+它会连坐整条声明。** B 向剩下的多是假阳性：`bar-scrub` / `bar-vol` 是传给 `LiquidSlider` 的 className 钩子
+（真正给样式的是 `.lq-slider`），`ps-eq` 是行标记，`row-slot-empty` 实测 26px 宽（与 `.row-play` 差 2px，无可见错位）。
+
+## 耐久与独立浮窗
+
+```powershell
+node tools/probe/stage-cycle.mjs 3          # 反复开合封面页转场，统计 console 错误并核对 bar 复位
+node tools/probe/desktop-lyrics-check.mjs   # 打开桌面歌词浮窗（独立 BrowserWindow），抓它的首帧再关掉
+```
+
+桌面歌词是独立 target（`file://…/electron/desktop-lyrics.html`），主窗口的审计和指纹**都覆盖不到它**，
+必须用这个脚本单抓。关闭走 `desktop-lyrics-close` → 主进程 `destroy()`，脚本关完会复核 target 数归 0。
+
+## 媒体特性 / 窗口尺寸（不用真的缩窗口）
+
+```powershell
+node tools/probe/responsive-check.mjs   # 模拟 prefers-reduced-motion:reduce + 900×600 / 860×560 视口
+node tools/probe/scheme-thumb.mjs       # 模拟系统配色浅/深，验证"应用内颜色不受系统配色驱动"
+```
+
+`Emulation.setDeviceMetricsOverride` 能让媒体查询按**模拟视口**求值（`matchMedia` 也是真的），
+截完记得 `Emulation.clearDeviceMetricsOverride`。三个坑：
+
+1. **后加载文件会静默吃掉窄窗覆盖**：`functional-layer.css` 最后加载且写死 `.side-nav{width:212px}`，
+   把 `ui-v2.css` 里 `@media (max-width:980px){.side-nav{width:64px}}` 完全盖掉 →
+   窄窗下标签被 `display:none` 藏了、宽度却还是 212px，看起来像"半塌"的坏版式。
+   修法是把宽度改成变量 `width: var(--side-nav-w, 212px)`，窄窗里只改 `--side-nav-w`。
+2. **同权重压不住后加载的同选择器**：`.side-nav .nav-group-label{display:block}` 在 `ui-liquid.css` 里，
+   窄窗想隐藏必须提一档特异性（`html .side-nav .nav-group-label`），光靠 `display:none` 写在 `ui-v2.css` 里没用。
+3. **媒体查询里的选择器可能早就指向不存在的 DOM**：`.bar-volume input[type="range"]` 想收音量滑杆，
+   但音量滑杆是 `LiquidSlider`（`.lq-slider`），不是 `input` → 规则永不命中，窄窗里滑杆照样挤着走带键。
+   改选择器前先确认 `src/**.jsx` 里真的还有这个类名。

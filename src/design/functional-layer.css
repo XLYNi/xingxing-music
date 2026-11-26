@@ -24,7 +24,8 @@
                                                 
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .40), 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
 
-  width: 212px;
+  /* 宽度交给变量：本文件最后加载，写死 212px 会把 ui-v2.css 里窄窗的 64px 图标栏盖掉 */
+  width: var(--side-nav-w, 212px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
