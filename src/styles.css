@@ -22,8 +22,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .nav-group-label { color: #b7b6
 
 html:is([data-theme="dark"], [data-ink="light"]) .content-sub { color: #b7b6c6; }
 
-html:is([data-theme="dark"], [data-ink="light"]) .row-sub { color: #b7b6c6; }
-
 html:is([data-theme="dark"], [data-ink="light"]) .ps-hint { color: #b7b6c6; }
 
 html:is([data-theme="dark"], [data-ink="light"]) .login-switch { color: #b7b6c6; }
@@ -48,7 +46,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .stage-lyrics .lyric-line.activ
 html:is([data-theme="dark"], [data-ink="light"]) .stage-title{ color: #f0eef7; }
 
 html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label { color: #e4e2ee; }
-.track-title { user-select: text; }
 
 
 
@@ -189,84 +186,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 }
 .discover-area::-webkit-scrollbar{ width: 6px; }
 .discover-area::-webkit-scrollbar-thumb{ background: rgba(140,130,160,.25); border-radius: 3px; }
-.discover-card{
-  display: flex; flex-direction: column; min-width: 0;
-  background: var(--glass);
-  border: 1px solid var(--glass-line);
-  border-radius: 16px;
-  box-shadow: var(--glass-hi), 0 6px 22px rgba(70,60,90,.08);
-  overflow: hidden;
-}
-.discover-card-head{
-  display: flex; align-items: center; gap: 12px;
-  padding: 16px 16px 13px;
-  border-bottom: 1px solid var(--glass-line);
-}
-.discover-card-icon{
-  width: 40px; height: 40px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: calc(18px * var(--fs, 1)); color: #fff;
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  border-radius: 12px;
-  box-shadow: 0 4px 12px var(--accent-shadow), inset 0 1px 1px rgba(var(--surface),.45);
-}
-.discover-card:nth-child(2) .discover-card-icon{
-  background: linear-gradient(135deg, #8fa6f7, #6f7fe0);
-  box-shadow: 0 4px 12px rgba(111,127,224,.38), inset 0 1px 1px rgba(var(--surface),.45);
-}
-.discover-card-titles{ min-width: 0; }
-.discover-card-titles h3{ font-size: calc(14px * var(--fs, 1)); font-weight: 600; margin: 0; }
-.discover-card-titles span{
-  display: block; font-size: calc(11px * var(--fs, 1)); color: var(--muted); margin-top: 3px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.discover-card-body{ padding: 8px 8px 10px; min-height: 120px; }
-.discover-hint{
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 12px; min-height: 150px; padding: 20px;
-  font-size: calc(12px * var(--fs, 1)); color: var(--muted); text-align: center;
-}
-.discover-hint p{ margin: 0; }
-.discover-login{
-  font-size: calc(11px * var(--fs, 1)); padding: 7px 16px; color: #fff; font-weight: 500;
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  border-radius: 8px; box-shadow: 0 3px 10px var(--accent-shadow);
-}
-.discover-login:hover{ filter: brightness(1.05); }
-.discover-songs{ display: flex; flex-direction: column; }
-.discover-song{
-  display: flex; align-items: center; gap: 10px;
-  padding: 6px 8px; border-radius: 9px; cursor: pointer;
-  transition: background var(--ios-dur-hover) var(--ios-ease-out);
-}
-.discover-song:hover{ background: rgba(var(--surface),.5); }.discover-song > img {
-  width: 34px; height: 34px; flex-shrink: 0; border-radius: 7px; object-fit: cover;
-  box-shadow: 0 2px 6px rgba(60,50,80,.14);
-}
-
-
-
-.discover-song-ph{
-  width: 34px; height: 34px; flex-shrink: 0; border-radius: 7px; object-fit: cover;
-  box-shadow: 0 2px 6px rgba(60,50,80,.14);
-
-  display: flex; align-items: center; justify-content: center;
-  font-size: calc(15px * var(--fs, 1)); color: #b5a9c8; background: var(--glass-strong);
-}
-.discover-song-meta{ min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.discover-song-title{
-  font-size: calc(12px * var(--fs, 1)); font-weight: 500; color: var(--text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.discover-song-artist{
-  font-size: calc(10.5px * var(--fs, 1)); color: var(--muted);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.discover-song-play{
-  font-size: calc(11px * var(--fs, 1)); color: var(--accent); opacity: 0;
-  flex-shrink: 0; transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
-}
-.discover-song:hover .discover-song-play{ opacity: 1; }
 
 /* 推荐场景卡：与入口卡一样两列并排，内部按半宽紧凑排版 */
 
@@ -425,13 +344,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 
 /* P2-13：换歌词入口 + 手动歌词标记 */
 .lyric-manual-tag{ font-style: normal; font-size: calc(9px * var(--fs, 1)); font-weight: 600; color: var(--accent); margin-left: 6px; padding: 1px 5px; border-radius: 5px; background: var(--accent-soft); letter-spacing: 0; }
-
-/* 11.3：偏移控件标签 + 去掉那条"坏滑杆"长横线 */
-
-/* U14：歌词时间轴偏移控件 */
-
-
-.lyric-offset button.reset{ color: #888; font-size: calc(12px * var(--fs, 1)); }
 .stage-lyrics{
   position: relative; /* 让 active 行的 offsetTop 相对歌词容器自身，滚动定位才准确 */
   flex: 1; min-height: 0; overflow-y: auto;
@@ -452,22 +364,11 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 .stage-lyrics-empty > span{ font-size: calc(34px * var(--fs, 1)); color: #c9c2d6; }
 .stage-lyrics-empty p{ font-size: calc(13px * var(--fs, 1)); color: #8a8a98; }
 .stage-lyrics-empty small{ font-size: calc(10.5px * var(--fs, 1)); }
-@keyframes spin { to { transform: rotate(360deg); } }
-/* ---------- 播放条（悬浮 WebGL 液态玻璃） ---------- */
-/* 批 4：这块几何已被 ui-liquid.css 的 v4 块完全覆盖，删掉了。
-   它唯一独有的 overflow:hidden 与 1px 透明边框，已并入那一处，视觉零变化。 */
-.lg-canvas{ position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 16px; z-index: 0; pointer-events: none; }.playerbar > .bar-info { position: relative; z-index: 1; }
+@keyframes spin { to { transform: rotate(360deg); } }.playerbar > .bar-info { position: relative; z-index: 1; }
 
 .playerbar > .bar-center { position: relative; z-index: 1; }
 
 .playerbar > .bar-volume { position: relative; z-index: 1; }
-
-.playerbar.css-glass{
-  background: linear-gradient(135deg, rgba(var(--surface),.55), rgba(var(--surface),.38));
-  backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(var(--surface),.8);
-  box-shadow: 0 0 0 1px rgba(var(--surface),.35), var(--float-shadow), inset 1.5px 1.5px 0 0 rgba(var(--surface),.85), inset -1px -1px 0 0 rgba(var(--surface),.5), inset 0 0 22px rgba(var(--surface),.3);
-}
 /* 播放条顶部高光已被 ui-v2 关闭（display:none），定义随删 */
 
 
@@ -568,10 +469,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 
 
 .ctx-menu button.danger:hover{ background: rgba(210,104,122,.12); }
-
-/* U15：播放设置弹层（倍速 / 睡眠定时 / 均衡器） */
-.player-settings-btn{ font-size: calc(13px * var(--fs, 1)); }
-.player-settings-btn.on{ color: var(--accent); }
 
 /* 边的唯一来源是 ui-liquid.css 的 inset 描边（这里不再给 border，否则实边 2px） */
 /* N16-08：设置弹层标题栏 */

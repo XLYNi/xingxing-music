@@ -69,10 +69,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .global-search{
   background: rgba(255, 255, 255, .07);
   border-color: rgba(255, 255, 255, .12);
 }
-html:is([data-theme="dark"], [data-ink="light"]) .controls .desktop-lyric-btn{
-  background: rgba(255, 255, 255, .07);
-  border-color: rgba(255, 255, 255, .14);
-}
 html:is([data-theme="dark"], [data-ink="light"]) .row-cover{ background: rgba(255, 255, 255, .07); }
 html:is([data-theme="dark"], [data-ink="light"]) .row-cover-ph{ background: rgba(255, 255, 255, .07); }
 /* 变体优先于上面的通用深色底 */
@@ -792,30 +788,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph .ic{ opacity
 }
 html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); }
 .lyric-tool-btn:hover{ background: rgba(var(--surface), .45); color: var(--text); border-color: rgba(var(--surface), .7); }
-.lyric-offset-label{ font-weight: 400; letter-spacing: 0; cursor: help;
- font-size: var(--t-cap); color: var(--muted);
-}
-.lyric-offset{ display: inline-flex; align-items: center; letter-spacing: 0; font-weight: 400;
- gap: 2px;
-}
-.lyric-offset button{ cursor: pointer; line-height: 1;
-
-  width: 24px; height: 24px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--t-sm);
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
-}
-.lyric-offset button:hover{ background: rgba(var(--surface), .45); color: var(--text); }
-.lyric-offset > span{
-  font-size: var(--t-cap);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  min-width: 40px;
-  text-align: center;
-}
 /* 歌词滚动条：细、只在hover时更明显，避免右侧出现一根突兀的深色竖条 */
 .stage-lyrics::-webkit-scrollbar{ width: 4px; }
 .stage-lyrics::-webkit-scrollbar-thumb{ background: rgba(140, 130, 160, .16); border-radius: 2px; }
@@ -857,15 +829,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
 .stage-lyric-head::after{ content: ""; flex: 1; height: 1px; background: var(--glass-line);
  order: 2; margin: 0 6px;
 }
-.stage-lyric-head .lyric-offset-label{ order: 3; }
-.stage-lyric-head .lyric-offset{ order: 4; margin-left: 0; }
-
-/* ------------------------------------------------------------ 10. 播放条 */
-/* 批 4：这里原先有两块 .playerbar（一块单独、一块和 .css-glass 并联），
-   整套背景 / blur / 描边 / 投影都被 ui-liquid 的 v4 块和 Glass 的 inline
-   backdrop-filter 覆盖，且 829 那块与 814 完全重复 —— 一起删掉。
-   唯一要保住的是 1px 边框（只改颜色不改宽度），已并入 v4 块。 */
-.playerbar.css-glass::before{ display: none; }
 
 .bar-info{ min-width: 0; display: flex; align-items: center; cursor: pointer;
  gap: 10px;
@@ -890,8 +853,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
 .bar-artist{ color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
  font-size: var(--t-sm); margin-top: 1px;
 }
-/* 第三行"下一首"文案在 64px 高的条里会挤掉主信息：不再常驻，信息并入 .bar-info 的 tooltip */
-.bar-next{ display: none; }
 .bar-buffering{ flex-shrink: 0; font-weight: 400;
 
   font-size: var(--t-cap);
@@ -935,25 +896,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .lyric-tool-btn{ border-color: 
 .controls .play-btn:hover{ color: #fff;
  background: var(--accent-2); transform: none; box-shadow: var(--e-1);
 }
-/* 「桌面歌词」是文字按钮，给它一层薄壳，否则混在图标里像漂浮的字 */
-.controls .desktop-lyric-btn{
-  width: auto; height: 28px;
-  padding: 0 10px;
-  font-size: var(--t-cap);
-  color: var(--muted);
-  background: rgba(var(--surface), .30);
-  border: 1px solid var(--card-stroke);
-  border-radius: var(--r-sm);
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-.controls .desktop-lyric-btn:hover{ background: rgba(var(--surface), .55); color: var(--text); }
-.controls .desktop-lyric-btn.on{
-  background: var(--accent-soft);
-  border-color: transparent;
-  color: var(--accent);
-}
-.controls .player-settings-btn{ width: 32px; }
 
 .progress{ display: flex; align-items: center; width: 100%;
  gap: 10px;

@@ -125,8 +125,7 @@
   z-index: -1;
   pointer-events: none;
   contain: strict;
-}
-.glass-canvas{ display: block; width: 100%; height: 100%; }.side-nav:has(.glass-layer[data-glass="failed"]) {
+}.side-nav:has(.glass-layer[data-glass="failed"]) {
   background: rgba(var(--surface), .55);
   border-color: var(--g-stroke);
   -webkit-backdrop-filter: var(--g1-blur);
@@ -225,10 +224,6 @@
 }
 
 .side-nav .nav-search:focus-within .gs-icon{ stroke: #8a8a98; }
-
-/* 胶囊停在悬停项上时，原选中项退回普通态（避免"两个选中"同时存在） */
-.side-nav.nav-hover .nav-item.active{ color: #4e4e5a; font-weight: 500; }
-.side-nav.nav-hover .nav-item.active .ic{ fill: none; stroke-width: 1.7; }
 
 /* 顶部那条空白带（标题栏 42 下面 46 的空隙）整块收掉：面板上移到 16，
    标题区自己的上内边距也从 20 收到 16，标题不再悬空。
@@ -333,39 +328,7 @@
 .set-label{ display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .set-label span{ font-size: calc(13px * var(--fs, 1)); color: var(--text); line-height: 1.3; }
 .set-label em{ font-style: normal; font-size: calc(11.5px * var(--fs, 1)); color: rgba(58, 50, 74, .72); line-height: 1.3; }
-
-.set-seg button{
-  height: 20px; padding: 0 11px; border-radius: 9px;
-  border: none; background: transparent; cursor: pointer;
-  font-size: calc(11.5px * var(--fs, 1));
-  color: #67616f;
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out), box-shadow var(--ios-dur-hover) var(--ios-ease-out);
-}
-.set-seg button:hover{ color: var(--text); background: rgba(255, 255, 255, .42); }
-.set-seg button.on{
-  background:
-    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .97), rgba(255, 255, 255, .90) 55%, rgba(252, 250, 255, .86));
-  color: #3b3547;
-  font-weight: 600;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .78),
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 rgba(255, 255, 255, .45),
-    0 8px 18px -10px rgba(46, 30, 74, .30),
-    0 1px 2px rgba(46, 30, 74, .08);
-}
 html:is([data-theme="dark"], [data-ink="light"]) .set-label em{ color: rgba(255, 255, 255, .5); }
-html:is([data-theme="dark"], [data-ink="light"]) .set-seg{ background: transparent; }
-html:is([data-theme="dark"], [data-ink="light"]) .set-seg button{ color: rgba(255, 255, 255, .58); }
-html:is([data-theme="dark"], [data-ink="light"]) .set-seg button:hover{ background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .92); }
-html:is([data-theme="dark"], [data-ink="light"]) .set-seg button.on{
-  background: radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .34), rgba(255, 255, 255, .22) 55%, rgba(255, 255, 255, .16));
-  color: rgba(255, 255, 255, .95);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .22),
-    inset 0 1px 0 rgba(255, 255, 255, .22),
-    0 10px 22px -12px rgba(0, 0, 0, .70);
-}
 
 /* ---------------------------------------------- 搜索框"看得见"
    面板本身是奶白玻璃，搜索框再用白色半透明就等于没有形状。
@@ -748,11 +711,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 }
 .playerbar .bar-icon-btn:hover{ background: rgba(255, 255, 255, .42); color: #2f2a3d; }
 .playerbar .bar-icon-btn.on{ color: #2f2a3d; }
-/* 桌面歌词按钮用「词」字当图标：跟着按钮字号走，不用 SVG 描边 */
-.playerbar .bar-icon-btn .lyric-glyph{
-  font-size: calc(14px * var(--fs, 1)); font-weight: 600; line-height: 1;
-  letter-spacing: 0; transform: translateY(.5px);
-}
 
 /* 歌词时间校准（从浮层搬到条上常驻）：− 0.0s + ↺
    字号跟着条内小字口径（10.5），数值用等宽数字，避免 ±0.5 时宽度抖动；
@@ -923,11 +881,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::pl
 :is([data-theme="dark"], [data-ink="light"]) .seg-liquid button{ color: rgba(255, 255, 255, .58); }
 :is([data-theme="dark"], [data-ink="light"]) .seg-liquid button:hover{ background: transparent; color: rgba(255, 255, 255, .92); }
 :is([data-theme="dark"], [data-ink="light"]) .seg-liquid button.is-on{ color: rgba(255, 255, 255, .95); }
-/* 设置页那颗旧灰槽整个作废；轨道已由 .seg-liquid 本体承担 */
-.set-seg{
-  display: flex; flex-shrink: 0; border-radius: 9px;
- padding: 0; background: transparent; gap: 0;
-}
 
 /* ------------------------------------------------------------- 主按钮
    这里原本有一段"深墨玻璃"版本（渐变底 + 白字 + 内侧高光），
@@ -1762,11 +1715,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .tip-box.error {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
 }
 
-:is([data-theme="dark"], [data-ink="light"]) .chart-card {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
 
 .seg-liquid-face {
   corner-shape: squircle;
@@ -2018,15 +1966,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .tip-box.error {
     inset 0 0 0 1px rgba(255, 255, 255, .20),
     inset 1.5px 1.5px 1px rgba(255, 255, 255, .12),
     inset -1px -1px 1px rgba(255, 255, 255, .05);
-}
-
-/* ------------------------------------------------ 自定义背景 */
-.wall-scrim{
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  background: #000;
-  pointer-events: none;
 }
 
 /* 设置页「背景」行：缩略图 + 按钮同排，不做成卡片 */
@@ -2376,24 +2315,7 @@ html[data-transparency="solid"][data-theme="dark"] .pl-chip {
   border-color: rgba(255, 255, 255, .14) !important;
   box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
 }
-
-html[data-transparency="solid"] .lg-canvas{ display: none; }
 html[data-transparency="solid"] .nav-pill{ box-shadow: none !important; }
-/* 内容层卡片：iOS「降低透明度」会把所有细胞/分组背景一并换成不透明填充，
-   内容层虽然本来没有模糊，但半透明底同样会让背后壁纸干扰阅读，这里一并做实色。
-   卡片比功能层更白一档（iOS 的 secondarySystemGroupedBackground 在页面背景上更亮）。 */
-html[data-transparency="solid"] :is(.set-row, .account-card, .entry-card, .scenario-card, .playlist-card, .queue-row){
-  background-color: #fdfcff !important;
-  background-image: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border-color: rgba(118, 110, 138, .3) !important;
-}
-html[data-transparency="solid"][data-theme="dark"] :is(.set-row, .account-card, .entry-card, .scenario-card, .playlist-card, .queue-row){
-  background-color: #232633 !important;
-  border-color: rgba(255, 255, 255, .16) !important;
-  box-shadow: 0 1px 3px rgba(58, 50, 74, .14) !important;
-}
 
 /* 键盘焦点补漏：顶部全局搜索的 input 自带 outline:none，播放条音量按钮同样没有环。
    环画在容器/按钮上，与侧栏搜索框的焦点样式保持一致。只在键盘导航时出现。 */
@@ -2484,11 +2406,6 @@ input[type="range"]:focus-visible{
   background: rgba(255, 255, 255, .94);
 }
 
-.entry-preview-tag {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
 /* 角标靠底色浓度而不是模糊去压封面图，白字对比随之提上来 */
 .entry-badge{
   -webkit-backdrop-filter: none;
@@ -2519,14 +2436,6 @@ input[type="range"]:focus-visible{
 :is([data-theme="dark"], [data-ink="light"]) .titlebar{
   background: rgba(18, 16, 26, .58);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .08);
-}
-/* ==== 动效：按下即同帧（WWDC18-803 / Response）
-   指针按下的视觉反馈必须与按下同帧发生。按下时把过渡时长压到 0，缩放与底色立刻到位；
-   松开后 :active 消失，回到 --ios-dur-hover（100ms），回弹才有过程。
-   这条路只能写在文件末尾：它要和组件级规则同特异度、靠后取胜。 */
-:is(button, [role="button"], .track-row, .nav-item, .nav-stage, .entry-card,
-    .scenario-card, .playlist-card, .row-play, .row-remove):active{
-  transition-duration: var(--ios-dur-press);
 }
 
 /* ==== 动效：菜单从触发点长出来（WWDC25-219 / Morph from source）
