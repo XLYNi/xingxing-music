@@ -58,8 +58,10 @@ if (ly) {
   w.events.slice(0, 5).forEach((e) => console.log('   ', e))
   w.ws.close()
 }
-/* 关掉，避免留一个浮窗 */
-await m.ev(`(() => { const api = window.electronAPI || window.api; const btn = [...document.querySelectorAll('.bar-icon-btn')].find((b) => b.className.includes('on')); if (btn) btn.click(); else api?.desktopLyricsClose?.() })()`)
+/* 关掉，避免留一个浮窗。按 aria-label 精确点"桌面歌词"那颗：
+   按 .className.includes('on') 会先命中播放模式按钮（它非顺序播放时也带 on），
+   结果是"关了别的东西、歌词窗还开着"，探针自己误报。 */
+await m.ev(`(() => { const api = window.electronAPI || window.api; const btn = [...document.querySelectorAll('.bar-icon-btn')].find((b) => b.getAttribute('aria-label') === '桌面歌词'); if (btn) btn.click(); else api?.desktopLyricsClose?.() })()`)
 await sleep(800)
 const after = JSON.parse((await get('http://127.0.0.1:9222/json/list')).toString())
 console.log('关闭后仍存在的歌词窗 =', after.some((p) => p.url.includes('desktop-lyrics')))
