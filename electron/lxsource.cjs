@@ -99,8 +99,89 @@ function requestAsync(url, options = {}) {
 
 // ---------- 沙箱宿主环境 ----------
 let enginePromise = null
+let isolatedBroken = false
 
-async function createEngine() {
+/* 首选：把 2.26MB 的第三方音源脚本放进 Electron utilityProcess 跑。
+   子进程没有主进程的窗口/IPC 权限；即便脚本被替换，最坏也只影响这个子进程。
+   子进程起不来/中途崩了，自动退回主进程 vm（功能不断，只是隔离级别降级）。 */
+function createIsolatedEngine() {
+  return new Promise((resolve, reject) => {
+    let child
+    try {
+      const { utilityProcess } = require('electron')
+      child = utilityProcess.fork(path.join(__dirname, 'lx-engine-worker.cjs'), [], { serviceName: 'lx-engine' })
+    } catch (err) {
+      reject(err)
+      return
+    }
+    let ready = false
+    let seq = 0
+    let dead = false
+    const pending = new Map()
+    const failPending = (err) => {
+      for (const [, entry] of pending) {
+        clearTimeout(entry.timer)
+        entry.reject(err)
+      }
+      pending.clear()
+    }
+    const initTimer = setTimeout(() => {
+      if (ready) return
+      dead = true
+      try { child.kill() } catch (_) {}
+      reject(new Error('音源子进程初始化超时'))
+    }, 30000)
+    child.on('message', (msg) => {
+      if (!msg || typeof msg !== 'object') return
+      if (msg.type === 'ready') {
+        if (ready) return
+        ready = true
+        clearTimeout(initTimer)
+        resolve({
+          platforms: msg.platforms || [],
+          call(source, action, info) {
+            return new Promise((res, rej) => {
+              if (dead) { rej(new Error('音源子进程已退出')); return }
+              const id = ++seq
+              const timer = setTimeout(() => {
+                if (pending.delete(id)) res({ ok: false, msg: '音源调用超时（30s）' })
+              }, 30000)
+              pending.set(id, { resolve: res, reject: rej, timer })
+              try { child.postMessage({ type: 'call', id, source, action, info }) }
+              catch (err) { clearTimeout(timer); pending.delete(id); rej(err) }
+            })
+          },
+        })
+        return
+      }
+      if (msg.type === 'init-error') {
+        dead = true
+        clearTimeout(initTimer)
+        reject(new Error(msg.msg || '音源子进程初始化失败'))
+        return
+      }
+      if (msg.type === 'result') {
+        const entry = pending.get(msg.id)
+        if (!entry) return
+        pending.delete(msg.id)
+        clearTimeout(entry.timer)
+        entry.resolve({ ok: !!msg.ok, data: msg.data, msg: msg.msg })
+      }
+    })
+    child.on('exit', () => {
+      dead = true
+      clearTimeout(initTimer)
+      isolatedBroken = true
+      enginePromise = null
+      if (!ready) reject(new Error('音源子进程启动后退出'))
+      failPending(new Error('音源子进程已退出'))
+    })
+    try { child.postMessage({ type: 'init', scriptPath: SCRIPT_PATH }) }
+    catch (err) { dead = true; clearTimeout(initTimer); reject(err) }
+  })
+}
+
+async function createVmEngine() {
   // 音源脚本 2.26MB，同步读到主进程会把窗口卡一下（这是本项目最大的一次同步 I/O）
   const script = await fs.promises.readFile(SCRIPT_PATH, 'utf8')
   const sources = {}
@@ -178,7 +259,13 @@ async function createEngine() {
 
 function getEngine() {
   if (!enginePromise) {
-    enginePromise = createEngine()
+    enginePromise = isolatedBroken
+      ? createVmEngine()
+      : createIsolatedEngine().catch((err) => {
+        console.warn('[lxsource] 音源子进程不可用，退回主进程 vm：', err && (err.message || err))
+        isolatedBroken = true
+        return createVmEngine()
+      })
     // P1-13 / P0-10：初始化失败时清空缓存，允许下次调用重试，避免一次失败整个会话不可用
     enginePromise.catch(() => { enginePromise = null })
   }
