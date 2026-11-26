@@ -10,6 +10,8 @@
     "dev": "vite",
     "lint": "eslint src electron",
     "build": "vite build",
+    "test": "node scripts/css-check.cjs && npm run lint",
+    "check": "npm run test && npm run build",
     "electron": "electron .",
     "start": "concurrently -k \"npm:dev\" \"node scripts/electron-wait.cjs\""
   },

@@ -2,6 +2,7 @@
 // 页面依赖通过单个 props 对象注入，函数体内 destructure 还原成同名变量
 import { ContentHead } from '../components/EntryCard.jsx'
 import SegLiquid from '../ui/SegLiquid.jsx'
+import LiquidSlider from '../ui/LiquidSlider.jsx'
 import Switch from '../ui/Switch.jsx'
 import Icon from '../ui/Icon.jsx'
 import { inkFor, MAX_VEIL } from '../ui/customWall.js'
@@ -87,11 +88,11 @@ export default function SettingsPage(p) {
                     <em>{inked ? '往右压暗，正文更好读' : '往右提白，正文更好读；0 是原图本色'}</em>
                   </div>
                   <div className="set-dim-ctrl">
-                    <input type="range" min="0" max={MAX_VEIL} step="0.02" value={veil}
-                      aria-label="背景浓淡"
-                      aria-valuetext={`${Math.round(veil * 100)}%${veil === 0 ? '（原图本色）' : ''}`}
-                      style={{ '--fill': `${(veil / MAX_VEIL) * 100}%` }}
-                      onChange={(e) => changeWallVeil(Number(e.target.value))} />
+                    <LiquidSlider className="set-dim-slider"
+                      value={veil} min={0} max={MAX_VEIL} step={0.02}
+                      ariaLabel="背景浓淡"
+                      ariaValueText={`${Math.round(veil * 100)}%${veil === 0 ? '（原图本色）' : ''}`}
+                      onChange={changeWallVeil} />
                     <span className="set-dim-num">{Math.round(veil * 100)}%</span>
                   </div>
                 </div>

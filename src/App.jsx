@@ -8,13 +8,13 @@ import { rebuildGlass } from './ui/glassSurface.js'
 import { getWall, setWallVeil, setWallSrc, fileToWallDataUrl, inkFor, setWallInk } from './ui/customWall.js'
 import {
   ElectronAPI, shuffleBagRef, PLATFORM, SOURCE_NAME, SOURCE_FILTER_ORDER,
-  LX_THEMES, heatRank, baseKey, PLAY_MODES, onImgError,
+  LX_THEMES, heatRank, baseKey, onImgError,
 } from './lib/trackUtils.js'
 import { SHUFFLE_LIST_IDS } from './lib/scenes.js'
 import { toLocalTrack, toOnlineTrack } from './lib/trackParse.js'
 import { FONT_STEPS, FONT_SCALES, DEFAULT_FONT_SCALE } from './lib/prefs.js'
 import { publishTime } from './lib/timeStore.js'
-import ProgressBar from './components/ProgressBar.jsx'
+import PlayerBar from './components/PlayerBar.jsx'
 import LiquidSlider from './ui/LiquidSlider.jsx'
 import { createStageField } from './ui/stageFieldGL.js'
 import { STAGE } from './ui/stageConstants.js'
@@ -1391,6 +1391,9 @@ export default function App() {
     setStageClosing(true)
   }
   closeStageRef.current = closeStage
+  /* 全屏播放页也是 modal（role="dialog" aria-modal），Tab 必须在页内循环，
+     否则一按 Tab 焦点就跑到被盖住的库页上。退场期间放开，避免焦点被钉在正在消失的元素里。 */
+  useModalFocus(view === 'stage' && !stageClosing, sheetRef)
   // 退场动画放完再卸载；动画被系统关掉时也不至于卡住
   useEffect(() => {
     if (!stageClosing) return
@@ -1863,84 +1866,20 @@ export default function App() {
         </div>
       )}
 
-      {/* 播放条 v3：左 封面加两行文本，中 走带按钮，右 音量与工具按钮，进度线钉在条底 */}
-      <footer className="playerbar">
-        {/* 播放条同为功能层：扩散 9px（条体较矮，比侧栏更轻）+ 折射。
-            死参数 tint/tintAmt/dark 一并删除。 */}
-        <Glass diffuse={9} />
-        <div className="bar-info" onClick={() => current && toggleStage()}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              // 拦在这里，别让同一次按键再冒泡到全局快捷键（否则会同时切播放态）
-              e.stopPropagation()
-              if (current) toggleStage()
-            }
-          }}
-          tabIndex={current ? 0 : -1} role="button" aria-label={view === 'stage' ? '收起正在播放' : '打开正在播放'}
-          title={current ? `${view === 'stage' ? '收起' : '打开'}正在播放${nextUp?.track ? ' · 下一首：' + nextUp.track.title : ''}` : '还没有播放任何歌曲'}>
-          {meta.image
-            ? <img className="bar-cover" src={meta.image} alt="" onError={onImgError} />
-            : <span className="bar-cover bar-cover-ph"><Icon name="music" size={18} /></span>}
-          <div className="bar-text">
-            {/* N16-25：取流中徽标独立于标题，避免标题省略号把它一起截断 */}
-            <div className="bar-title-row">
-              <span className="bar-title">{meta.title}</span>
-              {isBuffering && <span className="bar-buffering" title="正在获取播放地址与缓冲">取流中…</span>}
-            </div>
-            <div className="bar-artist">{meta.artist}</div>
-          </div>
-        </div>
-        <div className="bar-center">
-          <div className="controls">
-            <button onClick={prevTrack} title="上一曲（←）" aria-label="上一曲"><Icon name="prev" size={24} /></button>
-            <button className="play-btn" onClick={togglePlay} title="播放/暂停（空格）" aria-label={isPlaying ? '暂停' : '播放'}><Icon name={isPlaying ? 'pause' : 'play'} size={26} /></button>
-            <button onClick={() => nextTrack()} title="下一曲（→）" aria-label="下一曲"><Icon name="next" size={24} /></button>
-          </div>
-          <div className={`bar-progress ${!duration ? 'no-duration' : ''}`}>
-            <ProgressBar duration={duration} seekingRef={seekingRef} onSeek={seek} />
-          </div>
-        </div>
-        <div className="bar-tools">
-          {/* M7 分组：播放模式属于"设置类"而不是"走带"。它跟着右侧工具组走，
-              不再钉在播放键左边把整组带偏 20 多像素。 */}
-          <button className={`bar-icon-btn ${playMode !== 'order' ? 'on' : ''}`} onClick={() => setPlayMode(PLAY_MODES[playMode].next)}
-            title={`${PLAY_MODES[playMode].label}（点击切换）`} aria-label={`播放模式：${PLAY_MODES[playMode].label}`}><Icon name={PLAY_MODES[playMode].icon} size={18} /></button>
-          <div className="bar-volume">
-            <button onClick={() => setMuted((v) => !v)} title="静音" aria-label={muted ? '取消静音' : '静音'}><Icon name={muted || volume === 0 ? 'volumeMute' : volume < 0.5 ? 'volumeLow' : 'volumeHigh'} size={17} /></button>
-            <LiquidSlider
-              className="bar-vol"
-              value={muted ? 0 : volume}
-              min={0}
-              max={1}
-              step={0.01}
-              onChange={(v) => { setVolume(v); setMuted(false) }}
-              ariaLabel="音量"
-              ariaValueText={`${Math.round((muted ? 0 : volume) * 100)}%`}
-            />
-            {/* 滑杆两端各给一个图标：左端跟着实际音量走，右端是固定的"大"。iOS 的音量条就是这么读的，
-                没有两端锚点，一条细轨在玻璃上会读成"装饰线"。 */}
-            <Icon name="volumeHigh" size={14} className="vol-tail" />
-          </div>
-          {/* 歌词时间校准从浮层搬到这里：− 0.0s +（点一下 ±0.5s，非 0 时右侧出现 ↺ 重置）
-              常驻在条上，不用先进浮层才能调 */}
-          <div className={`bar-calib ${lyricOffset !== 0 ? 'dirty' : ''}`}
-            title="歌词时间校准：负数=让歌词提前，正数=让歌词延后（每下 0.5s）">
-            <button title="歌词提前 0.5 秒" aria-label="歌词提前" onClick={() => setLyricOffset((v) => Math.round((v - 0.5) * 10) / 10)}>−</button>
-            <span className="val">{lyricOffset > 0 ? '+' : ''}{lyricOffset.toFixed(1)}s</span>
-            <button title="歌词延后 0.5 秒" aria-label="歌词延后" onClick={() => setLyricOffset((v) => Math.round((v + 0.5) * 10) / 10)}>+</button>
-            <button className="reset" title="重置偏移" aria-label="重置偏移" onClick={() => setLyricOffset(0)}>↺</button>
-          </div>
-          <span className="bar-div" aria-hidden="true" />
-          <button className={`bar-icon-btn ${desktopLyrics ? 'on' : ''}`} onClick={() => {
-            const api = ElectronAPI()
-            if (desktopLyrics) { api?.desktopLyricsClose?.(); setDesktopLyrics(false) }
-            else { api?.desktopLyricsOpen?.(); setDesktopLyrics(true) }
-          }} title={desktopLyrics ? '关闭桌面歌词' : '开启桌面歌词'} aria-label="桌面歌词"><Icon name="lyrics" size={18} /></button>
-          <button ref={psBtnRef} className={`bar-icon-btn ${showPlayerSettings ? 'on' : ''}`} onClick={() => (showPlayerSettings ? closePlayerSettings() : openPlayerSettings())} title="播放设置（倍速 / 睡眠定时 / 均衡器）" aria-label="播放设置"><Icon name="settings" size={18} /></button>
-        </div>
-        <span className="sr-only" role="status" aria-live="polite">{volHint}</span>
-      </footer>
+      {/* 播放条 v3 已搬到 components/PlayerBar.jsx（同一份 JSX，绑定走 props） */}
+      <PlayerBar
+        current={current} toggleStage={toggleStage} view={view} nextUp={nextUp} meta={meta}
+        onImgError={onImgError} isBuffering={isBuffering}
+        prevTrack={prevTrack} togglePlay={togglePlay} isPlaying={isPlaying} nextTrack={nextTrack}
+        duration={duration} seekingRef={seekingRef} seek={seek}
+        playMode={playMode} setPlayMode={setPlayMode}
+        muted={muted} setMuted={setMuted} volume={volume} setVolume={setVolume}
+        lyricOffset={lyricOffset} setLyricOffset={setLyricOffset}
+        desktopLyrics={desktopLyrics} setDesktopLyrics={setDesktopLyrics}
+        showPlayerSettings={showPlayerSettings} openPlayerSettings={openPlayerSettings}
+        closePlayerSettings={closePlayerSettings} psBtnRef={psBtnRef}
+        volHint={volHint}
+      />
 
       {showLogin && (
         <div className="modal-mask" onClick={closeLogin}>
