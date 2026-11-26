@@ -1382,8 +1382,7 @@ export default function App() {
   const blobRef = useRef(null)
   const rimRef = useRef(null)
   const sRimRef = useRef(null)
-    const archRimRef = useRef(null)
-  const shLobeRef = useRef(null)
+  const archRimRef = useRef(null)
   const shSheetRef = useRef(null)
   const [stageClosing, setStageClosing] = useState(false)
   const closeStageRef = useRef(() => {})
@@ -1450,7 +1449,6 @@ export default function App() {
       rim: rimRef.current,
       sRim: sRimRef.current,
       archRim: archRimRef.current,
-      shLobe: shLobeRef.current,
       shSheet: shSheetRef.current,
       content: sheet.querySelector('.stage'),
       // 鼓包那块料要跟着主题走：和浮层同一个 --surface
@@ -1583,6 +1581,10 @@ export default function App() {
       if (import.meta.env.DEV) { delete window.__stagePaint; delete window.__stageFrameOf }
       delete window.__stageT
       if (window.__stageGL) delete window.__stageGL
+      /* 每次开合都新建 WebGL 上下文，必须显式释放：只移除 canvas 靠 GC
+         回收得等很久，开合几次就会撞上浏览器 16 个上下文的上限。 */
+      try { field?.dispose() } catch { /* 上下文已丢失时 dispose 可能抛 */ }
+      try { field?.gl?.getExtension('WEBGL_lose_context')?.loseContext() } catch { /* 同上 */ }
       if (fieldCanvas && fieldCanvas.parentNode) fieldCanvas.parentNode.removeChild(fieldCanvas)
       fieldCanvas = null
       field = null
@@ -1610,9 +1612,18 @@ export default function App() {
   const stageOriginStyle = view === 'stage' ? stageOriginRef.current : undefined
   // 下划收起：滚轮累计 + 触摸下滑。歌词区自己滚，不参与收起
   const swipeY = useRef(null)
+  /* 滚轮下拉关闭：触控板一次轻扫会产生几十个 deltaY 只有 2~6 的小事件，
+     原来单帧 deltaY>28 就关，等于稍微一蹭就收起。改成 600ms 内累计 110 才关。 */
+  const wheelAccRef = useRef({ d: 0, t: 0 })
   const onStageWheel = (e) => {
     if (e.target.closest?.('.stage-lyrics')) return
-    if (e.deltaY > 28) closeStage()
+    if (stageClosing) return
+    const now = performance.now()
+    const acc = wheelAccRef.current
+    if (now - acc.t > 600) acc.d = 0
+    acc.t = now
+    acc.d += e.deltaY
+    if (acc.d > 110) { acc.d = 0; closeStage() }
   }
   const onStageTouchStart = (e) => { swipeY.current = e.touches[0]?.clientY ?? null }
   const onStageTouchEnd = (e) => {
@@ -1819,10 +1830,9 @@ export default function App() {
         </main>
       </div>
 
-      {/* 影：鼓包与种子各一只。浅色壁纸上"它浮起来了"全靠这一层 */}
+      {/* 影：只给面板落。鼓包和条是同一块料，中间不落影（原 sh-lobe 恒空，已删） */}
       {view === 'stage' && (
         <svg className="stage-shadow" style={stageOriginStyle} aria-hidden="true">
-          <path ref={shLobeRef} className="sh-lobe" d="" />
           <path ref={shSheetRef} className="sh-sheet" d="" />
         </svg>
       )}

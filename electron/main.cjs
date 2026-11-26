@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, session, shell, protocol, screen, T
 const path = require('path')
 const fs = require('fs')
 const fsp = require('fs').promises
+const { Readable } = require('stream')
 const { dataFile } = require('./data-path.cjs')
 const https = require('https')
 const http = require('http')
@@ -19,6 +20,16 @@ process.on('unhandledRejection', (err) => {
 })
 
 const isDev = !app.isPackaged
+/* 自定义协议要在 app ready 之前登记特权，否则 protocol.handle 拿到的 URL
+   不会被当作标准 URL 解析，fetch/媒体元素的 Range 请求也走不通。 */
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'local-audio',
+  /* 不能设 standard:true：渲染层把整条 Windows 路径 encodeURIComponent 后拼在
+     local-audio:/// 后面（%5C 是反斜杠），标准 URL 解析器会判成非法 URL，
+     实测 new URL() 直接抛 Invalid URL、audio 变 error 4。保持不透明 scheme，
+     媒体元素照旧能播，Range 仍由 protocol.handle 自己回。 */
+  privileges: { secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+}])
 // 状态文件一律原子写：先写 .tmp 再 rename，避免写到一半崩溃留下截断的 JSON
 // （播放现场可达 600 KB+，直写有实打实的损坏窗口）
 function writeFileAtomic(file, text) {
@@ -195,7 +206,16 @@ const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.flac', '.wav', '.ogg', '.aac', '.o
 const isAudioPath = (p) => AUDIO_EXTS.has(path.extname(String(p || '')).toLowerCase())
 
 function installLocalAudioProtocol() {
-  protocol.registerFileProtocol('local-audio', (request, callback) => {
+  /* Electron 25 起 registerFileProtocol 已废弃（43 仍在但随时可能移除），
+     改用 protocol.handle + 标准 Response。音频要能拖动定位，必须自己实现
+     Range：Chromium 的媒体栈会先发 bytes=0- 试探，再按需发区间请求，
+     一律回 200 整文件的话 seek 会退化成整段重下。 */
+  const MIME = {
+    '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.m4b': 'audio/mp4', '.mp4': 'audio/mp4',
+    '.flac': 'audio/flac', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.opus': 'audio/ogg',
+    '.aac': 'audio/aac', '.wma': 'audio/x-ms-wma', '.aiff': 'audio/aiff', '.aif': 'audio/aiff',
+  }
+  protocol.handle('local-audio', async (request) => {
     // 约定：渲染层用 encodeURIComponent 编码整条原始 Windows 路径后拼到 local-audio:/// 后。
     // 这里先去掉协议固定带的那个前导斜杠，再解码，避免把 UNC 的 \\ 当成多余斜杠抹掉。
     const raw = request.url.replace(/^local-audio:\/\//i, '').replace(/^\//, '')
@@ -203,29 +223,66 @@ function installLocalAudioProtocol() {
     try {
       rel = decodeURIComponent(raw)
     } catch (_) {
-      // F-01：旧格式 URL 含字面 %（如 "50% Off.mp3"）时 decodeURIComponent 抛
-      // URIError，回退原始字符串，避免回调永不返回导致文件永久挂起。
+      // 旧格式 URL 含字面 %（如 "50% Off.mp3"）时 decodeURIComponent 抛
+      // URIError，回退原始字符串，避免请求永不返回导致文件永久挂起。
       rel = raw
     }
     const file = path.normalize(rel)
-    // N-P1-06：同时接受盘符绝对路径 (D:\...) 与 UNC/网络盘 (\\server\share\...)，
-    // 旧的 ^[A-Za-z]:/ 正则会误拒 UNC，导致局域网曲库整批加载失败。
+    // 同时接受盘符绝对路径 (D:\...) 与 UNC/网络盘 (\\server\share\...)
     const isDrive = /^[A-Za-z]:[\\/]/.test(file)
     const isUnc = /^\\\\[^\\/]+[\\/][^\\/]+/.test(file)
-    if (!isDrive && !isUnc) return callback({ error: -6 })
-    if (!isAudioPath(file)) return callback({ error: -10 })
-    callback({ path: file })
+    if (!isDrive && !isUnc) return new Response(null, { status: 403 })
+    if (!isAudioPath(file)) return new Response(null, { status: 403 })
+
+    let stat
+    try {
+      stat = await fsp.stat(file)
+    } catch (_) {
+      return new Response(null, { status: 404 })
+    }
+    if (!stat.isFile()) return new Response(null, { status: 404 })
+
+    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream'
+    const base = { 'Content-Type': type, 'Accept-Ranges': 'bytes' }
+    const range = request.headers.get('range')
+    const m = range && /^bytes=(\d*)-(\d*)$/.exec(range.trim())
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : null
+      let end = m[2] ? Number(m[2]) : null
+      if (start == null) {                     // bytes=-N：末尾 N 字节
+        const n = Math.min(end || 0, stat.size)
+        start = Math.max(0, stat.size - n)
+        end = stat.size - 1
+      } else if (end == null || end >= stat.size) {
+        end = stat.size - 1
+      }
+      if (start >= stat.size || start > end) {
+        return new Response(null, { status: 416, headers: { ...base, 'Content-Range': `bytes */${stat.size}` } })
+      }
+      const stream = fs.createReadStream(file, { start, end })
+      return new Response(Readable.toWeb(stream), {
+        status: 206,
+        headers: { ...base, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': String(end - start + 1) },
+      })
+    }
+    return new Response(Readable.toWeb(fs.createReadStream(file)), {
+      status: 200,
+      headers: { ...base, 'Content-Length': String(stat.size) },
+    })
   })
 }
 
 // P2-10 / S-6：给主窗口注入 CSP，限制脚本/连接来源
 // 单一事实来源：与 index.html 的 meta 逐字一致（改一处必须同步另一处，见下方注释）
 const CSP_POLICY =
-  "default-src 'self' 'unsafe-inline' data: blob: local-audio: http: https: file:; " +
+  "default-src 'self'; " +
   "script-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data: blob: http: https: file:; " +
+  "style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob: https: http: file:; " +
   "media-src 'self' data: blob: local-audio: file: http: https:; " +
-  "connect-src 'self' http: https: ws:"
+  "connect-src 'self' http: https: ws: wss:; " +
+  "font-src 'self' data:; " +
+  "object-src 'none'; base-uri 'self'; frame-src 'none'; worker-src 'self' blob:"
 function installCsp() {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     // M-16：只给主文档 HTML 注入 CSP。旧实现对所有响应（CDN 音频/JSON/图片）都加头，
@@ -246,9 +303,19 @@ function installCsp() {
   })
 }
 
+/* 权限默认拒绝：这个播放器不需要摄像头/麦克风/定位/通知，任何页面（含远端音源）
+   发起的权限请求一律不弹、不给。需要新增能力时在这里显式白名单，别放开默认。 */
+function installPermissionPolicy() {
+  const ses = session.defaultSession
+  if (!ses) return
+  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+  ses.setPermissionCheckHandler(() => false)
+}
+
 app.whenReady().then(() => {
   installRefererOverride()
   installCsp()
+  installPermissionPolicy()
   installLocalAudioProtocol()
   createWindow()
   createTray()
@@ -850,7 +917,16 @@ ipcMain.handle('download-track', async (_event, track) => {
     throw e
   }
   const ext = pickExt(info.finalUrl, info.contentType, track.source)
-  const dest = path.join(dir, base + ext)
+  /* 同名文件已存在时加序号，绝不覆盖用户之前的下载；序号全占满再退回时间戳。 */
+  let dest = path.join(dir, base + ext)
+  if (await fsp.stat(dest).catch(() => null)) {
+    let moved = false
+    for (let n = 2; n <= 99; n++) {
+      const cand = path.join(dir, `${base} (${n})${ext}`)
+      if (!(await fsp.stat(cand).catch(() => null))) { dest = cand; moved = true; break }
+    }
+    if (!moved) dest = path.join(dir, `${base}-${Date.now()}${ext}`)
+  }
   await fsp.rename(tmp, dest)
   return { ok: true, path: dest, name: base + ext }
 })

@@ -64,13 +64,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 
 
 
-@keyframes texture-drift {
-  0%   { transform: translate(0, 0) scale(1); }
-  100% { transform: translate(-14px, -10px) scale(1.04); }
-}
-
-
-
 @keyframes float-a {
   0%, 100% { transform: translate(0, 0) scale(1); }
   33%      { transform: translate(120px, 90px) scale(1.15); }
@@ -315,7 +308,6 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 /* 左：唱片 + 封面 */
 .stage-art{ position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; }
 
-.stage-disc.spinning{ animation: spin 12s linear infinite; }
 
 
 
@@ -364,7 +356,7 @@ html:is([data-theme="dark"], [data-ink="light"]) .scenario-card .scenario-label 
 .stage-lyrics-empty > span{ font-size: calc(34px * var(--fs, 1)); color: #c9c2d6; }
 .stage-lyrics-empty p{ font-size: calc(13px * var(--fs, 1)); color: #8a8a98; }
 .stage-lyrics-empty small{ font-size: calc(10.5px * var(--fs, 1)); }
-@keyframes spin { to { transform: rotate(360deg); } }.playerbar > .bar-info { position: relative; z-index: 1; }
+.playerbar > .bar-info { position: relative; z-index: 1; }
 
 .playerbar > .bar-center { position: relative; z-index: 1; }
 

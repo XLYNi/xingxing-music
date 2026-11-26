@@ -15,6 +15,8 @@ for (const f of process.argv.slice(2)) {
     console.log(`OK ${f}: 规则 ${rules}, !important ${important}`)
   } catch (e) {
     console.log(`FAIL ${f}: ${e.name} ${e.reason} @ line ${e.line} col ${e.column}`)
-    console.log('  ' + String(e.source?.input || '').slice(0, 0))
+    // 报错行源码（旧代码 slice(0,0) 永远输出空，等于没有诊断信息）
+    const srcLine = String(e.source?.input || '').split('\n')[e.line - 1] || ''
+    console.log('  ' + srcLine.trim().slice(0, 160))
   }
 }

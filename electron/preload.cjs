@@ -20,8 +20,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   qqGuess: (pages, limit) => ipcRenderer.invoke('qq-guess', pages, limit),
   qqRadioTrack: (pages, limit) => ipcRenderer.invoke('qq-radio-track', pages, limit),
   qqHot: (limit) => ipcRenderer.invoke('qq-hot', limit),
-  qqHasCookie: () => ipcRenderer.invoke('qq-has-cookie'),
-  qqReloadCookie: () => ipcRenderer.invoke('qq-reload-cookie'),
   loginQrCreate: (type) => ipcRenderer.invoke('login-qr-create', type),
   loginQrCheck: () => ipcRenderer.invoke('login-qr-check'),
   loginLogout: () => ipcRenderer.invoke('login-logout'),

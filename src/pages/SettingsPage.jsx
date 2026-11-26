@@ -27,7 +27,7 @@ export default function SettingsPage(p) {
               <SegLiquid
                 value={Math.round(fontScale * 100) / 100}
                 onChange={changeFontScale}
-                items={FONT_STEPS.map(([f, label]) => [f, label])}
+                items={FONT_STEPS}
               />
             </div>
             <div className="set-row">

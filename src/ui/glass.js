@@ -20,8 +20,6 @@ uniform float u_time;
 uniform float u_dark;
 uniform vec3  u_tint;   // 面板色相薄雾
 uniform float u_tintAmt;
-uniform sampler2D u_tex; // 当前曲目封面（已模糊的小图）
-uniform float u_cover;   // 0 = 纯渐变壁纸；1 = 封面铺满
 
 /* 暗角：壁纸层本来就有，玻璃也必须带上同一份，
    否则面板里的壁纸比面板外亮一档 → 一眼就是"贴了张白卡片"，玻璃感全无。
@@ -36,23 +34,6 @@ float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
-}
-
-/* 封面采样：小图（约 180px）+ 双线性放大本身就是强力模糊，
-   再叠一圈轻微扩散，得到 Apple Music 那种"整屏底色"。
-   uv 是 y 轴向上的屏幕坐标，纹理 V 轴向下，所以要翻一下 */
-vec3 coverAt(vec2 uv) {
-  vec2 t = vec2(uv.x, 1.0 - uv.y);
-  vec2 e = vec2(1.6 / 180.0, 1.6 / 180.0);
-  vec3 c = texture(u_tex, t).rgb * 0.40;
-  c += texture(u_tex, t + vec2(e.x, 0.0)).rgb * 0.15;
-  c += texture(u_tex, t - vec2(e.x, 0.0)).rgb * 0.15;
-  c += texture(u_tex, t + vec2(0.0, e.y)).rgb * 0.15;
-  c += texture(u_tex, t - vec2(0.0, e.y)).rgb * 0.15;
-  // 玻璃会加强身后的饱和度，这里先补一点，并压掉一点亮度避免整体发白
-  float l = dot(c, vec3(0.28, 0.55, 0.17));
-  c = mix(vec3(l), c, 1.22);
-  return c * 0.97;
 }
 
 /* 壁纸 = CSS --app-bg 原色：

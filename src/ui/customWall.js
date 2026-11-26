@@ -134,9 +134,8 @@ export function fileToWallDataUrl(file) {
   return new Promise((resolve, reject) => {
     if (!file || !/^image\//.test(file.type)) { reject(new Error('不是图片')); return }
 
-    const finish = (img, revoke) => {
+    const finish = (img, dispose) => {
       try {
-        if (revoke) revoke()
         if (!img.width || !img.height) { reject(new Error('图片读不出来')); return }
         const draw = (maxSide, quality) => {
           const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
@@ -166,6 +165,10 @@ export function fileToWallDataUrl(file) {
         resolve({ dataUrl: out.data, lum: sum / (px.length / 4) })
       } catch (e) {
         reject(e)
+      } finally {
+        /* 必须在 drawImage 之后才释放：ImageBitmap 被 close() 后再画会抛
+           "image source is detached"（旧代码把 revoke 放在绘制前，等于每条自定义壁纸都先失败一次再回落）。 */
+        try { dispose?.() } catch { /* 释放失败不影响结果 */ }
       }
     }
 

@@ -310,7 +310,6 @@ export function stageGeom(t, g) {
     contentT,
     contentBlur: ss < 0.86 ? blur : 0,
     // 影子：鼓包不落影 —— 它和条是同一块料，中间不该有影；面板/种子才落
-    shadowLobe: null,
     shadowSheet: t < T.snap ? null : sheet,
   }
 }
@@ -355,10 +354,6 @@ export function applyStageFrame(els, t, g) {
   if (els.shSheet) {
     els.shSheet.setAttribute('d', s.shadowSheet || 'M0 0 L0 0 Z')
     els.shSheet.style.opacity = s.shadowSheet ? '1' : '0'
-  }
-  if (els.shLobe) {
-    els.shLobe.setAttribute('d', s.shadowLobe || 'M0 0 L0 0 Z')
-    els.shLobe.style.opacity = s.shadowLobe ? '1' : '0'
   }
   if (els.sheet) {
     els.sheet.style.clipPath = `path("${s.sheet}")`

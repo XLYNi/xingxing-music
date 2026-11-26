@@ -400,8 +400,6 @@ function register(ipcMain) {
       return { ok: false, msg: err.message }
     }
   })
-  ipcMain.handle('qq-has-cookie', () => Boolean(getCookie()))
-  ipcMain.handle('qq-reload-cookie', () => Boolean(getCookie()))
 }
 
 module.exports = { register, search, getPlayUrl, getLyric, getFavorite, getRecommend, getGuess, getRadioTrack, getHot }

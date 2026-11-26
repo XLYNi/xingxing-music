@@ -11,7 +11,7 @@ import TrackRow from '../components/TrackRow.jsx'
 import { toOnlineTrack } from '../lib/trackParse.js'
 import { useEffect, useMemo } from 'react'
 export default function SourcePage(p) {
-  const { homeOnly, AccountCard, contextListsRef, current, detailList, discover, doSearch, isPlaying, keyword, loadLxHot, loadLxThemes, lxHot, lxHotLoading, lxPlatform, lxThemes, lxThemesLoading, lxToplists, nav, nextTrack, onTrackContext, onTrackDouble, onTrackPlay, playAll, prevTrack, searchErr, searchResults, searching, setDetailList, setLxPlatform, setSearchErr, setSearchResults, setSearching, shuffleAll, startLogin, statuses, togglePlay, onDragStartStable, onDragEndStable } = p
+  const { AccountCard, contextListsRef, current, detailList, discover, doSearch, isPlaying, keyword, loadLxHot, loadLxThemes, lxHot, lxHotLoading, lxPlatform, lxThemes, lxThemesLoading, lxToplists, nav, nextTrack, onTrackContext, onTrackDouble, onTrackPlay, playAll, prevTrack, searchErr, searchResults, searching, setDetailList, setLxPlatform, setSearchErr, setSearchResults, setSearching, shuffleAll, startLogin, statuses, togglePlay, onDragStartStable, onDragEndStable } = p
   // 派生列表统一进 useMemo：原先这些数组每次渲染都是新引用，会把下面的登记 effect
   // 每个 commit 都跑一遍，并把整份列表再 map/toOnlineTrack 一遍。数据不变时不再重算。
   const {
@@ -100,9 +100,7 @@ export default function SourcePage(p) {
       // 注：上面这些数组每次渲染都是新引用，effect 实际每个 commit 跑一次——与原先"每帧登记"等价。
 
       // 卡片点开后的下钻列表：我的收藏 / 热歌榜 / 网易云收藏 / 汽水喜欢 / 汽水最近播放 / 落雪榜单与主题歌单（仅在无搜索结果时显示）
-      // homeOnly 的实例是常驻的落雪页（切页时不销毁），它只显示自己的首页 ——
-      // 否则用户在 QQ/汽水页点开下钻时，这个隐藏实例也会跟着渲一份一模一样的列表。
-      if (!homeOnly && (nav === 'qq' || nav === 'lx' || nav === 'netease' || nav === 'qishui') && detailList && searchResults.length === 0 && !searchErr) {
+      if ((nav === 'qq' || nav === 'lx' || nav === 'netease' || nav === 'qishui') && detailList && searchResults.length === 0 && !searchErr) {
         const isFav = detailList.kind === 'favorite'
         const isNeFav = detailList.kind === 'ne-favorite'
         const isQsLiked = detailList.kind === 'qs-liked'

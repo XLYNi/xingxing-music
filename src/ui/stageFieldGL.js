@@ -23,19 +23,15 @@ uniform float uSig;        // 壳宽（设备像素）
 uniform vec4  uBar;        // x, y, w, h（CSS 像素，y 向下）
 uniform vec4  uPanel;      // x, y, w, h
 uniform vec4  uRoot;       // 根部：贴在条上沿的一小块，被 uCutY 切掉下半截
-uniform float uRootR;
 uniform float uK;          // 平滑并集的半径：大 = 融成一整块，小 = 各是各的
 uniform vec2  uBarR;       // 条圆角, 面板圆角
 uniform vec2  uPanelR;
-uniform float uStrength;   // 折射位移强度（设备像素），0 = 关
-uniform float uChroma;     // 色散分离量
 uniform float uHasBg;      // 0/1
 uniform sampler2D uBg;
 uniform float uBgBlur;     // 底图采样的 uv 半径：把抓来的整窗糊成色块
 uniform float uFade;       // 鼓包的整体显隐：0 = 一点都看不见（条还是原样）
 uniform float uClipBar;    // 1 = 条上沿以下不画（条本体与按钮留给 DOM）
 uniform float uLift;       // 1 = 鼓包段向上拽取色；0 = 面板反查条内
-uniform float uBaseY;      // 容器（播放条）上沿的 y：脖子从这条边埋进去，埋进去的部分不显示
 uniform float uCutY;       // 同一条边，用作裁切线：泡埋在条里的下半截不画
 
 /* 折射采样必须糊。底图是整窗抓的，里面本来就含播放条自己，
@@ -225,7 +221,7 @@ export function createStageField(canvas) {
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
 
   const U = {}
-  for (const k of ['uRes', 'uDpr', 'uTau', 'uSig', 'uK', 'uBar', 'uPanel', 'uRoot', 'uRootR', 'uBarR', 'uPanelR', 'uStrength', 'uChroma', 'uHasBg', 'uBg', 'uFade', 'uBaseY', 'uCutY']) {
+  for (const k of ['uRes', 'uDpr', 'uTau', 'uSig', 'uK', 'uBar', 'uPanel', 'uRoot', 'uBarR', 'uPanelR', 'uHasBg', 'uBg', 'uFade', 'uCutY', 'uBgBlur', 'uClipBar', 'uLift']) {
     U[k] = gl.getUniformLocation(prog, k)
   }
 
@@ -276,18 +272,14 @@ export function createStageField(canvas) {
     gl.uniform4f(U.uPanel, pn.x, pn.y, pn.w, pn.h)
     const rt = frame.root || { x: 0, y: 0, w: 0, h: 0, r: 0 }
     gl.uniform4f(U.uRoot, rt.x, rt.y, rt.w, rt.h)
-    gl.uniform1f(U.uRootR, rt.r || 0)
     gl.uniform2f(U.uBarR, b.r, b.r)
     gl.uniform2f(U.uPanelR, pn.r, pn.r)
-    gl.uniform1f(U.uStrength, (frame.strength || 0) * dpr)
-    gl.uniform1f(U.uChroma, frame.chroma || 0)
     gl.uniform1f(U.uFade, frame.fade == null ? 1 : frame.fade)
     gl.uniform1f(U.uK, frame.k == null ? 1e-3 : frame.k)
-    gl.uniform1f(U.uBaseY, frame.baseY == null ? 0 : frame.baseY)
     gl.uniform1f(U.uCutY, frame.baseY == null ? 0 : frame.baseY)
-    gl.uniform1f(gl.getUniformLocation(prog, 'uBgBlur'), frame.bgBlur || 0.0018)
-    gl.uniform1f(gl.getUniformLocation(prog, 'uClipBar'), frame.clipBar == null ? 0 : frame.clipBar)
-    gl.uniform1f(gl.getUniformLocation(prog, 'uLift'), frame.liftW == null ? 0 : frame.liftW)
+    gl.uniform1f(U.uBgBlur, frame.bgBlur || 0.0018)
+    gl.uniform1f(U.uClipBar, frame.clipBar == null ? 0 : frame.clipBar)
+    gl.uniform1f(U.uLift, frame.liftW == null ? 0 : frame.liftW)
     gl.uniform1f(U.uHasBg, hasBg ? 1 : 0)
     if (hasBg) {
       gl.activeTexture(gl.TEXTURE0)

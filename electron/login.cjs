@@ -115,7 +115,7 @@ function register(ipcMain) {
     } catch {
       validated = true // 网络失败时不做否定判断，保留本地登录态
     }
-    return { ok: true, loggedIn: true, uin: m ? m[1] : '', validated }
+    return { ok: true, loggedIn: validated, uin: m ? m[1] : '', validated }
   })
 }
 

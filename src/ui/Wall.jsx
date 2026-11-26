@@ -1,29 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { WALL_FS, VS } from './glass'
-import { coverCanvas, createCoverTexture, uploadCover } from './coverTex'
 import { getWall, subscribeWall, inkFor } from './customWall'
 import wallUrl from './wall.jpg'
 
-/* 整窗壁纸层：当前曲目封面铺满（模糊） + 程序化网格渐变兜底。
-   玻璃面板采样同一个函数，所以面板内外永远接得上，
-   而且封面里的结构（人像/文字/色块）会在玻璃边缘被真正"掰弯"。 */
-export default function Wall({ dark = false, cover = null }) {
+/* 整窗壁纸层：用户壁纸（或内置图）铺满 + 程序化网格渐变兜底。
+   封面不再参与壁纸成像——面板走 backdrop-filter 采真实屏幕像素，
+   壁纸再铺一层封面只会和面板里的像素打架，那条支路已经删掉。 */
+export default function Wall({ dark = false }) {
   const ref = useRef(null)
   const darkRef = useRef(dark)
   darkRef.current = dark
   const glRef = useRef(null)
-  const coverReadyRef = useRef(false)
-  const texRef = useRef(null)
-  /* 脏标记：壁纸 shader（WALL_FS）里没有 u_time —— 它画的是"封面 + 渐变"这张静图，
+  /* 脏标记：壁纸 shader（WALL_FS）里没有 u_time —— 它画的是"壁纸 + 渐变"这张静图，
      一帧画完就不会再变。原先的 30fps 常驻 rAF 每帧都在重画同一张图，纯烧 GPU/带宽。
-     现在只在"纹理、色罩、尺寸、主题、封面"这些输入变了之后画一帧。 */
+     现在只在"纹理、色罩、尺寸、主题"这些输入变了之后画一帧。 */
   const dirtyRef = useRef(true)
   // 供 effect 外部（组件层）唤醒一次绘制
   const wakeRef = useRef(null)
   // 上下文丢失后重建整条 WebGL 管线（否则 GPU 重置一次画布就永久空白）
   const [glEpoch, setGlEpoch] = useState(0)
-  // 窗口比例变了要重裁封面纹理，否则会一直用旧比例裁出来的图
-  const [ratioEpoch, setRatioEpoch] = useState(0)
   // 色罩强度：浅色主题往白提、深色主题往黑压。订阅里改的是 store，这里跟着重渲染
   const wallState = getWall()
   const veilRef = useRef(dark ? wallState.veilDark : wallState.veilLight)
@@ -76,8 +71,6 @@ export default function Wall({ dark = false, cover = null }) {
       radius: gl.getUniformLocation(prog, 'u_radius'),
       tint: gl.getUniformLocation(prog, 'u_tint'),
       tintAmt: gl.getUniformLocation(prog, 'u_tintAmt'),
-      tex: gl.getUniformLocation(prog, 'u_tex'),
-      cover: gl.getUniformLocation(prog, 'u_cover'),
       wall: gl.getUniformLocation(prog, 'u_wall'),
       wallOn: gl.getUniformLocation(prog, 'u_wallOn'),
       custom: gl.getUniformLocation(prog, 'u_custom'),
@@ -88,8 +81,6 @@ export default function Wall({ dark = false, cover = null }) {
 
     // rAF 句柄提前声明：resize 在 draw/wake 定义之前就会执行一次，不能有 TDZ
     let raf = 0
-    const tex = createCoverTexture(gl)
-    texRef.current = tex
     glRef.current = gl
 
     // 有结构的静态壁纸：玻璃要靠它的直线才看得出在折射
@@ -174,10 +165,6 @@ export default function Wall({ dark = false, cover = null }) {
       gl.uniform1f(U.veil, veilRef.current)
       gl.uniform1f(U.inkLight, inkRef.current ? 1 : 0)
       gl.uniform1f(U.imgAspect, imgAspect)
-      gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D, tex)
-      gl.uniform1i(U.tex, 0)
-      gl.uniform1f(U.cover, coverReadyRef.current ? 1 : 0)
       gl.uniform2f(U.win, window.innerWidth, window.innerHeight)
       gl.uniform1f(U.dpr, dpr)
       gl.uniform1f(U.dark, darkRef.current ? 1 : 0)
@@ -207,48 +194,14 @@ export default function Wall({ dark = false, cover = null }) {
       wakeRef.current = null
       seq++
       gl.deleteBuffer(buf)
-      gl.deleteTexture(tex)
       gl.deleteTexture(wallTex)
       gl.deleteProgram(prog)
       glRef.current = null
-      texRef.current = null
     }
   }, [glEpoch])
 
-  // 窗口比例变化：防抖 200ms 后通知封面重裁（只改裁剪比例，不重建 GL）
-  useEffect(() => {
-    let timer = 0
-    const onResize = () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => setRatioEpoch((v) => v + 1), 200)
-    }
-    window.addEventListener('resize', onResize)
-    return () => { clearTimeout(timer); window.removeEventListener('resize', onResize) }
-  }, [])
-
-  // 封面换了就重传纹理；取不到（无封面/跨域失败）就退回纯渐变壁纸
-  useEffect(() => {
-    let alive = true
-    const gl = glRef.current
-    const tex = texRef.current
-    if (!gl || !tex) return
-    coverReadyRef.current = false
-    if (!cover) {
-      uploadCover(gl, tex, null)
-      return
-    }
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-    coverCanvas(cover, aspect).then((c) => {
-      if (!alive || !glRef.current) return
-      coverReadyRef.current = uploadCover(gl, tex, c)
-      dirtyRef.current = true
-      wakeRef.current?.()
-    }).catch(() => { coverReadyRef.current = false })
-    return () => { alive = false }
-  }, [cover, ratioEpoch])
-
-  // 主题与裁剪比例变化后也要重画一帧（不再靠常驻循环兜）
-  useEffect(() => { dirtyRef.current = true; wakeRef.current?.() }, [dark, ratioEpoch])
+  // 主题变化后也要重画一帧（不再靠常驻循环兜）
+  useEffect(() => { dirtyRef.current = true; wakeRef.current?.() }, [dark])
 
   return <canvas ref={ref} className="wall-canvas" aria-hidden="true" />
 }
