@@ -1,0 +1,63 @@
+@layer a11y {
+  /*
+   * 可访问性兜底
+   *
+   * 只补齐系统可访问性要求，不定义视觉风格；加载顺序固定在最后。
+   * 1. 焦点环：恢复被 outline:none 移除、且没有替代指示的控件。
+   * 2. 强制配色：box-shadow 伪边界在 forced-colors 下会消失，用真实 border 还原。
+   * 3. 高对比：关闭 soft-light 噪点，提升次级文字对比。
+   */
+
+  /* 歌单命名与歌词搜索共用此输入框；基类移除了 outline，这里用更高特异性补回焦点环。 */
+  .pl-name-input:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--accent));
+    outline-offset: 2px;
+  }
+
+  /* 高对比模式下 rgba / box-shadow 会被系统色板替换，伪边界随之消失。 */
+  @media (forced-colors: active) {
+    /* :is() 取参数中的最高特异性（设置行 0,3,0），确保压过
+       .settings-list .settings-group-surface .set-row 的 border:0。 */
+    :is(
+      .settings-list .settings-group-surface .set-row,
+      .account-card,
+      .entry-card,
+      .scenario-card,
+      .nav-pill-face,
+      .soft-btn,
+      .login-btn,
+      .lq-rail
+    ) {
+      border: 1px solid CanvasText;
+      box-shadow: none;
+    }
+    .soft-btn.primary {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+
+  /* 强制配色或增强对比时，soft-light 噪点的结果不可控，直接关闭。 */
+  @media (forced-colors: active), (prefers-contrast: more) {
+    .stage-sheet::after {
+      display: none;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    :root {
+      --muted: #3a3a46;
+      --line: #4a4a58;
+    }
+  }
+
+  /* 设置页「降低动效」：只压缩动画/过渡，不移除布局或功能状态。 */
+  html[data-reduce-motion='true'] *,
+  html[data-reduce-motion='true'] *::before,
+  html[data-reduce-motion='true'] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

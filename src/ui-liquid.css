@@ -1,2787 +1,829 @@
-/* ============================================================
-   液态玻璃（v3 覆盖层）
-   在 ui-v2.css 之后加载：把 v2 的"磨砂玻璃"换成真实折射玻璃。
+@layer ui-liquid {
+  /*
+   * 液态玻璃覆盖层
+   *
+   * 在 ui-v2.css 之后加载。面板材质由 backdrop-filter: blur() + SVG 位移图
+   * 实现，不是 WebGL 画布：glass.js 只负责壁纸着色器，glassSurface.js 负责
+   * 折射与扩散，Glass.jsx 只是挂载壳。圆角外的裁切由 border-radius /
+   * corner-shape 决定。
+   */
 
-   实现事实（2026-11-25 纠偏；旧注释写的是阶段 1 方案，已不成立）：
-   · 面板**就是** backdrop-filter: [blur(Npx) url(#lgfN)]，不是 WebGL 画布；
-     glass.js 只有壁纸 shader（WALL_FS），没有面板 shader；
-   · Glass.jsx 只是 applyGlass 的挂载壳（19 行），材质全部在 ui/glassSurface.js；
-   · 圆角外的裁剪由"边框形状"决定（border-radius；连续曲率走 corner-shape）。
-   ============================================================ */
+  /* 壁纸层 */
+  .wall-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-base, 0);
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
 
-/* ---------------------------------------------- 壁纸层 */
-.wall-canvas{
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
-}.app .bg-texture {
-  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  /* 动态壁纸层：和静态 shader 同处壁纸层，UI（侧栏/标题栏/播放条）都在它上面。
+   视频不参与帧处理，直接用 <video>；Web 工程用受限 iframe，两者都不可点。 */
+  .wall-live {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-base, 0);
+    overflow: hidden;
+    pointer-events: none;
+    background: transparent;
+  }
+  .wall-live-poster,
+  .wall-live-video,
+  .wall-live-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+  .wall-live-poster {
+    object-fit: cover;
+    z-index: var(--z-raised, 1);
+  }
+  .wall-live-video {
+    object-fit: cover;
+    z-index: var(--z-raised-2, 2);
+    background: #0b0a10;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+  }
+  .wall-live-frame {
+    z-index: var(--z-raised-2, 2);
+    opacity: 0;
+    background: #0b0a10;
+    transition: opacity 0.45s ease;
+  }
+  .wall-live.is-ready .wall-live-video,
+  .wall-live.is-ready .wall-live-frame {
+    opacity: 1;
+  }
+  .wall-live.is-failed {
+    z-index: var(--z-wall-fail, 50);
+  }
+  .wall-live.is-failed .wall-live-poster,
+  .wall-live.is-failed .wall-live-video,
+  .wall-live.is-failed .wall-live-frame {
+    opacity: 0;
+  }
+  .wall-live.is-failed .wall-live-fail {
+    background: transparent;
+    pointer-events: none;
+  }
+  .wall-live-fail-card {
+    pointer-events: auto;
+  }
 
-  opacity: 1;
-  background-image: var(--noise);
-  background-size: 160px 160px;
-  animation: none;
-  mix-blend-mode: soft-light;
- display: none;
-}
+  .wall-live-fail {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-overlay, 5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    background: rgba(15, 12, 22, 0.34);
+  }
+  .wall-live-fail-card {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    max-width: 420px;
+    padding: calc(var(--s-4-5) * var(--ui-scale)) calc(var(--s-5) * var(--ui-scale));
+    border-radius: calc(var(--r-lg) * var(--ui-scale));
+    color: rgba(255, 255, 255, 0.88);
+    background: rgba(28, 24, 38, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 18px 48px -20px rgba(0, 0, 0, 0.7);
+    font-size: var(--t-sm);
+    line-height: 1.55;
+  }
+  .wall-live-fail-card strong {
+    font-size: var(--t-base);
+    font-weight: 600;
+  }
+  .wall-live-fail-card button {
+    align-self: flex-start;
+    margin-top: calc(var(--s-half) * var(--ui-scale));
+    padding: calc(var(--s-1-5) * var(--ui-scale)) calc(var(--s-3-5) * var(--ui-scale));
+    border-radius: var(--r-pill);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.1);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .wall-live-fail-card button:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+  .app .bg-texture {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-base, 0);
+    pointer-events: none;
 
-.app::before {
-  width: 480px; height: 480px;
-  background: var(--spot-a);
-  top: -150px; left: -100px; animation: float-a 17s ease-in-out infinite;
+    opacity: 1;
+    background-image: var(--noise);
+    background-size: 160px 160px;
+    animation: none;
+    mix-blend-mode: soft-light;
+    display: none;
+  }
 
-  content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 0;
- filter: blur(96px);
- opacity: .55; animation-duration: 46s;
- display: none;
-}
+  /* `.app::before/::after` 两个光斑早已 display:none，整套尺寸/滤镜/
+   46s+58s 动画声明没有任何渲染输出，已整块删除；`float-a/float-b` 也一并删除。 */
+  :is([data-theme='dark'], [data-ink='light']) .side-nav {
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+      0 18px 44px -16px rgba(58, 50, 74, 0.22);
+  }
 
-.app::after {
-  width: 520px; height: 520px;
-  background: var(--spot-b);
-  bottom: -180px; right: -120px; animation: float-b 21s ease-in-out infinite;
+  :is([data-theme='dark'], [data-ink='light']) .playerbar {
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+      0 18px 44px -16px rgba(58, 50, 74, 0.22);
+  }
 
-  content: ""; position: absolute; border-radius: 50%; pointer-events: none; z-index: 0;
- filter: blur(96px);
- opacity: .5; animation-duration: 58s;
- display: none;
-}
-:is([data-theme="dark"], [data-ink="light"]) .side-nav {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 18px 44px -16px rgba(58, 50, 74, .22);
-}
+  /* 内容区直接铺在壁纸上（类似 Apple Music 的 full-bleed 内容 + 悬浮控件），
+     只有侧栏和播放条保留玻璃面板。 */
 
-:is([data-theme="dark"], [data-ink="light"]) .playerbar {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 18px 44px -16px rgba(58, 50, 74, .22);
-}
+  /* 内容贴在壁纸上后，页头分隔线要更淡，否则像卡片的边 */
 
-
-/* 播放条原本靠 left:50% + translateX(-50%) 居中；只要祖先带 transform，
-   它内部的 position:fixed 玻璃层就会以它为包含块 → 玻璃整体错位。
-   改成左右贴边 + margin 自动居中，几何完全等价，但没有 transform。
-   这五条已经并进下面「胶囊岛」那处 .playerbar（含 left/right/margin/transform:none），
-   这里不再重复声明。 */
-
-/* ---------------------------------------------- 内容区：不再是一张浮起来的白卡
-   直接把页面内容铺在壁纸上（类似 Apple Music 的 full-bleed 内容 + 悬浮控件），
-   只有侧栏和播放条保留玻璃面板。 */
-
-/* 内容贴在壁纸上后，页头分隔线要更淡，否则像卡片的边 */
-
-
-/* ---------------------------------------------- 侧栏液态胶囊指示器
+  /* ---------------------------------------------- 侧栏液态胶囊指示器
    胶囊由 NavLiquid 用弹簧驱动（位置/尺寸每帧写内联样式），
    CSS 只管"材质"和按下/回弹这类瞬间形变。 */
 
+  /* 按下：只有形变——纵向收、横向涨，像按在果冻上；不叠任何阴影或压暗 */
+  .nav-pill-face.is-press {
+    transform: scale(1.08, 0.8);
+    transition-duration: 0.085s;
+    transition-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  /* 长按拖动中：微微压扁表示"捏住了"，位置由 JS 跟手；
+   纵向拖动时按速度写 --pill-sx/sy。 */
+  .nav-pill-face.is-drag {
+    transform: scale(var(--pill-sx, 1.02), var(--pill-sy, 0.96));
+    transform-origin: 50% var(--pill-origin-y, 50%);
+    transition-duration: 0.06s;
+    transition-timing-function: linear;
+  }
+  .side-nav.is-pill-drag {
+    cursor: grabbing;
+  }
+  .side-nav.is-pill-drag .nav-item {
+    cursor: grabbing;
+  }
+  /* 拖动时鼠标会扫过别的项，悬停白底会看起来像"又冒出第二块胶囊"；
+   拖拽期间只允许选中胶囊这一块玻璃，悬停反馈全部让位。 */
+  .side-nav.is-pill-drag .nav-item:not(.active):hover,
+  .side-nav.is-pill-drag .nav-stage:not(.active):hover {
+    background: transparent;
+    box-shadow: none;
+  }
+  /* 松开：先过冲再落回 */
+  .nav-pill-face.is-rebound {
+    animation: nav-pill-rebound 0.55s cubic-bezier(0.33, 0, 0.25, 1);
+  }
+  @keyframes nav-pill-rebound {
+    0% {
+      transform: translateY(0) scale(var(--pill-rb-sx, 1.08), var(--pill-rb-sy, 0.8));
+    }
+    18% {
+      transform: translateY(-2px) scale(0.93, 1.2);
+    }
+    60% {
+      transform: translateY(0) scale(1.03, 0.955);
+    }
+    82% {
+      transform: scale(0.997, 1.008);
+    }
+    100% {
+      transform: none;
+    }
+  }
+  .side-nav .nav-item:hover {
+    background: transparent;
+    box-shadow: none;
+  }
 
+  .side-nav .nav-item.active:hover {
+    background: transparent;
+  }
 
+  /* 玻璃画布：fixed 定位，位置尺寸由 JS 按宿主面板的 rect 写内联样式 */
+  .glass-layer {
+    position: fixed;
+    z-index: var(--z-behind, -1);
+    pointer-events: none;
+    contain: strict;
+  }
 
-
-
-
-
-
-
-
-
-
-
-/* 按下：只有形变——纵向收、横向涨，像按在果冻上；不叠任何阴影或压暗 */
-.nav-pill-face.is-press{
-  transform: scale(1.08, .80);
-  transition-duration: .085s;
-  transition-timing-function: cubic-bezier(.2, .9, .3, 1);
-}
-/* 长按拖动中：微微压扁表示"捏住了"，位置由 JS 跟手 */
-.nav-pill-face.is-drag{
-  transform: scale(1.02, .96);
-  transition-duration: .1s;
-}
-.side-nav.is-pill-drag{ cursor: grabbing; }
-.side-nav.is-pill-drag .nav-item{ cursor: grabbing; }
-/* 松开：先过冲再落回 */
-.nav-pill-face.is-rebound{ animation: nav-pill-rebound .55s cubic-bezier(.33, 0, .25, 1); }
-@keyframes nav-pill-rebound {
-  0% { transform: translateY(0) scale(1.08, .78); }
-  18% { transform: translateY(-2px) scale(.93, 1.2); }
-  60% { transform: translateY(0) scale(1.03, .955); }
-  82% { transform: scale(.997, 1.008); }
-  100% { transform: none; }
-}.side-nav .nav-item:hover {
-  background: transparent;
-  box-shadow: none;
-}
-
-
-
-.side-nav .nav-item.active:hover{ background: transparent; }
-
-/* 玻璃画布：fixed 定位，位置尺寸由 JS 按宿主面板的 rect 写内联样式 */
-.glass-layer{
-  position: fixed;
-  z-index: -1;
-  pointer-events: none;
-  contain: strict;
-}.side-nav:has(.glass-layer[data-glass="failed"]) {
-  background: rgba(var(--surface), .55);
-  border-color: var(--g-stroke);
-  -webkit-backdrop-filter: var(--g1-blur);
-  backdrop-filter: var(--g1-blur);
-}
-
-.content:has(.glass-layer[data-glass="failed"]) {
-  background: rgba(var(--surface), .55);
-  border-color: var(--g-stroke);
-  -webkit-backdrop-filter: var(--g1-blur);
-  backdrop-filter: var(--g1-blur);
-}
-
-.playerbar:has(.glass-layer[data-glass="failed"]) {
-  background: rgba(var(--surface), .55);
-  border-color: var(--g-stroke);
-  -webkit-backdrop-filter: var(--g1-blur);
-  backdrop-filter: var(--g1-blur);
-}
-
-
-/* ---------------------------------------------- 按下/松开：只有形变
+  /* ---------------------------------------------- 按下/松开：只有形变
    不叠柔光、不叠高光扫过、不加阴影——按下去看到的就是胶囊被压扁，
    松开走一次过冲回弹。 */
 
-/* ---------------------------------------------- HIG 对齐：栏内不画"卡片"
+  /* ---------------------------------------------- HIG 对齐：栏内不画"卡片"
    · 选中项 = 唯一的不透明胶囊；未选中项完全透明，没有边框、没有底色
    · 强调色只用在选中项的图标与文字上，不再整块填渐变（那会造成"两个选中"） */
-/* 批 4.2：侧栏的唯一几何定义处。width / gap / flex 容器 / 滚动
+  /* 侧栏的唯一几何定义处。width / gap / flex 容器 / 滚动
    从 styles.css 的旧块并过来；padding 用这里的最终值。 */
 
+  .side-nav .nav-item.active {
+    background: transparent;
+    box-shadow: none;
+    font-weight: 600;
+  }
+  /* 平台入口的"已登录"小点：从会发光的绿点收成安静的状态点（HIG 的红色徽标只留给未读计数） */
+  .side-nav .nav-dot {
+    width: 5px;
+    height: 5px;
+    background: rgba(92, 168, 120, 0.52);
+    box-shadow: none;
+  }
+  :is([data-theme='dark'], [data-ink='light']) .side-nav .nav-stage {
+    color: rgba(255, 255, 255, 0.62);
+  }
+  :is([data-theme='dark'], [data-ink='light']) .side-nav .nav-item {
+    color: rgba(255, 255, 255, 0.66);
+  }
 
-.side-nav .nav-item.active{
-  background: transparent;
-  box-shadow: none;
- font-weight: 600;
-}
-/* 平台入口的"已登录"小点：从会发光的绿点收成安静的状态点（HIG 的红色徽标只留给未读计数） */
-.side-nav .nav-dot{
-  width: 5px;
-  height: 5px;
-  background: rgba(92, 168, 120, .52);
-  box-shadow: none;
-}
-:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-stage{ color: rgba(255, 255, 255, .62); }
-:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-item{ color: rgba(255, 255, 255, .66); }
-
-/* 底部状态区：toast / 播放错误 / 快捷键提示共用一条，压到两行内，
+  /* 底部状态区：toast / 播放错误 / 快捷键提示共用一条，压到两行内，
    避免把 12 行导航挤出侧栏（原样式 52px 会把「快捷键」挤出可视区） */
-.side-nav .nav-foot{
-  padding: 7px 6px 0;
-  gap: 1px;
-  font-size: calc(9px * var(--fs, 1));
-  line-height: 1.35;
-  letter-spacing: -.1px;
-}
-.side-nav .nav-foot span{ white-space: nowrap; }
+  .side-nav .nav-foot {
+    padding: calc(var(--s-1-75) * var(--ui-scale)) calc(var(--s-1-5) * var(--ui-scale)) 0;
+    gap: calc(var(--s-0-25) * var(--ui-scale));
+    font-size: var(--t-2xs);
+    line-height: 1.35;
+    letter-spacing: -0.1px;
+  }
+  .side-nav .nav-foot span {
+    white-space: nowrap;
+  }
 
-/* ---------------------------------------------- 搜索进栏（HIG：搜索是栏里的条目） */
+  /* ---------------------------------------------- 搜索进栏（HIG：搜索是栏里的条目） */
 
-
-/* ---------------------------------------------- 内容滚动时的"栏体收拢"
+  /* ---------------------------------------------- 内容滚动时的"栏体收拢"
    不下隐藏，只做物理上的下压 + 亮度收敛；用 margin 而不是 transform，
    因为 transform 会成为内部 fixed 玻璃层的包含块，导致画布错位 */
 
-/* 注意：不能在这里用 filter / transform —— 它们会让面板变成 fixed 子元素的
+  /* 注意：不能在这里用 filter / transform —— 它们会让面板变成 fixed 子元素的
    包含块，内嵌的玻璃画布会整体错位（实测偏了 59px）。只动 margin 与内容透明度 */
-.side-nav.is-lifted{
-  margin-top: 4px;
-}
-.side-nav.is-lifted .nav-item{ opacity: .95; }
-.side-nav.is-lifted .nav-search{ opacity: .94; }
+  .side-nav.is-lifted {
+    margin-top: calc(var(--s-1) * var(--ui-scale));
+  }
+  .side-nav.is-lifted .nav-item {
+    opacity: 0.95;
+  }
+  .side-nav.is-lifted .nav-search {
+    opacity: 0.94;
+  }
 
-/* 焦点要可见，但不再用品牌橙——玻璃上的焦点只用"玻璃自己变亮"来表示：
-   描边收成白色极细边，图标保持中性灰，输入框不带任何色相 */
-.side-nav .nav-search:has(input:focus-visible){
-  outline: 1.5px solid rgba(255, 255, 255, .72);
-  outline-offset: 1px;
-  border-radius: 999px;
-}
-/* 输入框行高只有 15px，闪烁的插入符跟着变矮；把行高抬到 20px，光标是正常高度，
+  /* 焦点要可见，但不再用品牌橙——玻璃上的焦点只用“玻璃自己变亮”来表示：
+   边框提亮 + 内高光，不在胶囊外再画一圈白线。 */
+  /* 输入框行高只有 15px，闪烁的插入符跟着变矮；把行高抬到 20px，光标是正常高度，
    文字仍垂直居中在 32px 的槽里 */
-.side-nav .nav-search input{
-  line-height: 8px;
-  height: 20px;
-  padding: 0;
-}
-.side-nav .nav-search input:focus-visible{ outline: none; }.side-nav .nav-search:focus-within {
-  border-color: rgba(255, 255, 255, .78);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(90, 75, 110, .08);
-}
+  .side-nav .nav-search input {
+    line-height: 8px;
+    height: 20px;
+    padding: 0;
+  }
+  .side-nav .nav-search input:focus-visible {
+    outline: none;
+  }
+  .side-nav .nav-search:focus-within {
+    border-color: rgba(255, 255, 255, 0.78);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      inset 0 -1px 0 rgba(90, 75, 110, 0.08);
+  }
 
-.side-nav .nav-search.search-active {
-  border-color: rgba(255, 255, 255, .78);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(90, 75, 110, .08);
-}
+  .side-nav .nav-search.search-active {
+    border-color: rgba(255, 255, 255, 0.78);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      inset 0 -1px 0 rgba(90, 75, 110, 0.08);
+  }
 
-.side-nav .nav-search:focus-within .gs-icon{ stroke: #8a8a98; }
+  .side-nav .nav-search:focus-within .gs-icon {
+    stroke: #8a8a98;
+  }
 
-/* 顶部那条空白带（标题栏 42 下面 46 的空隙）整块收掉：面板上移到 16，
-   标题区自己的上内边距也从 20 收到 16，标题不再悬空。
-   侧栏与内容卡顶边依然对齐，播放岛位置不动。 */
+  /* 内容区直接铺在壁纸上，页头不再需要“卡内边距”。`.body` 的 16px 留白
+     只服务于侧栏玻璃面板；页头顶线与侧栏面板顶边对齐。 */
+  .content .content-head {
+    border-bottom-color: rgba(44, 44, 58, 0.08);
+    padding-top: 0;
+  }
 
-/* 内容区那张卡已经拆掉了，页头不再需要"卡内边距"这一层：
-   `.body` 的 16 是给侧栏那块玻璃面板的留白（面板要靠它离标题栏），
-   内容既然直接铺在壁纸上，就再往上抬到 `.body` 的顶边 —— 标题的顶线与
-   侧栏面板的顶边齐平，中间那条空白带整块消失。
-   往下沿不跟着抬：页头底下的分隔线、列表首行位置相对不变，只是整体上移 16。 */
-.content .content-head{ border-bottom-color: rgba(44, 44, 58, .08);
- padding-top: 0;
-}
+  .content .track-list::-webkit-scrollbar {
+    width: 8px;
+  }
 
+  .content .queue-list::-webkit-scrollbar {
+    width: 8px;
+  }
 
+  .content .lx-home::-webkit-scrollbar {
+    width: 8px;
+  }
 
+  .content .discover-area::-webkit-scrollbar {
+    width: 8px;
+  }
+  .content .track-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
+  .content .queue-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
+  .content .lx-home::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-.content .track-list::-webkit-scrollbar { width: 8px; }
+  .content .discover-area::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .content .track-list::-webkit-scrollbar-thumb {
+    background: rgba(88, 78, 108, 0.26);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
 
-.content .queue-list::-webkit-scrollbar { width: 8px; }
+  .content .queue-list::-webkit-scrollbar-thumb {
+    background: rgba(88, 78, 108, 0.26);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
 
-.content .lx-home::-webkit-scrollbar { width: 8px; }
+  .content .lx-home::-webkit-scrollbar-thumb {
+    background: rgba(88, 78, 108, 0.26);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
 
-.content .discover-area::-webkit-scrollbar { width: 8px; }
-.content .track-list::-webkit-scrollbar-track { background: transparent; }
+  .content .discover-area::-webkit-scrollbar-thumb {
+    background: rgba(88, 78, 108, 0.26);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
 
-.content .queue-list::-webkit-scrollbar-track { background: transparent; }
+  /* 滚动条拇指的深色版本跟随应用主题，不跟系统配色：
+   浅色主题下系统切为深色时，若按 prefers-color-scheme 刷成白色，浅底上会看不见。 */
+  html:is([data-theme='dark'], [data-ink='light'])
+    :is(.content .track-list, .content .queue-list)::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.22);
+    background-clip: padding-box;
+  }
 
-.content .lx-home::-webkit-scrollbar-track { background: transparent; }
+  .content .queue-list {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 26px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 26px),
+      transparent 100%
+    );
 
-.content .discover-area::-webkit-scrollbar-track { background: transparent; }
-.content .track-list::-webkit-scrollbar-thumb {
-  background: rgba(88, 78, 108, .26);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-  border-radius: 6px;
-}
+    padding-bottom: var(--bar-safe);
+  }
 
-.content .queue-list::-webkit-scrollbar-thumb {
-  background: rgba(88, 78, 108, .26);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-  border-radius: 6px;
-}
+  .content .lx-home {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 26px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 26px),
+      transparent 100%
+    );
 
-.content .lx-home::-webkit-scrollbar-thumb {
-  background: rgba(88, 78, 108, .26);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-  border-radius: 6px;
-}
+    padding-bottom: var(--bar-safe);
+  }
 
-.content .discover-area::-webkit-scrollbar-thumb {
-  background: rgba(88, 78, 108, .26);
-  border: 2px solid transparent;
-  background-clip: padding-box;
-  border-radius: 6px;
-}
-
-
-/* 滚动条拇指的深色版本跟随**应用主题**，不跟系统配色：
-   用户在浅色主题下把系统设成深色时，原来的 @media (prefers-color-scheme: dark) 会把拇指刷成
-   rgba(255,255,255,.22)，浅底上等于看不见。 */
-html:is([data-theme="dark"], [data-ink="light"]) :is(.content .track-list, .content .queue-list)::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, .22);
-  background-clip: padding-box;
-}
-
-.content .queue-list {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
-          mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
-
-  padding-bottom: 96px;
-}
-
-.content .lx-home {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
-          mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
-
-  padding-bottom: 96px;
-}
-
-
-
-
-/* 侧栏是"居中浮卡"：只有内容列铺到窗口底部。
+  /* 侧栏是"居中浮卡"：只有内容列铺到窗口底部。
    卡片不拉伸（height:auto），在 .body 的纵向空间里居中；
    底部再让出 68px 给悬浮播放岛（岛顶 653），所以居中点落在"标题栏下沿 → 岛顶"这一段的正中。
    同时显式把纵向 margin 归零——切到「正在播放」时它曾莫名多出 4px 上边距，卡片整体会往下跳一下。 */
 
+  /* ---------------------------------------------- 设置页
+   设置是内容层，不是一张张独立卡片。每组只留一块实色内容面，
+   行与行用内缩分隔线；星空从组与组之间露出来，正文仍有稳定的阅读底。
+   组面不挂 backdrop-filter，避免把内容层做成玻璃。 */
+  .settings-list {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    width: min(100%, 880px);
+    /* 内容区一直铺到窗口底，滚动时从悬浮播放岛下面穿过。
+     底部留出 96px 安全区，保证滚到底时最后一行完整停在岛顶上方。 */
+    margin-bottom: 0;
+    padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) var(--bar-safe);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-end: var(--bar-safe);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 110, 160, 0.34) transparent;
+  }
 
-/* ---------------------------------------------- 设置页
-   直接对齐「账号」页的卡片节奏（那里是这套 UI 里唯一的"卡片列表"样板）：
-   容器 16/22、卡片 gap 10、卡片 padding 14/16、圆角 12、同一套玻璃基色与投影。
-   文字落在 258+16=274、卡片盒落在 258，与账号页逐像素同源。 */
-.settings-list{
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 16px 22px;
-}
+  .settings-list::-webkit-scrollbar {
+    width: 6px;
+  }
+  .settings-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .settings-list::-webkit-scrollbar-thumb {
+    background: rgba(120, 110, 160, 0.34);
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
+  html:is([data-theme='dark'], [data-ink='light']) .settings-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.22);
+  }
 
-.set-label{ display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.set-label span{ font-size: calc(13px * var(--fs, 1)); color: var(--text); line-height: 1.3; }
-.set-label em{ font-style: normal; font-size: calc(11.5px * var(--fs, 1)); color: rgba(58, 50, 74, .72); line-height: 1.3; }
-html:is([data-theme="dark"], [data-ink="light"]) .set-label em{ color: rgba(255, 255, 255, .5); }
+  .settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    min-width: 0;
+  }
 
-/* ---------------------------------------------- 搜索框"看得见"
+  .settings-group-title {
+    padding: 0 calc(var(--s-4) * var(--ui-scale));
+    font-size: var(--t-cap);
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+    color: var(--ios-label-2);
+  }
+
+  .settings-group-note {
+    padding: 0 calc(var(--s-4) * var(--ui-scale));
+    font-size: var(--t-sm);
+    line-height: 1.4;
+    color: var(--ios-label-2);
+  }
+
+  /* 设置页新增：纵向行、路径、按钮与设备下拉。都走内容层实色，不做第二层玻璃。 */
+  .set-row-stack {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .set-row-stack > .set-label {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  .set-inline-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .set-path-line {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .set-path {
+    display: block;
+    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.1);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.14);
+    color: var(--text);
+    font-size: var(--t-xs);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .set-path-inline {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(120, 116, 134, 0.1);
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+  }
+  .set-select {
+    height: 30px;
+    max-width: min(320px, 56vw);
+    padding: 0 calc(var(--s-3) * var(--ui-scale));
+    border: 0;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.13);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.18);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--t-sm);
+  }
+  .set-mini-btn,
+  .set-action-btn {
+    height: 30px;
+    padding: 0 calc(var(--s-3) * var(--ui-scale));
+    border: 0;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.13);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.18);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--t-sm);
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      transform 0.12s ease;
+  }
+  .set-mini-btn:hover,
+  .set-action-btn:hover {
+    background: rgba(120, 116, 134, 0.19);
+  }
+  .set-mini-btn:active,
+  .set-action-btn:active {
+    transform: scale(0.97);
+  }
+  .set-mini-btn:disabled,
+  .set-action-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .set-action-btn.is-danger {
+    color: #d70015;
+  }
+  .set-folder-list {
+    flex: 1 1 100%;
+    display: grid;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .set-folder-item {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    min-width: 0;
+  }
+  .set-folder-item .set-path {
+    flex: 1 1 auto;
+    margin: 0;
+  }
+  .set-inline-note {
+    flex: 1 1 100%;
+    margin: 0;
+    color: var(--text-3);
+    font-size: var(--t-xs);
+    line-height: 1.45;
+  }
+  .set-order-btn {
+    width: 30px;
+    padding: 0;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .set-shortcut-list {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(var(--s-2) * var(--ui-scale));
+  }
+  .set-shortcut-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    min-width: 0;
+    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.09);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.14);
+    font-size: var(--t-sm);
+  }
+  .set-shortcut-row > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .set-keycap {
+    flex: 0 0 auto;
+    min-width: 90px;
+    height: 28px;
+    padding: 0 calc(var(--s-2) * var(--ui-scale));
+    border: 0;
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+    background: var(--content-bg, rgba(255, 255, 255, 0.72));
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.22);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--t-xs);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .set-keycap:hover {
+    background: rgba(120, 116, 134, 0.14);
+  }
+  .set-keycap.is-recording {
+    color: var(--accent, #0a84ff);
+    box-shadow:
+      inset 0 0 0 1px var(--accent, #0a84ff),
+      0 0 0 3px color-mix(in srgb, var(--accent, #0a84ff) 16%, transparent);
+  }
+  html:is([data-theme='dark'], [data-ink='light']) .set-shortcut-row {
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.11);
+  }
+  html:is([data-theme='dark'], [data-ink='light']) .set-keycap {
+    background: rgba(255, 255, 255, 0.09);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.92);
+  }
+  @media (max-width: 900px) {
+    .set-shortcut-list {
+      grid-template-columns: 1fr;
+    }
+  }
+  html:is([data-theme='dark'], [data-ink='light']) .set-select,
+  html:is([data-theme='dark'], [data-ink='light']) .set-mini-btn,
+  html:is([data-theme='dark'], [data-ink='light']) .set-action-btn {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.92);
+  }
+  html:is([data-theme='dark'], [data-ink='light']) .set-path,
+  html:is([data-theme='dark'], [data-ink='light']) .set-path-inline {
+    background: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.84);
+  }
+
+  /* 设置页开关：功能层用实色胶囊 + 白色滑块。
+     不用 backdrop-filter，也不在内容上叠一层玻璃——开关本身只需要“开/关”两个状态。 */
+  .set-switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 13px;
+    background: rgba(120, 116, 134, 0.26);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.22);
+    cursor: pointer;
+    transition: background-color 180ms cubic-bezier(0.2, 1, 0.36, 1);
+  }
+  html:is([data-theme='dark'], [data-ink='light']) .set-switch {
+    background: rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  }
+  .set-switch .set-switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow:
+      0 1px 2.5px rgba(20, 14, 32, 0.26),
+      0 0 0 0.5px rgba(20, 14, 32, 0.05);
+    transition: transform 220ms cubic-bezier(0.2, 1, 0.36, 1);
+  }
+  .set-switch.is-on {
+    /* iOS 系统绿的开关语义：两套主题下都保持同一个“已开启”的识别色，
+       不和界面主题的紫灰强调色混用，否则深色下白底白钮会消失。 */
+    background: #34c759;
+  }
+  .set-switch.is-on .set-switch-knob {
+    transform: translateX(18px);
+  }
+  .set-switch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .set-switch,
+    .set-switch .set-switch-knob {
+      transition: none;
+    }
+  }
+
+  .settings-group-surface {
+    overflow: hidden;
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    background: var(--ios-content-fill);
+    box-shadow: inset 0 0 0 1px var(--ios-content-line);
+    backdrop-filter: none;
+  }
+
+  .settings-list .settings-group-surface .set-row {
+    position: relative;
+    padding: calc(var(--s-3-5) * var(--ui-scale)) calc(var(--s-4) * var(--ui-scale));
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .settings-list .settings-group-surface .set-row + .set-row::before {
+    content: '';
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    top: 0;
+    height: 1px;
+    background: var(--ios-separator);
+    pointer-events: none;
+  }
+
+  .set-label {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-0-75) * var(--ui-scale));
+    min-width: 0;
+  }
+  .set-label span {
+    font-size: var(--t-md);
+    color: var(--text);
+    line-height: 1.3;
+  }
+  .set-label em {
+    font-style: normal;
+    font-size: var(--t-sm);
+    color: rgba(58, 50, 74, 0.72);
+    line-height: 1.3;
+  }
+  html:is([data-theme='dark'], [data-ink='light']) .set-label em {
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  /* ---------------------------------------------- 搜索框"看得见"
    面板本身是奶白玻璃，搜索框再用白色半透明就等于没有形状。
    改成玻璃内凹的输入槽：淡灰填充 + 上沿内阴影，图标与占位符压深一档 */
-.side-nav .nav-search{
-  position: static;
-  left: auto;
-  transform: none;
-  width: 100%;
-  height: 32px;
-  margin: 2px 0 8px;
-  padding: 0 4px 0 10px;
-  gap: 7px;
-
-  background: rgba(70, 62, 92, .13);
-  border-color: rgba(255, 255, 255, .62);
-  box-shadow: inset 0 2px 5px rgba(60, 50, 84, .10), inset 0 1px 0 rgba(255, 255, 255, .30), 0 1px 0 rgba(255, 255, 255, .50);
-}
-.side-nav .nav-search .gs-icon{ stroke: #6a6a7a; }
-/* 左端已经有一枚放大镜，回车即可提交；右侧那枚提交键在侧栏里是重复的第二个放大镜，隐藏 */
-.side-nav .nav-search .gs-submit{ display: none; }
-.side-nav .nav-search input::placeholder{ color: rgba(58, 50, 74, .58); }
-html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search{
-  background: rgba(255, 255, 255, .09);
-  border-color: rgba(255, 255, 255, .16);
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 255, 255, .10);
-}html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search .gs-icon { stroke: rgba(255, 255, 255, .62); color: rgba(255, 255, 255, .62); }
-
-html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search .gs-submit { stroke: rgba(255, 255, 255, .62); color: rgba(255, 255, 255, .62); }
-
-html:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-search input::placeholder{ color: rgba(255, 255, 255, .45); }
-
-/* ============================================================
-   在线音源的卡片（我的收藏 / 热歌榜 / 猜你喜欢 / 雷达推荐 …）
-
-   规则：
-   1. 一套卡，不再一张一个颜色 —— 原先 7 种 tone 色雾（粉、绿、紫、蓝）
-      被全部关掉，卡片统一奶白玻璃，色彩只由封面图提供；
-   2. 几何与「账号 / 设置」同一套：容器 16/22、间距 14、卡片圆角 16、
-      内边距 10（封面内嵌 12px 圆角）；
-   3. hover 只提一档亮度和描边，不位移、不发光、不压暗；
-   4. 电台卡的旋转黑胶、"荐/雷"红标、左右贴边箭头全部收掉，
-      上一首 / 下一首改成右上角一对 24px 小键，弱化到需要用才看见。
-   ============================================================ */
-
-.content .discover-area{
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
-          mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
-
-  padding-bottom: 96px;
-
-  padding: 16px 22px 28px;
-  gap: 14px;
-}
-.content .discover-area.lx-card-grid{
-  padding: 12px 22px 4px;
-  gap: 12px;
-}
-
-/* ---------- 入口卡（我的收藏 / 热歌榜 / 榜单 / 歌单） */
-
-
-
-.entry-cover > img{ width: 100%; height: 100%; object-fit: cover; opacity: 1; }
-.entry-cover-icon{ font-size: calc(40px * var(--fs, 1)); color: rgba(58, 50, 74, .30); filter: none; }
-.entry-cover-icon .ic{ width: 32px; height: 32px; opacity: 1; }
-.lx-card-grid .entry-cover{ flex: none; min-height: 0;
- height: auto; aspect-ratio: 1 / 1;
-}
-
-/* 图上的"查看列表"：从黑胶囊改成贴合的奶白小片，不再压暗封面 */
-
-.entry-open .ic{ width: 11px; height: 11px;
- stroke: rgba(42, 36, 56, .86);
-}
-
-.entry-meta{ padding: 11px 6px 13px; }
-.entry-meta h3{
-  font-size: calc(14px * var(--fs, 1));
-  font-weight: 600;
-  color: var(--text);
-  letter-spacing: -.2px;
-  margin: 0 0 3px;
-}
-.entry-meta span{
-  display: block;
-  font-size: calc(11.5px * var(--fs, 1));
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-
-/* ---------- 电台卡（猜你喜欢 / 雷达推荐 / 心动 / 漫游 / 推荐流） */
-
-
-/* 顶上那道白色渐隐、以及每张卡各自的色相雾，全部关掉 */
-.scenario-card::before{ display: none; }
-
-
-
-
-
-
-
-.scenario-card.tone-qishui { background: linear-gradient(108deg, #cfe4fb 0%, #a9cdfa 42%, #8dbaf0 72%, #a8cdfa 100%); box-shadow: 0 8px 24px rgba(70,130,190,.16), inset 0 1px 0 rgba(var(--surface),.78), inset 0 -1px 0 rgba(var(--surface),.28);
- --tone: 220 12% 70%;
-}
-
-.scenario-card.tone-qishuiscene { background: linear-gradient(108deg, #d6f2ea 0%, #b6e6dc 42%, #96ddcf 72%, #b3e5da 100%); box-shadow: 0 8px 24px rgba(60,160,140,.16), inset 0 1px 0 rgba(var(--surface),.78), inset 0 -1px 0 rgba(var(--surface),.28);
- --tone: 220 12% 70%;
-}
-
-
-
-
-
-
-/* 黑胶唱片底图去掉：奶白卡上一块旋转的深色圆盘太重 */
-.scenario-vinyl{ display: none; }
-.scenario-art{ position: relative; flex-shrink: 0;
- width: 96px; height: 96px;
-}
-
-
-.scenario-cover-ph .ic{ width: 30px; height: 30px;
- stroke: currentColor; opacity: 1;
-}
-
-/* 加载态不摆那块空封面，只留文字，卡片高度用 min-height 锁住不跳 */
-.scenario-loading .scenario-art{ display: none; }
-.scenario-loading .scenario-inner{ min-height: 174px; align-items: flex-start; }
-
-.scenario-label{
-  display: inline-block; margin-bottom: 7px;
-  max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-
-  font-size: var(--t-cap);
-  border-radius: var(--r-pill);
-
-  background: none;
-  border: none;
-  padding: 0;
-  color: rgba(52, 46, 68, .52);
-  font-weight: 500;
-  letter-spacing: .04em;
-}
-.scenario-text h3{ margin: 0 0 5px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
- color: var(--text); font-weight: 600;
- font-size: calc(19px * var(--fs, 1)); letter-spacing: -.2px;
-}
-.scenario-text p{ margin: 0 0 10px;
-  line-height: 1.45;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
- color: var(--muted);
- font-size: calc(11.5px * var(--fs, 1));
-}
-/* 播放键改成深色玻璃圆钮：奶白卡上一枚浅色按钮几乎看不见，这里用最深的一档色做唯一实心元素 */
-.scenario-play{ font-size: calc(15px * var(--fs, 1)); cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  padding-left: 2px;
-
-  width: 36px; height: 30px;
-  border-radius: 50%;
-  background: rgba(46, 38, 60, .84);
-  border: none;
-  color: #fff;
-  box-shadow: 0 3px 8px -5px rgba(40, 30, 60, .26);
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-hover) var(--ios-ease-out);
-}
-.scenario-play:hover{ box-shadow: var(--e-2);
-
-  background: rgba(46, 38, 60, .94);
-  transform: scale(1.04);
-}
-.scenario-play .ic{ width: 15px; height: 15px; stroke: currentColor; }
-.scenario-foot{
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0;
-  position: relative; z-index: 1;
-
-  margin-top: 4px;
-  padding-top: 9px;
-  border-top: 1px solid rgba(255, 255, 255, .35);
-}
-.scenario-song{
-  display: block; width: 100%; font-weight: 600;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
- color: var(--text);
- font-size: calc(11.5px * var(--fs, 1));
-}
-
-.scenario-src-idle { font-size: calc(10.5px * var(--fs, 1)); color: var(--muted); }
-
-
-/* 上一首 / 下一首：挂在封面上的滑轮式小键（22px 圆），平时隐、悬停显 */
-.scenario-art .scenario-nav{
-  position: absolute;
-  top: 50%;
-  bottom: auto;
-  transform: translateY(-50%);
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, .82);
-  color: rgba(45, 38, 58, .88);
-  box-shadow: 0 2px 8px rgba(40, 30, 60, .18);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--ios-dur-hover) var(--ios-ease-out), background-color var(--ios-dur-hover) var(--ios-ease-out);
-}
-.scenario-art .scenario-nav.prev{ left: -9px; right: auto; }.scenario-art .scenario-nav.next{ right: -9px; left: auto; }
-.scenario-card:hover .scenario-art .scenario-nav{ opacity: .96; pointer-events: auto; }
-.scenario-art .scenario-nav:hover{
-  transform: translateY(-50%) scale(1.06);
-  background: rgba(255, 255, 255, .95);
-}
-
-/* ---------------------------------------------- 列表行距
-   行原本是一格挨一格（52 高、0 间距），选中/悬停那条圆角淡色带会和上下行连成一片，
-   读起来像表格而不是一条条曲目。行高 52 → 48、行间留 4，整体节奏仍是 52：
-   滚动位置、行数、列表总高都没变，但每条各自成块；列表顶部与表头线之间也统一成 8。 */
-
-.content .track-row + .track-row{ margin-top: 4px; }
-
-/* 悬停那条淡色带跟着行变矮，这里把它压得更轻，避免和上面奶白玻璃打架 */
-.content .track-row:hover{ background: rgba(255, 255, 255, .34); }
-
-
-
-/* ---------------------------------------------- 行内尺寸统一
-   播放队列页原本有一套更紧的行内规则（封面 32、左右内边距 5/12、列间距 10），
-   其他列表是封面 40、左右 10、间距 12 —— 所以队列看着更"密"，别处更"松"，
-   两边节奏虽然都是 52，内部疏密却不一样。这里把队列那套"小封面 + 更松的行内留白"
-   推广到全部歌曲列表：封面 32、左右内边距 5/12、列间距 10。 */
-.content .track-row{
-  height: 48px;
-  border-radius: 10px;
-
-  padding: 5px 12px;
-  gap: 10px;
-}.content .track-row .row-cover {
-  width: 36px;
-  height: 36px;
-}
-
-.content .track-row .row-cover-ph {
-  width: 36px;
-  height: 36px;
-}
-
-
-/* ---------------------------------------------- 侧栏分节标题
-   ui-v2 里 .nav-group-label 被 display:none 关掉了，最初侧栏的「我的音乐 / 在线音源」
-   两级结构跟着消失。这里把它放回来，但只做安静的小字：不加分割线、不加底色，
-   靠字重和灰阶分层，避免侧栏重新变成一列带横线的表格。 */
-.side-nav .nav-group-label{
-  display: block;
-  margin: 9px 0 3px;
-  padding: 0 10px;
-  font-size: calc(10px * var(--fs, 1));
-  font-weight: 500;
-  letter-spacing: .7px;
-  color: rgba(58, 50, 72, .78);
-}
-:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-group-label{ color: rgba(255, 255, 255, .62); }
-/* 拿到标题以后整体长高约 40px，把项内上下留白各收 1px、组间距收 2px 补回来 */
-.side-nav .nav-item{
-  gap: 9px;
-  border-radius: 10px;
-  font-size: calc(12.5px * var(--fs, 1));
-  color: #4e4e5a;
-  transition: color var(--ios-dur-hover) var(--ios-ease-out);
- padding: 6px 10px;
-}
-.side-nav .nav-group{ margin-bottom: 2px; }.side-nav .nav-item:not(.active):hover {
-  background: rgba(255, 255, 255, .40);
-  box-shadow: none;
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out);
-}
-
-.side-nav .nav-stage:not(.active):hover {
-  background: rgba(255, 255, 255, .40);
-  box-shadow: none;
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out);
-}
-:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-item:not(.active):hover {
-  background: rgba(255, 255, 255, .09);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-stage:not(.active):hover {
-  background: rgba(255, 255, 255, .09);
-}
-
-
-/* ---------------------------------------------- 侧栏的水平位置
-   量"居中"要量到眼睛能看见的边界：内容卡没有底色，能看见的第一条边
-   是卡片本身（内容盒 236 + 卡片内边距 22 = 258），不是盒边、也不是
-   标题下那条横线，所以之前算出来的 12/12、18/17 都不算居中。
-   现在把比值拉成 23 / 23：左到窗口 23，右到可见卡片 258 - 235 = 23。
-   内容区位置不变（仍是 236…1080），侧栏只是往右多让 11px。 */
-
-
-.content{
-  flex: 1; min-width: 0;
-  display: flex; flex-direction: column;
-  overflow: hidden;
-
-  border-radius: var(--r-md);
-
-  position: relative;
-  isolation: isolate;
-  box-shadow: none;
-  border: 0;
-  background: transparent;
-                                                           
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
- margin-left: 1px;
-}
-
-/* ================================================== 播放条收尾（v4）
-   上一版的进度线贴在条底，像胶囊漏出来的一道缝；这版把进度收回走带下面，
-   位置、粗细、颜色都明确是一组控件而不是边框。
-   条内只留一条主行（封面 + 标题/歌手 | 走带 | 音量 + 工具），
-   走带下挂一条 320 宽的进度，时间贴在两端。 */
-
-
-/* ---------- 左：封面 + 标题 / 歌手 ---------- */
-.playerbar .bar-info{ gap: 11px; min-width: 0; }
-.playerbar .bar-cover{
-  width: 40px; height: 40px; border-radius: 9px;
-  box-shadow: 0 3px 10px rgba(70, 60, 90, .18), 0 0 0 1px rgba(255, 255, 255, .55);
-}
-.playerbar .bar-title{ font-size: calc(13px * var(--fs, 1)); font-weight: 600; letter-spacing: .1px; }
-.playerbar .bar-artist{ font-size: calc(10.5px * var(--fs, 1)); margin-top: 3px; color: rgba(70, 62, 86, .78); }
-
-/* ---------- 中：走带 + 下面一组进度 ---------- */
-.playerbar .bar-center{ display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.playerbar .controls{ gap: 12px; position: relative; }
-/* 走带只剩三枚（上一 / 播放 / 下一），自然对称地压在条的中线上。
-   播放模式已移到右侧工具组（见 App.jsx 注释），所以这里不再需要
-   "把第一枚拎出去钉在左边"的绝对定位。 */
-.playerbar .controls button{
-  display: flex; align-items: center; justify-content: center;
-  color: rgba(74, 68, 92, .72);
-  transition: color var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-hover) var(--ios-ease-out);
-}
-/* 走带按钮跟着图标一起放大：按钮盒 30→36，图标 20/24，播放钮 38 不动。
-   ui-v2 里 .controls button .ic 被写死 17px，这里必须 顶掉。 */
-.playerbar .controls button:not(.play-btn){ width: 36px; height: 36px; }
-
-.playerbar .controls > button:not(.play-btn) .ic{ width: 24px; height: 24px; }
-.playerbar .bar-volume button .ic{ width: 18px; height: 18px; }
-/* 音量滑杆右端的固定锚点（大喇叭）：只做刻度说明，不可交互，所以压低一档 */
-.playerbar .bar-volume .vol-tail{ flex: 0 0 auto; opacity: .48; }
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume .vol-tail{ opacity: .42; }
-.playerbar .bar-icon-btn .ic{ width: 18px; height: 18px; }
-.playerbar .controls button:hover{ color: #2f2a3d; }
-.playerbar .controls button.on{ color: #2f2a3d; }
-
-
-/* ---------- 右：音量 + 分隔线 + 两个图标按钮 ---------- */
-
-/* 工具组内每个件保持自己的尺寸：宁可这一列变宽、让左侧标题多吃几个省略号，
-   也不要把 28px 的方块压成 18px 的窄条。 */
-.playerbar .bar-tools > *{ flex-shrink: 0; }
-.playerbar .bar-volume{ display: flex; align-items: center; gap: 8px; }
-.playerbar .bar-volume button{ display: flex; align-items: center; color: rgba(74, 68, 92, .68); transition: color var(--ios-dur-hover) var(--ios-ease-out); }
-.playerbar .bar-volume button:hover{ color: #2f2a3d; }
-/* 分隔线不再自己加 2px 外边距：靠 flex gap 的 8 就够，
-   否则两侧变成 10，破坏 4pt 栅格的整数倍。 */
-
-.playerbar .bar-icon-btn{
-  width: 28px; height: 28px; border-radius: 8px;
-  display: flex; align-items: center; justify-content: center;
-  color: rgba(74, 68, 92, .82);   /* .68 时「词」这类字形图标在条上只有 3.48:1，压到 4.5 以下；.82 回到 4.8 */
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
-}
-.playerbar .bar-icon-btn:hover{ background: rgba(255, 255, 255, .42); color: #2f2a3d; }
-.playerbar .bar-icon-btn.on{ color: #2f2a3d; }
-
-/* 歌词时间校准（从浮层搬到条上常驻）：− 0.0s + ↺
-   字号跟着条内小字口径（10.5），数值用等宽数字，避免 ±0.5 时宽度抖动；
-   ↺ 只在偏移非 0 时出现（用 opacity 占位，不出跳）。 */
-.playerbar .bar-calib{
-  display: flex; align-items: center; gap: 1px; flex-shrink: 0;
-  font-size: calc(10.5px * var(--fs, 1));
-  color: rgba(80, 72, 96, .86);
-  font-variant-numeric: tabular-nums;
-}
-.playerbar .bar-calib button{
-  width: 18px; height: 18px; border-radius: 9px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: calc(12px * var(--fs, 1)); line-height: 1;
-  color: rgba(74, 68, 92, .86);
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out), color var(--ios-dur-hover) var(--ios-ease-out);
-}
-.playerbar .bar-calib button:hover{ background: rgba(255, 255, 255, .5); color: #2f2a3d; }
-.playerbar .bar-calib .val{ width: 26px; text-align: center; }
-.playerbar .bar-calib .reset{ opacity: 0; pointer-events: none; }
-.playerbar .bar-calib.dirty .reset{ opacity: 1; pointer-events: auto; }
-.playerbar .bar-calib.dirty .val{ color: rgba(48, 40, 64, .9); font-weight: 600; }
-/* 深色主题：条底变深，锁定色会掉到 1.6:1，这里换成亮色但比正文仍低一档 */
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib{ color: rgba(216, 210, 238, .8); }
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib button{ color: rgba(226, 220, 244, .84); }
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib.dirty .val{ color: rgba(240, 236, 255, .95); }
-
-/* ---------- 进度：320 宽、3px，时间在两端 ---------- */
-.playerbar .bar-progress{ display: flex; align-items: center; gap: 10px; width: 260px; }
-.playerbar .bar-progress .time{
-  width: 34px; flex-shrink: 0; font-variant-numeric: tabular-nums;
-  font-size: calc(10.5px * var(--fs, 1)); color: rgba(80, 72, 96, .82);
-}
-.playerbar .bar-progress .time:last-child{ text-align: right; }
-
-/* 播放条上的进度/音量都是自绘 LiquidSlider，透明原生 input 只是键盘/无障碍入口
-   （.lq-slider .lq-input 负责尺寸与外观）。这里原先整套"原生 range 轨道 + 拇指"
-   规则已经没有视觉宿主，删除以免和 .lq-input 抢高度/背景。 */
-
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls button { color: rgba(255, 255, 255, .66); }
-
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume button { color: rgba(255, 255, 255, .66); }
-
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-icon-btn { color: rgba(255, 255, 255, .66); }
-
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn{ background: rgba(255, 255, 255, .92); color: #221e30; }
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-icon-btn:hover{ background: rgba(255, 255, 255, .10); color: #fff; }
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-div{ background: rgba(255, 255, 255, .14); }
-
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-progress .time { color: rgba(255, 255, 255, .55); }
-
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-artist { color: rgba(255, 255, 255, .55); }
-
-
-/* 条长高到 76：列表末尾让位，滚到底也不会被盖住 */
-.content .track-list{
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
-          mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 26px), transparent 100%);
- padding-top: 8px;
- padding-bottom: 100px;
-}
-
-
-
-
-
-
-
-
-
-
-/* ---------------------------------------------- 页内分段选择器：轨道 + 选中面
-   平台 / 来源 / 排序 / 主题 / 字号 —— 选中态是一枚会滑动、会压缩、会回弹的奶白玻璃胶囊，
-   由 SegLiquid.jsx 逐帧写内联样式；未选只是文字，悬停不加底（底由胶囊承担）。
-   搜索历史那排是标签不是选项，不参与。
-
-   【2026-11-24 重绘】补上被漏掉的「轨道」。
-   iOS 的分段控件是两层：浅灰轨道 + 白色选中面。选中面的可见性来自「它与轨道的差」，
-   不来自它自己的亮度 —— 之前白面直接坐在白 92% 的内容卡上，等于选中态消失。
-   轨道只是 1px 内缩 + 2px padding，不改变任何雪球/弹簧手感。 */
-.seg-liquid{
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0;
-  padding: 2px;
-  border-radius: 11px;
-  background: rgba(120, 116, 134, .13);
-  box-shadow:
-    inset 0 0 0 .5px rgba(255, 255, 255, .55),
-    inset 0 1px 2px rgba(58, 50, 74, .07);
-}
-:is([data-theme="dark"], [data-ink="light"]) .seg-liquid{
-  background: rgba(255, 255, 255, .10);
-  box-shadow:
-    inset 0 0 0 .5px rgba(255, 255, 255, .10),
-    inset 0 1px 2px rgba(0, 0, 0, .28);
-}
-.seg-liquid-pill{
-  position: absolute;
-  left: 0;
-  top: 0;
-  opacity: 0;
-  pointer-events: none;
-  will-change: transform, width, height;
-  transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
-}
-
-.seg-liquid-face.is-press{
-  transform: scale(1.08, .80);
-  transition-duration: .085s;
-  transition-timing-function: cubic-bezier(.2, .9, .3, 1);
-}
-.seg-liquid-face.is-drag{ transform: scale(1.02, .96); transition-duration: .1s; }
-.seg-liquid-face.is-rebound{ animation: nav-pill-rebound .55s cubic-bezier(.33, 0, .25, 1); }
-.seg-liquid.is-pill-drag{ cursor: grabbing; }
-.seg-liquid.is-pill-drag button{ cursor: grabbing; }
-
-.seg-liquid button:hover{ background: transparent; color: var(--text); }
-.seg-liquid button.is-on{ color: #3b3547; font-weight: 600; }
-.seg-liquid button.is-on:hover{ color: #3b3547; }
-.seg-liquid button:disabled{ opacity: .38; }
-:is([data-theme="dark"], [data-ink="light"]) .seg-liquid button{ color: rgba(255, 255, 255, .58); }
-:is([data-theme="dark"], [data-ink="light"]) .seg-liquid button:hover{ background: transparent; color: rgba(255, 255, 255, .92); }
-:is([data-theme="dark"], [data-ink="light"]) .seg-liquid button.is-on{ color: rgba(255, 255, 255, .95); }
-
-/* ------------------------------------------------------------- 主按钮
-   这里原本有一段"深墨玻璃"版本（渐变底 + 白字 + 内侧高光），
-   已被文末「主按钮：全部收成透明描边」那一段完整覆盖（用户样板是「添加文件夹」：
-   无填充、细描边、墨色字），连同它的 :hover / :disabled 一起删掉了。
-   图标描边色也统一到文件后面「主按钮」那一段（.soft-btn.primary .ic, .login-btn .ic）。 */
-
-/* 场景卡上的"试听"角标：橙圆点换深墨小片 */
-.scenario-preview-tag{ display: none; }
-/* 场景卡来源小字：橙色 → 次要文字 */
-.scenario-src{ font-weight: 500;
- font-size: calc(10.5px * var(--fs, 1));
- color: var(--muted);
-}.row-checkbox.checked {
-  background: rgba(52, 44, 66, .90);
-  border-color: rgba(52, 44, 66, .90);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .row-checkbox.checked {
-  background: rgba(52, 44, 66, .90);
-  border-color: rgba(52, 44, 66, .90);
-}
-.track-row.selected {
-  border-color: transparent;
-
-  background: rgba(255, 255, 255, .58);
-  box-shadow: inset 2px 0 0 rgba(60, 52, 76, .55);
-}
-
-.track-row.selected:hover {
-  border-color: transparent;
-
-  background: rgba(255, 255, 255, .58);
-  box-shadow: inset 2px 0 0 rgba(60, 52, 76, .55);
-}
-
-.track-row.select-mode.selected:hover {
-  background: rgba(255, 255, 255, .58);
-  box-shadow: inset 2px 0 0 rgba(60, 52, 76, .55);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .track-row.selected {
-  background: rgba(255, 255, 255, .10);
-  box-shadow: inset 2px 0 0 rgba(255, 255, 255, .34);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .track-row.selected:hover {
-  background: rgba(255, 255, 255, .10);
-  box-shadow: inset 2px 0 0 rgba(255, 255, 255, .34);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .track-row.select-mode.selected:hover {
-  background: rgba(255, 255, 255, .10);
-  box-shadow: inset 2px 0 0 rgba(255, 255, 255, .34);
-}
-
-
-/* 播放条上"开启态"的图标：橙色退成群青灰，只留字重 */
-.controls button.on{
-  color: var(--text);
-  background: rgba(var(--surface), .44);
-}
-
-/* 滑杆（进度 / 音量 / 均衡器）：橙色填充换深墨，跟主按钮同一支笔 */
-input[type="range"]{
-  -webkit-appearance: none; appearance: none; flex: 1;
-  outline: none; cursor: pointer;
-
-  height: 4px;
-  border-radius: 2px;
-
-  background: linear-gradient(to right, rgba(58, 50, 74, .92) var(--fill, 50%), rgba(46, 40, 62, .22) var(--fill, 50%));
-}
-input[type="range"]::-webkit-slider-thumb{
-  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; border-radius: 50%;
-  border: 2px solid #fff;
-  opacity: .85; transition: opacity var(--ios-dur-hover) var(--ios-ease-out), transform var(--ios-dur-hover) var(--ios-ease-out);
-
-  background: rgba(58, 50, 74, .95);
-  box-shadow: 0 2px 6px rgba(30, 22, 48, .28);
-}
-html:is([data-theme="dark"], [data-ink="light"]) input[type="range"]{
-  background: linear-gradient(to right, rgba(255, 255, 255, .74) var(--fill), rgba(255, 255, 255, .14) var(--fill));
-}
-
-/* 正在播放的那一行：序号与右侧播放标原来是橙色，改成墨色（靠字重区分，不靠颜色） */
-.track-row.active .row-index{ opacity: 1;
- color: rgba(60, 52, 76, .92);
-}
-.track-row.active .row-play{ opacity: 1; pointer-events: auto;
- color: rgba(60, 52, 76, .88);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-index{ color: rgba(255, 255, 255, .86); }
-html:is([data-theme="dark"], [data-ink="light"]) .track-row.active .row-play{ color: rgba(255, 255, 255, .82); }.account-icon {
-  width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: calc(14px * var(--fs, 1)); font-weight: 600;
-
-  background:
-    radial-gradient(130% 100% at 50% -30%, rgba(255, 255, 255, .96), rgba(255, 255, 255, .84) 60%, rgba(250, 248, 254, .76));
-  border: 1px solid rgba(255, 255, 255, .72);
-  color: #3b3547;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .98),
-    inset 0 -1px 0 rgba(255, 255, 255, .40),
-    0 6px 14px -10px rgba(46, 30, 74, .30);
-}
-
-
-
-html:is([data-theme="dark"], [data-ink="light"]) .account-icon{
-  border: 1px solid rgba(255, 255, 255, .72);
-
-  background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .09));
-  border-color: rgba(255, 255, 255, .20);
-  color: rgba(255, 255, 255, .92);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .12),
-    0 8px 18px -12px rgba(0, 0, 0, .62);
-}
-
-
-
-
-
-
-
-.logout-btn{ font-size: calc(11px * var(--fs, 1)); padding: 6px 13px; white-space: nowrap; transition: all var(--ios-dur-hover) var(--ios-ease-out);
-
-  background: rgba(255, 255, 255, .70);
-  border: 1px solid rgba(255, 255, 255, .78);
-  border-radius: 9px;
-  color: #67616f;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .92);
-}
-.logout-btn:hover{
-  background: rgba(255, 255, 255, .90);
-  border-color: rgba(255, 255, 255, .95);
-  color: var(--text);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .logout-btn{
-  background: rgba(255, 255, 255, .10);
-  border-color: rgba(255, 255, 255, .18);
-  color: rgba(255, 255, 255, .66);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .logout-btn:hover{
-  background: rgba(255, 255, 255, .16);
-  border-color: rgba(255, 255, 255, .32);
-  color: rgba(255, 255, 255, .92);
-}
-
-/* 登录弹层的「切换平台」：标签一行、胶囊一行居中（弹层内宽只有 ~210，一行放不下） */
-.login-switch{ display: flex; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--glass-line); font-size: calc(11px * var(--fs, 1)); color: #9a9aa6;
-
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-}
-.login-switch-label{
-  font-size: calc(11px * var(--fs, 1));
-  color: var(--muted);
-  letter-spacing: .2px;
-  white-space: nowrap;
-}
-.seg-liquid button{
-  position: relative;
-  z-index: 1;
-  height: 26px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  box-shadow: none;
-  color: #67616f;
-  font-weight: 500;
-  font-size: calc(11.5px * var(--fs, 1));
-  letter-spacing: .1px;
-  transition: color var(--ios-dur-hover) var(--ios-ease-out);
- white-space: nowrap;
-}
-
-/* --------------------------------------------------------- 登录弹层扫码提示
-   一行到底（用户要的），圆点在左、整体居中；字号收到 11.5，让"网易云音乐 App
-   扫码，手机上确认登录"这句在"特大"字号下也不会折。橙点换墨色，状态只靠深浅/绿区分：
-   超时不再染红，只靠文案本身说明。 */
-.qr-hint{ display: flex; justify-content: center; gap: 7px; margin-top: 14px; color: #777784; text-align: center;
-
-  align-items: center;
-  white-space: nowrap;
-  font-size: calc(11.5px * var(--fs, 1));
-}
-.qr-hint .qr-status-dot{
-  margin-top: 0;
-  background: rgba(92, 84, 106, .55);
-}
-.qr-hint.scanned .qr-status-dot{ background: rgba(58, 50, 74, .88); }
-.qr-hint.success .qr-status-dot{ background: #5cc07a; animation: none; }.qr-hint.expired .qr-status-dot { background: rgba(92, 84, 106, .55); animation: none; }
-
-.qr-hint.error .qr-status-dot { background: rgba(92, 84, 106, .55); animation: none; }
-
-html:is([data-theme="dark"], [data-ink="light"]) .qr-hint .qr-status-dot{ background: rgba(255, 255, 255, .46); }
-html:is([data-theme="dark"], [data-ink="light"]) .qr-hint.scanned .qr-status-dot{ background: rgba(255, 255, 255, .82); }html:is([data-theme="dark"], [data-ink="light"]) .qr-hint.expired .qr-status-dot { background: rgba(255, 255, 255, .46); }
-
-html:is([data-theme="dark"], [data-ink="light"]) .qr-hint.error .qr-status-dot { background: rgba(255, 255, 255, .46); }
-
-
-/* 请求超时那层：文案回墨色，"重新获取"跟主按钮同一块深墨玻璃 */
-.qr-overlay{
-  position: absolute; inset: 0; background: rgba(var(--surface),.93);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-
-  color: var(--text);
-  font-size: calc(12.5px * var(--fs, 1));
-}.qr-overlay button {
-  height: 28px;
-  padding: 0 14px;
-  border: 1px solid rgba(255, 255, 255, .17);
-  border-radius: 9px;
-  color: #fff;
-  font-size: calc(11.5px * var(--fs, 1));
-  background: linear-gradient(180deg, rgba(62, 53, 78, .93) 0%, rgba(41, 34, 54, .95) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .15),
-    0 8px 20px -13px rgba(26, 18, 44, .60);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .qr-overlay button {
-  height: 28px;
-  padding: 0 14px;
-  border: 1px solid rgba(255, 255, 255, .17);
-  border-radius: 9px;
-  color: #fff;
-  font-size: calc(11.5px * var(--fs, 1));
-  background: linear-gradient(180deg, rgba(62, 53, 78, .93) 0%, rgba(41, 34, 54, .95) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .15),
-    0 8px 20px -13px rgba(26, 18, 44, .60);
-}
-
-.qr-overlay button:hover{ background: linear-gradient(180deg, rgba(76, 66, 94, .95) 0%, rgba(50, 42, 66, .96) 100%); }
-
-/* 身份色 1：标题栏 logo（品牌橙，唯一保留的橙） */
-.brand-star{ font-size: calc(14px * var(--fs, 1)); line-height: 1;
- color: #e0745a; text-shadow: 0 1px 4px rgba(214, 108, 82, .32);
-}
-.titlebar-brand .ic{ width: var(--i-sm); height: var(--i-sm);
- color: #e0745a;
-}
-/* 身份色 2：来源小标签圆点。QQ 原来是 accent（会跟着变墨），改回它的品牌绿；
-   落雪/网易/汽水各自的色不受影响（选择器更具体）。 */
-.src-tag::before{
-  content: "";
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
- background: #31c27c;
-}.soft-btn.danger {
-  border-color: rgba(196, 85, 63, .22);
-
-  background: rgba(120, 116, 134, .17);
-  border: 1px solid transparent;
-  color: #b3402e;
-  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .55);
-}
-
-
-.soft-btn.danger:hover {
-  background: rgba(200, 88, 66, .15);
-  border-color: transparent;
-  color: #9c3325;
-}
-
-
-
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger{
-  border-color: rgba(224, 116, 90, .30);
-
-  background: rgba(120, 116, 134, .17);
-  border: 1px solid transparent;
-  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .55);
- color: #e8917f;
-}
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.danger:hover{
-  background: rgba(200, 88, 66, .15);
-  border-color: transparent;
- color: #f2a795;
-}
-
-/* 正在播放的那一行：底色不再是橙调（color-mix 会被上面令牌带成灰，这里直接写死） */
-.track-row.active{
-  border-color: rgba(var(--surface), .5);
- background: rgba(255, 255, 255, .52);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .track-row.active{
-  border-color: rgba(255, 255, 255, .14);
- background: rgba(255, 255, 255, .09);
-}
-.track-row.active:hover{ background: rgba(255, 255, 255, .62); }
-html:is([data-theme="dark"], [data-ink="light"]) .track-row.active:hover{ background: rgba(255, 255, 255, .13); }
-
-/* 剩下两处硬编码的青紫/紫粉，一并收掉 */
-.pl-name-input:focus{ border-color: rgba(58, 50, 74, .60); box-shadow: 0 0 0 3px rgba(58, 50, 74, .12); }
-.pl-pick:hover{ background: rgba(var(--surface),.9);
- border-color: rgba(58, 50, 74, .40);
-}
-.ctx-menu button:hover{ background: rgba(255, 255, 255, .55); color: var(--text); }
-html:is([data-theme="dark"], [data-ink="light"]) .ctx-menu button:hover{ background: rgba(255, 255, 255, .10); }.global-search:focus-within {
-  background: rgba(var(--surface),.72);
-
-  border-color: rgba(58, 50, 74, .38);
-  box-shadow: inset 0 1px 0 rgba(var(--surface), .90);
-}
-
-.global-search.search-active {
-  background: rgba(var(--surface),.72);
-
-  border-color: rgba(58, 50, 74, .38);
-  box-shadow: inset 0 1px 0 rgba(var(--surface), .90);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .global-search:focus-within {
-  border-color: rgba(255, 255, 255, .30);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .global-search.search-active {
-  border-color: rgba(255, 255, 255, .30);
-}
-
-.gs-submit:disabled::after{
-  content: '';
-  display: block;
-  width: 13px; height: 13px;
-  margin: 0 auto;
-  border: 1.6px solid rgba(224, 116, 90, .28);
-  border-radius: 50%;
-  animation: v2-spin .7s linear infinite;
-
-  border-color: rgba(58, 50, 74, .20);
-  border-top-color: rgba(58, 50, 74, .62);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .gs-submit:disabled::after{
-  border-color: rgba(255, 255, 255, .18);
-  border-top-color: rgba(255, 255, 255, .70);
-}
-/* 最后几处零散的红字/淡红底（重试、行内移除、右键菜单的删除项）：一并转墨 */
-.nav-retry:hover{ background: rgba(var(--surface), .45);
- color: var(--text);
-}
-.row-remove:hover{ opacity: 1;
-
-  background: rgba(255, 255, 255, .55);
-  color: var(--text);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .row-remove:hover{ background: rgba(255, 255, 255, .10); }.ctx-menu button.danger { color: var(--text); }
-
-.ctx-menu button.danger .ic { color: var(--text); }
-.playerbar .controls .play-btn { flex: 0 0 38px; box-sizing: border-box;
-
-  width: 38px; height: 38px;
-
-  background: transparent;
-  border: 0;
-  color: var(--text);
-  box-shadow: none;
-  border-radius: 50%;
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn {
-  background: transparent;
-  border: 0;
-  color: var(--text);
-  box-shadow: none;
-  border-radius: 50%;
-}
-.playerbar .controls .play-btn:hover {
-  background: rgba(120, 116, 134, .14);
-  color: var(--text);
-  transform: none;
-}
-
-
-
-html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn:hover{
-  color: var(--text);
-  transform: none;
-
-  background: rgba(255, 255, 255, .10);
-}.playerbar .controls .play-btn:active {
-  background: rgba(120, 116, 134, .22);
-                                          
-  transform: none;
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn:active {
-  background: rgba(120, 116, 134, .22);
-                                          
-  transform: none;
-}
-.playerbar .controls .play-btn svg {
-  color: inherit;
-  fill: currentColor;
-  stroke: currentColor;
-  width: 26px;
-  height: 26px;
-}
-
-.playerbar .controls .play-btn .ic {
-  color: inherit;
-  fill: currentColor;
-  stroke: currentColor;
-  width: 26px;
-  height: 26px;
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn svg {
-  color: inherit;
-  fill: currentColor;
-  stroke: currentColor;
-  width: 26px;
-  height: 26px;
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .playerbar .controls .play-btn .ic {
-  color: inherit;
-  fill: currentColor;
-  stroke: currentColor;
-  width: 26px;
-  height: 26px;
-}
-
-/* 播放条里那根竖分隔线：iOS 不用线分组，用固定间距分组。 */
-.playerbar .bar-div{ width: 1px; height: 36px; flex-shrink: 0; background: rgba(46, 40, 62, .12);
- display: none;
-}.soft-btn.primary {
-  border-color: transparent;
-
-  background: var(--accent);
-  border: 1px solid transparent;
-  color: #fff;
-  font-weight: 600;
-                                               
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .26),
-    inset 0 -1px 0 rgba(255, 255, 255, .10),
-    inset 1px 0 0 rgba(255, 255, 255, .06),
-    inset -1px 0 0 rgba(255, 255, 255, .06),
-    0 6px 16px -11px var(--accent-shadow);
-  filter: none;
-}
-
-.login-btn { font-size: calc(11px * var(--fs, 1)); padding: 6px 13px; white-space: nowrap; transition: all var(--ios-dur-hover) var(--ios-ease-out);
-
-  border-radius: 9px;
-
-  background: var(--accent);
-  border: 1px solid transparent;
-  color: #fff;
-  font-weight: 600;
-                                               
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .26),
-    inset 0 -1px 0 rgba(255, 255, 255, .10),
-    inset 1px 0 0 rgba(255, 255, 255, .06),
-    inset -1px 0 0 rgba(255, 255, 255, .06),
-    0 6px 16px -11px var(--accent-shadow);
-  filter: none;
-}
-
-
-
-.soft-btn.primary:hover {
-  background: var(--accent-2);
-  border-color: transparent;
-  color: #fff;
-}
-
-.login-btn:hover {
-  filter: none;
-
-  background: var(--accent-2);
-  border-color: transparent;
-  color: #fff;
-}
-.soft-btn.primary:active {
-  background: var(--accent);
-                                    
-  transform: none;
-}
-
-.login-btn:active {
-  background: var(--accent);
-                                    
-  transform: none;
-}
-
-.soft-btn.primary:disabled{
-  background: var(--accent);
-  border-color: transparent;
-  color: #fff;
-  opacity: .45;
-  box-shadow: none;
-}.soft-btn.primary .ic {
-  color: inherit;
-  stroke: currentColor;
-}
-
-.login-btn .ic {
-  color: inherit;
-  stroke: currentColor;
-}
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary { border-color: transparent;
-
-  border: 1px solid transparent;
-  font-weight: 600;
-  filter: none;
-
-  background: rgba(255, 255, 255, .92);
-  color: #2a2436;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .60), 0 6px 16px -12px rgba(58, 50, 74, .16);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .login-btn {
-  border-radius: 9px;
-
-  border: 1px solid transparent;
-  font-weight: 600;
-  filter: none;
-
-  background: rgba(255, 255, 255, .92);
-  color: #2a2436;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .60), 0 6px 16px -12px rgba(58, 50, 74, .16);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .soft-btn.primary:hover {
-  background: rgba(255, 255, 255, 1);
-  color: #221d2d;
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .login-btn:hover {
-  border-color: rgba(255, 255, 255, .24);
-  filter: none;
-
-  background: rgba(255, 255, 255, 1);
-  color: #221d2d;
-}
-.note-box { user-select: text;
-
-  margin: var(--s3) 22px 0;
-  padding: 10px 12px;
-  font-size: var(--t-sm);
-  line-height: 1.55;
-
-  color: rgba(70, 62, 86, .94);
-  background: rgba(255, 255, 255, .44);
-  border: 1px solid rgba(255, 255, 255, .62);
-  border-radius: 10px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .70);
-}
-
-.tip-box { user-select: text;
-
-  margin: var(--s3) 22px 0;
-  line-height: 1.55;
-
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: auto;
-                                               
-  align-self: flex-start;
-  max-width: calc(100% - 44px);
-  margin-top: var(--s2);
-  padding: 6px 10px;
-  font-size: var(--t-cap);
-
-  color: rgba(70, 62, 86, .94);
-  background: rgba(255, 255, 255, .44);
-  border: 1px solid rgba(255, 255, 255, .62);
-  border-radius: 10px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .70);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .note-box {
-  color: rgba(255, 255, 255, .60);
-  background: rgba(255, 255, 255, .07);
-  border-color: rgba(255, 255, 255, .13);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .tip-box {
-  color: rgba(255, 255, 255, .60);
-  background: rgba(255, 255, 255, .07);
-  border-color: rgba(255, 255, 255, .13);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
-}
-.note-box.error {
-  color: #a8543f;
-  background: rgba(200, 88, 66, .10);
-  border-color: rgba(200, 88, 66, .22);
-}
-
-.tip-box.error {
-  color: #a8543f;
-  background: rgba(200, 88, 66, .10);
-  border-color: rgba(200, 88, 66, .22);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .note-box.error {
-  color: #e8a99a;
-  background: rgba(200, 88, 66, .16);
-  border-color: rgba(200, 88, 66, .30);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .tip-box.error {
-  color: #e8a99a;
-  background: rgba(200, 88, 66, .16);
-  border-color: rgba(200, 88, 66, .30);
-}
-:is([data-theme="dark"], [data-ink="light"]){
-  --lg-line: rgba(255, 255, 255, .16);
-  --lg-line-soft: rgba(255, 255, 255, .10);
-  --lg-face: rgba(255, 255, 255, .07);
-  --lg-face-strong: rgba(255, 255, 255, .12);
-  --lg-row: rgba(255, 255, 255, .08);
-}
-
-.login-modal.lyric-modal {
-  background-color: transparent;
-  background-image: none;
-  border-color: transparent;
-  box-shadow:
-    inset 0 0 0 1px var(--lg-line),
-    0 1px 2px rgba(44, 30, 70, .10),
-    0 6px 16px -10px rgba(44, 30, 70, .18);
-}
-
-.login-modal.pl-dialog {
-  background-color: transparent;
-  background-image: none;
-  border-color: transparent;
-  box-shadow:
-    inset 0 0 0 1px var(--lg-line),
-    0 1px 2px rgba(44, 30, 70, .10),
-    0 6px 16px -10px rgba(44, 30, 70, .18);
-}
-
-.login-modal.shortcuts-modal {
-  background-color: transparent;
-  background-image: none;
-  border-color: transparent;
-  box-shadow:
-    inset 0 0 0 1px var(--lg-line),
-    0 1px 2px rgba(44, 30, 70, .10),
-    0 6px 16px -10px rgba(44, 30, 70, .18);
-}
-
-
-
-
-
-
-
-
-
-.modal-mask > div{
-  border-radius: var(--r-md);
-  padding: var(--s5);
-
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border: 0;
-  box-shadow: none;
-}
-
-/* 修正：弹窗背后的遮罩要"融掉"底下内容（模糊只允许出现在遮罩，
-   不属于玻璃本身）——没有这一层模糊，半透明弹窗会和底层文字打架。 */
-.modal-mask{
-  position: absolute; inset: 42px 0 0 0;
-  display: flex; align-items: center; justify-content: center;
-                                                              
-                                       
-  z-index: var(--z-modal, 950);
-
-  -webkit-backdrop-filter: blur(12px) saturate(112%);
-  backdrop-filter: blur(12px) saturate(112%);
-  background: rgba(38, 32, 52, .20);
-}
-:is([data-theme="dark"], [data-ink="light"]) .modal-mask{ background: rgba(0, 0, 0, .38); }
-
-.modal-mask > div.login-modal {
-  background: rgba(255, 255, 255, .26);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .70),
-    inset 0 1px 0 rgba(255, 255, 255, .88),
-    0 1px 2px rgba(44, 30, 70, .10),
-    0 6px 16px -10px rgba(44, 30, 70, .18);
-}
-:is([data-theme="dark"], [data-ink="light"]) .login-modal {
-  background: rgba(24, 22, 34, .56);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .13),
-    inset 0 1px 0 rgba(255, 255, 255, .16),
-    0 1px 2px rgba(58, 50, 74, .12),
-    0 6px 16px -10px rgba(0, 0, 0, .36);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .modal-mask > div.login-modal {
-  background: rgba(24, 22, 34, .56);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .13),
-    inset 0 1px 0 rgba(255, 255, 255, .16),
-    0 1px 2px rgba(58, 50, 74, .12),
-    0 6px 16px -10px rgba(0, 0, 0, .36);
-}
-
-
-/* 右键菜单 / 播放器设置弹层没有遮罩兜底，需要靠自身底色压住后面的列表文字 */
-
-:is([data-theme="dark"], [data-ink="light"]) .ctx-menu{
-  box-shadow:
-    inset 0 0 0 1px var(--lg-line),
-    0 1px 2px rgba(58, 50, 74, .12),
-    0 6px 16px -10px rgba(0, 0, 0, .34);
- background: rgba(24, 22, 32, .80);
-}
-
-/* 这三个量平时不吃：--ps-fill 面料密度、--ps-line 内描边、--ps-sh 投影强度。
-   液滴动画期间由 App 逐帧写 —— 鼓包期它是"条自己的一截料"（很薄、没影），
-   断丝之后才渐渐加厚、长出描边和投影；t=1 正好回到这里的默认值（.84 / .8 / 1），
-   收尾把变量清掉也看不出跳。 */
-
-:is([data-theme="dark"], [data-ink="light"]) .player-settings-pop{
-  background: rgba(var(--surface), var(--ps-fill, .84));
-  box-shadow:
-    inset 0 0 0 1px rgba(var(--surface), var(--ps-line, .8)),
-    0 1px 2px rgba(58, 50, 74, calc(.12 * var(--ps-sh, 1))),
-    0 6px 16px -10px rgba(0, 0, 0, calc(.34 * var(--ps-sh, 1)));
-}
-
-/* ---------------------------------------------- 播放设置弹层的出入场
-   形状由 psMorph.js 逐帧算（贴条沿鼓起 → 收腰出丝 → 断丝 → 原地长大），
-   App 每帧往面板写 clip-path、往 .ps-inner 写位移+缩放。
-   这里只留一件静态的事：内容的缩放原点钉在底边中点（种子长在那里）。 */
-.player-settings-pop .ps-inner{ transform-origin: 50% 100%; }
-
-/* 口袋那块料：条自己的透光梯度（上亮下沉的一层薄膜），被 clip 成口袋的形状。
-   跟封面页的 .stage-blob / .stage-blob-body 是同一套配方，别另起一格白。 */
-.ps-blob{
-  position: fixed;
-  /* 料是面板的底，必须压在面板下面（原来和面板同为 901、只靠 DOM 顺序决定） */
-  z-index: calc(var(--z-popover, 905) - 4);
-  pointer-events: none;
-  filter: blur(1.2px);
-}
-/* 料的亮度要跟条自己的玻璃**对齐**：条是 WebGL 折射的近透明一层（实测只比壁纸
-   亮 +2 左右），所以口袋不能是一层 .39 的白 —— 那样接缝处会横着一道明度台阶，
-   读起来又变成"白包压沿"。三档取 .22 / .10 / .03：顶上留一点高光立体积，到袋脚
-   正好落到 .03（≈条顶那层），两边接上就不再有台阶。 */
-.ps-blob-body{
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(
-    to bottom,
-    rgba(var(--surface), var(--b1, .22)) 0%,
-    rgba(var(--surface), var(--b2, .10)) 46%,
-    rgba(var(--surface), var(--b3, .03)) 100%
-  );
-  background-size: 100% var(--bh, 100%);
-  background-position: 0 var(--bt, 0);
-  background-repeat: no-repeat;
-  will-change: clip-path;
-}
-:is([data-theme="dark"], [data-ink="light"]) .ps-blob-body{
-  background-image: linear-gradient(
-    to bottom,
-    rgba(var(--surface), calc(var(--b1, .22) * .8)) 0%,
-    rgba(var(--surface), calc(var(--b2, .10) * .85)) 46%,
-    rgba(var(--surface), var(--b3, .03)) 100%
-  );
-}
-/* 两条路径：一条是条的一整圈（口袋挂着时用 stroke-dasharray 在两只袋脚之间挖断，
-   等于"条沿被顶开了"），一条是口袋自己那圈开口线，接上去就是同一根笔迹。
-   第三条是断丝后水珠自己的边。全窗 SVG，所以这里不放 drop-shadow —— 那会让
-   每帧整层重绘，而且条本来也没有那道暗线。 */
-.ps-rim{
-  position: fixed;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  z-index: var(--z-popover-deco, 907);
-  pointer-events: none;
-}
-.ps-rim path{
-  fill: none;
-  stroke: rgba(255, 255, 255, .40);
-  stroke-width: 1;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-:is([data-theme="dark"], [data-ink="light"]) .ps-rim path{ stroke: rgba(255, 255, 255, .16); }
-.ps-rim .ps-drop-rim{ stroke: rgba(72, 58, 96, .22); }
-:is([data-theme="dark"], [data-ink="light"]) .ps-rim .ps-drop-rim{ stroke: rgba(255, 255, 255, .34); }
-/* 转场期间条自己那条 inset 描边让位给上面的 SVG 整圈路径（否则口袋脚下会横着
-   一道条自己的边、接缝处断成两笔）。外投影照留。 */
-.playerbar.ps-morphing{
-  box-shadow: 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
-}
-:is([data-theme="dark"], [data-ink="light"]) .playerbar.ps-morphing{
-  box-shadow: 0 18px 44px -16px rgba(58, 50, 74, .22);
-}:is([data-theme="dark"], [data-ink="light"]) .set-row {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .account-card {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .entry-card {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .lx-card {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-
-.seg-liquid-face {
-  corner-shape: squircle;
-
-  border: 1px solid var(--lg-line);
-
-  width: 100%;
-  height: 100%;
-  border-radius: 9px;
-  position: relative;
-  overflow: hidden;
-  transform: scale(1);
-  transform-origin: 50% 50%;
-  transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
-
-  background: rgba(255, 255, 255, .08);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .26);
-}
-
-
-:is([data-theme="dark"], [data-ink="light"]) .seg-liquid-face {
-  background: rgba(255, 255, 255, .06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .content .track-row.active{
-  background: rgba(255, 255, 255, .06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
-}.nav-pill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
-
-  will-change: auto;
-  isolation: auto;
-  filter: none;
-  opacity: 1;
-}
-
-.nav-liquid {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  border-radius: inherit;
-
-  will-change: auto;
-  isolation: auto;
-  filter: none;
-  opacity: 1;
-}
-
-
-
-
-
-
-.scenario-card.tone-heart { --tone: 220 12% 70%;
-
-  background: rgba(255, 255, 255, .22);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
-}
-
-.scenario-card.tone-roam { --tone: 220 12% 70%;
-
-  background: rgba(255, 255, 255, .22);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
-}
-
-.scenario-card.tone-radar { --tone: 220 12% 70%;
-
-  background: rgba(255, 255, 255, .22);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
-}
-
-.scenario-card.tone-radio { --tone: 220 12% 70%;
-
-  background: rgba(255, 255, 255, .22);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
-}
-
-.scenario-card.tone-fav { --tone: 220 12% 70%;
-
-  background: rgba(255, 255, 255, .22);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
-}
-
-.scenario-card.tone-hot { --tone: 220 12% 70%;
-
-  background: rgba(255, 255, 255, .22);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-heart {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-roam {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-radar {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-radio {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-fav {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card.tone-hot {
-  background: rgba(22, 20, 30, .28);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
-}
-
-
-:is([data-theme="dark"], [data-ink="light"]) .entry-card:hover {
-  background: rgba(255, 255, 255, .10);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .entry-card:focus-visible {
-  background: rgba(255, 255, 255, .10);
-}
-
-
-.scenario-cover-ph {
-  display: flex; align-items: center; justify-content: center;
-
-  font-size: 22px;
- color: var(--muted);
-
-  background: rgba(255, 255, 255, .06);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
-}
-
-.scenario-cover.fav {
-  background: rgba(255, 255, 255, .06);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
-}
-
-.scenario-cover.hot {
-  background: rgba(255, 255, 255, .06);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
-}
-
-
-
-.entry-cover.fav {
-  background: rgba(255, 255, 255, .06);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
-}
-
-.entry-cover.hot {
-  background: rgba(255, 255, 255, .06);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34);
-}:is([data-theme="dark"], [data-ink="light"]) .scenario-cover {
-  background: rgba(255, 255, 255, .04);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-cover-ph {
-  background: rgba(255, 255, 255, .04);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .entry-cover {
-  background: rgba(255, 255, 255, .04);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
-}
-.stage-cover-ph {
-  display: flex; align-items: center; justify-content: center;
- font-size: 0; color: var(--accent);
-
-  background: rgba(255, 255, 255, .05);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .30);
-}
-
-.stage-cover {
-  width: 66%; aspect-ratio: 1; border-radius: 50%; object-fit: cover;
-  z-index: 2;
-
-  background: rgba(255, 255, 255, .05);
-  border: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .30);
-}
-:is([data-theme="dark"], [data-ink="light"]) .stage-cover-ph {
-  background: rgba(255, 255, 255, .03);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .stage-cover {
-  background: rgba(255, 255, 255, .03);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
-}
-
-
-/* 按 01 包（画心人 / 透明液态玻璃·边缘折射）的 rim 配方给胶囊描边：
-   1px 线 + 左上 1.5px 内嵌高光 + 右下 -1px 内嵌，外投影不加大（悬浮件不要影） */
-.nav-pill-face{
-  corner-shape: squircle;
-
-  border: 1px solid var(--lg-line);
-
-  width: 100%;
-  height: 100%;
-  border-radius: 10px;
-  position: relative;
-  overflow: hidden;
-  filter: brightness(1);
-  transform: scale(1);
-  transform-origin: 50% 50%;
-  transition: transform .17s cubic-bezier(.34, 1.56, .64, 1);
-
-  background: rgba(255, 255, 255, .08);
-
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .44),
-    inset 1.5px 1.5px 1px rgba(255, 255, 255, .40),
-    inset -1px -1px 1px rgba(255, 255, 255, .14);
-}
-:is([data-theme="dark"], [data-ink="light"]) .nav-pill-face{
-  border-color: rgba(255, 255, 255, .22);
-
-  background: rgba(255, 255, 255, .06);
-
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .20),
-    inset 1.5px 1.5px 1px rgba(255, 255, 255, .12),
-    inset -1px -1px 1px rgba(255, 255, 255, .05);
-}
-
-/* 设置页「背景」行：缩略图 + 按钮同排，不做成卡片 */
-.set-wall-ctrl{ display: flex; align-items: center; gap: 8px; }
-.set-wall-thumb{
-  width: 46px; height: 26px; border-radius: 6px;
-  background-size: cover; background-position: center;
-  box-shadow: inset 0 0 0 1px var(--lg-line-soft);
-}
-.set-dim-ctrl{ display: flex; align-items: center; gap: 10px; flex: 0 0 190px; }
-.set-dim-num{
-  font-size: calc(11px * var(--fs, 1)); color: var(--muted);
-  font-variant-numeric: tabular-nums; width: 34px; text-align: right;
-}
-
-.stage-sheet{
-  position: fixed;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  border-radius: 0;
-  background: rgba(var(--surface), .80);
-  /* 整屏磨砂（用户 2026-11-24 明确要求保留）：底下的页面不隐藏，靠这一层 blur 把
-     列表/标题化成柔雾，把"还能认出是字"的对比度压下去，壁纸的色块仍透得上来。
-     定位是**功能层的整屏材质**，所以记为白名单的第 7 项（见 glassSurfaces 旁的口径）；
-     不挂位移折射：那张位移图会把底下的字平移着漏出来，出双影。
-
-     散射密度与扩散半径的取值（2026-11-25 修）：原来 blur(26px) + 70% 白太薄，底下的
-     深色物体（网易云"私人漫游"卡那张深棕专辑封面，正好落在歌词区左侧）透上来是一团
-     灰黑污迹，不像磨砂像脏了。物理上要压掉它只有两条路——加厚（提高白度占比）或加大
-     扩散（把暗区的能量摊到更大面积）。实测污迹核与白的亮度差：26px/0.70 = 54.6，
-     56px/0.80 = 12.7，且 blur 半径从 26 加到 56 的转场帧耗时 p95 都是 14.4ms（GPU 有
-     余量，代价为 0），所以两个都取。saturate 收到 130% 是因为 150% 会把深色封面的
-     残余彩度也放大一圈，反而更像污渍；brightness(105%) 是散射层该有的那点提亮。 */
-  -webkit-backdrop-filter: blur(56px) saturate(130%) brightness(105%);
-  backdrop-filter: blur(56px) saturate(130%) brightness(105%);
-  box-shadow: none;
-  overflow: hidden;
-  pointer-events: auto;
-  /* 首帧由 JS 在 paint 之前写进来；这里先给一个看不见的退化形状 */
-  clip-path: path("M0 0 L2 0 L2 2 L0 2 Z");
-}
-
-/* 鼓起来那块料：就是浮层自己的料 —— 同一块玻璃被挤出去。
-   外面这层只负责盒子与柔边（filter 不能跟在同一个元素上，否则会被 clip 一起切掉）；
-   里面那层才是被液体改道的形状。 */
-.stage-blob{
-  position: fixed;
-  left: 0;
-  top: 0;
-  width: 232px;
-  height: 168px;
-  /* 压在条**下面**：鼓包和条重叠的那块（角上的月牙）由条自己的料盖住，
-     否则叠两层白、条的左端会亮出一块；条之上露出来的那部分才是鼓包 */
-  z-index: 3;
-  pointer-events: none;
-  /* 只柔化"料与条的交界"那个密度台阶。不能给大：4px 时料会糊出描边之外，
-     条那圈边就被埋进白里、读不出形状了 */
-  filter: blur(1.2px);
-  will-change: left, top, width, height;
-}
-.stage-blob-body{
-  position: absolute;
-  inset: 0;
-  /* 料不能是一块平白（条内实测 ≈ 壁纸 +2，平白就成了一块纸片）。
-     给它一点"上亮下沉"的透光梯度：顶上那道是玻璃的高光，靠它立起体积。 */
-  /* 注意：`rgb(255, 255, 255 / .5)` 这种**逗号 + 斜杠**混写在这个 Chromium 里是
-     非法值，整条声明会被丢掉（背景一直是 none —— 这就是鼓包一直"没有料、
-     只剩一圈描边"的真因）。必须用 rgba() 的老写法。 */
-  background-image: linear-gradient(
-    to bottom,
-    rgba(var(--surface), var(--b1, .3)) 0%,
-    rgba(var(--surface), var(--b2, .1)) 46%,
-    rgba(var(--surface), var(--b3, 0)) 100%
-  );
-  /* 梯度锚在口袋自己的身上（JS 每帧给 --bt / --bh）：顶上那道高光落在口袋顶边 */
-  background-size: 100% var(--bh, 100%);
-  background-position: 0 var(--bt, 0);
-  background-repeat: no-repeat;
-  will-change: clip-path;
-}
-
-/* 影：鼓包与种子各一只；浅色壁纸上"浮起来"全靠这一层 */
-.stage-shadow{
-  position: fixed;
-  left: 0;
-  top: 0;
-  /* svg 是替换元素：只写 inset:0 拉不满，会退回默认 300×150、把内容全裁掉 */
-  width: 100%;
-  height: 100%;
-  z-index: 1;
-  pointer-events: none;
-}
-/* 影要先"落下去"才有影：不位移的话它整条压在形状底下、等于没画。
-   鼓包不落影（它和播放条是同一块料），所以只有面板这一块实的。 */
-.stage-shadow .sh-sheet{
-  fill: rgba(30, 22, 52, .40);
-  stroke: none;
-  filter: blur(13px);
-  transform: translate(0, 12px);
-}
-:is([data-theme="dark"], [data-ink="light"]) .stage-shadow path{ fill: rgba(0, 0, 0, .55); }
-
-/* 条的轮廓用 SVG 描边：一条路径同时管形状和边线，
-   鼓起来的地方边线跟着鼓起来，断开处条自己平滑收口。
-   drop-shadow 那一层是"亮边 + 暗沿"：浅色壁纸上白色高光读不出来，
-   加一道 1px 的暗沿才有厚度。 */
-.stage-bar-rim{
-  position: fixed;
-  left: 0;
-  top: 0;
-  /* 同上：svg 必须显式给宽高，否则退成 300×150、条在 y=660 根本进不了视口 */
-  width: 100%;
-  height: 100%;
-  z-index: 6;
-  pointer-events: none;
-}
-.stage-bar-rim path{
-  fill: none;
-  stroke: rgba(255, 255, 255, .40);
-  stroke-width: 1;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  filter: drop-shadow(0 1px 0 rgba(28, 20, 44, .22));
-}
-:is([data-theme="dark"], [data-ink="light"]) .stage-bar-rim path{ stroke: rgba(255, 255, 255, .16); }
-/* 鼓出来那段：**不加硬描边**。参考片里那圈边是软/发亮的，玻璃的形靠"上亮下沉"
-   的料和底下的柔影立住；这里只留一丝极淡的暗，帮它在同一色域的壁纸上有个界 */
-.stage-bar-rim .stage-arch-rim{
-  stroke: rgba(72, 58, 96, .14);
-  stroke-width: 2;
-  filter: blur(1.1px) drop-shadow(0 1px 1px rgba(28, 20, 44, .10));
-}
-/* 种子自己的那圈边更亮一点：它是"玻璃水珠"唯一的厚度线索 */
-.stage-bar-rim .stage-drop-rim{ stroke: rgba(72, 58, 96, .22); }
-:is([data-theme="dark"], [data-ink="light"]) .stage-bar-rim .stage-arch-rim{ stroke: rgba(255, 255, 255, .34); }
-:is([data-theme="dark"], [data-ink="light"]) .stage-bar-rim .stage-drop-rim{ stroke: rgba(255, 255, 255, .34); }
-
-/* 条自己那圈 inset 描边在转场期间让位给 SVG 那条路径：
-   只在鼓起的那一段消失不行（那样两头接不上），整圈交给同一条路径画，
-   所以"边"从开始到断颈始终是一笔连续的线。外投影照留。 */
-.app:has(> .stage-sheet) > .playerbar{
-  box-shadow: 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
-}
-:is([data-theme="dark"], [data-ink="light"]) .app:has(> .stage-sheet) > .playerbar{
-  box-shadow: 0 18px 44px -16px rgba(58, 50, 74, .22);
-}
-
-/* 浮层要压在侧栏与内容之上，但播放条仍是唯一控制面，得留在最上层 */
-.app > .playerbar{ z-index: 4; }
-/* 浮层打开时底下那三块**不隐藏**：让浮层自己长上去把页面盖住（这才是"覆盖"）。
-   前提是浮层长到整屏时得足够实（`fillOf` 的 0.94），否则 0.86 会让底下的字
-   透出 14%，成双影。所以这里什么都不做，靠料盖。 */
-
-/* 全屏后要给顶部标题栏与底部悬浮播放条让位，否则歌词压到它们下面 */
-.stage-sheet .stage{ padding: 56px 56px 112px; }
-.stage-sheet .stage-inner{ position: relative; z-index: 1; max-width: 1000px; }
-.stage-sheet .stage-disc{ cursor: pointer; }
-.stage-sheet .stage-back{ letter-spacing: .5px; margin-bottom: 6px; }
-.stage-sheet .stage-back svg{ transform: none; }
-
-
-.stage-sheet .stage-lyrics::-webkit-scrollbar{ width: 0; }
-
-/* 内容要铺到窗口最底边：body 原来留了 10px 底衬，播放条又离底 18px，
-   两段叠起来就成了"最底部一条什么都没有"。列表现在直接落到窗口底，
-   播放条只留 12px 悬浮。 */
-.body{ flex: 1; display: flex; min-height: 0;
- padding: var(--s3) var(--s3) 92px;
- position: relative; z-index: 2;
- padding-top: 16px;
- gap: 0; column-gap: 0;
- padding-bottom: 0;
-}
-/* ------------------------------------------------------- 崩溃兜底屏
-   以前任何一处渲染抛错都是整窗白屏、连标题栏都没了，只能手动关窗重开。
-   ErrorBoundary 接住之后给一屏可读的说明 + 两个出口（重载 / 只重试这次渲染）。 */
-.crash-screen{
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-crash, 9999);
-  display: grid;
-  place-items: center;
-  padding: 32px;
-  background: var(--panel-fallback, rgba(244, 243, 247, .94));
-  color: var(--text);
-  font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
-}
-:is([data-theme="dark"], [data-ink="light"]) .crash-screen{ background: rgba(24, 25, 36, .94); }
-.crash-box{
-  width: min(520px, 100%);
-  padding: 28px 30px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, .06);
-  box-shadow: 0 20px 48px -20px rgba(58, 50, 74, .20);
-}
-:is([data-theme="dark"], [data-ink="light"]) .crash-box{ background: rgba(255, 255, 255, .04); }
-.crash-title{ margin: 0 0 8px; font-size: 17px; font-weight: 600; letter-spacing: .2px; }
-.crash-msg{
-  margin: 0 0 18px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, .06);
-  color: var(--muted);
-  font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
-  word-break: break-word;
-  max-height: 120px;
-  overflow: auto;
-}
-:is([data-theme="dark"], [data-ink="light"]) .crash-msg{ background: rgba(255, 255, 255, .07); }
-.crash-actions{ display: flex; gap: 10px; flex-wrap: wrap; }
-.crash-btn{
-  height: 32px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 13px;
-  cursor: pointer;
-}
-:is([data-theme="dark"], [data-ink="light"]) .crash-btn{ color: #1a1a22; }
-.crash-btn.ghost{ background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
-.crash-hint{ margin: 14px 0 0; color: var(--muted); font-size: 12px; }
-
-/* ---------------------------------------------- 增强对比度（系统辅助功能）
-   默认态保留 iOS 的次级层级：分节标题、进度时间、校准数值都比正文安静一档。
-   系统开启「增强对比度」时，把这批次级文字推到 ≥4.5:1，层级让位于可读性。 */
-@media (prefers-contrast: more) {
-  .side-nav .nav-group-label{ color: rgba(38, 32, 50, .92); }
-  .playerbar .bar-progress .time,
-  .playerbar .bar-calib,
-  .playerbar .bar-calib button{ color: rgba(38, 32, 50, .96); }
-  .playerbar .bar-icon-btn,
-  .playerbar .bar-volume button{ color: rgba(38, 32, 50, .9); }
-  .playerbar .bar-artist{ color: rgba(38, 32, 50, .9); }
-  /* 深色主题下上面这批"压暗"值会把字压到看不清，改成推亮 */
-  :is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-group-label{ color: rgba(236, 232, 250, .95); }
-  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-progress .time,
-  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib,
-  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-calib button{ color: rgba(240, 236, 255, .95); }
-  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-icon-btn,
-  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume button{ color: rgba(236, 232, 250, .92); }
-  :is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-artist{ color: rgba(236, 232, 250, .92); }
-}html[data-transparency="solid"] .side-nav {
-  background: #f1eef7 !important;
-  border-color: rgba(118, 110, 138, .26) !important;
-  box-shadow: 0 2px 12px rgba(50, 40, 70, .12) !important;
-}
-
-html[data-transparency="solid"] .playerbar {
-  background: #f1eef7 !important;
-  border-color: rgba(118, 110, 138, .26) !important;
-  box-shadow: 0 2px 12px rgba(50, 40, 70, .12) !important;
-}
-
-html[data-transparency="solid"] .ctx-menu {
-  background: #f1eef7 !important;
-  border-color: rgba(118, 110, 138, .26) !important;
-  box-shadow: 0 2px 12px rgba(50, 40, 70, .12) !important;
-}
-
-html[data-transparency="solid"] .player-settings-pop {
-  background: #f1eef7 !important;
-  border-color: rgba(118, 110, 138, .26) !important;
-  box-shadow: 0 2px 12px rgba(50, 40, 70, .12) !important;
-}
-
-html[data-transparency="solid"] .login-modal {
-  background: #f1eef7 !important;
-  border-color: rgba(118, 110, 138, .26) !important;
-  box-shadow: 0 2px 12px rgba(50, 40, 70, .12) !important;
-}
-
-html[data-transparency="solid"] .seg-liquid-face {
-  background: #f1eef7 !important;
-  border-color: rgba(118, 110, 138, .26) !important;
-  box-shadow: 0 2px 12px rgba(50, 40, 70, .12) !important;
-}
-
-html[data-transparency="solid"] .nav-pill-face {
-  background: #f1eef7 !important;
-  border-color: rgba(118, 110, 138, .26) !important;
-  box-shadow: 0 2px 12px rgba(50, 40, 70, .12) !important;
-}
-
-html[data-transparency="solid"] .pl-chip {
-  background: #f1eef7 !important;
-  border-color: rgba(118, 110, 138, .26) !important;
-  box-shadow: 0 2px 12px rgba(50, 40, 70, .12) !important;
-}
-html[data-transparency="solid"][data-theme="dark"] .side-nav {
-  background: #1b1d29 !important;
-  border-color: rgba(255, 255, 255, .14) !important;
-  box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
-}
-
-html[data-transparency="solid"][data-theme="dark"] .playerbar {
-  background: #1b1d29 !important;
-  border-color: rgba(255, 255, 255, .14) !important;
-  box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
-}
-
-html[data-transparency="solid"][data-theme="dark"] .ctx-menu {
-  background: #1b1d29 !important;
-  border-color: rgba(255, 255, 255, .14) !important;
-  box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
-}
-
-html[data-transparency="solid"][data-theme="dark"] .player-settings-pop {
-  background: #1b1d29 !important;
-  border-color: rgba(255, 255, 255, .14) !important;
-  box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
-}
-
-html[data-transparency="solid"][data-theme="dark"] .login-modal {
-  background: #1b1d29 !important;
-  border-color: rgba(255, 255, 255, .14) !important;
-  box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
-}
-
-html[data-transparency="solid"][data-theme="dark"] .seg-liquid-face {
-  background: #1b1d29 !important;
-  border-color: rgba(255, 255, 255, .14) !important;
-  box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
-}
-
-html[data-transparency="solid"][data-theme="dark"] .nav-pill-face {
-  background: #1b1d29 !important;
-  border-color: rgba(255, 255, 255, .14) !important;
-  box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
-}
-
-html[data-transparency="solid"][data-theme="dark"] .pl-chip {
-  background: #1b1d29 !important;
-  border-color: rgba(255, 255, 255, .14) !important;
-  box-shadow: 0 3px 12px -6px rgba(58, 50, 74, .18) !important;
-}
-html[data-transparency="solid"] .nav-pill{ box-shadow: none !important; }
-
-/* 键盘焦点补漏：顶部全局搜索的 input 自带 outline:none，播放条音量按钮同样没有环。
-   环画在容器/按钮上，与侧栏搜索框的焦点样式保持一致。只在键盘导航时出现。 */
-.global-search:has(input:focus-visible){
-  outline: 2px solid rgba(110, 98, 168, .92);
-  outline-offset: 2px;
-  border-radius: 12px;
-}
-.playerbar .bar-volume button:focus-visible{
-  outline: 2px solid rgba(110, 98, 168, .92);
-  outline-offset: 2px;
-  border-radius: 8px;
-}:is([data-theme="dark"], [data-ink="light"]) .global-search:has(input:focus-visible) {
-  outline-color: rgba(196, 188, 255, .95);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .playerbar .bar-volume button:focus-visible {
-  outline-color: rgba(196, 188, 255, .95);
-}
-
-/* 滑块（进度、音量）原本 outline:none，键盘聚焦时补环，强度与 hover 一致 */
-input[type="range"]:focus-visible{
-  outline: 2px solid rgba(110, 98, 168, .92);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-:is([data-theme="dark"], [data-ink="light"]) input[type="range"]:focus-visible{
-  outline-color: rgba(196, 188, 255, .95);
-}
-
-.scenario-card[class*="tone-"] {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: rgba(255, 255, 255, .92);
-  border: 1px solid rgba(255, 255, 255, .5);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 2px 10px rgba(60, 50, 80, .08);
-}
-
-.scenario-card[class*="tone-"]:hover {
-  background: rgba(255, 255, 255, .97);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .68), 0 4px 14px rgba(60, 50, 80, .11);
-}:is([data-theme="dark"], [data-ink="light"]) .scenario-card {
-  background: rgba(26, 24, 36, .62);
-  border-color: rgba(255, 255, 255, .14);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 2px 10px -4px rgba(58, 50, 74, .16);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card[class*="tone-"] {
-  background: rgba(26, 24, 36, .62);
-  border-color: rgba(255, 255, 255, .14);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 2px 10px -4px rgba(58, 50, 74, .16);
-}
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card:hover {
-  background: rgba(40, 37, 54, .72);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), 0 4px 14px -6px rgba(58, 50, 74, .20);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card:focus-visible {
-  background: rgba(40, 37, 54, .72);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), 0 4px 14px -6px rgba(58, 50, 74, .20);
-}
-
-:is([data-theme="dark"], [data-ink="light"]) .scenario-card[class*="tone-"]:hover {
-  background: rgba(40, 37, 54, .72);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), 0 4px 14px -6px rgba(58, 50, 74, .20);
-}
-
-.entry-open{
-  position: absolute;
-
-  font-size: var(--t-cap);
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-
-  right: 8px;
-  bottom: 8px;
-  height: 22px;
-  padding: 0 9px;
-  border: none;
-  border-radius: 999px;
-  color: rgba(42, 36, 56, .86);
-  box-shadow: 0 2px 8px rgba(50, 40, 70, .14);
-  font-weight: 500;
-
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: rgba(255, 255, 255, .94);
-}
-
-/* 角标靠底色浓度而不是模糊去压封面图，白字对比随之提上来 */
-.entry-badge{
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-
-  position: absolute; left: 8px; top: 8px;
-  padding: 3px 9px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; color: #fff; line-height: 1.2; border: 1px solid rgba(var(--surface),.4); box-shadow: 0 1px 5px rgba(0,0,0,.25);
-  letter-spacing: .5px;
- border-radius: var(--r-pill);
- background: rgba(0, 0, 0, .58);
-}
-/* 标题栏：42px 高的窄条上 22px 模糊看不出折射，只是把顶部壁纸糊成一团，
-   既不是液态玻璃也不是内容层标准材质。这里退成薄着色面，壁纸透过来但保持清晰。 */
-.titlebar{ flex-shrink: 0;
-  display: flex; align-items: center;
-  padding-left: 16px;
-  -webkit-app-region: drag;
-
-  height: 42px;
-  border-bottom: 1px solid rgba(var(--surface), .28);
- position: relative; z-index: 3;
-
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: rgba(255, 255, 255, .62);
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .5);
-}
-:is([data-theme="dark"], [data-ink="light"]) .titlebar{
-  background: rgba(18, 16, 26, .58);
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .08);
-}
-
-/* ==== 动效：菜单从触发点长出来（WWDC25-219 / Morph from source）
-   原来右键菜单是"同一帧凭空出现"，没有来处，空间关系是断的。
-   容器是 position:fixed + 内联 left/top，transform 是空的，正好用来做就地展开：
-   transform-origin 压在左上（指针处），0.96 → 1 的短程放大 + 淡入，260ms 减速停住。
-   只有进场。退场交给关闭时直接卸载——菜单不需要"收回去"的过程，
-   因为用户点完就换了焦点，硬收尾反而拖慢。 */
-@keyframes ios-menu-in{
-  from{ opacity: 0; transform: scale(.96) translateY(-2px); }
-  to{ opacity: 1; transform: scale(1) translateY(0); }
-}
-.ctx-menu{
-  corner-shape: squircle;
- position: fixed; z-index: var(--z-ctx-menu, 901);
-
-  -webkit-backdrop-filter: var(--g2-blur);
-  backdrop-filter: var(--g2-blur);
-  border: 1px solid var(--g-stroke);
-  border-radius: var(--r-md);
-  padding: 6px;
- min-width: 186px;
-
-  background-color: transparent;
-  background-image: none;
-  border-color: transparent;
-  box-shadow:
-    inset 0 0 0 1px var(--lg-line),
-    0 1px 2px rgba(44, 30, 70, .10),
-    0 6px 16px -10px rgba(44, 30, 70, .18);
- background: rgba(255, 255, 255, .84);
-
-  transform-origin: 6px 4px;
-  animation: ios-menu-in var(--ios-dur-control) var(--ios-ease-out) both;
-}
-@media (prefers-reduced-motion: reduce){
-  .ctx-menu{ animation: none; }
-}
-
-/* ==== 动效：弹窗的进场（WWDC25-219 / Materialize + Morph）
-   登录 / 歌单 / 快捷键这几个弹层原来也是"瞬间贴上来"。它们由 .modal-mask 的 flex 居中，
-   自身没有 transform，可以安全地做就地凝聚：0.94 → 1 的短程放大 + 淡入，340ms 收住。
-   只用进场；关闭时直接卸载（点关闭后用户已经转移注意力，不需要"缩回去"的尾巴）。 */
-@keyframes ios-sheet-in{
-  from{ opacity: 0; transform: scale(.94); }
-  to{ opacity: 1; transform: scale(1); }
-}
-.login-modal{
-  background: rgba(255, 255, 255, .26);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .70),
-    inset 0 1px 0 rgba(255, 255, 255, .88),
-    0 1px 2px rgba(44, 30, 70, .10),
-    0 6px 16px -10px rgba(44, 30, 70, .18);
-
-  width: 300px;
-
-  -webkit-backdrop-filter: var(--g2-blur);
-  backdrop-filter: var(--g2-blur);
-  border: 1px solid var(--g-stroke);
-  border-radius: var(--r-md);
-  padding: var(--s5);
-
-  background-color: transparent;
-  background-image: none;
-  border-color: transparent;
-
-  animation: ios-sheet-in var(--ios-dur-sheet) var(--ios-ease-out) both;
-}
-@media (prefers-reduced-motion: reduce){
-  .login-modal{ animation: none; }
-}
-
-/* 快捷键说明从 7 条变 13 条：矮窗口下不能让整块冲出视口。
-   标题与脚注固定在两端，中间自己滚；列表必须能给 flex 一个可收缩的下限，
-   否则内容会把脚注顶出面板（之前就是脚注压在外面）。 */
-.shortcuts-modal{ width: 360px;
-
-  display: flex;
-  flex-direction: column;
-  max-height: min(86vh, 740px);
-}
-.shortcuts-list{ display: flex; flex-direction: column; gap: 2px;
-
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(120, 110, 160, .34) transparent;
-}
-.shortcuts-list::-webkit-scrollbar{ width: 6px; }
-.shortcuts-list::-webkit-scrollbar-thumb{
-  background: rgba(120, 110, 160, .34);
-  border-radius: 6px;
-}
-.shortcuts-list::-webkit-scrollbar-track{ background: transparent; }
-.shortcuts-foot{ margin: 14px 0 0; font-size: calc(10.5px * var(--fs, 1)); line-height: 1.6;
-
-  flex: 0 0 auto;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(58, 50, 74, .12);
-  color: rgba(58, 50, 74, .78);
-}
-:is([data-theme="dark"], [data-ink="light"]) .shortcuts-foot{
-  border-top-color: rgba(255, 255, 255, .14);
-  color: rgba(255, 255, 255, .68);
-}
-
-/* ===== 批 6：跨列表拖拽落点 ===== */
-/* 侧栏只开放「播放队列」一处：任意列表的行拖上来即入队。
-   悬停时整行亮起并加一圈内描边；不做位移，因为导航胶囊正在按指针位置重排，
-   再叠一个位移，看的人会分不清是胶囊在动还是落点在动。 */
-.side-nav .nav-item.drop-on{
-  background: rgba(255, 255, 255, .92);
-  box-shadow: inset 0 0 0 1.5px rgba(120, 110, 200, .55), 0 8px 22px -12px rgba(80, 64, 170, .45);
-  color: #3d3663;
-}
-.side-nav .nav-item.drop-on .nav-icon{ opacity: 1; }
-:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-item.drop-on{
-  background: rgba(72, 66, 110, .74);
-  box-shadow: inset 0 0 0 1.5px rgba(170, 158, 255, .6), 0 10px 26px -14px rgba(58, 50, 74, .24);
-  color: #ece8ff;
-}
-/* 实色（降低透明度）模式下同步换成不透明面，避免这一行在三面齐全的侧栏里显得"漏了一格" */
-html[data-transparency="solid"] .side-nav .nav-item.drop-on{ background: #f1eef7; }
-html[data-transparency="solid"]:is([data-theme="dark"], [data-ink="light"]) .side-nav .nav-item.drop-on{ background: #262a3a; }
-
-/* ===== 控件族重绘（2026-11-24）：开关 =====
-   轨道 51×31；拇指 29 —— 比 iOS 的 27 略大、上下沿各凸出 1px，
-   视频里那颗玻璃球就是撑在轨道外面的，压在里面就退化成"圆点"。
-   动效不在这里做：由 Switch.jsx 的真弹簧驱动（位移 ζ0.6 / 形变 ζ0.7，两轴不同步收口），
-   这里只管长相。静止时拇指内有一层 9s 自转的极淡流光 —— 玻璃停住也不该是一张贴图。 */
-.switch{
-  position: relative;
-  flex: 0 0 auto;
-  width: 51px;
-  height: 31px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(120, 116, 134, .26);
-  box-shadow: inset 0 0 0 .5px rgba(58, 50, 74, .12);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--ios-dur-control) var(--ios-ease-out);
-}
-.switch:hover{ background: rgba(120, 116, 134, .32); }
-.switch:active{ background: rgba(120, 116, 134, .38); }
-.switch.is-on{ background: #34c759; box-shadow: inset 0 0 0 .5px rgba(0, 90, 30, .22); }
-.switch.is-on:hover{ background: #31bd53; }
-.switch:disabled{ opacity: .45; cursor: default; }
-/* 融合（V5「糖浆里的球」）落在球这一侧，不落在轨道：
-   51×31 的轨、29 的球，球按下会长到 32.6×30.2 —— 它本来就把轨道撑满了，
-   在轨道上"顶起一圈"根本没有空间（实测辉光环半径 13.1 < 球视觉半径 16.3，全被球盖住）。
-   所以做的是边界本身：把 0.5px 的白硬边换成柔光外晕，球与轨道的交界由一条线
-   "化开"成材质过渡 —— 这才是这个尺寸下能看见、且不撒谎的融合。 */
-.switch-knob.is-glass{
-  background: rgba(255, 255, 255, .52);
-  backdrop-filter: blur(2px) saturate(1.4);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .95),
-    inset 0 -3px 8px rgba(80, 60, 120, .10),
-    0 1px 3px rgba(58, 50, 74, .10),
-    0 0 4px 0 rgba(255, 255, 255, .42);
-}
-
-.switch-knob{
-  z-index: 1;
-  position: absolute;
-  left: 2px;
-  top: 1px;
-  width: 29px;
-  height: 29px;
-  border-radius: 50%;
-  overflow: hidden;
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 1), rgba(246, 244, 250, .97));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .9),
-    0 1px 3px rgba(58, 50, 74, .10),
-    0 0 0 .5px rgba(0, 0, 0, .05);
-}
-/* 流光层：conic 扫过球面，9 秒一圈。只占球内，不参与布局。 */
-.switch-knob::after{
-  content: '';
-  position: absolute;
-  inset: -40%;
-  background: conic-gradient(from 0deg,
-    rgba(255, 255, 255, 0) 0deg,
-    rgba(255, 255, 255, .55) 36deg,
-    rgba(255, 255, 255, 0) 96deg,
-    rgba(255, 255, 255, 0) 360deg);
-  opacity: 0;
-  transition: opacity .2s ease;
-  animation: knob-sheen 9s linear infinite;
-}
-.switch.is-on .switch-knob::after{ opacity: .5; }
-/* 按住：拇指变半透明玻璃珠（能看见底下的轨色），不是染色实心球 */
-.switch-knob.is-glass::after{ opacity: .9; }
-@keyframes knob-sheen{ to{ transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce){
-  .switch-knob::after{ animation: none; }
-}
-
-/* ===== 控件族重绘：设置页的"值 + 箭头"行 =====
-   iOS 设置里，需要一直看见当前值、且按下去会进子页的行，行尾是「值 + ›」而不是一颗按钮。
-   判据：看行尾就知道按下去会怎样。整行可点，命中区天然 ≥44。 */
-.set-row.is-link{
-  cursor: pointer;
-  border-radius: 10px;
-  transition: background-color var(--ios-dur-hover) var(--ios-ease-out);
-}
-.set-row.is-link:hover{ background: rgba(120, 116, 134, .07); }
-.set-row.is-link:active{ background: rgba(120, 116, 134, .12); }
-.set-row.is-link:focus-visible{
-  outline: 2px solid rgba(58, 50, 74, .55);
-  outline-offset: 2px;
-}
-.set-link-tail{
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: calc(12px * var(--fs, 1));
-}
-.set-link-tail .set-link-value{ color: var(--muted); }
-.set-chevron{
-  width: 7px;
-  height: 12px;
-  flex: 0 0 auto;
-  color: rgba(58, 50, 74, .38);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .set-chevron{ color: rgba(255, 255, 255, .42); }
-
-/* ==================== 滑杆 LiquidSlider ====================
-   轨道、填充、拇指全部自绘。原因不是"好看"，是伪元素 thumb 吃不到
-   backdrop-filter，按住时想变成"1.5× 的透镜"只能自绘。 */
-.lq-slider{
-  position: relative;
-  flex: 1 1 auto;
-  min-width: 44px;
-  height: 18px;
-  cursor: pointer;
-  touch-action: none;
-  --lq-h: 4px;
-}
-.lq-slider .lq-rail{
-  position: absolute; left: 0; right: 0; top: 50%;
-  height: var(--lq-h);
-  margin-top: calc(var(--lq-h) / -2);
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(120, 110, 140, .30), rgba(120, 110, 140, .20));
-  /* 凹槽而不是一条平线：上沿压暗、下沿提亮，手指还没碰就知道能拖 */
-  box-shadow: inset 0 1px 1px rgba(58, 50, 74, .16), inset 0 -1px 0 rgba(255, 255, 255, .55);
-}
-.lq-slider .lq-fill{
-  position: absolute; left: 0; top: 50%;
-  height: var(--lq-h);
-  margin-top: calc(var(--lq-h) / -2);
-  width: 0;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent-2), var(--accent));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(255, 255, 255, .16);
-  pointer-events: none;
-}
-.lq-slider .lq-knob{
-  position: absolute; left: 0; top: 50%;
-  width: 12px; height: 12px; margin-top: -6px;
-  border-radius: 50%;
-  background: linear-gradient(160deg, #ffffff, rgba(255, 255, 255, .88));
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, .72),
-    0 1px 4px rgba(58, 50, 74, .30);
-  transform-origin: 50% 50%;
-  will-change: transform;
-  pointer-events: none;
-}
-/* 按住 = 透镜。1.5× 由 JS 弹簧给（k300 / ζ0.5，过冲 16.3%），
-   玻璃化交给 backdrop-filter；采样面积 18px，是局部透镜，不是整块玻璃。 */
-/* 融合：珠与轨道的交界不用"1.5px 白硬环 + 9px 落影"隔着（那读起来是两颗独立的东西），
-   换成 3px 的柔光贴边 + 5px 浅落影 —— 珠陷进轨道里，边界化开。 */
-.lq-slider.is-pressed .lq-knob{
-  background: rgba(255, 255, 255, .40);
-  -webkit-backdrop-filter: blur(2px) saturate(1.35) brightness(1.05);
-  backdrop-filter: blur(2px) saturate(1.35) brightness(1.05);
-  box-shadow:
-    0 0 3px .5px rgba(255, 255, 255, .70),
-    0 1px 5px rgba(58, 50, 74, .22),
-    inset 0 1px 0 rgba(255, 255, 255, .95),
-    inset 0 -1px 0 rgba(255, 255, 255, .40);
-}
-.lq-slider.is-pressed .lq-rail{
-  background: linear-gradient(180deg, rgba(120, 110, 140, .34), rgba(120, 110, 140, .22));
-}
-/* 不可用（如时长未知的进度条）：只降视觉权重，不隐藏——位置仍要能读 */
-.lq-slider.is-disabled{ cursor: default; }
-.lq-slider.is-disabled .lq-knob{ opacity: .42; }
-.lq-slider.is-disabled .lq-fill{ opacity: .5; }
-.lq-slider:has(.lq-input:focus-visible) .lq-rail{
-  box-shadow: 0 0 0 2.5px rgba(58, 50, 74, .22), inset 0 1px 1px rgba(58, 50, 74, .16);
-}
-/* 交互层：透明、不抢指针，只负责 Tab 聚焦与方向键 */
-.lq-slider .lq-input{
-  position: absolute; inset: 0;
-  width: 100%; height: 100%; margin: 0;
-  opacity: 0; pointer-events: none;
-  -webkit-appearance: none; appearance: none;
-  background: none;
-}
-html:is([data-theme="dark"], [data-ink="light"]) .lq-slider .lq-rail{
-  background: linear-gradient(180deg, rgba(255, 255, 255, .20), rgba(255, 255, 255, .12));
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, .38), inset 0 -1px 0 rgba(255, 255, 255, .14);
-}
-html:is([data-theme="dark"], [data-ink="light"]) .lq-slider .lq-knob{
-  background: linear-gradient(160deg, #f6f6fb, rgba(226, 226, 236, .92));
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, .45), 0 1px 5px rgba(58, 50, 74, .16);
-}
-/* 播放条：进度条滑块吃掉原本 input 的 flex 位，音量条沿用旧宽度上限 */
-.playerbar .bar-progress .lq-slider{ flex: 1 1 auto; }
-.playerbar .bar-volume .lq-slider{ max-width: 100px; flex: 1 1 100px; }
-.playerbar .bar-progress.no-duration .lq-slider{ cursor: default; }
-
-/* 按下的元素一律掐掉 transform 过渡。
-   styles.css 里 `.controls button{transition: color, transform}` 特异性压过单个类，
-   而 transform 每帧由弹簧写一次，若还挂着 CSS 过渡，等于给弹簧再套一层平滑 —— 手感会"发泥"。
-   所以这里用重复类名把特异性抬到 0,2,0，并且本文件最后加载。 */
-.is-press-fx.is-press-fx{
-  transition-property: background-color, color, border-color, box-shadow, opacity;
-  will-change: transform;
-}.entry-card.is-down { filter: brightness(.975); }
-
-.scenario-card.is-down { filter: brightness(.975); }
-
-.track-row.is-down { filter: brightness(.975); }
-
-.bar-info.is-down { filter: brightness(.975); }
-
-
-/* 右侧工具组的内容比它的列宽宽出 25px（播放模式键落在 706，而容器从 731 起），
-   溢出的那一段正好压在 .bar-center（z-index:1，透明）底下 —— 打点落到 center，键点不动。
-   把工具组提到 center 之上即可；布局一个像素都不用改。 */
-.playerbar .bar-tools{ display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0;
- position: relative; z-index: 2;
-}
-
-/* ============ 封面页 / 播放设置的"落位" ============
-   面板本体由 liquidStage / psMorph 逐帧长出来（贴条沿鼓包 → 抽丝 → 断 → 原地长大），
-   内容不能一开屏就整块摆在那儿 —— 那会出现"面板还很小，字已经全在"的错位感。
-   所以内容按层落位：先标题、再副题、最后歌词，每条 8–10px 的下压 + 淡入。
-   delay 落在面板长到 30% 之后，被 clip 裁掉的那段时间正好是它们还没登场的时间。 */
-@keyframes ui-item-drop{
-  from{ opacity: 0; transform: translate3d(0, 10px, 0); }
-  to{ opacity: 1; transform: none; }
-}
-.stage-sheet .stage-badges{ animation: ui-item-drop .42s cubic-bezier(.2, .7, .3, 1) .10s both; }
-.stage-sheet .stage-title{ animation: ui-item-drop .42s cubic-bezier(.2, .7, .3, 1) .17s both; }
-.stage-sheet .stage-artist{ animation: ui-item-drop .42s cubic-bezier(.2, .7, .3, 1) .23s both; }
-.stage-sheet .stage-lyric-head{ animation: ui-item-drop .42s cubic-bezier(.2, .7, .3, 1) .29s both; }
-.stage-sheet .stage-lyrics{ animation: ui-item-drop .46s cubic-bezier(.2, .7, .3, 1) .35s both; }
-
-.player-settings-pop .ps-inner > :nth-child(1){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .14s both; }
-.player-settings-pop .ps-inner > :nth-child(2){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .19s both; }
-.player-settings-pop .ps-inner > :nth-child(3){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .24s both; }
-.player-settings-pop .ps-inner > :nth-child(4){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .29s both; }
-.player-settings-pop .ps-inner > :nth-child(5){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .34s both; }
-.player-settings-pop .ps-inner > :nth-child(6){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .39s both; }
-.player-settings-pop .ps-inner > :nth-child(7){ animation: ui-item-drop .36s cubic-bezier(.2, .7, .3, 1) .44s both; }
-
-@media (prefers-reduced-motion: reduce){
-  .stage-sheet .stage-badges,
-  .stage-sheet .stage-title,
-  .stage-sheet .stage-artist,
-  .stage-sheet .stage-lyric-head,
-  .stage-sheet .stage-lyrics,
-  .player-settings-pop .ps-inner > *{ animation: none; }
-}
-
-
-/* ---------------------------------------------- 半径口径微调（2026-11-25）
-   实测（_probe/audit-radius.mjs）：.player-settings-pop 是 909×587，r=14px，
-   r/min = 0.02 —— 那么大一块玻璃四条边几乎是直角，而且 squircle 的连续曲率
-   只有 14px 的活动范围，在 909px 的边上等于没生效。
-   按 iOS 大 sheet 的比例（r/min ≈ 0.044）提到 26px；侧栏 212×527 从 14 → 18。
-   写在这里而不是改 --r-md：那个变量还被胶囊一类的小件复用，改它会连带一片。
-   glassSurface 的位移场按"相对半径"生成，半径一变自动重建，不用手动清缓存。 */
-.player-settings-pop{
-  corner-shape: squircle;
- position: fixed; z-index: var(--z-popover, 905); top: 50%; left: 50%; transform: translate(-50%, -50%);
-  width: 380px; max-width: calc(100vw - 40px);
-
-  -webkit-backdrop-filter: var(--g2-blur);
-  backdrop-filter: var(--g2-blur);
-  border: 1px solid var(--g-stroke);
- padding: var(--s4);
-
-  background-color: transparent;
-  background-image: none;
-  border-color: transparent;
-
-  background: rgba(var(--surface), var(--ps-fill, .84));
-  box-shadow:
-    inset 0 0 0 1px rgba(var(--surface), var(--ps-line, .8)),
-    0 1px 2px rgba(44, 30, 70, calc(.10 * var(--ps-sh, 1))),
-    0 6px 16px -10px rgba(44, 30, 70, calc(.18 * var(--ps-sh, 1)));
- border-radius: 26px;
+  .side-nav .nav-search {
+    position: static;
+    left: auto;
+    transform: none;
+    width: 100%;
+    height: 32px;
+    margin: calc(var(--s-half) * var(--ui-scale)) 0 calc(var(--s-2) * var(--ui-scale));
+    padding: 0 calc(var(--s-1) * var(--ui-scale)) 0 calc(var(--s-2-5) * var(--ui-scale));
+    gap: calc(var(--s-1-75) * var(--ui-scale));
+
+    background: rgba(70, 62, 92, 0.13);
+    border-color: rgba(255, 255, 255, 0.62);
+    box-shadow:
+      inset 0 2px 5px rgba(60, 50, 84, 0.1),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+  .side-nav .nav-search .gs-icon {
+    stroke: #6a6a7a;
+  }
+  /* 左端已经有一枚放大镜，回车即可提交；右侧那枚提交键在侧栏里是重复的第二个放大镜，隐藏 */
+  .side-nav .nav-search .gs-submit {
+    display: none;
+  }
+  .side-nav .nav-search input::placeholder {
+    color: rgba(58, 50, 74, 0.58);
+  }
+  html:is([data-theme='dark'], [data-ink='light']) .side-nav .nav-search {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow:
+      inset 0 2px 6px rgba(0, 0, 0, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+  html:is([data-theme='dark'], [data-ink='light']) .side-nav .nav-search .gs-icon {
+    stroke: rgba(255, 255, 255, 0.62);
+    color: rgba(255, 255, 255, 0.62);
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .side-nav .nav-search .gs-submit {
+    stroke: rgba(255, 255, 255, 0.62);
+    color: rgba(255, 255, 255, 0.62);
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .side-nav .nav-search input::placeholder {
+    color: rgba(255, 255, 255, 0.45);
+  }
 }

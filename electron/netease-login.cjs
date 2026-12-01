@@ -3,9 +3,10 @@
 // 登录成功后把 MUSIC_U / __csrf 写入 netease-cookie.txt，供后续音源/歌词接口使用。
 const https = require('https')
 const crypto = require('crypto')
-const fs = require('fs')
 const QRCode = require('qrcode')
 const { dataFile } = require('./data-path.cjs')
+const secureStore = require('./secure-store.cjs')
+const { withSourceRetry } = require('./lib/source-retry.cjs')
 
 const COOKIE_PATH = dataFile('netease-cookie.txt')
 
@@ -48,9 +49,11 @@ function rsaEncrypt(text, pubKey, modulus) {
 }
 
 function randomString(length) {
+  // weapi 的 aes 密钥不能依赖 Math.random，使用密码学随机字节再映射到字母数字表。
   const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+  const bytes = crypto.randomBytes(length)
   let s = ''
-  for (let i = 0; i < length; i++) s += chars[Math.floor(Math.random() * chars.length)]
+  for (let i = 0; i < length; i++) s += chars[bytes[i] % chars.length]
   return s
 }
 
@@ -63,9 +66,17 @@ function weapi(object) {
 }
 
 // ---------- 网络 ----------
+const MAX_BODY_BYTES = 2 * 1024 * 1024
+
 function post(pathname, payload, cookie) {
   const body = weapi(payload)
   return new Promise((resolve, reject) => {
+    let settled = false
+    const finish = (fn, value) => {
+      if (settled) return
+      settled = true
+      fn(value)
+    }
     const headers = {
       'User-Agent': UA,
       Referer: 'https://music.163.com/',
@@ -77,23 +88,39 @@ function post(pathname, payload, cookie) {
     const req = https.request(
       { hostname: 'music.163.com', port: 443, path: pathname, method: 'POST', headers },
       (res) => {
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume()
+          return finish(reject, new Error(`网易云响应 HTTP ${res.statusCode || 0}`))
+        }
         let data = ''
-        res.on('data', (c) => (data += c))
+        let size = 0
+        res.on('data', (c) => {
+          if (settled) return
+          const chunk = Buffer.from(c)
+          size += chunk.length
+          if (size > MAX_BODY_BYTES) {
+            try { res.destroy() } catch (_) {}
+            finish(reject, new Error('网易云响应体过大'))
+            return
+          }
+          data += chunk.toString('utf8')
+        })
         res.on('end', () => {
+          if (settled) return
           let json
           try {
             json = JSON.parse(data)
           } catch {
             json = { code: -1, msg: '响应解析失败', raw: data.slice(0, 200) }
           }
-          resolve({ json, setCookie: res.headers['set-cookie'] || [] })
+          finish(resolve, { json, setCookie: res.headers['set-cookie'] || [] })
         })
       }
     )
-    req.on('error', reject)
+    req.on('error', (err) => finish(reject, err))
     req.setTimeout(12000, () => {
       req.destroy()
-      reject(new Error('请求超时'))
+      finish(reject, new Error('请求超时'))
     })
     req.write(body)
     req.end()
@@ -103,7 +130,7 @@ function post(pathname, payload, cookie) {
 // ---------- Cookie 管理 ----------
 function getCookie() {
   try {
-    return fs.readFileSync(COOKIE_PATH, 'utf-8').trim()
+    return secureStore.read(COOKIE_PATH).trim()
   } catch {
     return ''
   }
@@ -114,9 +141,10 @@ function hasCookie() {
 }
 
 function clearCookie() {
-  try {
-    fs.writeFileSync(COOKIE_PATH, '', 'utf-8')
-  } catch {}
+  // 返回持久化结果：退出必须等磁盘清干净才能报成功。
+  try { return secureStore.write(COOKIE_PATH, '') } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) }
+  }
 }
 
 function pickCookies(setCookieArr) {
@@ -130,39 +158,59 @@ function pickCookies(setCookieArr) {
   return picked
 }
 
-function saveFromSetCookie(setCookieArr) {
+async function saveFromSetCookie(setCookieArr) {
   const picked = pickCookies(setCookieArr)
-  if (!picked.MUSIC_U) return false
+  if (!picked.MUSIC_U) return { ok: false, error: '登录响应没有 MUSIC_U' }
   const parts = [`MUSIC_U=${picked.MUSIC_U}`]
   if (picked.__csrf) parts.push(`__csrf=${picked.__csrf}`)
-  fs.writeFileSync(COOKIE_PATH, parts.join('; '), 'utf-8')
-  return true
+  return secureStore.write(COOKIE_PATH, parts.join('; '))
+}
+
+// 普通 weapi 响应里的 __csrf 轮换也要并回 cookie 文件，否则后续整条链路 403。
+async function mergeFromSetCookie(setCookieArr) {
+  const picked = pickCookies(setCookieArr)
+  if (!picked.__csrf) return false
+  const current = getCookie()
+  const m = /__csrf=([^;]+)/.exec(current)
+  if (m && m[1] === picked.__csrf) return false
+  const next = m ? current.replace(/__csrf=[^;]+/, `__csrf=${picked.__csrf}`) : `${current}${current ? '; ' : ''}__csrf=${picked.__csrf}`
+  try {
+    const written = await secureStore.write(COOKIE_PATH, next)
+    return written?.ok !== false
+  } catch { return false }
 }
 
 // ---------- 登录流程 ----------
 // 当前进行中的二维码会话
 let session = null
+// 和 QQ 一样给每次二维码会话发唯一 id，防止旧弹窗轮询串查新会话。
+let createSeq = 0
 
 async function qrCreate() {
+  // 在请求发出前就占号，避免两个并发请求按“完成顺序”而非“发起顺序”争会话。
+  const seq = ++createSeq
   const { json } = await post('/weapi/login/qrcode/unikey', { type: 1, csrf_token: '' })
   if (json.code !== 200 || !json.unikey) {
     return { ok: false, msg: '获取登录 key 失败：' + (json.msg || json.code) }
   }
   const unikey = json.unikey
-  session = { key: unikey }
   const qrUrl = `https://music.163.com/login?codekey=${unikey}`
   const qrimg = await QRCode.toDataURL(qrUrl, {
     width: 220,
     margin: 1,
     color: { dark: '#2b2b38', light: '#ffffff' },
   })
-  return { ok: true, qrimg, url: qrUrl }
+  if (seq !== createSeq) return { ok: false, code: 409, msg: '已被更新的二维码取代' }
+  session = { key: unikey, id: crypto.randomUUID(), seq }
+  return { ok: true, qrimg, url: qrUrl, sessionId: session.id }
 }
 
-async function qrCheck() {
+async function qrCheck(sessionId) {
   if (!session || !session.key) {
     return { ok: false, code: 800, msg: '二维码会话已失效，请重新获取' }
   }
+  // 缺 id 或旧弹窗 id 一律按过期处理，不能拿旧轮询结果写当前会话。
+  if (sessionId !== session.id) return { ok: false, code: 409, msg: '二维码会话已更新，请以当前弹窗为准' }
   const { json, setCookie } = await post('/weapi/login/qrcode/client/login', {
     key: session.key,
     type: 1,
@@ -170,12 +218,15 @@ async function qrCheck() {
   })
   const code = json.code
   if (code === 803) {
-    saveFromSetCookie(setCookie)
+    const saved = await saveFromSetCookie(setCookie)
+    if (!saved?.ok) {
+      return { ok: false, code: 500, msg: '登录成功但凭据保存失败：' + (saved?.error || '未知错误') }
+    }
     const m = /MUSIC_U=([^;]+)/.exec(getCookie())
     session = null
     return { ok: true, code: 803, msg: '登录成功', musicU: m ? m[1].slice(0, 10) + '…' : '' }
   }
-  // P1-14：803 已在上方成功分支处理，此处不再重复判断
+  // 803 已在上方成功分支处理，此处不再重复判断
   if (code === 800 || code === 500) {
     const msg = code === 800 ? '二维码已过期' : json.msg || '登录失败'
     session = null
@@ -192,7 +243,21 @@ async function status() {
   const cookie = getCookie()
   if (!cookie || !hasCookie()) return { ok: false, loggedIn: false }
   try {
-    const { json } = await post('/weapi/w/nuser/account/get', { csrf_token: '' }, cookie)
+    // 启动瞬间网络栈/代理可能还没就绪，状态查询失败一次不能直接把界面钉在“网络不可用”。
+    // 只对传输层错误重试；无 Cookie、301 等业务结果不重试。
+    const { json } = await withSourceRetry(
+      () => post('/weapi/w/nuser/account/get', { csrf_token: '' }, getCookie()),
+      {
+        attempts: 2,
+        baseDelay: 300,
+        maxDelay: 900,
+        label: 'netease-status',
+        onRetry: (err, attempt) => console.warn('[netease] 登录态查询失败，自动重试', attempt, err?.message || err),
+      }
+    )
+    if (json.code === -1 && /响应解析失败/i.test(String(json.msg || ''))) {
+      throw new Error('网易云登录态响应不是合法 JSON')
+    }
     const profile = json?.profile
     if (json.code === 200 && profile) {
       return {
@@ -203,16 +268,17 @@ async function status() {
       }
     }
     // 明确未登录（code 301 等）则清理本地 cookie
-    if (json.code === 301) clearCookie()
+    if (json.code === 301) await clearCookie()
     return { ok: true, loggedIn: false }
   } catch {
-    // 网络失败时保留本地登录态，不做否定判断
-    const m = /MUSIC_U=([^;]+)/.exec(cookie)
+    // 网络失败不能当成"已登录"，与 QQ 的 login-status 保持一致：只标记 offline/cached，loggedIn 保持 false，避免过期 Cookie 让个性化页一直空白。
     return {
       ok: true,
-      loggedIn: true,
+      loggedIn: false,
+      validated: false,
+      offline: true,
       cached: true,
-      nickname: m ? '已登录（离线）' : '',
+      nickname: '',
     }
   }
 }
@@ -225,16 +291,18 @@ function register(ipcMain) {
       return { ok: false, msg: err.message || String(err) }
     }
   })
-  ipcMain.handle('netease-qr-check', async () => {
+  ipcMain.handle('netease-qr-check', async (_e, { sessionId } = {}) => {
     try {
-      return await qrCheck()
+      return await qrCheck(sessionId)
     } catch (err) {
       return { ok: false, code: 500, msg: err.message || String(err) }
     }
   })
   ipcMain.handle('netease-logout', async () => {
-    clearCookie()
+    const cleared = await clearCookie()
+    if (cleared?.ok === false) return { ok: false, msg: '退出失败：凭据未能从磁盘清除' }
     session = null
+    ++createSeq
     return { ok: true }
   })
   ipcMain.handle('netease-status', async () => {
@@ -247,4 +315,4 @@ function register(ipcMain) {
 }
 
 // 导出底层 weapi 请求能力，供网易云音源模块（搜索/播放/歌词/推荐）复用同一套登录态
-module.exports = { register, qrCreate, qrCheck, status, hasCookie, getCookie, clearCookie, post, weapi }
+module.exports = { register, qrCreate, qrCheck, status, hasCookie, getCookie, clearCookie, post, weapi, mergeFromSetCookie }

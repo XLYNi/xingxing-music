@@ -1,18 +1,147 @@
-/* 歌词：按当前曲目自动匹配（QQ / 落雪 / 汽水 / 网易云）、本地 .lrc 手动加载、
-   跨平台换源、当前行索引与滚动定位、桌面歌词浮窗推送。
-   拆分第 12 步，从 App.jsx 镜像搬迁——逻辑一字未改。
-
-   保留的关键行为：
-   - P2-13 手动歌词优先，切歌时自动回落到在线匹配；
-   - P1-02 前奏段（还没到第一行）返回 -1，不误高亮第一行；U14 叠加时间轴偏移；
-   - P2-03 桌面歌词只在歌词/索引/播放态变化时推送，避免整份歌词反复序列化。 */
+/*
+ * 歌词：按当前曲目匹配 QQ / 落雪 / 汽水 / 网易云歌词，支持本地 .lrc 手动加载、
+ * 跨平台换源、当前行索引与滚动定位，以及桌面歌词浮窗推送。
+ *
+ * 关键行为：
+ * - 手动歌词优先，切歌时回落到在线匹配；
+ * - 前奏段（未到第一行）返回 -1，避免误高亮第一行，并叠加时间轴偏移；
+ * - 桌面歌词只在歌词、索引或播放态变化时推送，避免反复序列化整份歌词。
+ */
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { ElectronAPI, SOURCE_NAME } from '../lib/trackUtils.js'
 import { parseLrc } from '../lib/trackParse.js'
-import { getTime, subscribeTime } from '../lib/timeStore.js'
+import { getTime, subscribeTime } from '../lib/timeStore.ts'
+
+/*
+ * 当前句的阅读线。歌词框从标题区下方开始，框内约 22% 对应整页约 42–45%，
+ * 与 Apple Music 的阅读线一致。上方保留两三句已唱、下方保留更多待唱，
+ * 视线每次换行都落在同一条水平线上。
+ */
+const LYRIC_ANCHOR = 0.22
+
+// 网易云 yrc：每行「[行开始,行时长]」+ 每字「(字开始,字时长,标记)字」。
+// 把逐字时间挂到标准 LRC 行上；没有逐字轴时保留整行 LRC。
+function parseYrc(yrc) {
+  const out = []
+  for (const raw of String(yrc || '').split(/\r?\n/)) {
+    const head = raw.match(/^\[(\d+),(\d+)\](.*)$/)
+    if (!head) continue
+    const time = Number(head[1]) / 1000
+    const dur = Number(head[2]) / 1000
+    if (!Number.isFinite(time) || time < 0 || !Number.isFinite(dur) || dur < 0) continue
+    const end = time + dur
+    const chars = []
+    const re = /\((\d+),(\d+),(-?\d+)\)([^()]*)/g
+    let m
+    while ((m = re.exec(head[3]))) {
+      const start = Number(m[1]) / 1000
+      const dur = Number(m[2]) / 1000
+      const text = m[4]
+      if (!Number.isFinite(start) || start < 0 || !Number.isFinite(dur) || dur < 0 || !text) continue
+      chars.push({ text, start, dur })
+    }
+    const text = chars
+      .map((c) => c.text)
+      .join('')
+      .trim()
+    if (text) out.push({ time, end, text, chars })
+  }
+  return out
+}
+
+function yrcKey(text) {
+  return String(text || '')
+    .replace(/\s+/g, '')
+    .replace(/[，。！？、,.!?：:；;（）()“”"']/g, '')
+}
+
+function attachYrc(lines, yrc, opts = {}) {
+  if (!lines?.length || !yrc) return lines
+  const timed = parseYrc(yrc)
+  if (!timed.length) return lines
+  // 跨平台借来的逐字轴（例如网易云老歌借 QQ QRC）不能直接用绝对时间：两个平台的录音/行首可能差半秒到几秒。relative 模式保留当前 LRC 的行首，只借用 QRC 行内的字间节奏，
+  // 避免整首歌被拽到另一个平台的时间轴。
+  const relative = !!opts.relative
+  const timing = (line, startLine, endLine, chars) => {
+    if (!relative) return { ...line, time: startLine.time, end: endLine.end, chars }
+    const shift = Number(line.time) - Number(startLine.time)
+    return {
+      ...line,
+      time: line.time,
+      end: Number(line.time) + (Number(endLine.end) - Number(startLine.time)),
+      chars: chars.map((c) => ({ ...c, start: c.start + shift })),
+    }
+  }
+  const byTime = new Map(timed.map((l) => [l.time.toFixed(2), l]))
+  // 每行文本只归一化一次，顺序对齐与兜底精确匹配都复用。
+  const timedKeys = timed.map((l) => yrcKey(l.text))
+  let cursor = 0
+  const out = lines.map((line) => {
+    const target = yrcKey(line.text)
+    if (!target) return line
+    // LRC 的标记时间和 yrc 的起唱时间来自两条不同时间轴，同一行可能差 1–3 秒
+    // 所以先按“歌词顺序 + 文字”对齐，再把起始时间改用 yrc 的真实起唱点。
+    let start = -1
+    for (let j = cursor; j < timed.length; j++) {
+      const key = timedKeys[j]
+      if (key && target.startsWith(key)) {
+        start = j
+        break
+      }
+    }
+    if (start >= 0) {
+      let chars = []
+      let acc = ''
+      for (let j = start; j < timed.length; j++) {
+        chars = chars.concat(timed[j].chars)
+        acc = yrcKey(chars.map((c) => c.text).join(''))
+        if (acc === target) {
+          cursor = j + 1
+          return timing(line, timed[start], timed[j], chars)
+        }
+        // LRC 把连续几句并成一行时继续拼；一旦拼过头就说明不是这一行
+        if (!target.startsWith(acc)) break
+      }
+    }
+    // 文字顺序对不上时，只接受时间接近的精确行，避免把副歌里同名的下一段字贴到这一行
+    const exactTime = byTime.get(Number(line.time).toFixed(2))
+    const exact = exactTime && yrcKey(exactTime.text) === target ? exactTime : null
+    if (exact) return timing(line, exact, exact, exact.chars)
+    // 不用 filter + sort 为每一行重建数组；单次扫描取时间最近者。
+    let near = null
+    let nearDiff = Infinity
+    for (let j = 0; j < timed.length; j++) {
+      if (timedKeys[j] !== target) continue
+      const diff = Math.abs(timed[j].time - line.time)
+      if (diff < 4 && diff < nearDiff) {
+        near = timed[j]
+        nearDiff = diff
+      }
+    }
+    if (near) return timing(line, near, near, near.chars)
+    return line
+  })
+  // 借来的 yrc 行时间可能跳跃或倒退；对外输出必须保持单调递增，否则高亮会错行。
+  let floor = -Infinity
+  return out.map((line) => {
+    const time = Number(line.time)
+    if (!Number.isFinite(time)) return line
+    if (time < floor) return { ...line, time: floor }
+    floor = time
+    return line
+  })
+}
 
 export default function useLyrics({
-  current, lyricOffset, view, lyricRef, desktopLyrics, isPlaying, setShowLyricDialog, theme,
+  current,
+  lyricOffset,
+  view,
+  lyricRef,
+  desktopLyrics,
+  isPlaying,
+  showLyricDialog,
+  setShowLyricDialog,
+  theme,
 }) {
   const [lyrics, setLyrics] = useState([])
   const [lyricOverride, setLyricOverride] = useState(null)
@@ -20,23 +149,57 @@ export default function useLyrics({
   const [lyricCandidates, setLyricCandidates] = useState([])
   const [lyricSearching, setLyricSearching] = useState(false)
   const [lyricMsg, setLyricMsg] = useState('')
-  // 换源请求的令牌：旧请求回来时不得关弹窗、不得谎报"歌词已切换"
+  // 换源/自动匹配/本地歌词共用请求代际：任何旧结果回来都不能写新曲状态。
   const lyricTokenRef = useRef(0)
+  // 候选搜索有独立的代际：关闭弹窗只该作废候选搜索，不能连正在加载的自动歌词一起取消。
+  const lyricDialogTokenRef = useRef(0)
+  // apply 的回调是 async，不能读渲染闭包里的 current；用 ref 拿最新曲目。
+  const currentRef = useRef(current)
+  useEffect(() => {
+    currentRef.current = current
+  }, [current])
+  // 切歌时候选列表属于旧曲，必须立即作废并清空；否则旧候选可把旧歌歌词套到新曲。
+  useEffect(() => {
+    lyricDialogTokenRef.current++
+    setLyricCandidates([])
+    setLyricSearching(false)
+  }, [current?.key])
+  // 弹窗关闭也应作废正在进行的候选请求，避免关闭后又被旧结果改状态。
+  useEffect(() => {
+    if (!showLyricDialog) {
+      lyricDialogTokenRef.current++
+      // 关窗时把在途搜索的 loading 收掉，否则下次打开会一直显示“搜索中…”
+      setLyricSearching(false)
+    }
+  }, [showLyricDialog])
 
   // ---------- 歌词：QQ / 落雪（腾讯·网易·酷我·酷狗）均提供 ----------
   useEffect(() => {
-    if (!current) { setLyrics([]); return }
-    // P2-13：手动加载的歌词优先。切到别的曲目时自动回落到在线匹配。
+    const token = ++lyricTokenRef.current
+    const targetKey = current?.key
+    if (!current) {
+      setLyrics([])
+      return
+    }
+    // 手动加载的歌词优先。切到别的曲目时自动回落到在线匹配。
     if (lyricOverride && lyricOverride.key === current.key) {
       setLyrics(lyricOverride.lines)
       return
     }
+    // 切歌立即清掉上一首歌词，不能让旧歌词停留在新曲名下。
+    setLyrics([])
     let p = null
     if (current.source === 'qq' && current.mid) {
       p = ElectronAPI()?.qqLyric?.(current.mid)
     } else if (current.source === 'lx') {
       // 落雪曲目带 platform + musicInfo，交给主进程按平台取歌词（含酷我/酷狗兜底）
-      p = ElectronAPI()?.lxLyric?.({ platform: current.platform, mid: current.mid, title: current.title, artist: current.artist, musicInfo: current.musicInfo })
+      p = ElectronAPI()?.lxLyric?.({
+        platform: current.platform,
+        mid: current.mid,
+        title: current.title,
+        artist: current.artist,
+        musicInfo: current.musicInfo,
+      })
     } else if (current.source === 'qishui') {
       // 汽水曲目带 mid，主进程取歌词并把逐字时间戳转成标准 LRC
       p = ElectronAPI()?.qishuiLyric?.({ mid: current.mid })
@@ -44,89 +207,215 @@ export default function useLyrics({
       // 网易云官方歌词（weapi），带 mid（即歌曲 id）
       p = ElectronAPI()?.neteaseLyric?.(current.mid)
     }
-    if (!p) { setLyrics([]); return }
-    let cancelled = false
+    if (!p) {
+      setLyrics([])
+      return
+    }
     Promise.resolve(p)
-      .then((res) => {
-        if (cancelled || !res?.ok || !res.lyric) return
+      .then(async (res) => {
+        if (token !== lyricTokenRef.current || currentRef.current?.key !== targetKey) return
+        // 接口失败/无歌词时必须清空上一首的歌词，否则会继续显示旧歌词
+        if (!res?.ok || !res.lyric) {
+          setLyrics([])
+          return
+        }
+        // 网易云老歌/其他平台没有逐字轴时，借 QQ QRC 的行内字节奏
+        // 只借节奏、不采用 QQ 的绝对行首（relative），防止两个平台录音差导致整首偏移。
+        let yrc = res.yrc
+        let relative = false
+        if (!yrc && current?.title) {
+          try {
+            const q = await ElectronAPI()?.qqQrc?.({
+              title: current.title,
+              artist: current.artist || '',
+              duration: current.duration || 0,
+            })
+            if (q?.ok && q.yrc) {
+              yrc = q.yrc
+              relative = true
+            }
+          } catch (_) {
+            /* 借不到就退回整行近似 */
+          }
+        }
+        if (token !== lyricTokenRef.current || currentRef.current?.key !== targetKey) return
         const transMap = new Map(parseLrc(res.trans).map((t) => [t.time.toFixed(2), t.text]))
-        setLyrics(parseLrc(res.lyric).map((l) => ({ ...l, trans: transMap.get(l.time.toFixed(2)) || '' })))
+        const raw = parseLrc(res.lyric).map((l) => ({ ...l, trans: transMap.get(l.time.toFixed(2)) || '' }))
+        setLyrics(attachYrc(raw, yrc, { relative }))
+        // 自动匹配成功后清掉上一次“没有找到/已切换”的旧提示，避免误导。
+        setLyricMsg('')
       })
-      .catch(() => setLyrics([]))
-    return () => { cancelled = true }
-  // A4：mid/platform 也要进依赖——在线曲目先上屏、字段后回填时，key 不变但取歌词参数变了
-  // 故意不列整个 current：title/artist/musicInfo 回填时不该再打一次取歌词接口，
-  // 真正决定"取哪份歌词"的就是下面四个字段。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.key, current?.source, current?.mid, current?.platform, lyricOverride])
+      .catch(() => {
+        // 旧请求失败不能清掉新曲已经加载好的歌词
+        if (token === lyricTokenRef.current && currentRef.current?.key === targetKey) setLyrics([])
+      })
+    return () => {
+      /* token 代际已覆盖取消，无需额外标记 */
+    }
+    // mid/platform 也要进依赖——在线曲目先上屏、字段后回填时，key 不变但取歌词参数变了
+    // 元数据后补时 title/artist/musicInfo 也要能触发重新匹配。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    current?.key,
+    current?.source,
+    current?.mid,
+    current?.platform,
+    current?.title,
+    current?.artist,
+    current?.musicInfo,
+    lyricOverride,
+  ])
 
-  // P2-13：把歌词接口结果解析成统一行结构（含翻译映射）
+  // 把歌词接口结果解析成统一行结构（含翻译映射）
   const parseLyricResult = (res) => {
     if (!res?.ok || !res.lyric) return null
     const transMap = new Map(parseLrc(res.trans).map((t) => [t.time.toFixed(2), t.text]))
-    const lines = parseLrc(res.lyric).map((l) => ({ ...l, trans: transMap.get(l.time.toFixed(2)) || '' }))
+    const raw = parseLrc(res.lyric).map((l) => ({ ...l, trans: transMap.get(l.time.toFixed(2)) || '' }))
+    const lines = attachYrc(raw, res.yrc)
     return lines.length ? lines : null
   }
 
-  // P2-13：加载本地 .lrc 文件，作为当前曲目的手动歌词
+  // 加载本地 .lrc 文件，作为当前曲目的手动歌词
   const loadLocalLyric = async () => {
     const api = ElectronAPI()
-    if (!api?.openLyricFile) { setLyricMsg('请在桌面应用中使用本地歌词'); return }
-    if (!current) { setLyricMsg('请先播放一首歌曲'); return }
-    const res = await api.openLyricFile()
-    if (!res?.ok) { if (!res?.canceled) setLyricMsg(res?.msg || '读取失败'); return }
-    const lines = parseLrc(res.content)
-    if (!lines.length) { setLyricMsg('歌词文件里没有可识别的时间轴'); return }
-    setLyricOverride({ key: current.key, lines, label: res.name })
-    setLyricMsg(`已加载本地歌词：${res.name}`)
+    if (!api?.openLyricFile) {
+      setLyricMsg('请在桌面应用中使用本地歌词')
+      return
+    }
+    const target = currentRef.current
+    if (!target) {
+      setLyricMsg('请先播放一首歌曲')
+      return
+    }
+    const targetKey = target.key
+    const token = ++lyricTokenRef.current
+    // 本地歌词也是“当前曲目”的一次手动选择，作废在途候选搜索。
+    lyricDialogTokenRef.current++
+    setLyricSearching(false)
+    setLyricMsg('')
+    try {
+      const res = await api.openLyricFile()
+      if (token !== lyricTokenRef.current || currentRef.current?.key !== targetKey) return
+      if (!res?.ok) {
+        if (!res?.canceled) setLyricMsg(res?.msg || '读取失败')
+        return
+      }
+      const lines = parseLrc(res.content)
+      if (!lines.length) {
+        setLyricMsg('歌词文件里没有可识别的时间轴')
+        return
+      }
+      setLyricOverride({ key: targetKey, lines, label: res.name })
+      setLyricMsg(`已加载本地歌词：${res.name}`)
+    } catch (e) {
+      if (token === lyricTokenRef.current) setLyricMsg('本地歌词读取失败：' + (e?.message || e))
+    }
   }
 
-  // P2-13：按当前曲名搜索候选歌词（各平台），供手动换源
+  // 按当前曲名搜索候选歌词（各平台），供手动换源
   const searchLyricCandidates = async () => {
     const api = ElectronAPI()
-    const kw = (lyricSearchKw.trim() || (current ? `${current.title} ${current.artist || ''}` : '')).trim()
-    if (!kw) { setLyricMsg('请输入歌名或歌手'); return }
-    if (!api) { setLyricMsg('请在桌面应用中使用'); return }
-    setLyricSearching(true); setLyricMsg(''); setLyricCandidates([])
-    // safe 收的是"函数"而不是"已求值的 Promise"：实参位置同步 throw 会逃逸出 safe，
-    // 让 setLyricSearching(false) 永远走不到（原来就是这么卡的）
+    const target = currentRef.current
+    const kw = (lyricSearchKw.trim() || (target ? `${target.title} ${target.artist || ''}` : '')).trim()
+    if (!kw) {
+      setLyricMsg('请输入歌名或歌手')
+      return
+    }
+    if (!api) {
+      setLyricMsg('请在桌面应用中使用')
+      return
+    }
+    const token = ++lyricDialogTokenRef.current
+    setLyricSearching(true)
+    setLyricMsg('')
+    setLyricCandidates([])
+    // safe 接收的是函数而不是已求值的 Promise：实参位置的同步 throw 会逃逸出
+    // safe，导致 setLyricSearching(false) 永远执行不到。
     const safe = async (fn) => {
-      try { return await fn() } catch (_) { return null }
+      try {
+        return await fn()
+      } catch (_) {
+        return null
+      }
     }
     try {
       const [qq, ne, lx] = await Promise.all([
-        safe(() => api.qqSearch?.(kw, 1, 10)), safe(() => api.neteaseSearch?.(kw, 10)), safe(() => api.lxSearch?.(kw, '', 10)),
+        safe(() => api.qqSearch?.(kw, 1, 10)),
+        safe(() => api.neteaseSearch?.(kw, 10)),
+        safe(() => api.lxSearch?.(kw, '', 10)),
       ])
+      // 期间又点搜索/切歌/关弹窗：旧结果直接丢弃，不能覆盖新请求或重新打开
+      if (token !== lyricDialogTokenRef.current) return
+      const trackKey = target?.key
+      const qqList = Array.isArray(qq?.list) ? qq.list : []
+      const neList = Array.isArray(ne?.list) ? ne.list : []
+      const lxList = Array.isArray(lx?.list) ? lx.list : []
       const list = []
-      ;(qq?.ok ? qq.list : []).slice(0, 6).forEach((x) => list.push({ ...x, __source: 'qq' }))
-      ;(ne?.ok ? ne.list : []).slice(0, 6).forEach((x) => list.push({ ...x, __source: 'netease' }))
-      ;(lx?.ok ? lx.list : []).slice(0, 8).forEach((x) => list.push({ ...x, __source: 'lx' }))
+      // 候选必须记住它属于哪首歌；应用时不能只信 currentRef 的“现在”。
+      ;(qq?.ok ? qqList : [])
+        .slice(0, 6)
+        .forEach((x) => list.push({ ...x, __source: 'qq', __trackKey: trackKey }))
+      ;(ne?.ok ? neList : [])
+        .slice(0, 6)
+        .forEach((x) => list.push({ ...x, __source: 'netease', __trackKey: trackKey }))
+      ;(lx?.ok ? lxList : [])
+        .slice(0, 8)
+        .forEach((x) => list.push({ ...x, __source: 'lx', __trackKey: trackKey }))
       setLyricCandidates(list)
       if (!list.length) setLyricMsg('没有找到匹配的歌曲，可尝试加载本地 .lrc')
     } finally {
-      setLyricSearching(false)
+      if (token === lyricDialogTokenRef.current) setLyricSearching(false)
     }
   }
 
-  // P2-13：选中候选后按来源拉歌词并应用为手动歌词
+  // 选中候选后按来源拉歌词并应用为手动歌词
   const applyLyricCandidate = async (cand) => {
     const api = ElectronAPI()
-    if (!current) return
+    const target = currentRef.current
+    if (!target) return
+    // 候选对象必须属于当前曲目；切歌后点旧候选不能再把旧歌歌词套到新曲。
+    if (cand?.__trackKey && cand.__trackKey !== target.key) {
+      setLyricMsg('当前曲目已切换，请重新搜索歌词')
+      setLyricCandidates([])
+      return
+    }
     const tk = ++lyricTokenRef.current
-    const targetKey = current.key
+    // 选候选后，正在跑的候选搜索也应作废，避免它晚回来覆盖“正在获取歌词…”提示。
+    lyricDialogTokenRef.current++
+    const targetKey = target.key
     let p = null
     if (cand.__source === 'qq' && cand.mid) p = api?.qqLyric?.(cand.mid)
     else if (cand.__source === 'netease' && cand.mid) p = api?.neteaseLyric?.(cand.mid)
-    else if (cand.__source === 'lx') p = api?.lxLyric?.({ platform: cand.platform, mid: cand.mid, title: cand.title, artist: cand.artist, musicInfo: cand.musicInfo })
-    if (!p) { setLyricMsg('该来源暂无歌词接口'); return }
+    else if (cand.__source === 'lx')
+      p = api?.lxLyric?.({
+        platform: cand.platform,
+        mid: cand.mid,
+        title: cand.title,
+        artist: cand.artist,
+        musicInfo: cand.musicInfo,
+      })
+    if (!p) {
+      // 这里已经递增了两个 token；必须同时收掉 loading，否则弹层一直显示“搜索中”。
+      setLyricSearching(false)
+      setLyricCandidates([])
+      setLyricMsg('该来源暂无歌词接口')
+      return
+    }
     setLyricMsg('正在获取歌词…')
     try {
       const res = await p
       // 过期请求：期间又点了别的候选，或已经切到别的曲目 —— 不许改状态、不许关弹窗
-      if (tk !== lyricTokenRef.current || current.key !== targetKey) return
+      if (tk !== lyricTokenRef.current || currentRef.current?.key !== targetKey) return
       const lines = parseLyricResult(res)
-      if (!lines) { setLyricMsg('这首歌暂无歌词'); return }
-      setLyricOverride({ key: targetKey, lines, label: `${cand.title}（${SOURCE_NAME[cand.__source] || cand.__source}）` })
+      if (!lines) {
+        setLyricMsg('这首歌暂无歌词')
+        return
+      }
+      setLyricOverride({
+        key: targetKey,
+        lines,
+        label: `${cand.title}（${SOURCE_NAME[cand.__source] || cand.__source}）`,
+      })
       setLyricMsg('歌词已切换')
       setShowLyricDialog(false)
     } catch (_) {
@@ -135,16 +424,23 @@ export default function useLyrics({
     }
   }
 
-  // P2-13：恢复当前曲目的自动歌词匹配
+  // 恢复当前曲目的自动歌词匹配
   const resetLyricOverride = () => {
+    // 作废正在飞行的候选/本地读取，避免重置后又被旧结果覆盖
+    lyricTokenRef.current++
+    lyricDialogTokenRef.current++
+    setLyricSearching(false)
+    setLyricCandidates([])
     setLyricOverride(null)
     setLyricMsg('已恢复自动匹配歌词')
   }
 
-  // P1-02：前奏段（当前时间还未到第一行）返回 -1，不再误高亮第一行；U14：叠加时间轴偏移
-  /* D1：时间改从 lib/timeStore.js 订阅，不再由 App 当 state 传进来。
-     关键点是"索引没变就不 setState"—— 否则 4 Hz 的 setState 照样会让 App 重渲染，
-     等于白拆。now 相同值时 React 会 bail out，只有换行那一刻才真的提交一次。 */
+  // 前奏段（当前时间未到第一行）返回 -1，避免误高亮第一行，并叠加时间轴偏移。
+  /*
+   * 时间从 lib/timeStore.js 订阅，不再经由 App 的 state 传递。
+   * 关键是索引未变时不 setState；否则 4 Hz 的 setState 仍会让 App 重渲染。
+   * now 相同时 React 会 bail out，只有换行那一刻才真正提交一次。
+   */
   const [currentLyricIndex, setCurrentLyricIndex] = useState(-1)
   useEffect(() => {
     const calc = (t) => {
@@ -160,36 +456,99 @@ export default function useLyrics({
   }, [lyrics, lyricOffset])
 
   useLayoutEffect(() => {
-    if (!current || view !== 'stage' || currentLyricIndex < 0 || !lyricRef.current) return
+    if (!current || view !== 'stage' || !lyricRef.current) return
     const box = lyricRef.current
-    // 直接按索引取行，不依赖 .active class（effect 可能先于 class 更新，查到旧行或查不到）
-    const el = box.children[currentLyricIndex]
+    // 末尾留白 = 可视高度 × (1 - 阅读线) − 最后一行半高。
+    // 这样滚到最后一句时，scrollTop 仍能把这一行推到 22% 的阅读线
+    // 只补“能看见”的 100px 不够，最后一句会停在下方，像没滚动一样。
+    const syncTail = () => {
+      const lines = box.querySelectorAll('.lyric-line')
+      const last = lines[lines.length - 1]
+      if (last) {
+        const tail = Math.max(0, box.clientHeight * (1 - LYRIC_ANCHOR) - last.offsetHeight / 2)
+        box.style.setProperty('--lyric-tail', `${tail.toFixed(2)}px`)
+      } else {
+        box.style.removeProperty('--lyric-tail')
+      }
+    }
+    syncTail()
+    // ResizeObserver 只在歌词/窗口结构变化时重建，不随每句高亮重建。
+    const ro = new ResizeObserver(syncTail)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [view, current, lyrics, lyricRef])
+
+  useLayoutEffect(() => {
+    if (!current || view !== 'stage' || !lyricRef.current || currentLyricIndex < 0) return
+    const box = lyricRef.current
+    // 按显式 data 属性取行，不假设容器 children 与 lyrics 数组一一对应。
+    const el = box.querySelector(`[data-lyric-index="${currentLyricIndex}"]`)
     if (!el) return
-    const target = Math.max(0, el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2)
+    // 当前句落在歌词框上部的固定阅读线，而不是正中
+    // 上方留两三句已唱作上下文，下方留更多待唱，不用每次都把视线拉回中心。
+    const target = Math.max(0, el.offsetTop - box.clientHeight * LYRIC_ANCHOR + el.clientHeight / 2)
     // 离屏/低帧窗口里 smooth 动画可能不推进，直接设 scrollTop 保证当前行始终可见
     box.scrollTop = target
-  }, [currentLyricIndex, view, current, lyrics.length, lyricRef])
+  }, [currentLyricIndex, view, current, lyricRef])
 
-  // 桌面歌词浮窗：只在歌词/索引/播放态变化时推送（P2-03）。
-  // 浮窗不显示进度条，currentTime 每 250ms 变化不触发 IPC，避免整份歌词数组反复序列化。
+  // 桌面歌词浮窗：只在歌词/索引/播放态变化时推送。
+  // 浮窗不显示整条进度条，currentTime 每 250ms 变化不触发整份歌词 IPC，逐行填色走单独的轻量 progress 包，避免把 lines 数组反复序列化。
   useEffect(() => {
     if (!desktopLyrics) return
     ElectronAPI()?.desktopLyricsUpdate?.({
-      lines: lyrics.map((l) => ({ text: l.text, trans: l.trans || '' })),
+      lines: lyrics.map((l) => ({
+        text: l.text,
+        trans: l.trans || '',
+        time: l.time,
+        end: l.end || null,
+        chars: l.chars || null,
+      })),
       index: currentLyricIndex,
+      // 新行首次上屏时也带一个绝对歌词时间，逐字填色不用等到下一个 4 Hz 进度包
+      time: getTime() + lyricOffset,
+      // chars 的 start 是原始音频时间；桌面端用 time 做钟摆时要先剔掉这个偏移
+      offset: lyricOffset,
       title: current?.title || '尚未播放',
       artist: current?.artist || '选择一首音乐开始',
       playing: isPlaying,
       // 浮窗是独立 HTML，读不到应用里的 data-theme，靠这里带过去
       theme: theme === 'dark' ? 'dark' : 'light',
     })
-  }, [desktopLyrics, lyrics, currentLyricIndex, current, isPlaying, theme])
+  }, [desktopLyrics, lyrics, currentLyricIndex, current, isPlaying, theme, lyricOffset])
 
+  // 逐行卡拉 OK 进度：只发 { index, progress }，4 Hz，不触发 React setState。
+  useEffect(() => {
+    if (!desktopLyrics) return
+    const api = ElectronAPI()
+    return subscribeTime((t) => {
+      const i = currentLyricIndex
+      if (i < 0 || !lyrics[i]) {
+        api?.desktopLyricsProgress?.({ index: i, progress: 0, time: t + lyricOffset })
+        return
+      }
+      const start = lyrics[i].time
+      const next = i + 1 < lyrics.length ? lyrics[i + 1].time : 0
+      const end = lyrics[i].end || next || start + 4
+      const span = Math.max(0.2, end - start)
+      const p = Math.max(0, Math.min(1, (t + lyricOffset - start) / span))
+      api?.desktopLyricsProgress?.({ index: i, progress: p, time: t + lyricOffset })
+    })
+  }, [desktopLyrics, lyrics, currentLyricIndex, lyricOffset])
 
   return {
-    lyrics, lyricOverride, lyricMsg, lyricSearching, lyricCandidates, lyricSearchKw,
-    setLyricMsg, setLyricSearchKw, setLyricCandidates,
-    loadLocalLyric, searchLyricCandidates, applyLyricCandidate, resetLyricOverride,
+    lyrics,
+    lyricOverride,
+    lyricMsg,
+    lyricSearching,
+    lyricCandidates,
+    lyricSearchKw,
+    setLyricMsg,
+    setLyricSearchKw,
+    setLyricCandidates,
+    loadLocalLyric,
+    searchLyricCandidates,
+    applyLyricCandidate,
+    resetLyricOverride,
     currentLyricIndex,
   }
 }

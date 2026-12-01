@@ -1,0 +1,201 @@
+import { useCallback } from 'react'
+import { ElectronAPI, baseKey } from '../lib/trackUtils.js'
+import { dedupeLibrarySnapshot } from '../lib/libraryDedupe.js'
+import { toLocalTrack } from '../lib/trackParse.js'
+import { useConfirm } from '../ui/ConfirmDialog.jsx'
+
+/* 本地曲库的导入、单条删除与去重。
+   显式接收播放内核与队列引用：导入后把整库设为切歌上下文；
+   删除时同步队列、随机袋与当前索引，不能只改曲库数组。 */
+export default function useLocalLibraryActions({
+  localLibrary,
+  localLibraryRef,
+  localLibraryLoadedRef,
+  persistLocalLibrary,
+  importBusyRef,
+  setToast,
+  addAndPlay,
+  contextListsRef,
+  playContextRef,
+  playlistRef,
+  currentIndexRef,
+  shuffleBagRef,
+  setPlaylist,
+  setCurrentIndex,
+  resetCurrentAfterRemoval,
+}) {
+  const confirm = useConfirm()
+  const importTracks = async (folder) => {
+    if (importBusyRef.current) return
+    // 曲库 JSON 是异步加载的：加载完成前导入会拿空库覆盖磁盘上的旧曲库。
+    if (!localLibraryLoadedRef.current) {
+      setToast({ text: '本地曲库正在加载，请稍后再导入' })
+      return
+    }
+    importBusyRef.current = true
+    let unsub = null
+    try {
+      const api = ElectronAPI()
+      unsub =
+        api?.onAudioScanProgress?.((info) => {
+          if (!info) return
+          const text = info.done
+            ? `扫描完成，找到 ${info.count} 首`
+            : info.parsing
+              ? `正在读取标签… ${info.parsed || 0}/${info.total || info.count || 0}`
+              : `正在扫描…已找到 ${info.count} 首`
+          setToast({ text })
+        }) || null
+      const picked = folder ? await api?.openAudioFolder?.() : await api?.openAudioFiles?.()
+      const files = Array.isArray(picked) ? picked : picked?.files || []
+      const notices = []
+      if (picked?.truncated) {
+        notices.push(
+          picked.reason === 'deadline'
+            ? '扫描超时，已导入已找到的曲目'
+            : picked.reason === 'depth'
+              ? '文件夹层级过深，已导入已找到的曲目'
+              : '文件夹曲目过多，已只导入前 20000 首',
+        )
+      }
+      if (picked?.metadataTruncated) notices.push('部分歌曲标签读取超时，已先用文件名导入')
+      if (notices.length) setToast({ text: notices.join('；') })
+      if (files.length) {
+        const tracks = files.map(toLocalTrack).filter((t) => t && t.key)
+        // 导入即落库持久化，重启后本地曲库仍然保留。
+        // 合并后的整库供切歌上下文引用（此前只含本次导入批次，下一首只在那批里打转）
+        // 同一路径再次导入时用新标签覆盖旧记录（老库里的文件名标题也能借此升级成 ID3 标签），不改变已有顺序，也不把重复 key 塞进整库。
+        const merged = new Map(localLibraryRef.current.map((t) => [t.key, t]))
+        for (const track of tracks) {
+          merged.set(track.key, { ...(merged.get(track.key) || {}), ...track })
+        }
+        const wholeLib = [...merged.values()]
+        // 统一走 persistLocalLibrary：state 与 localStorage 只有一处写入口
+        persistLocalLibrary(wholeLib)
+        addAndPlay(tracks)
+        // 导入后切歌限定在整库内，用 ctxId 指向 contextListsRef（id 是死字段）
+        contextListsRef.current.local = wholeLib
+        playContextRef.current = { list: wholeLib, ctxId: 'local', id: '', random: false, bagKey: '' }
+      }
+    } catch (err) {
+      setToast({ text: '导入失败：' + (err?.message || err) })
+    } finally {
+      try {
+        unsub?.()
+      } catch (_) {}
+      importBusyRef.current = false
+    }
+  }
+
+  // 从本地曲库删除单条：同步磁盘、队列与播放上下文；正在播的那首要停掉。
+  const removeFromLibrary = useCallback(
+    async (index, skipConfirm = false) => {
+      const track = localLibrary[index]
+      if (!track) return
+      // 可恢复性：删除本地曲库记录/队列项前先确认（原实现点一下就没）
+      if (
+        !skipConfirm &&
+        !(await confirm({
+          title: '从本地曲库移除？',
+          message: `「${track.title || track.name || '这首'}」将从曲库和当前队列移除，不会删除磁盘上的文件。`,
+          confirmText: '移除',
+          danger: true,
+        }))
+      )
+        return
+      const key = baseKey(track.key)
+      // 确认框是异步的，期间曲库/队列都可能被导入或删除改变。
+      // 不能在 await 之后继续用点击时的 index，必须从最新 ref 里按 key 重新定位。
+      const latest = localLibraryRef.current
+      const latestIndex = latest.findIndex((t) => baseKey(t.key) === key)
+      if (latestIndex < 0) {
+        setToast({ text: '曲目已不在曲库中，本次移除已取消' })
+        return
+      }
+      const next = latest.filter((_, i) => i !== latestIndex)
+      persistLocalLibrary(next)
+      contextListsRef.current.local = next
+      if (playContextRef.current?.ctxId === 'local' && playContextRef.current.list?.length) {
+        playContextRef.current = { ...playContextRef.current, list: next }
+      }
+      // 队列中同源同 key 的条目一并移除，而不是只删除第一处重复。
+      const q = playlistRef.current
+      const sameCurrent = currentIndexRef.current >= 0 && baseKey(q[currentIndexRef.current]?.key) === key
+      const removedBefore = q
+        .slice(0, Math.max(0, currentIndexRef.current))
+        .filter((t) => baseKey(t.key) === key).length
+      const qnext = q.filter((t) => baseKey(t.key) !== key)
+      if (qnext.length !== q.length) {
+        setPlaylist(qnext)
+        // 队列内容已变，旧随机袋下标必须失效
+        shuffleBagRef.current.key = ''
+        shuffleBagRef.current.order = []
+        shuffleBagRef.current.pos = -1
+        if (sameCurrent) {
+          // 与队列两条入口共用同一份收尾（作废令牌、收回缓冲、索引归 -1、进度归零）
+          resetCurrentAfterRemoval()
+        } else if (currentIndexRef.current >= 0 && removedBefore > 0) {
+          setCurrentIndex(currentIndexRef.current - removedBefore)
+        }
+      }
+    },
+    [
+      localLibrary,
+      localLibraryRef,
+      persistLocalLibrary,
+      setToast,
+      resetCurrentAfterRemoval,
+      contextListsRef,
+      playContextRef,
+      playlistRef,
+      currentIndexRef,
+      shuffleBagRef,
+      setPlaylist,
+      setCurrentIndex,
+      confirm,
+    ],
+  )
+
+  // 本地曲库去重：曲库与队列都按 baseKey 保留首次出现，当前播放下标跟着重映射，本地播放上下文同步换到去重后的列表，避免下一首又跳回重复项。
+  const dedupeLibrary = useCallback(() => {
+    const q = playlistRef.current || []
+    const result = dedupeLibrarySnapshot(localLibrary, q, currentIndexRef.current)
+    if (!result.libraryRemoved && !result.queueRemoved) {
+      setToast({ text: '没有重复歌曲' })
+      return
+    }
+    if (result.libraryRemoved) {
+      persistLocalLibrary(result.library)
+      contextListsRef.current.local = result.library
+      if (playContextRef.current?.ctxId === 'local') {
+        playContextRef.current = { ...playContextRef.current, list: result.library }
+      }
+    }
+    if (result.queueRemoved) {
+      setPlaylist(result.queue)
+      shuffleBagRef.current.key = ''
+      shuffleBagRef.current.order = []
+      shuffleBagRef.current.pos = -1
+      if (result.currentIndex >= 0 && result.currentIndex !== currentIndexRef.current) {
+        setCurrentIndex(result.currentIndex)
+      }
+    }
+    const parts = []
+    if (result.libraryRemoved) parts.push(`曲库 ${result.libraryRemoved} 首`)
+    if (result.queueRemoved) parts.push(`队列 ${result.queueRemoved} 首`)
+    setToast({ text: `已去除重复：${parts.join('，')}` })
+  }, [
+    localLibrary,
+    persistLocalLibrary,
+    setToast,
+    contextListsRef,
+    playContextRef,
+    playlistRef,
+    currentIndexRef,
+    shuffleBagRef,
+    setPlaylist,
+    setCurrentIndex,
+  ])
+
+  return { importTracks, removeFromLibrary, dedupeLibrary }
+}

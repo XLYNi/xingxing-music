@@ -1,16 +1,11 @@
-/* 死声明清扫：把「被同一选择器的后置规则、按属性名覆盖」的声明从样式表里删掉。
-   级联规则决定了这些声明永远不可能生效（同选择器 = 同特异性，后写必胜），
-   所以删除是**渲染零变化**的操作；仍要用 style-fingerprint 前后比对来证明。
-
-   用法：
-     node tools/probe/css-dead-sweep.mjs            # 只算，不改文件（dry run）
-     node tools/probe/css-dead-sweep.mjs --write    # 真删
-
-   刻意不碰的情况：
-   - @media / @supports 里的规则（遮蔽关系带条件，交给人工）
-   - 简写与长写互相覆盖（background 对 background-color 之类），按属性名严格比对，宁可漏判
-   - 先写带 !important、后写不带的（后者赢不了）
-*/
+/*
+ * 死声明清扫：把「被同一选择器的后置规则、按属性名覆盖」的声明从样式表里删掉。级联规则决定了这些声明永远不可能生效（同选择器 = 同特异性，后写必胜），所以删除是**渲染零变化**的操作；仍要用
+ * style-fingerprint 前后比对来证明。用法：node tools/probe/css-dead-sweep.mjs # 只算，不改文件（dry run）
+ * node tools/probe/css-dead-sweep.mjs --write # 真删
+ * 刻意不碰的情况：- @media / @supports 里的规则（遮蔽关系带条件，交给人工）
+ * - 简写与长写互相覆盖（background 对 background-color 之类），按属性名严格比对，宁可漏判
+ * - 先写带 !important、后写不带的（后者赢不了）
+ */
 import fs from 'node:fs'
 
 const FILES = [
@@ -58,7 +53,10 @@ function parseSheet(raw) {
       let j = brace
       for (; j < code.length; j++) {
         if (code[j] === '{') depth++
-        else if (code[j] === '}') { depth--; if (depth === 0) break }
+        else if (code[j] === '}') {
+          depth--
+          if (depth === 0) break
+        }
       }
       rules.push({ at: true, start: headStart, end: j + 1, sel })
       i = j + 1
@@ -84,13 +82,21 @@ function parseSheet(raw) {
             prop: chunk.slice(0, c).trim(),
             value: chunk.slice(c + 1).trim(),
             from: bodyStart + start,
-            to: bodyStart + k + 1,     // 含分号
+            to: bodyStart + k + 1, // 含分号
           })
         }
         start = k + 1
       }
     }
-    rules.push({ at: false, start: headStart, end: end + 1, sel: sel.replace(/\s+/g, ' '), decls, bodyStart, bodyEnd: end })
+    rules.push({
+      at: false,
+      start: headStart,
+      end: end + 1,
+      sel: sel.replace(/\s+/g, ' '),
+      decls,
+      bodyStart,
+      bodyEnd: end,
+    })
     i = end + 1
   }
   return rules
@@ -104,7 +110,11 @@ function splitSel(head) {
   for (const ch of head) {
     if (ch === '(' || ch === '[') depth++
     else if (ch === ')' || ch === ']') depth--
-    if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue }
+    if (ch === ',' && depth === 0) {
+      out.push(cur.trim())
+      cur = ''
+      continue
+    }
     cur += ch
   }
   if (cur.trim()) out.push(cur.trim())
@@ -129,13 +139,15 @@ for (const f of FILES) {
 }
 
 const bySel = new Map()
-for (const e of seq) { if (!bySel.has(e.sel)) bySel.set(e.sel, []); bySel.get(e.sel).push(e) }
+for (const e of seq) {
+  if (!bySel.has(e.sel)) bySel.set(e.sel, [])
+  bySel.get(e.sel).push(e)
+}
 let touched = 0
 
 // 2. 判定：某条声明被它之后的同选择器规则按属性名覆盖（且重要性不弱于自己）
-//    注意组规则 `A, B { prop: x }`：删一条声明会同时影响 A 和 B，
-//    所以只有当「rule 里每个选择器都各自被更晚的同选择器规则覆盖」时才动手 —— 少删，不乱删。
-const ruleDead = new Map()   // `${file}#${ruleStart}` -> { file, rule, perSel: Map(sel -> Set(prop)) }
+// 注意组规则 `A, B { prop: x }`：删一条声明会同时影响 A 和 B，所以只有当「rule 里每个选择器都各自被更晚的同选择器规则覆盖」时才动手 —— 少删，不乱删。
+const ruleDead = new Map() // `${file}#${ruleStart}` -> { file, rule, perSel: Map(sel -> Set(prop)) }
 for (const [sel, entries] of bySel) {
   if (entries.length < 2) continue
   for (let i = 0; i < entries.length; i++) {
@@ -143,11 +155,13 @@ for (const [sel, entries] of bySel) {
     const later = entries.slice(i + 1)
     const decls = e.rule.decls
     if (!decls) continue
-    const dead = decls.filter(d => later.some(l => l.rule.decls?.some(x => x.prop === d.prop && beats(d.value, x.value))))
+    const dead = decls.filter((d) =>
+      later.some((l) => l.rule.decls?.some((x) => x.prop === d.prop && beats(d.value, x.value))),
+    )
     if (!dead.length) continue
     const key = `${e.file}#${e.rule.start}`
     if (!ruleDead.has(key)) ruleDead.set(key, { file: e.file, rule: e.rule, perSel: new Map() })
-    ruleDead.get(key).perSel.set(sel, new Set(dead.map(d => d.prop)))
+    ruleDead.get(key).perSel.set(sel, new Set(dead.map((d) => d.prop)))
     touched++
   }
 }
@@ -158,15 +172,27 @@ let skippedGroupPartial = 0
 for (const [key, info] of ruleDead) {
   const sels = splitSel(info.rule.sel)
   const decls = info.rule.decls
-  const props = new Set(decls.filter(d => sels.every(s => info.perSel.get(s)?.has(d.prop))).map(d => d.prop))
-  if (!props.size) { skippedGroupPartial++; continue }
+  const props = new Set(
+    decls.filter((d) => sels.every((s) => info.perSel.get(s)?.has(d.prop))).map((d) => d.prop),
+  )
+  if (!props.size) {
+    skippedGroupPartial++
+    continue
+  }
   if (props.size < decls.length) skippedGroupPartial++
   deadDecl.set(key, props)
   if (props.size === decls.length) deadRules++
 }
 
-console.log('参与判定的重复选择器组 =', [...bySel.values()].filter(v => v.length > 1).length)
-console.log('涉及规则 =', touched, ' 其中整条规则全死 =', deadRules, ' 组内只部分选择器被覆盖（跳过部分声明）=', skippedGroupPartial)
+console.log('参与判定的重复选择器组 =', [...bySel.values()].filter((v) => v.length > 1).length)
+console.log(
+  '涉及规则 =',
+  touched,
+  ' 其中整条规则全死 =',
+  deadRules,
+  ' 组内只部分选择器被覆盖（跳过部分声明）=',
+  skippedGroupPartial,
+)
 
 // 3. 汇总每个文件要删的区间：整条死规则删整段；部分死只删那几条声明
 const perFile = new Map()
@@ -176,21 +202,34 @@ for (const [key, props] of deadDecl) {
   const file = key.split('#')[0]
   if (!perFile.has(file)) perFile.set(file, { rules: [], decls: [] })
   const bucket = perFile.get(file)
-  if (props.size === rule.decls.length) { bucket.rules.push([rule.start, rule.end]); continue }
+  if (props.size === rule.decls.length) {
+    bucket.rules.push([rule.start, rule.end])
+    continue
+  }
   if (ONLY_FULL) continue
-  for (const d of rule.decls) if (props.has(d.prop)) { bucket.decls.push([d.from, d.to]); totalDecls++ }
+  for (const d of rule.decls)
+    if (props.has(d.prop)) {
+      bucket.decls.push([d.from, d.to])
+      totalDecls++
+    }
 }
 for (const r of perFile.values()) totalDecls += r.rules.length
-console.log('整条删除规则 =', [...perFile.values()].reduce((a, b) => a + b.rules.length, 0),
-  ' 单删声明 =', totalDecls - [...perFile.values()].reduce((a, b) => a + b.rules.length, 0))
-if (!WRITE) { console.log('\n(dry run，未改文件。加 --write 真删)'); process.exit(0) }
+console.log(
+  '整条删除规则 =',
+  [...perFile.values()].reduce((a, b) => a + b.rules.length, 0),
+  ' 单删声明 =',
+  totalDecls - [...perFile.values()].reduce((a, b) => a + b.rules.length, 0),
+)
+if (!WRITE) {
+  console.log('\n(dry run，未改文件。加 --write 真删)')
+  process.exit(0)
+}
 
 for (const [f, bucket] of perFile) {
   const raw = fs.readFileSync(f, 'utf8')
-  const ranges = [...bucket.rules, ...bucket.decls].sort((a, b) => b[0] - a[0])   // 从后往前，偏移不失效
+  const ranges = [...bucket.rules, ...bucket.decls].sort((a, b) => b[0] - a[0]) // 从后往前，偏移不失效
   let out = raw
   for (const [a, b] of ranges) out = out.slice(0, a) + out.slice(b)
   fs.writeFileSync(f, out)
   console.log('written', f, '删规则', bucket.rules.length, '删声明', bucket.decls.length)
 }
-

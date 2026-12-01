@@ -1,10 +1,15 @@
-/* CSS 去重（保守版）：只删「选择器 + 声明体完全逐字相同」的重复块。
-   完全相同的块，删掉靠前的那一份不会改变层叠结果 —— 后一份仍然在后面生效。
-   有差别的块一律不动，输出清单给人看，不做合并。 */
+/* CSS 去重（保守版）：只删「选择器 + 声明体完全逐字相同」的重复块。完全相同的块，删掉靠前的那一份不会改变层叠结果 —— 后一份仍然在后面生效。有差别的块一律不动，输出清单给人看，不做合并。 */
 import fs from 'node:fs'
 import path from 'node:path'
 
-const files = ['src/ui-liquid.css', 'src/styles.css', 'src/ui-v2.css', 'src/design/functional-layer.css', 'src/design/content-layer.css', 'src/design/tokens.css']
+const files = [
+  'src/ui-liquid.css',
+  'src/styles.css',
+  'src/ui-v2.css',
+  'src/design/functional-layer.css',
+  'src/design/content-layer.css',
+  'src/design/tokens.css',
+]
 const dry = process.argv[2] !== '--apply'
 
 function parseRules(src) {
@@ -15,12 +20,16 @@ function parseRules(src) {
     const open = src.indexOf('{', i)
     if (open < 0) break
     const sel = src.slice(i, open)
-    if (sel.includes('@')) { // 跳过 at-rule 整段（含嵌套），保持原样
+    if (sel.includes('@')) {
+      // 跳过 at-rule 整段（含嵌套），保持原样
       let depth = 0
       let j = open
       for (; j < src.length; j++) {
         if (src[j] === '{') depth++
-        else if (src[j] === '}') { depth--; if (depth === 0) break }
+        else if (src[j] === '}') {
+          depth--
+          if (depth === 0) break
+        }
       }
       i = j + 1
       continue
@@ -61,4 +70,6 @@ for (const f of files) {
     }
   }
 }
-console.log(JSON.stringify({ mode: dry ? 'dry-run' : 'applied', savedBytes: totalSaved, files: report }, null, 2))
+console.log(
+  JSON.stringify({ mode: dry ? 'dry-run' : 'applied', savedBytes: totalSaved, files: report }, null, 2),
+)

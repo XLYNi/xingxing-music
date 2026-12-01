@@ -1,0 +1,654 @@
+/*
+ * 落雪音源 · 播放地址
+ *
+ * 取流顺序：官方直链（网易/QQ）→ CCNET 引擎 → 酷我/酷狗官方兜底 → 星海备用源。
+ * 每个链接交给播放器前都经过 SSRF 白名单与音频头部探测，避免把 HTML、加密容器
+ * 或已失效的代理地址当成音频。
+ */
+const http = require('http')
+const https = require('https')
+const qqmusic = require('../qqmusic.cjs')
+const neteaseSource = require('../netease-source.cjs')
+const { withTimeout } = require('../lib/with-timeout.cjs')
+const { normalizeLxQuality, toEngineQuality } = require('./quality.cjs')
+const { getSecondaryEngine } = require('./engines.cjs')
+const { ensureSecondaryScript, getEngine } = require('./engine-runtime.cjs')
+const {
+  normalizeKuwoRid,
+  toKuwoBr,
+  buildKuwoApiUrl,
+  describeKuwoQuality,
+  kuwoQualityMeets,
+  kuwoQualityLabel,
+  inspectAudioHead,
+  estimateBitrate,
+  kuwoProbeMeets,
+} = require('./kuwo.cjs')
+const {
+  kugouHashes,
+  buildKugouTrackerUrl,
+  qualityFromKugouTracker,
+  normalizeKugouPlayUrl,
+  pickQqMatch,
+} = require('./kugou.cjs')
+const { isPrivateHost, isPrivateAddress, safeLookup } = require('../net/remote-guard.cjs')
+const { cleanQuery } = require('./query.cjs')
+const { requestAsync, UA } = require('./http-client.cjs')
+
+// ---------- 取播放链接 ----------
+// QQ 平台：落雪自定义音源的第三方代理经常超时/失效，改用本项目自带的官方 vkey 链路，稳定得多。
+// quality 是渲染层传来的 UI 档位（standard/high/lossless）；主进程先白名单收敛，再映射成第三方脚本认识的 128k/320k/flac，绝不直接把任意字符串塞进脚本。
+const KUWO_UA =
+  'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 ' +
+  '(KHTML, like Gecko) Chrome/91.0.4472.114 Mobile Safari/537.36'
+
+// CCNET 的 kwstream 代理由第三方维护，当前对所有档位都返回 HTTP 400。
+// 仍先走引擎，保留它未来恢复的可能；只有拿到这个已知坏地址时才切官方取流。
+function isDeadKwStreamUrl(url) {
+  try {
+    const u = new URL(url)
+    return u.hostname === '175.27.166.236' && u.port === '8928' && u.pathname === '/kwstream'
+  } catch {
+    return false
+  }
+}
+
+// 酷我部分 CCNET 链接是 .mgg/.kgm 加密容器：能被 HTTP 探测识别成音频，但 Chromium <audio> 没有对应的解密器，必然报
+// MEDIA_ERR_SRC_NOT_SUPPORTED。
+// 这类地址必须转官方 MP3 直链，不能因为“头部看起来是音频”就交给播放器。
+function isEncryptedKwUrl(url) {
+  try {
+    return /\.(?:mgg|kgm|kwm)$/i.test(new URL(url).pathname)
+  } catch {
+    return false
+  }
+}
+
+function isAllowedPlaybackHost(hostname) {
+  const h = String(hostname || '')
+    .toLowerCase()
+    .trim()
+    .replace(/^\[|\]$/g, '')
+  // 播放 CDN 可能直接给公网 IP 字面地址；只放行标准四段 IPv4，其余数字缩写/十六进制/IPv6 仍拒绝，避免绕过 SSRF 防线。
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return !isPrivateAddress(h)
+  return !isPrivateHost(h)
+}
+
+/*
+ * CCNET 的酷我链接只给 URL，不给真实码率。取流前先读一小段头部：- 502/死链、伪装成成功的地址直接判失败；- 128k/320k/flac 按真实头部判断，避免 UI 标 320k 实际播 48k
+ * AAC。
+ */
+function probeAudioHead(url, { timeout = 4000, maxBytes = 65536, redirects = 3 } = {}) {
+  return new Promise((resolve) => {
+    let u
+    try {
+      u = new URL(String(url))
+    } catch {
+      resolve({ ok: false, msg: '无效的播放地址' })
+      return
+    }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+      resolve({ ok: false, msg: '不支持的播放协议' })
+      return
+    }
+    if (!isAllowedPlaybackHost(u.hostname)) {
+      resolve({ ok: false, msg: '拒绝请求内网地址' })
+      return
+    }
+    let settled = false
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      resolve(result)
+    }
+    const mod = u.protocol === 'https:' ? https : http
+    const req = mod.request(
+      u,
+      {
+        method: 'GET',
+        headers: {
+          'user-agent': UA,
+          accept: '*/*',
+          'accept-encoding': 'identity',
+          range: 'bytes=0-' + (maxBytes - 1),
+        },
+        lookup: safeLookup,
+        ...(mod === https ? { rejectUnauthorized: true } : {}),
+      },
+      (res) => {
+        const status = Number(res.statusCode) || 0
+        if (status >= 300 && status < 400) {
+          const location = res.headers.location
+          res.resume()
+          if (!location || redirects <= 0) {
+            finish({ ok: false, status, msg: '播放地址重定向失败' })
+            return
+          }
+          let next
+          try {
+            next = new URL(location, u).href
+          } catch {
+            finish({ ok: false, status, msg: '播放地址重定向无效' })
+            return
+          }
+          probeAudioHead(next, { timeout, maxBytes, redirects: redirects - 1 }).then(finish)
+          return
+        }
+        if (status !== 200 && status !== 206) {
+          res.resume()
+          finish({ ok: false, status, msg: 'HTTP ' + (status || 'unknown') })
+          return
+        }
+        const headers = res.headers
+        const rangeMatch = String(headers['content-range'] || '').match(/\/\s*(\d+)\s*$/)
+        const contentLength = rangeMatch ? Number(rangeMatch[1]) : Number(headers['content-length']) || 0
+        const chunks = []
+        let total = 0
+        res.on('data', (chunk) => {
+          if (settled) return
+          const remaining = maxBytes - total
+          if (remaining <= 0) return
+          const part = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk
+          chunks.push(part)
+          total += part.length
+          if (total >= maxBytes) {
+            res.destroy()
+            const head = Buffer.concat(chunks)
+            finish({
+              ok: true,
+              status,
+              format: inspectAudioHead(head).format,
+              bitrate: inspectAudioHead(head).bitrate,
+              contentType: headers['content-type'] || '',
+              contentLength,
+              // 星海的 zddyr 代理会被 Chromium 的媒体 URL 安全检查直接拒绝
+              // 把 302 后的真实 CDN 地址交给 <audio>，既避开代理域名也少一次跳转。
+              finalUrl: u.href,
+            })
+          }
+        })
+        res.on('end', () => {
+          const head = Buffer.concat(chunks)
+          const info = inspectAudioHead(head)
+          finish({
+            ok: true,
+            status,
+            format: info.format,
+            bitrate: info.bitrate,
+            contentType: headers['content-type'] || '',
+            contentLength,
+            finalUrl: u.href,
+          })
+        })
+        res.on('error', (err) => finish({ ok: false, status, msg: err?.message || '读取失败' }))
+      },
+    )
+    req.setTimeout(timeout, () => req.destroy(new Error('探测超时')))
+    req.on('error', (err) => finish({ ok: false, msg: err?.message || '探测失败' }))
+    req.end()
+  })
+}
+
+async function inspectPlayUrlQuality(url, track, { timeout = 2500, maxBytes = 32768 } = {}) {
+  const probe = await probeAudioHead(url, { timeout, maxBytes })
+  if (!probe.ok) {
+    return { ok: false, msg: probe.msg || '探测失败' }
+  }
+  const contentType = String(probe.contentType || '').toLowerCase()
+  // 有的音源脚本会把歌曲网页/JSON 当成直链返回（酷狗 www.kugou.com/song/#hash 就是典型）。
+  // 只认音频内容或能识别出 MP3/FLAC/MP4 头部的响应，避免把 HTML 交给 <audio>。
+  const looksNonAudio =
+    contentType.includes('text/html') ||
+    contentType.includes('application/json') ||
+    contentType.includes('text/plain')
+  if (looksNonAudio || (!probe.format && !contentType.startsWith('audio/'))) {
+    return {
+      ok: false,
+      msg: `返回的 Content-Type 是 ${contentType || '未知'}，不是音频流`,
+    }
+  }
+  let bitrate = Number(probe.bitrate) || 0
+  if (!bitrate && probe.format !== 'flac') {
+    bitrate = estimateBitrate(probe.contentLength, track?.duration)
+  }
+  return {
+    ok: true,
+    format: probe.format,
+    bitrate,
+    contentType: probe.contentType || '',
+    finalUrl: probe.finalUrl || url,
+  }
+}
+
+async function verifyPlayUrlQuality(url, requestedQuality, track, label) {
+  const actual = await inspectPlayUrlQuality(url, track)
+  if (!actual.ok) {
+    return { ok: false, msg: `${label} 链接不可用：${actual.msg}` }
+  }
+  const info = {
+    ok: true,
+    format: actual.format,
+    bitrate: actual.bitrate,
+    finalUrl: actual.finalUrl,
+  }
+  if (!kuwoProbeMeets(requestedQuality, info)) {
+    return {
+      ok: false,
+      msg: `${label} 实际 ${describeKuwoQuality(info)}，未达到${kuwoQualityLabel(requestedQuality)}档`,
+    }
+  }
+  return { ok: true, actual: info }
+}
+
+async function verifyKuwoPrimaryUrl(url, requestedQuality, track) {
+  return verifyPlayUrlQuality(url, requestedQuality, track, 'CCNET 酷我')
+}
+
+async function getKuwoOfficialUrl(track, requestedQuality) {
+  const rid = normalizeKuwoRid(track)
+  if (!rid) return { ok: false, msg: '酷我曲目缺少可用的 rid' }
+  const br = toKuwoBr(requestedQuality)
+  try {
+    const { body } = await requestAsync(buildKuwoApiUrl(rid, br), {
+      headers: { 'User-Agent': KUWO_UA },
+      timeout: 10000,
+    })
+    if (!body || body.code !== 200 || !body.data) {
+      return { ok: false, msg: '酷我官方暂无可用直链' }
+    }
+    const url = body.data.surl || body.data.url || ''
+    if (!/^https?:\/\//i.test(url)) {
+      return { ok: false, msg: '酷我官方未返回有效播放链接' }
+    }
+    if (!kuwoQualityMeets(requestedQuality, body.data)) {
+      return {
+        ok: false,
+        msg:
+          '酷我官方仅返回 ' +
+          describeKuwoQuality(body.data) +
+          '，未达到' +
+          kuwoQualityLabel(requestedQuality) +
+          '档；可切到标准或换一首',
+      }
+    }
+    // 接口返回的 bitrate/format 仍可能和实际流不一致，落地前再核对一次头部。
+    const actual = await verifyPlayUrlQuality(url, requestedQuality, track, '酷我官方')
+    if (!actual.ok) return actual
+    return {
+      ok: true,
+      url: actual.actual?.finalUrl || url,
+      engine: 'kuwo-official',
+      quality: requestedQuality,
+    }
+  } catch (err) {
+    return { ok: false, msg: '酷我官方取流失败：' + (err?.message || String(err)) }
+  }
+}
+
+/*
+ * 酷狗官方 tracker：无需登录即可拿到直链，CCNET 超时/返回死链时兜底。tracker 只按 hash 返回一条 URL；有 320/FLAC hash 的曲目优先尝试高hash，
+ * 但账号无权限时仍会回 128k，所以返回的 quality 必须按 bitRate/extName 标真实值。
+ */
+async function getKugouOfficialUrl(track, requestedQuality) {
+  const hashes = kugouHashes(track, requestedQuality)
+  if (!hashes.length) return { ok: false, msg: '酷狗曲目缺少可用的 hash' }
+  let lastMsg = ''
+  for (const hash of hashes) {
+    try {
+      const { body } = await requestAsync(buildKugouTrackerUrl(hash), {
+        headers: { 'User-Agent': UA, Referer: 'https://www.kugou.com/' },
+        timeout: 8000,
+      })
+      const raw = Array.isArray(body?.url) ? body.url[0] : body?.url
+      if (Number(body?.status) !== 1 || !raw) {
+        lastMsg = body?.error || body?.msg || '酷狗官方暂未返回可播放直链'
+        continue
+      }
+      const url = normalizeKugouPlayUrl(raw)
+      if (!url) {
+        lastMsg = '酷狗官方返回了非酷狗域名的播放地址'
+        continue
+      }
+      return {
+        ok: true,
+        url,
+        engine: 'kugou-official',
+        quality: qualityFromKugouTracker(body),
+      }
+    } catch (err) {
+      lastMsg = '酷狗官方取流失败：' + (err?.message || String(err))
+    }
+  }
+  return { ok: false, msg: lastMsg || '酷狗官方暂无可用直链' }
+}
+
+/*
+ * 酷狗付费/无版权曲目连官方 tracker 也拿不到直链。这里用歌名+歌手精确匹配
+ * QQ 官方曲库兜底；匹配必须歌名和歌手同时命中，避免播成同名的另一首歌。
+ */
+async function getQqFallbackUrl(track, requestedQuality) {
+  const title = track?.title || track?.musicInfo?.name || ''
+  const artist = track?.artist || track?.musicInfo?.singer || ''
+  if (!title) return { ok: false, msg: '曲目缺少歌名，无法跨源兜底' }
+  const queries = []
+  const full = cleanQuery(title, artist)
+  if (full) queries.push(full)
+  const titleOnly = String(title)
+    .replace(/[（(][^）)]*[）)]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (titleOnly && !queries.includes(titleOnly)) queries.push(titleOnly)
+  let lastMsg = ''
+  for (const query of queries) {
+    let list = []
+    try {
+      list = await withTimeout(qqmusic.search(query, 1, 8), 6000, 'QQ 备用搜索超时')
+    } catch (err) {
+      lastMsg = err?.message || String(err)
+      continue
+    }
+    const hit = pickQqMatch(list, track)
+    if (!hit?.mid) {
+      lastMsg = 'QQ 未找到歌名+歌手完全匹配的曲目'
+      continue
+    }
+    try {
+      const res = await withTimeout(qqmusic.getPlayUrl(hit.mid, requestedQuality), 6000, 'QQ 备用取流超时')
+      if (res?.ok && res.url) {
+        return {
+          ok: true,
+          url: res.url,
+          engine: 'qq-cross-source',
+          quality: res.quality || requestedQuality,
+        }
+      }
+      lastMsg = res?.msg || 'QQ 备用未返回播放地址'
+    } catch (err) {
+      lastMsg = 'QQ 备用取流失败：' + (err?.message || String(err))
+    }
+  }
+  return { ok: false, msg: lastMsg || 'QQ 备用未找到可播放版本' }
+}
+
+async function getKugouFallbackUrl(track, requestedQuality, reason = '') {
+  const official = await getKugouOfficialUrl(track, requestedQuality)
+  if (official.ok) return official
+  const qq = await getQqFallbackUrl(track, requestedQuality)
+  if (qq?.ok) return qq
+  const parts = [reason, official.msg, qq?.msg].filter(Boolean)
+  return { ok: false, msg: parts.join('；') || '酷狗取流失败' }
+}
+
+function qualityFromProbe(info) {
+  const format = String(info?.format || '').toLowerCase()
+  const bitrate = Number(info?.bitrate) || 0
+  if (format === 'flac' || bitrate >= 1000) return 'lossless'
+  if (format === 'mp3' && bitrate >= 320) return 'high'
+  return 'standard'
+}
+
+function logPlayUrl({ platform, quality, engine, started, ok }) {
+  if (process.env.XINGXING_LX_DEBUG !== '1') return
+  // 不打印带签名的 URL / token，只记录引擎、平台、档位和耗时。
+  console.info('[lx] playurl', {
+    platform,
+    quality,
+    engine,
+    ok,
+    elapsedMs: Date.now() - started,
+  })
+}
+
+const NETEASE_QUALITY_FOR_LX = {
+  standard: 'standard',
+  high: 'exhigh',
+  lossless: 'lossless',
+}
+
+async function getPrimaryPlayUrl(track, requestedQuality) {
+  const platform = track.platform || 'tx'
+  // 落雪·网易的 mid 就是网易云 songId：先走官方直链，通常几十毫秒
+  // CCNET 对 wy 冷启动可能 6s 才超时，官方失败再回落，成功时不再白等。
+  if (platform === 'wy') {
+    const id = track.musicInfo?.id || track.mid
+    if (id) {
+      try {
+        const res = await withTimeout(
+          neteaseSource.getPlayUrl(id, NETEASE_QUALITY_FOR_LX[requestedQuality] || 'standard'),
+          3000,
+          '网易官方取流超时',
+        )
+        if (res?.ok && res.url) {
+          return {
+            ok: true,
+            url: res.url,
+            engine: 'netease-official',
+            quality: res.quality || requestedQuality,
+          }
+        }
+      } catch {
+        /* 官方直链不可用时继续走 CCNET / 星海 */
+      }
+    }
+  }
+  if (platform === 'tx') {
+    const mid = track.musicInfo?.songmid || track.musicInfo?.id || track.mid
+    if (mid) {
+      try {
+        const res = await withTimeout(qqmusic.getPlayUrl(mid, requestedQuality), 4000, 'QQ 官方取流超时')
+        if (res?.ok && res.url) {
+          return {
+            ok: true,
+            url: res.url,
+            engine: 'qq-official',
+            quality: res.quality || requestedQuality,
+          }
+        }
+      } catch {
+        /* 官方链路失败则回落到音源脚本 */
+      }
+    }
+  }
+  let engine
+  try {
+    engine = await getEngine('ccnet')
+  } catch (err) {
+    if (platform === 'kg') {
+      return getKugouFallbackUrl(
+        track,
+        requestedQuality,
+        'CCNET 初始化失败：' + (err?.message || String(err)),
+      )
+    }
+    throw err
+  }
+  if (!engine.platforms.includes(platform)) {
+    if (platform === 'kg') {
+      return getKugouFallbackUrl(track, requestedQuality, 'CCNET 不支持酷狗平台')
+    }
+    return { ok: false, msg: `音源脚本不支持平台 ${platform}` }
+  }
+  let res
+  try {
+    res = await withTimeout(
+      engine.call(platform, 'musicUrl', {
+        type: toEngineQuality(requestedQuality),
+        musicInfo: track.musicInfo || {},
+      }),
+      platform === 'kg' ? 4500 : 6000,
+      'CCNET 取流超时',
+    )
+  } catch (err) {
+    if (platform === 'kw') return getKuwoOfficialUrl(track, requestedQuality)
+    if (platform === 'kg') {
+      return getKugouFallbackUrl(track, requestedQuality, err?.message || 'CCNET 取流超时')
+    }
+    throw err
+  }
+  if (!res) {
+    if (platform === 'kw') return getKuwoOfficialUrl(track, requestedQuality)
+    if (platform === 'kg') return getKugouFallbackUrl(track, requestedQuality, 'CCNET 无响应')
+    return { ok: false, msg: 'CCNET 无响应' }
+  }
+  if (!res.ok) {
+    if (platform === 'kw') return getKuwoOfficialUrl(track, requestedQuality)
+    if (platform === 'kg') {
+      return getKugouFallbackUrl(track, requestedQuality, res.msg || 'CCNET 未返回播放链接')
+    }
+    return { ok: false, msg: res.msg || 'CCNET 未返回播放链接' }
+  }
+  const url = typeof res.data === 'string' ? res.data : res.data?.url || ''
+  if (!/^https?:\/\//i.test(url)) {
+    if (platform === 'kw') return getKuwoOfficialUrl(track, requestedQuality)
+    if (platform === 'kg') {
+      return getKugouFallbackUrl(track, requestedQuality, 'CCNET 未返回有效播放链接')
+    }
+    return { ok: false, msg: '音源未返回有效播放链接' }
+  }
+  if (platform === 'kw' && (isDeadKwStreamUrl(url) || isEncryptedKwUrl(url))) {
+    // 引擎把“构造出 kwstream 地址”当成功，实际请求 400；.mgg 则是 Chromium
+    // 无法解码的加密容器。两种情况都改用酷我官方 MP3 直链。
+    return getKuwoOfficialUrl(track, requestedQuality)
+  }
+  if (platform === 'kw') {
+    // CCNET 的酷我链接可能返回 48k AAC、502 或与请求档位不符；核对后再交给播放器。
+    const check = await verifyKuwoPrimaryUrl(url, requestedQuality, track)
+    if (!check.ok) {
+      const official = await getKuwoOfficialUrl(track, requestedQuality)
+      if (official.ok) return official
+      return {
+        ok: false,
+        msg: check.msg + '；' + (official.msg || '酷我官方暂无可用直链'),
+      }
+    }
+  }
+  if (platform === 'kg') {
+    // 酷狗 CCNET 链接常见两种问题：http 混合内容被 CSP 拦、或地址实际 404/502。
+    // 先升级到 https，再读头部确认真的能出流；失败就转官方 tracker / QQ 兜底。
+    const fixed = normalizeKugouPlayUrl(url)
+    if (!fixed) {
+      return getKugouFallbackUrl(track, requestedQuality, 'CCNET 返回了非酷狗播放地址')
+    }
+    const check = await inspectPlayUrlQuality(fixed, track, { timeout: 2000, maxBytes: 32768 })
+    if (!check.ok) {
+      return getKugouFallbackUrl(track, requestedQuality, 'CCNET 酷狗链接不可用：' + check.msg)
+    }
+    return { ok: true, url: fixed, engine: 'ccnet', quality: qualityFromProbe(check) }
+  }
+  if (platform === 'wy') {
+    // 网易官方直链失败后，CCNET 偶尔会回 175.27.166.236/wy/wy.php 这类代理
+    // 它对已下架曲目实际是 404，但脚本仍当成功，播放器只会反复报错。
+    // 先探测真实响应，死链立刻交给星海兜底，而不是把坏地址交给 <audio>。
+    const check = await inspectPlayUrlQuality(url, track, { timeout: 2000, maxBytes: 32768 })
+    if (!check.ok) {
+      return { ok: false, msg: 'CCNET 网易链接不可用：' + (check.msg || '探测失败') }
+    }
+    return {
+      ok: true,
+      url: check.finalUrl || url,
+      engine: 'ccnet',
+      quality: qualityFromProbe(check),
+    }
+  }
+  // 脚本只返回 URL，不返回实际码率/编码；这里只记录“请求档位”，不当成实际档位。
+  return { ok: true, url, engine: 'ccnet', quality: requestedQuality }
+}
+
+async function getSecondaryPlayUrl(track, requestedQuality) {
+  const secondary = getSecondaryEngine()
+  if (!secondary || !secondary.enabled) {
+    return null
+  }
+  const platform = track.platform || 'tx'
+  try {
+    await ensureSecondaryScript(secondary)
+    const engine = await getEngine(secondary)
+    if (!engine.platforms.includes(platform)) {
+      return { ok: false, msg: `${secondary.label} 不支持平台 ${platform}` }
+    }
+    // 星海首次取流要先换 token，冷启动实测可能超过 6s；超时后立刻再试一次，第二次请求命中缓存通常不到 2s，比单纯把单次预算拉到 10s 更稳。
+    let lastError = ''
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = await withTimeout(
+          engine.call(platform, 'musicUrl', {
+            type: toEngineQuality(requestedQuality),
+            musicInfo: track.musicInfo || {},
+          }),
+          6000,
+          `${secondary.label} 取流超时`,
+        )
+        if (res?.ok) {
+          const url = typeof res.data === 'string' ? res.data : res.data?.url || ''
+          if (!/^https?:\/\//i.test(url)) {
+            return { ok: false, msg: `${secondary.label} 未返回有效播放链接` }
+          }
+          if (process.env.XINGXING_LX_DEBUG === '1') {
+            try {
+              console.info('[lx] secondary url host', new URL(url).hostname)
+            } catch {
+              /* 非法 URL 已在上面拒绝 */
+            }
+          }
+          const actual = await verifyPlayUrlQuality(url, requestedQuality, track, secondary.label)
+          if (!actual.ok) return actual
+          return {
+            ok: true,
+            // 探测时已经跟随 302；优先用最终 CDN 地址，避免把星海代理域名交给媒体栈。
+            url: actual.actual?.finalUrl || url,
+            engine: 'xinghai',
+            quality: requestedQuality,
+          }
+        }
+        lastError = res?.msg || `${secondary.label} 未返回播放链接`
+        if (attempt === 0 && /超时/.test(lastError)) continue
+        return { ok: false, msg: lastError }
+      } catch (err) {
+        lastError = `${secondary.label} 取流失败：${err?.message || String(err)}`
+        if (attempt === 0 && /超时/.test(lastError)) continue
+        return { ok: false, msg: lastError }
+      }
+    }
+    return { ok: false, msg: lastError || `${secondary.label} 取流失败` }
+  } catch (err) {
+    return { ok: false, msg: `${secondary.label} 取流失败：${err?.message || String(err)}` }
+  }
+}
+
+async function getPlayUrl(track, quality) {
+  const platform = track.platform || 'tx'
+  const requestedQuality = normalizeLxQuality(quality ?? track.quality)
+  const started = Date.now()
+  let primaryError = ''
+
+  try {
+    const primary = await getPrimaryPlayUrl(track, requestedQuality)
+    if (primary.ok) {
+      logPlayUrl({ platform, quality: requestedQuality, engine: primary.engine, started, ok: true })
+      return primary
+    }
+    primaryError = primary.msg || '主音源取流失败'
+  } catch (err) {
+    primaryError = err?.message || String(err)
+  }
+
+  const secondary = await getSecondaryPlayUrl(track, requestedQuality)
+  if (secondary?.ok) {
+    logPlayUrl({ platform, quality: requestedQuality, engine: secondary.engine, started, ok: true })
+    return secondary
+  }
+  logPlayUrl({ platform, quality: requestedQuality, engine: 'none', started, ok: false })
+  if (secondary?.msg) {
+    return { ok: false, msg: `${primaryError}；备用源：${secondary.msg}` }
+  }
+  return { ok: false, msg: primaryError || '取流失败' }
+}
+
+module.exports = {
+  getPlayUrl,
+  isAllowedPlaybackHost,
+  isDeadKwStreamUrl,
+  isEncryptedKwUrl,
+  probeAudioHead,
+  qualityFromProbe,
+}

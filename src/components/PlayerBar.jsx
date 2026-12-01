@@ -1,104 +1,441 @@
-/* 底部播放条（原 App.jsx 内联 JSX 原样搬出，逻辑零改动）。
-   抽出来的唯一目的是让 App 的渲染函数回到"只管布局"，
-   条里的绑定全部通过 props 注入，React 侧行为与搬家前一致。 */
+/* 底部播放条（原 App.jsx 内联 JSX 原样搬出，逻辑零改动）。抽出来的唯一目的是让 App 的渲染函数回到"只管布局"，条里的绑定全部通过 props 注入，React 侧行为与搬家前一致。 */
 import Icon from '../ui/Icon.jsx'
 import Glass from '../ui/Glass.jsx'
 import LiquidSlider from '../ui/LiquidSlider.jsx'
 import ProgressBar from './ProgressBar.jsx'
+import QualityMenu from './QualityMenu.jsx'
+import { useEffect, useRef, useState } from 'react'
 import { ElectronAPI, PLAY_MODES } from '../lib/trackUtils.js'
+import { AUDIO_QUALITY_OPTIONS, AUDIO_QUALITY_SOURCE_NAMES, audioQualityLabel } from '../lib/audioQuality.ts'
+
+// 没有音源时复用一个空数组：每次渲染新建 [] 会让下面查体积的 effect 依赖每帧都变。
+const NO_QUALITY_ITEMS = []
 
 export default function PlayerBar(p) {
   const {
-    current, toggleStage, view, nextUp, meta, onImgError, isBuffering,
-    prevTrack, togglePlay, isPlaying, nextTrack,
-    duration, seekingRef, seek,
-    playMode, setPlayMode,
-    muted, setMuted, volume, setVolume,
-    lyricOffset, setLyricOffset,
-    desktopLyrics, setDesktopLyrics,
-    showPlayerSettings, openPlayerSettings, closePlayerSettings, psBtnRef,
+    current,
+    toggleStage,
+    view,
+    nextUp,
+    meta,
+    onImgError,
+    isBuffering,
+    liked,
+    onToggleLike,
+    prevTrack,
+    togglePlay,
+    isPlaying,
+    nextTrack,
+    duration,
+    seekingRef,
+    seek,
+    playMode,
+    setPlayMode,
+    audioQuality,
+    onChangeQuality,
+    muted,
+    setMuted,
+    volume,
+    setVolume,
+    onVolumePreview,
+    lyricOffset,
+    setLyricOffset,
+    desktopLyrics,
+    setDesktopLyrics,
+    showPlayerSettings,
+    openPlayerSettings,
+    closePlayerSettings,
+    psBtnRef,
+    barRef,
     volHint,
   } = p
 
+  const qualitySource = current?.source && AUDIO_QUALITY_OPTIONS[current.source] ? current.source : ''
+  const qualityItems = qualitySource ? AUDIO_QUALITY_OPTIONS[qualitySource] : NO_QUALITY_ITEMS
+  const qualityValue = qualitySource ? audioQuality?.[qualitySource] : ''
+  const qualityText = qualitySource ? audioQualityLabel(qualitySource, qualityValue, { short: true }) : ''
+  const qualitySourceName = qualitySource ? AUDIO_QUALITY_SOURCE_NAMES[qualitySource] : ''
+  // 持久化值可能损坏或来自旧版本，PLAY_MODES[playMode] 为 undefined 时
+  // 会让整条控制栏崩溃，这里回退到顺序播放。
+  const safePlayMode = PLAY_MODES[playMode] ? playMode : 'order'
+  const playModeInfo = PLAY_MODES[safePlayMode]
+  const offsetValue = Math.abs(lyricOffset) < 0.05 ? 0 : lyricOffset
+  const lyricOffsetText = `${offsetValue > 0 ? '+' : ''}${offsetValue.toFixed(1)}s`
+  const qualityRef = useRef(null)
+  const [qualityOpen, setQualityOpen] = useState(false)
+  /* 音质菜单每档的实际文件体积。打开菜单才去查（主进程按档位取播放地址 + HEAD），关掉或换歌立刻作废；带 token 防止慢请求把上一首的大小糊到这一首上。 */
+  const [qualitySizes, setQualitySizes] = useState(null)
+  const [qualitySizesLoading, setQualitySizesLoading] = useState(false)
+  const qualitySizesToken = useRef(0)
+  useEffect(() => {
+    if (!qualityOpen || !qualitySource || qualityItems.length < 2) {
+      qualitySizesToken.current++
+      setQualitySizes(null)
+      setQualitySizesLoading(false)
+      return
+    }
+    const api = ElectronAPI()
+    if (!api?.audioQualitySizes) {
+      setQualitySizes(null)
+      setQualitySizesLoading(false)
+      return
+    }
+    const token = ++qualitySizesToken.current
+    setQualitySizes(null)
+    setQualitySizesLoading(true)
+    api
+      .audioQualitySizes({
+        source: qualitySource,
+        track: current,
+        qualities: qualityItems.map((item) => item.value),
+      })
+      .then((res) => {
+        if (token !== qualitySizesToken.current) return
+        setQualitySizes(res?.ok ? res.sizes || {} : null)
+      })
+      .catch(() => {
+        if (token === qualitySizesToken.current) setQualitySizes(null)
+      })
+      .finally(() => {
+        if (token === qualitySizesToken.current) setQualitySizesLoading(false)
+      })
+  }, [qualityOpen, qualitySource, current, qualityItems])
+  // 其它浮层打开时收起音质菜单；音质菜单自身不进入 App 的 overlayOpen 状态。
+  useEffect(() => {
+    const closeQuality = () => setQualityOpen(false)
+    window.addEventListener('xingxing-overlay-open', closeQuality)
+    return () => window.removeEventListener('xingxing-overlay-open', closeQuality)
+  }, [])
+  /* 拖动音量时先在本组件内预览 + 直接改 audio.volume，松手/停止输入才提交到 App 状态，避免整棵 App 每帧重渲染。 */
+  const [volPreview, setVolPreview] = useState(null)
+  const volPreviewRef = useRef(null)
+  const volPressingRef = useRef(false)
+  const volCommitTimer = useRef(0)
+  const commitVolume = (v) => {
+    if (v == null) return
+    // 入口处一次性夹紧，后续不再靠 effect 二次 setState 修正。
+    const nv = Math.max(0, Math.min(1, Number(v) || 0))
+    volPreviewRef.current = null
+    setVolPreview(null)
+    setVolume(nv)
+    // 拖到 0 仍应保持静音；只有真正有音量才解除静音。
+    if (nv > 0) setMuted(false)
+  }
+  const changeVolume = (v) => {
+    const nv = Math.max(0, Math.min(1, Number(v) || 0))
+    volPreviewRef.current = nv
+    setVolPreview(nv)
+    onVolumePreview?.(nv)
+    clearTimeout(volCommitTimer.current)
+    // 按住滑杆超过 180ms 不能提前提交：那会在用户还没松手时解除静音/写状态。
+    if (!volPressingRef.current) {
+      volCommitTimer.current = setTimeout(() => commitVolume(volPreviewRef.current), 180)
+    }
+  }
+  useEffect(
+    () => () => {
+      clearTimeout(volCommitTimer.current)
+      // 组件卸载/关窗前把最后一次音量落回 App，不能只清定时器丢掉这次拖动。
+      const pending = volPreviewRef.current
+      if (pending != null) {
+        setVolume(Math.max(0, Math.min(1, Number(pending) || 0)))
+        if (pending > 0) setMuted(false)
+      }
+    },
+    [setMuted, setVolume],
+  )
+  const shownVolume = volPreview ?? (muted ? 0 : volume)
+
+  useEffect(() => {
+    setQualityOpen(false)
+  }, [current?.key, current?.source])
+
+  const chooseQuality = (value) => {
+    setQualityOpen(false)
+    onChangeQuality?.(qualitySource, value)
+    requestAnimationFrame(() => {
+      // 菜单可能在下一帧前已被卸载，取 ref 后必须再确认仍挂在文档里。
+      const el = qualityRef.current
+      if (el?.isConnected) el.focus?.()
+    })
+  }
+
+  /*
+   * 控制栏整块玻璃的面高光：和侧栏一样，只写同一张功能玻璃上的
+   * --bar-hx / --bar-hy，不新增元素、不加 backdrop-filter、不叠第二层玻璃。指针在条内跟着走；离开回中心，避免高光停在旧位置。
+   */
+  /* 条内高光只需要相对条本身的坐标，几何在 pointerenter 时量一次即可，避免每个 pointermove 都 getBoundingClientRect 触发同步布局。 */
+  const barRectRef = useRef(null)
+  // 窗口大小变化后旧的条几何已经失效，下一次 pointermove 重新量。
+  useEffect(() => {
+    const onResize = () => {
+      barRectRef.current = null
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const resetBarLight = (e) => {
+    const bar = e.currentTarget
+    bar.style.setProperty('--bar-hx', '50%')
+    bar.style.setProperty('--bar-hy', '50%')
+  }
+  const updateBarLight = (e) => {
+    const bar = e.currentTarget
+    const r = barRectRef.current || bar.getBoundingClientRect()
+    const x = e.clientX - r.left
+    const y = e.clientY - r.top
+    if (x < 0 || y < 0 || x > r.width || y > r.height) {
+      resetBarLight(e)
+      return
+    }
+    bar.style.setProperty('--bar-hx', ((x / r.width) * 100).toFixed(1) + '%')
+    bar.style.setProperty('--bar-hy', ((y / r.height) * 100).toFixed(1) + '%')
+  }
+
   return (
-    <footer className="playerbar">
-      {/* 播放条同为功能层：扩散 9px（条体较矮，比侧栏更轻）+ 折射。
-          死参数 tint/tintAmt/dark 一并删除。 */}
-      <Glass diffuse={9} />
-      <div className="bar-info" onClick={() => current && toggleStage()}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            // 拦在这里，别让同一次按键再冒泡到全局快捷键（否则会同时切播放态）
-            e.stopPropagation()
-            if (current) toggleStage()
+    <footer
+      className="playerbar"
+      data-modal-keep
+      ref={barRef}
+      onPointerEnter={(e) => {
+        barRectRef.current = e.currentTarget.getBoundingClientRect()
+      }}
+      onPointerMove={updateBarLight}
+      onPointerLeave={resetBarLight}
+    >
+      {/* 播放条同为功能层：只做边缘折射，diffuse 保持 0，不再给整条加磨砂；
+          rim 是 1.5px 贴边环，角度由 Glass.jsx 跟着指针写，不是第二块玻璃。 */}
+      <Glass diffuse={0} rim />
+      <div className="bar-info">
+        <button
+          type="button"
+          className="bar-cover-btn"
+          onClick={() => current && toggleStage()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              // 拦在这里，别让同一次按键再冒泡到全局快捷键（否则会同时切播放态）
+              e.stopPropagation()
+              if (current) toggleStage()
+            }
+          }}
+          tabIndex={current ? 0 : -1}
+          aria-label={current ? (view === 'stage' ? '收起正在播放' : '打开正在播放') : '还没有播放任何歌曲'}
+          title={
+            current
+              ? `${view === 'stage' ? '收起' : '打开'}正在播放${nextUp?.track ? ' · 下一首：' + nextUp.track.title : ''}`
+              : '还没有播放任何歌曲'
           }
-        }}
-        tabIndex={current ? 0 : -1} role="button" aria-label={view === 'stage' ? '收起正在播放' : '打开正在播放'}
-        title={current ? `${view === 'stage' ? '收起' : '打开'}正在播放${nextUp?.track ? ' · 下一首：' + nextUp.track.title : ''}` : '还没有播放任何歌曲'}>
-        {meta.image
-          ? <img className="bar-cover" src={meta.image} alt="" onError={onImgError} />
-          : <span className="bar-cover bar-cover-ph"><Icon name="music" size={18} /></span>}
+        >
+          {meta.image ? (
+            <img className="bar-cover" src={meta.image} alt="" onError={onImgError} />
+          ) : (
+            <span className="bar-cover bar-cover-ph">
+              <Icon name="music" size={18} />
+            </span>
+          )}
+        </button>
         <div className="bar-text">
-          {/* N16-25：取流中徽标独立于标题，避免标题省略号把它一起截断 */}
-          <div className="bar-title-row">
+          {/* 标题/歌手只做信息展示，不承担打开播放页的交互；唯一入口是左侧封面按钮。 */}
+          <span className="bar-title-row">
             <span className="bar-title">{meta.title}</span>
-            {isBuffering && <span className="bar-buffering" title="正在获取播放地址与缓冲">取流中…</span>}
-          </div>
-          <div className="bar-artist">{meta.artist}</div>
+            {isBuffering && (
+              <span className="bar-buffering" title="正在获取播放地址与缓冲">
+                取流中…
+              </span>
+            )}
+          </span>
+          <span className="bar-artist">{meta.artist}</span>
         </div>
+        {current?.key && (
+          <button
+            type="button"
+            className={`bar-like ${liked ? 'is-liked' : ''}`}
+            onClick={onToggleLike}
+            title={liked ? '从「我的喜欢」移除' : '加入「我的喜欢」'}
+            aria-label={liked ? '从我的喜欢移除' : '加入我的喜欢'}
+            aria-pressed={liked}
+          >
+            <Icon name="heart" size={19} filled={liked} />
+          </button>
+        )}
       </div>
+      <QualityMenu
+        anchorRef={qualityRef}
+        open={qualityOpen}
+        sourceName={qualitySourceName}
+        items={qualityItems}
+        value={qualityValue}
+        sizes={qualitySizes}
+        sizesLoading={qualitySizesLoading}
+        onSelect={chooseQuality}
+        onClose={() => setQualityOpen(false)}
+      />
       <div className="bar-center">
         <div className="controls">
-          <button onClick={prevTrack} title="上一曲（←）" aria-label="上一曲"><Icon name="prev" size={24} /></button>
-          <button className="play-btn" onClick={togglePlay} title="播放/暂停（空格）" aria-label={isPlaying ? '暂停' : '播放'}><Icon name={isPlaying ? 'pause' : 'play'} size={26} /></button>
-          <button onClick={() => nextTrack()} title="下一曲（→）" aria-label="下一曲"><Icon name="next" size={24} /></button>
+          {/* 播放模式回到走带左侧：只把这一枚绝对定位到上一曲左边，
+              中间三枚仍是原尺寸并保持居中，播放键不会被整组带偏。 */}
+          <button
+            type="button"
+            className={`bar-icon-btn bar-mode-btn ${safePlayMode !== 'order' ? 'on' : ''}`}
+            onClick={() => setPlayMode(playModeInfo.next)}
+            title={`${playModeInfo.label}（点击切换）`}
+            aria-label={`播放模式：${playModeInfo.label}`}
+          >
+            <Icon name={playModeInfo.icon} size={18} />
+          </button>
+          <button type="button" onClick={prevTrack} title="上一曲（←）" aria-label="上一曲">
+            <Icon name="prev" size={24} />
+          </button>
+          <button
+            type="button"
+            className="play-btn"
+            onClick={togglePlay}
+            title="播放/暂停（空格）"
+            aria-label={isPlaying ? '暂停' : '播放'}
+          >
+            <Icon name={isPlaying ? 'pause' : 'play'} size={26} />
+          </button>
+          <button type="button" onClick={() => nextTrack()} title="下一曲（→）" aria-label="下一曲">
+            <Icon name="next" size={24} />
+          </button>
         </div>
         <div className={`bar-progress ${!duration ? 'no-duration' : ''}`}>
           <ProgressBar duration={duration} seekingRef={seekingRef} onSeek={seek} />
         </div>
       </div>
       <div className="bar-tools">
-        {/* M7 分组：播放模式属于"设置类"而不是"走带"。它跟着右侧工具组走，
-            不再钉在播放键左边把整组带偏 20 多像素。 */}
-        <button className={`bar-icon-btn ${playMode !== 'order' ? 'on' : ''}`} onClick={() => setPlayMode(PLAY_MODES[playMode].next)}
-          title={`${PLAY_MODES[playMode].label}（点击切换）`} aria-label={`播放模式：${PLAY_MODES[playMode].label}`}><Icon name={PLAY_MODES[playMode].icon} size={18} /></button>
+        {qualitySource && qualityItems.length > 1 && (
+          <button
+            ref={qualityRef}
+            type="button"
+            className={`bar-quality ${qualityOpen ? 'is-open' : ''}`}
+            onClick={() => setQualityOpen((v) => !v)}
+            title={`音质：${audioQualityLabel(qualitySource, qualityValue)}（${qualitySourceName}）`}
+            aria-label={`音质：${audioQualityLabel(qualitySource, qualityValue)}`}
+            aria-haspopup="menu"
+            aria-expanded={qualityOpen}
+          >
+            <span>{qualityText}</span>
+            <Icon name="chevronDown" size={9} />
+          </button>
+        )}
+        {qualitySource && qualityItems.length === 1 && (
+          <span className="bar-quality is-static" title={`${qualitySourceName}当前只提供标准音质`}>
+            {qualityText}
+          </span>
+        )}
         <div className="bar-volume">
-          <button onClick={() => setMuted((v) => !v)} title="静音" aria-label={muted ? '取消静音' : '静音'}><Icon name={muted || volume === 0 ? 'volumeMute' : volume < 0.5 ? 'volumeLow' : 'volumeHigh'} size={17} /></button>
+          <button
+            type="button"
+            onClick={() => setMuted((v) => !v)}
+            title="静音"
+            aria-label={muted ? '取消静音' : '静音'}
+          >
+            <Icon
+              name={
+                muted || shownVolume === 0 ? 'volumeMute' : shownVolume < 0.5 ? 'volumeLow' : 'volumeHigh'
+              }
+              size={17}
+            />
+          </button>
           <LiquidSlider
             className="bar-vol"
-            value={muted ? 0 : volume}
+            value={shownVolume}
             min={0}
             max={1}
             step={0.01}
-            onChange={(v) => { setVolume(v); setMuted(false) }}
+            onChange={changeVolume}
+            onPressChange={(pressedNow) => {
+              volPressingRef.current = pressedNow
+              if (pressedNow) {
+                clearTimeout(volCommitTimer.current)
+                return
+              }
+              clearTimeout(volCommitTimer.current)
+              commitVolume(volPreviewRef.current)
+            }}
             ariaLabel="音量"
-            ariaValueText={`${Math.round((muted ? 0 : volume) * 100)}%`}
+            ariaValueText={`${Math.round(shownVolume * 100)}%`}
           />
-          {/* 滑杆两端各给一个图标：左端跟着实际音量走，右端是固定的"大"。iOS 的音量条就是这么读的，
-              没有两端锚点，一条细轨在玻璃上会读成"装饰线"。 */}
-          <Icon name="volumeHigh" size={14} className="vol-tail" />
         </div>
         {/* 歌词时间校准从浮层搬到这里：− 0.0s +（点一下 ±0.5s，非 0 时右侧出现 ↺ 重置）
             常驻在条上，不用先进浮层才能调 */}
-        <div className={`bar-calib ${lyricOffset !== 0 ? 'dirty' : ''}`}
-          title="歌词时间校准：负数=让歌词提前，正数=让歌词延后（每下 0.5s）">
-          <button title="歌词提前 0.5 秒" aria-label="歌词提前" onClick={() => setLyricOffset((v) => Math.round((v - 0.5) * 10) / 10)}>−</button>
+        <div
+          className={`bar-calib ${lyricOffset !== 0 ? 'dirty' : ''}`}
+          title="歌词时间校准：负数=让歌词提前，正数=让歌词延后（每下 0.5s）"
+        >
+          <button
+            type="button"
+            title="歌词提前 0.5 秒"
+            aria-label="歌词提前"
+            onClick={() => setLyricOffset((v) => Math.max(-30, Math.round((v - 0.5) * 10) / 10))}
+          >
+            −
+          </button>
           {/* -0 会从 Math.round((x-0.5)*10)/10 和浮点运算里溜进来，
               直接 toFixed 会显示成 "-0.0s"；这里先归零再格式化。 */}
-          <span className="val">{(() => { const v = Math.abs(lyricOffset) < 0.05 ? 0 : lyricOffset; return `${v > 0 ? '+' : ''}${v.toFixed(1)}s` })()}</span>
-          <button title="歌词延后 0.5 秒" aria-label="歌词延后" onClick={() => setLyricOffset((v) => Math.round((v + 0.5) * 10) / 10)}>+</button>
-          <button className="reset" title="重置偏移" aria-label="重置偏移" onClick={() => setLyricOffset(0)}>↺</button>
+          <span className="val">{lyricOffsetText}</span>
+          <button
+            type="button"
+            title="歌词延后 0.5 秒"
+            aria-label="歌词延后"
+            onClick={() => setLyricOffset((v) => Math.min(30, Math.round((v + 0.5) * 10) / 10))}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="reset"
+            title="重置偏移"
+            aria-label="重置偏移"
+            onClick={() => setLyricOffset(0)}
+          >
+            ↺
+          </button>
         </div>
-        <span className="bar-div" aria-hidden="true" />
-        <button className={`bar-icon-btn ${desktopLyrics ? 'on' : ''}`} onClick={() => {
-          const api = ElectronAPI()
-          if (desktopLyrics) { api?.desktopLyricsClose?.(); setDesktopLyrics(false) }
-          else { api?.desktopLyricsOpen?.(); setDesktopLyrics(true) }
-        }} title={desktopLyrics ? '关闭桌面歌词' : '开启桌面歌词'} aria-label="桌面歌词"><Icon name="lyrics" size={18} /></button>
-        <button ref={psBtnRef} className={`bar-icon-btn ${showPlayerSettings ? 'on' : ''}`} onClick={() => (showPlayerSettings ? closePlayerSettings() : openPlayerSettings())} title="播放设置（倍速 / 睡眠定时 / 均衡器）" aria-label="播放设置"><Icon name="settings" size={18} /></button>
+        <button
+          type="button"
+          className={`bar-icon-btn bar-lyric-btn ${desktopLyrics ? 'on' : ''}`}
+          onClick={async () => {
+            const api = ElectronAPI()
+            if (!api?.desktopLyricsOpen || !api?.desktopLyricsClose) return
+            try {
+              if (desktopLyrics) {
+                const ok = await api.desktopLyricsClose()
+                // 只有主进程确认关闭才改 UI；false 表示拒绝/失败，不能假装关了。
+                if (ok === true) setDesktopLyrics(false)
+              } else {
+                const ok = await api.desktopLyricsOpen()
+                // 必须显式判断 ok === true；ok !== false 会把 undefined 或失败当成成功，
+                // 按钮亮着窗口却没开。
+                if (ok === true) setDesktopLyrics(true)
+              }
+            } catch (_) {
+              /* 主进程窗口已销毁时保持原状态，由 onHidden 事件兜底 */
+            }
+          }}
+          title={desktopLyrics ? '关闭桌面歌词' : '开启桌面歌词'}
+          aria-label="桌面歌词"
+        >
+          <span className="bar-word" aria-hidden="true">
+            词
+          </span>
+        </button>
+        <button
+          type="button"
+          ref={psBtnRef}
+          className={`bar-icon-btn ${showPlayerSettings ? 'on' : ''}`}
+          onClick={() => (showPlayerSettings ? closePlayerSettings() : openPlayerSettings())}
+          title="播放设置（倍速 / 睡眠定时 / 均衡器）"
+          aria-label="播放设置"
+        >
+          <Icon name="settings" size={18} />
+        </button>
       </div>
-      <span className="sr-only" role="status" aria-live="polite">{volHint}</span>
+      <span className="sr-only" role="status" aria-live="polite">
+        {volHint}
+      </span>
     </footer>
   )
 }

@@ -2,53 +2,86 @@
   "name": "xingxing-music",
   "version": "1.0.0",
   "private": true,
-  "description": "星星music —— 本地与在线音乐播放器，iOS 液态玻璃风格的桌面客户端",
+  "description": "星星Music —— 本地与在线音乐播放器，iOS 液态玻璃风格的桌面客户端",
   "author": "星落",
+  "license": "MIT",
   "type": "module",
+  "packageManager": "npm@10.9.8",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "dev": "vite",
-    "lint": "eslint src electron",
+    "lint": "eslint --max-warnings=0 src electron scripts vite.config.js tools test",
     "build": "vite build",
-    "test": "node scripts/css-check.cjs && npm run lint",
-    "check": "npm run test && npm run build",
+    "test": "node scripts/css-check.cjs && node scripts/css-architecture-check.cjs && node scripts/root-copies-check.cjs && npm run lint && node --test test/track.test.mjs test/audio-metadata.test.mjs test/playback-store.test.mjs test/playback-snapshot.test.mjs test/ipc-contract.test.mjs test/ipc-result.test.mjs test/context-contract.test.mjs test/qrc-worker.test.mjs test/netease-playurl.test.mjs test/persistence-validation.test.mjs test/persistence-io.test.mjs test/csp.test.mjs test/atomic-write.test.mjs test/remote-guard.test.mjs test/app-url.test.mjs test/library-dedupe.test.mjs test/downloader.test.mjs test/download-queue.test.mjs test/download-retry.test.mjs test/protocols.test.mjs test/data-path.test.mjs test/source-detail.test.mjs test/lx-quality.test.mjs test/lx-engines.test.mjs test/lx-modules.test.mjs test/settings-normalize.test.mjs test/lx-updates.test.mjs test/headers.test.mjs test/qishui-map.test.mjs test/source-retry.test.mjs test/build-config.test.mjs test/lyrics-settings.test.mjs test/settings-extended.test.mjs test/media-size.test.mjs test/secure-store.test.mjs test/path-boundary.test.mjs test/engine-signing.test.mjs",
+    "test:runtime": "node scripts/runtime-regression.mjs",
+    "verify:lx": "node scripts/verify-lx.cjs",
+    "check": "npm run test && npm run format:check && npm run typecheck && npm run build",
     "electron": "electron .",
     "start": "concurrently -k \"npm:dev\" \"node scripts/electron-wait.cjs\"",
-    "dist": "npm run build && electron-builder --win",
-    "dist:dir": "npm run build && electron-builder --dir"
+    "dist": "node scripts/lx-license-check.cjs && npm run build && electron-builder --win",
+    "dist:dir": "node scripts/lx-license-check.cjs && npm run build && electron-builder --dir",
+    "format": "prettier --write src scripts test tools vite.config.js eslint.config.js package.json README.md .github",
+    "format:check": "prettier --check src scripts test tools vite.config.js eslint.config.js package.json README.md .github",
+    "typecheck": "tsc -p tsconfig.json",
+    "audit:prod": "npm audit --omit=dev --registry=https://registry.npmjs.org"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.14.28",
+    "electron-updater": "^6.8.11",
+    "iconv-lite": "0.7.3",
+    "jschardet": "4.1.0",
+    "music-metadata": "13.0.1",
+    "pinyin-pro": "3.29.5",
     "qishui-music-api": "0.2.1",
-    "qqmusic-api-enhanced": "^1.0.11",
+    "qqmusic-api-enhanced": "1.0.11",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
-    "@esbuild/win32-x64": "^0.21.5",
     "@eslint/js": "^9.39.0",
-    "@rollup/rollup-win32-x64-msvc": "^4.68.8",
-    "@vitejs/plugin-react": "^4.3.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
     "concurrently": "^8.2.2",
-    "electron": "43.3.0",
+    "electron": "45.5.0",
     "electron-builder": "^26.18.0",
     "eslint": "^9.39.0",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^15.15.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "vite": "^5.3.0",
+    "postcss": "^8.5.33",
+    "prettier": "^3.10.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
     "wait-on": "^7.2.0"
   },
   "main": "electron/main.cjs",
   "build": {
     "appId": "com.xingxing.music",
-    "productName": "星星music",
-    "copyright": "Copyright © 2026 星星music",
+    "productName": "星星Music",
+    "copyright": "Copyright © 2026 星星Music",
     "asar": true,
+    "asarUnpack": [
+      "node_modules/qqmusic-api-enhanced/**/*",
+      "electron/qrc-worker.cjs",
+      "electron/lx-engine-worker.cjs",
+      "dist/**/*"
+    ],
     "electronDist": "node_modules/electron/dist",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": true,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "loadBrowserProcessSpecificV8Snapshot": false,
+      "grantFileProtocolExtraPrivileges": false
+    },
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -57,8 +90,9 @@
       "dist/**/*",
       "electron/**/*",
       "package.json",
+      "LICENSE",
       "!electron/**/*.map",
-      "!**/*.md"
+      "electron/lx/NOTICE.md"
     ],
     "win": {
       "target": [
@@ -66,7 +100,7 @@
         "portable"
       ],
       "icon": "build/icon.png",
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "${name}-${version}-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -74,11 +108,11 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "星星music",
+      "shortcutName": "星星Music",
       "deleteAppDataOnUninstall": false
     },
     "portable": {
-      "artifactName": "${productName}-${version}-portable.${ext}"
+      "artifactName": "${name}-${version}-portable.${ext}"
     }
   }
 }

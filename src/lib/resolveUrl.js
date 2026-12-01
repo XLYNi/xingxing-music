@@ -1,32 +1,192 @@
-/* 统一播放地址解析：所有音源共用一条链路。拆分第 8 步，纯搬运。 */
+/* 统一播放地址解析：所有音源共用一条链路。纯搬运。 */
 import { ElectronAPI } from './trackUtils.js'
+import { withTimeout } from './withTimeout.js'
 
-export async function resolveUrl(track) {
-    const api = ElectronAPI()
-    if (track.source === 'qq') {
-      const res = await api.qqPlayUrl(track.mid)
-      if (!res?.ok) throw new Error(res?.msg || '无法获取播放地址，可能需要登录或该歌曲无版权')
-      return { url: res.url }
-    }
-    if (track.source === 'lx') {
-      const res = await api.lxPlayUrl(track)
-      if (!res?.ok) throw new Error(res?.msg || '无法获取播放地址')
-      return { url: res.url }
-    }
-    if (track.source === 'qishui') {
-      const res = await api.qishuiPlayUrl(track)
-      if (!res?.ok) throw new Error(res?.msg || '无法获取汽水播放地址')
-      // P0-08：透传试听片段起点，播放时定位到副歌而非前奏
-      return { url: res.url, clipStartMs: res.clipStartMs || 0 }
-    }
-    if (track.source === 'netease') {
-      const res = await api.neteasePlayUrl(track.mid)
-      if (!res?.ok) throw new Error(res?.msg || '无法获取网易云播放地址，可能需要登录或歌曲无版权')
-      return { url: res.url }
-    }
-    // P0-07 / P2-06 / P1-03：本地文件走自定义协议流式读取。
-    // F-01：整条路径 encodeURIComponent，文件名含 %/#/?/空格 等字符才不会被误当 URL 转义；
-    // 主进程 local-audio 协议解码后还原原始路径（含 UNC \\server\share）。
-    if (track.path) return { url: 'local-audio:///' + encodeURIComponent(String(track.path)) }
-    throw new Error('缺少文件路径')
+const RESOLVE_TIMEOUT_MS = 10000
+// 落雪可能要走 CCNET → 酷我官方 → 星海第二引擎；给 LX 单独放宽，其他源保持 10s。
+const LX_RESOLVE_TIMEOUT_MS = 15000
+// 网易官方无源时会再走一次同 songId 的落雪 WY 兜底（星海冷启动约 6s）。
+const NETEASE_RESOLVE_TIMEOUT_MS = 15000
+
+// 取流失败后的档位回退：保持“能播优先”。首次按用户档位，第二次降一档，第三次到标准档。
+// QQ / 网易的主进程本身已有档位回退，这里再兜一层是为了覆盖“地址能解析但媒体解码失败”
+// 的情况——例如无损 FLAC 在当前 Electron 解码器上失败时，重取 320k 往往就能播。
+const QUALITY_FALLBACK = {
+  qq: {
+    lossless: ['lossless', 'high', 'standard'],
+    high: ['high', 'standard', 'standard'],
+    standard: ['standard', 'standard', 'standard'],
+  },
+  netease: {
+    lossless: ['lossless', 'exhigh', 'standard'],
+    exhigh: ['exhigh', 'higher', 'standard'],
+    higher: ['higher', 'standard', 'standard'],
+    standard: ['standard', 'standard', 'standard'],
+  },
+  lx: {
+    lossless: ['lossless', 'high', 'standard'],
+    high: ['high', 'standard', 'standard'],
+    standard: ['standard', 'standard', 'standard'],
+  },
+  qishui: {
+    high: ['high', 'standard', 'standard'],
+    standard: ['standard', 'standard', 'standard'],
+  },
+}
+
+function qualityForAttempt(source, requested, attempt) {
+  const chain = QUALITY_FALLBACK[source]?.[requested]
+  if (!chain?.length) return requested
+  return chain[Math.min(attempt, chain.length - 1)]
+}
+
+// 取流结果短缓存：同一首歌重复播放、上一首/下一首来回切时不重复打音源接口。
+// 只缓存第一次尝试的地址；重试（attempt>0）必须重新取流，避免把坏节点再喂回去。
+const URL_CACHE_TTL_MS = 5 * 60 * 1000
+const URL_CACHE_MAX = 64
+const urlCache = new Map()
+const urlInflight = new Map()
+
+function cacheId(track) {
+  if (track?.source === 'local') return track?.path || ''
+  const id = track?.mid || track?.id || track?.key || `${track?.title || ''}|${track?.artist || ''}`
+  // 落雪同一 mid 可能在不同平台指向不同歌曲，平台必须进入缓存键。
+  return track?.source === 'lx' ? `${track?.platform || ''}|${id}` : id
+}
+
+function cacheKey(track, quality) {
+  return `${track?.source || 'local'}|${cacheId(track)}|${quality || 'auto'}`
+}
+
+function readCached(key) {
+  const hit = urlCache.get(key)
+  if (!hit) return null
+  if (Date.now() - hit.at > URL_CACHE_TTL_MS) {
+    urlCache.delete(key)
+    return null
   }
+  return hit.value
+}
+
+function writeCached(key, value) {
+  if (urlCache.size >= URL_CACHE_MAX) {
+    const oldest = urlCache.keys().next().value
+    if (oldest) urlCache.delete(oldest)
+  }
+  urlCache.set(key, { at: Date.now(), value })
+}
+
+async function resolveUrlInner(track, audioQuality, attempt = 0) {
+  const api = ElectronAPI()
+  const requested = audioQuality?.[track.source]
+  const quality = qualityForAttempt(track.source, requested, attempt)
+  if (track.source === 'qq') {
+    const res = await api.qqPlayUrl(track.mid, quality)
+    if (!res?.ok) throw new Error(res?.msg || '无法获取播放地址，可能需要登录或该歌曲无版权')
+    return { url: res.url, quality: res.quality || quality }
+  }
+  if (track.source === 'lx') {
+    const res = await api.lxPlayUrl(track, quality)
+    if (!res?.ok) throw new Error(res?.msg || '无法获取播放地址')
+    return { url: res.url, quality: res.quality || quality }
+  }
+  if (track.source === 'qishui') {
+    const res = await api.qishuiPlayUrl(track, quality === 'high' ? 'high' : 'standard')
+    if (!res?.ok) throw new Error(res?.msg || '无法获取汽水播放地址')
+    // 产品策略：汽水当前接受上游 30/60 秒试听文件，不跨源补整首；VIP 后上游
+    // 返回完整文件时同一链路自然播放整首。preview=true 表示 url 本身是试听段，不能再按整首位置跳，否则会被 clamp 到文件末尾直接 ended。
+    return {
+      url: res.url,
+      quality: res.quality || quality,
+      clipStartMs: res.clipStartMs || 0,
+      preview: Boolean(res.preview),
+    }
+  }
+  if (track.source === 'netease') {
+    let res = null
+    try {
+      res = await api.neteasePlayUrl(track.mid, quality)
+    } catch (err) {
+      res = { ok: false, msg: err?.message || String(err) }
+    }
+    if (res?.ok) return { url: res.url, quality: res.quality || quality }
+    // 官方接口对部分版权/下架曲目直接回“暂无可播放音源”，但落雪·网易仍能用
+    // 同一个网易 songId 取到 CCNET/星海直链。这里做同平台兜底，不跨平台、不猜歌，避免“网易云里明明有这首歌，点进去却必失败”的体验断层。
+    if (track.mid) {
+      try {
+        const lx = await api.lxPlayUrl(
+          {
+            source: 'lx',
+            platform: 'wy',
+            mid: track.mid,
+            title: track.title,
+            artist: track.artist,
+            duration: track.duration,
+            musicInfo: { platform: 'wy', mid: track.mid, songmid: track.mid },
+          },
+          quality === 'lossless' ? 'lossless' : 'standard',
+        )
+        if (lx?.ok && lx.url) return { url: lx.url, quality: lx.quality || quality }
+      } catch {
+        /* 兜底失败时保留官方错误信息 */
+      }
+    }
+    throw new Error(res?.msg || '无法获取网易云播放地址，可能需要登录或歌曲无版权')
+  }
+  // 本地文件走自定义协议流式读取。
+  // 整条路径 encodeURIComponent，文件名含 %/#/?/空格 等字符才不会被误当 URL 转义
+  // 主进程 local-audio 协议解码后还原原始路径（含 UNC \\server\share）。
+  if (track.path) return { url: 'local-audio:///' + encodeURIComponent(String(track.path)) }
+  throw new Error('缺少文件路径')
+}
+
+// 汽水车机可能直接给一段 30/60 秒试听文件（preview=true，clipStartMs 是整首歌里的位置）。
+// 这种文件的媒体时间轴从 0 开始，不能再跳到 clipStartMs，否则会被 clamp 到末尾直接 ended。
+export function isPreviewClip(source, mediaDurationSec) {
+  const clipSec = Number(source?.clipStartMs) / 1000
+  if (!(clipSec > 0)) return false
+  if (source?.preview) return true
+  const mediaSec = Number(mediaDurationSec)
+  return Number.isFinite(mediaSec) && mediaSec > 0 && clipSec >= mediaSec - 1
+}
+
+export function resolveUrl(track, audioQuality, attempt = 0) {
+  const requested = audioQuality?.[track.source]
+  const quality = qualityForAttempt(track.source, requested, attempt)
+  const key = cacheKey(track, quality)
+  if (attempt === 0) {
+    const hit = readCached(key)
+    if (hit) return Promise.resolve(hit)
+    const pending = urlInflight.get(key)
+    if (pending) return pending
+  } else {
+    // 重试必须换新地址：上次缓存很可能就是坏边缘节点。
+    urlCache.delete(key)
+  }
+  const p = withTimeout(
+    resolveUrlInner(track, audioQuality, attempt),
+    track.source === 'lx'
+      ? LX_RESOLVE_TIMEOUT_MS
+      : track.source === 'netease'
+        ? NETEASE_RESOLVE_TIMEOUT_MS
+        : RESOLVE_TIMEOUT_MS,
+  )
+    .then((value) => {
+      writeCached(key, value)
+      return value
+    })
+    .finally(() => {
+      if (urlInflight.get(key) === p) urlInflight.delete(key)
+    })
+  urlInflight.set(key, p)
+  return p
+}
+
+// 媒体加载失败时清掉这首歌的所有缓存档位：坏边缘节点的地址不能再被复用。
+export function invalidateResolvedUrl(track) {
+  if (!track) return
+  const prefix = `${track.source || 'local'}|${cacheId(track)}|`
+  for (const key of urlCache.keys()) {
+    if (key.startsWith(prefix)) urlCache.delete(key)
+  }
+}

@@ -1,207 +1,390 @@
-/* ============================================================
-   功能层材质（阶段 3 起步）
-   ------------------------------------------------------------
-   液态玻璃的折射只弯边缘、中心恒为 0（内容在中间原样透出），
-   所以功能层必须额外有一层极轻的"面"，否则文字会直接压在
-   壁纸的色块边界上，读起来发飘。
+@layer functional {
+  /*
+   * 功能层材质
+   *
+   * 液态玻璃只在边缘折射，中心不弯曲。功能层需要一层极轻的“面”，否则文字会
+   * 直接压在壁纸色块边界上。该层只做染色和内描边，不加 backdrop-filter，
+   * 避免截断 SVG 折射；浮起感交给 .glass-rim 的边缘高光。
+   *
+   * 仅用于侧栏、播放条、工具栏和弹层；内容层（卡片、列表行、封面）禁止套用。
+   */
 
-   这一层是"染色 + 内描边"，不是 blur：
-   - 不引入 backdrop-filter，避免掐掉 SVG 折射；
-   - 不改变已有的外投影（浮起感由 ui-liquid.css 的 box-shadow 负责）。
-
-   只允许用在功能层：侧栏、播放条、工具栏、弹层。
-   内容层（卡片 / 列表行 / 封面）禁止套用本文件。
-   ============================================================ */
-
-.side-nav{
-  corner-shape: squircle;
-
-  position: relative;
-  isolation: isolate;
-  border-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-                                                
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .40), 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
-
-  /* 宽度交给变量：本文件最后加载，写死 212px 会把 ui-v2.css 里窄窗的 64px 图标栏盖掉 */
-  width: var(--side-nav-w, 212px);
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 10px 10px 6px;
-                                                                  
-  border: 1px solid transparent;
-
-  transition: margin-top .3s cubic-bezier(.32, .88, .3, 1);
-
-  align-self: center;
-  height: auto;
-  max-height: 100%;
-  margin-top: 0;
-  margin-bottom: 68px;
- margin-left: 11px;
- border-radius: 18px;
-
-  background: rgba(255,255,255,.20);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .side-nav{
-  background: rgba(22,20,30,.26);
-}
-
-/* 播放条：与侧栏同一套"面"。条体比侧栏矮，白量略低一点，
-   避免把 40px 封面边缘压出灰边。 */
-.playerbar{ z-index: 1;
-
-  isolation: isolate;
-  border-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-                                                
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .40), 0 18px 44px -14px rgba(44, 30, 70, .24), 0 4px 12px -3px rgba(44, 30, 70, .10);
-
-                                                         
-                                                   
-  position: absolute;
-  left: 0;
-  right: 0;
-  margin-left: auto;
-  margin-right: auto;
-  transform: none;
-  bottom: 12px;
-  height: 76px;
-  border-radius: 38px;
-  width: min(920px, calc(100% - 192px));
-  padding: 0 20px;
-  display: grid;
-                                              
-                                                           
-                                               
-                                               
-                                                   
-  grid-template-columns: minmax(0, 1fr) 260px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-                                           
-  overflow: hidden;
-  border: 1px solid transparent;
-
-  background: rgba(255,255,255,.18);
-}
-
-html:is([data-theme="dark"], [data-ink="light"]) .playerbar{
-  background: rgba(22,20,30,.24);
-}
-
-/* 窄窗播放条：ui-v2.css 的紧凑栅格在同一个 @media 里，但本文件后加载、
-   这里的 .playerbar 又是同权重，会把紧凑栅格覆盖回三栏常规值（已实测）。
-   紧凑规则按最后一层的优先顺序在这里补一份，别再往 ui-v2 里加。 */
-@media (max-width: 980px){
-  .playerbar{
-    grid-template-columns: minmax(150px, 1fr) minmax(300px, 1.7fr) 96px;
-    padding: 0 var(--s4);
+  /* 功能层的命中区与密度不随字号缩放；只有内容层使用 --ui-scale。 */
+  .side-nav,
+  .playerbar,
+  .titlebar {
+    --ui-scale: 1;
   }
-}
 
-/* ============================================================
-   自绘拖拽预览（批 6 补完）
-   ------------------------------------------------------------
-   这不是一块新的玻璃：它是"被拿起来的那张内容卡"，材质跟内容卡一致
-   （实色面 + 内描边），只是浮起来了 —— 所以只有阴影，没有 backdrop-filter。
-   拖动路径会经过侧栏和播放条，此处若再挂一层玻璃就成了叠玻璃。
-   位置由 dragGhost.js 每帧写 transform；本文件只管长相。
-   ============================================================ */
+  .side-nav {
+    corner-shape: squircle;
 
-.drag-ghost{
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 228px;
-  height: 60px;
-  z-index: 9999;               /* 高于播放条与一切浮层：拖动物理上就在最上面 */
-  pointer-events: none;        /* 绝不能挡住落点 */
-  will-change: transform;
-  contain: layout paint style; /* 拖动时每帧只重绘这张卡片 */
-}
+    position: relative;
+    isolation: isolate;
+    border-color: transparent;
+    backdrop-filter: none;
 
-.drag-ghost-in{
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 100%;
-  padding: 8px;
-  border-radius: 14px;         /* 外 14 / 内 6：同心几何 */
-  /* 拿起 = 面加厚：内容卡静置 92%，浮在文字上时提到 98%。
-     8% 的透明会让人读出下面的行标题，像两张卡片重影；
-     加厚之后仍然是"实色面"，没有变成玻璃。 */
-  background: rgba(255,255,255,.98);
-  box-shadow:
-    0 16px 32px -10px rgba(20,16,40,.34),
-    0 2px 8px rgba(20,16,40,.14),
-    inset 0 0 0 1px var(--ios-content-line);
-  transform: scale(.94);
-  opacity: 0;
-  transition: transform 200ms var(--ios-ease-release), opacity 120ms linear;
-}
+    /* 只保留贴边接触阴影，浮起感交给边缘高光。 */
+    box-shadow:
+      0 0 0 0.5px rgba(44, 30, 70, 0.08),
+      0 1px 2px rgba(44, 30, 70, 0.1);
 
-.drag-ghost.is-in .drag-ghost-in{
-  transform: scale(1);
-  opacity: 1;
-}
+    /* 宽度由变量控制，窄窗时切换为 64px 图标栏。 */
+    width: var(--side-nav-w, 212px);
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-half) * var(--ui-scale));
+    min-height: 0;
+    overflow-y: auto;
+    padding: calc(var(--s-2-5) * var(--ui-scale)) calc(var(--s-2-5) * var(--ui-scale))
+      calc(var(--s-1-5) * var(--ui-scale));
 
-html:is([data-theme="dark"], [data-ink="light"]) .drag-ghost-in{
-  background: rgba(26,24,36,.96);
-  box-shadow:
-    0 18px 36px -10px rgba(0,0,0,.62),
-    0 2px 8px rgba(0,0,0,.36),
-    inset 0 0 0 1px var(--ios-content-line);
-}
+    border: 1px solid transparent;
 
-.drag-ghost-cover{
-  width: 44px;
-  height: 44px;
-  flex: none;
-  border-radius: 8px;
-  object-fit: cover;
-  background: rgba(120,116,140,.14);
-}
+    transition: margin-top 0.3s cubic-bezier(0.32, 0.88, 0.3, 1);
 
-.drag-ghost-cover.is-ph{
-  display: block;
-  background: rgba(120,116,140,.18);
-}
+    align-self: center;
+    height: auto;
+    max-height: 100%;
+    margin-top: 0;
+    margin-bottom: 68px;
+    margin-left: calc(var(--s-2-75) * var(--ui-scale));
+    border-radius: calc(var(--r-lg) * var(--ui-scale));
 
-.drag-ghost-text{
-  min-width: 0;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
+    /* 侧栏面光：同一张功能玻璃上的高光，不是额外一层玻璃。
+       默认隐藏；指针进入侧栏并加上 .is-face-lit 后，亮斑跟随
+       --side-hx / --side-hy 移动。底色仍由 Liquid Glass 档位提供。 */
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(236, 240, 250, 0.14));
+  }
 
-.drag-ghost-title{
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-  color: var(--ios-label);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+  .side-nav.is-face-lit {
+    background-image:
+      radial-gradient(
+        360px 280px ellipse at var(--side-hx, 50%) var(--side-hy, 0%),
+        rgba(248, 251, 255, 0.5) 0%,
+        rgba(248, 251, 255, 0.18) 38%,
+        rgba(248, 251, 255, 0) 72%
+      ),
+      radial-gradient(
+        120px 90px ellipse at var(--side-hx, 50%) var(--side-hy, 0%),
+        rgba(248, 251, 255, 0.55) 0%,
+        rgba(248, 251, 255, 0.18) 44%,
+        rgba(248, 251, 255, 0) 78%
+      ),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(236, 240, 250, 0.14));
+  }
 
-.drag-ghost-sub{
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--ios-label-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+  html:is([data-theme='dark'], [data-ink='light']) .side-nav {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01));
+    box-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.1),
+      0 1px 2px rgba(0, 0, 0, 0.22);
+  }
 
-@media (prefers-reduced-motion: reduce){
-  .drag-ghost-in{ transition: none }
+  html:is([data-theme='dark'], [data-ink='light']) .side-nav.is-face-lit {
+    background-image:
+      radial-gradient(
+        360px 280px ellipse at var(--side-hx, 50%) var(--side-hy, 0%),
+        rgba(255, 255, 255, 0.2) 0%,
+        rgba(255, 255, 255, 0.08) 38%,
+        rgba(255, 255, 255, 0) 72%
+      ),
+      radial-gradient(
+        120px 90px ellipse at var(--side-hx, 50%) var(--side-hy, 0%),
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(255, 255, 255, 0.08) 44%,
+        rgba(255, 255, 255, 0) 78%
+      ),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01));
+  }
+
+  /* 功能层贴边高光：1.5px 环，侧栏与控制栏共用，角度由 Glass.jsx 写入
+     --glass-rim-angle。高光挂到 body，避免被面板的 backdrop-filter 改变
+     定位基准，也避免被面板裁切。 */
+  .glass-rim {
+    position: fixed;
+    z-index: var(--z-raised-2, 2);
+    box-sizing: border-box;
+    pointer-events: none;
+    border-radius: calc(var(--r-lg) * var(--ui-scale));
+    corner-shape: squircle;
+
+    padding: 1.5px;
+    background: conic-gradient(
+      from var(--glass-rim-angle, 135deg),
+      rgba(255, 255, 255, 0.85) 0deg,
+      transparent 30%
+    );
+
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+
+  /* 侧栏高光仅在指针进入时显示；播放条保留常驻高光。 */
+  .glass-rim.is-hover-only {
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+  .glass-rim.is-hover-only.is-visible {
+    opacity: 1;
+  }
+
+  /* 高光是玻璃材质的一部分；Liquid Glass 档位只调整面底色，不撤掉高光。 */
+
+  /* 播放条与侧栏共用同一套“面”。条体更矮，白色强度略低，
+     避免把 40px 封面的边缘压出灰边。 */
+  .playerbar {
+    z-index: var(--z-raised, 1);
+
+    isolation: isolate;
+    border-color: transparent;
+    backdrop-filter: none;
+
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.4),
+      0 18px 44px -14px rgba(44, 30, 70, 0.24),
+      0 4px 12px -3px rgba(44, 30, 70, 0.1);
+
+    position: absolute;
+    left: 0;
+    right: 0;
+    margin-left: auto;
+    margin-right: auto;
+    transform: none;
+    bottom: var(--bar-inset, 12px);
+    height: var(--bar-h, 76px);
+    border-radius: calc(var(--r-2xl) * var(--ui-scale));
+    width: min(920px, calc(100% - 192px));
+    padding: 0 calc(var(--s-5) * var(--ui-scale));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px minmax(0, 1fr);
+    align-items: center;
+    gap: calc(var(--s-3) * var(--ui-scale));
+    overflow: hidden;
+    border: 1px solid transparent;
+
+    /* 控制栏面光：--bar-hx / --bar-hy 由 PlayerBar 按条内坐标写入。
+       默认隐藏，指针进入后才出现并跟随指针。 */
+    background-image: linear-gradient(180deg, rgba(60, 52, 84, 0.06), rgba(60, 52, 84, 0.025));
+  }
+
+  .playerbar:hover {
+    background-image:
+      radial-gradient(
+        300px 96px ellipse at var(--bar-hx, 50%) var(--bar-hy, 50%),
+        rgba(248, 251, 255, 0.58) 0%,
+        rgba(248, 251, 255, 0.2) 46%,
+        rgba(248, 251, 255, 0) 80%
+      ),
+      radial-gradient(
+        120px 44px ellipse at var(--bar-hx, 50%) var(--bar-hy, 50%),
+        rgba(248, 251, 255, 0.46) 0%,
+        rgba(248, 251, 255, 0.14) 52%,
+        rgba(248, 251, 255, 0) 86%
+      ),
+      linear-gradient(180deg, rgba(60, 52, 84, 0.06), rgba(60, 52, 84, 0.025));
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .playerbar {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .playerbar:hover {
+    background-image:
+      radial-gradient(
+        520px 130px ellipse at var(--bar-hx, 50%) var(--bar-hy, 50%),
+        rgba(255, 255, 255, 0.1) 0%,
+        rgba(255, 255, 255, 0.04) 42%,
+        rgba(255, 255, 255, 0) 78%
+      ),
+      radial-gradient(
+        180px 64px ellipse at var(--bar-hx, 50%) var(--bar-hy, 50%),
+        rgba(255, 255, 255, 0.07) 0%,
+        rgba(255, 255, 255, 0.02) 48%,
+        rgba(255, 255, 255, 0) 82%
+      ),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
+  }
+
+  /* 窄窗播放条：本文件后加载，同权重的 .playerbar 会覆盖 ui-v2.css 的紧凑栅格，
+     因此在这里补一份紧凑规则。 */
+  @media (max-width: 980px) {
+    .playerbar {
+      grid-template-columns: minmax(150px, 1fr) minmax(300px, 1.7fr) 96px;
+      padding: 0 calc(var(--s4) * var(--ui-scale));
+    }
+    /* 窄窗下隐藏音质标签，音质仍可在设置页选择。 */
+    .playerbar .bar-quality {
+      display: none;
+    }
+    .playerbar .bar-vol {
+      max-width: 56px;
+    }
+  }
+
+  /*
+   * 拖拽预览
+   *
+   * 这不是一块新玻璃，而是“被拿起的内容卡”：材质与内容卡一致（实色面 +
+   * 内描边），只增加阴影，不加 backdrop-filter。拖动路径经过侧栏和播放条，
+   * 再叠玻璃就会变成叠玻璃。
+   */
+
+  .drag-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 228px;
+    height: 60px;
+    z-index: var(--z-drag, 9999); /* 高于播放条与一切浮层：拖动物理上就在最上面 */
+    pointer-events: none; /* 绝不能挡住落点 */
+    will-change: transform;
+    contain: layout paint style; /* 拖动时每帧只重绘这张卡片 */
+  }
+
+  .drag-ghost-in {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-2-5) * var(--ui-scale));
+    height: 100%;
+    padding: calc(var(--s-2) * var(--ui-scale));
+    border-radius: calc(var(--r-md) * var(--ui-scale)); /* 外 14 / 内 6，同心圆角 */
+    /* 拿起时面加厚：静置 92%，浮起后 98%。透明度再高会透出下方行标题，
+       形成两张卡片重影；加厚后仍是实色面，不变成玻璃。 */
+    background: rgba(255, 255, 255, 0.98);
+    box-shadow:
+      0 16px 32px -10px rgba(20, 16, 40, 0.34),
+      0 2px 8px rgba(20, 16, 40, 0.14),
+      inset 0 0 0 1px var(--ios-content-line);
+    transform: scale(0.94);
+    opacity: 0;
+    transition:
+      transform 200ms var(--ios-ease-release),
+      opacity 120ms linear;
+  }
+
+  .drag-ghost.is-in .drag-ghost-in {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .drag-ghost-in {
+    background: rgba(26, 24, 36, 0.96);
+    box-shadow:
+      0 18px 36px -10px rgba(0, 0, 0, 0.62),
+      0 2px 8px rgba(0, 0, 0, 0.36),
+      inset 0 0 0 1px var(--ios-content-line);
+  }
+
+  .drag-ghost-cover {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    object-fit: cover;
+    background: rgba(120, 116, 140, 0.14);
+  }
+
+  .drag-ghost-cover.is-ph {
+    display: block;
+    background: rgba(120, 116, 140, 0.18);
+  }
+
+  .drag-ghost-text {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-half) * var(--ui-scale));
+  }
+
+  .drag-ghost-title {
+    font-size: var(--t-md);
+    line-height: 18px;
+    font-weight: 600;
+    color: var(--ios-label);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .drag-ghost-sub {
+    font-size: var(--t-cap);
+    line-height: 16px;
+    color: var(--ios-label-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .drag-ghost-in {
+      transition: none;
+    }
+  }
+
+  /*
+   * Liquid Glass 连续档位
+   *
+   * --lg-level：0 = 最清澈，0.5 = 默认，1 = 最着色、最磨砂。
+   * --lg-frost：只从默认值向右增长，最多 +16px；它是真实 backdrop 的
+   * 扩散层（glassSurface 把 blur() 放在折射之前），不是额外盖一层白膜。
+   */
+  :root {
+    --lg-frost: max(0px, calc((var(--lg-level, 0.5) - 0.5) * 32px));
+  }
+  .side-nav {
+    background-color: rgba(60, 52, 84, calc(0.02 + 0.08 * var(--lg-level, 0.5)));
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .side-nav {
+    background-color: rgba(22, 20, 30, calc(0.18 + 0.16 * var(--lg-level, 0.5)));
+  }
+
+  .playerbar {
+    background-color: rgba(255, 255, 255, calc(0.06 + 0.16 * var(--lg-level, 0.5)));
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .playerbar {
+    background-color: rgba(22, 20, 30, calc(0.16 + 0.16 * var(--lg-level, 0.5)));
+  }
+
+  .ctx-menu {
+    background-color: rgba(255, 255, 255, calc(0.78 + 0.12 * var(--lg-level, 0.5)));
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .ctx-menu {
+    background-color: rgba(24, 22, 32, calc(0.74 + 0.12 * var(--lg-level, 0.5)));
+  }
+
+  .login-modal {
+    background-color: rgba(255, 255, 255, calc(0.18 + 0.16 * var(--lg-level, 0.5)));
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .login-modal {
+    background-color: rgba(24, 22, 34, calc(0.48 + 0.16 * var(--lg-level, 0.5)));
+  }
+
+  .seg-liquid-face {
+    background-color: rgba(255, 255, 255, calc(0.02 + 0.12 * var(--lg-level, 0.5)));
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .seg-liquid-face {
+    background-color: rgba(255, 255, 255, calc(0 + 0.12 * var(--lg-level, 0.5)));
+  }
+
+  .nav-pill-face {
+    background-color: rgba(255, 255, 255, calc(0.02 + 0.08 * var(--lg-level, 0.5)));
+  }
+
+  html:is([data-theme='dark'], [data-ink='light']) .nav-pill-face {
+    background-color: rgba(255, 255, 255, calc(0 + 0.12 * var(--lg-level, 0.5)));
+  }
 }

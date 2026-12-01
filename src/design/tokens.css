@@ -1,259 +1,284 @@
-/* ============================================================
-   Design Tokens — 唯一变量源（阶段 1）
-   ------------------------------------------------------------
-   规则：
-   1. 只定义 --ios-* 命名空间，绝不覆盖 styles.css / ui-v2.css /
-      ui-liquid.css 里已有的 --accent / --text / --glass 等变量，
-      因此本文件即使最后加载也不会改变任何现有视觉。
-   2. 阶段 2 起，新写的组件只允许引用这里的变量；旧声明逐页迁移，
-      迁移完成的页面才可以删旧值。
-   3. 数值口径：桌面端按 macOS 基准（与 iOS 的对应关系写在注释里），
-      不直接把 iOS 的 pt 当 px 用。
-   ============================================================ */
+@layer tokens {
+  /*
+   * Design Tokens
+   *
+   * 变量唯一来源。只定义 --ios-* 命名空间，不覆盖 styles.css / ui-v2.css /
+   * ui-liquid.css 中已有的 --accent / --text / --glass 等变量。
+   *
+   * 数值以 macOS 桌面端为基准，不直接把 iOS 的 pt 当作 px 使用。
+   */
 
-:root{
-                                                                             
-  --surface:      255, 255, 255;
-  --fs:           1;
-  --app-bg:       linear-gradient(135deg, #dbe4f6 0%, #ece2f4 30%, #f9e7df 62%, #e0f0e8 100%);
-  --spot-a:       radial-gradient(circle at 35% 35%, #a9bcff 0%, #8398f5 55%, #6d86ec 100%);
-  --spot-b:       radial-gradient(circle at 60% 40%, #ffc0a4 0%, #f79b7c 55%, #ed8468 100%);
+  :root {
+    --surface: 255, 255, 255;
+    --fs: 1;
+    --ui-scale: var(--fs, 1);
+    --app-bg: linear-gradient(135deg, #dbe4f6 0%, #ece2f4 30%, #f9e7df 62%, #e0f0e8 100%);
+    --spot-a: radial-gradient(circle at 35% 35%, #a9bcff 0%, #8398f5 55%, #6d86ec 100%);
+    --spot-b: radial-gradient(circle at 60% 40%, #ffc0a4 0%, #f79b7c 55%, #ed8468 100%);
 
-  --glass:        rgba(var(--surface), 0.55);
-  --glass-thin:   rgba(var(--surface), 0.38);
-  --glass-strong: rgba(var(--surface), 0.72);
-  --glass-line:   rgba(var(--surface), 0.75);
-  --glass-hi:     inset 0 1px 0 rgba(var(--surface),1), inset 0 -1px 0 rgba(var(--surface),.45), inset 0 0 18px rgba(var(--surface),.25);
-  --shadow:       0 8px 30px rgba(70, 60, 90, 0.12);
-  --float-shadow: 0 18px 46px rgba(60,45,85,.22), 0 4px 14px rgba(60,45,85,.12);
+    --glass: rgba(var(--surface), 0.55);
+    --glass-thin: rgba(var(--surface), 0.38);
+    --glass-strong: rgba(var(--surface), 0.72);
+    --glass-line: rgba(var(--surface), 0.75);
+    --glass-hi:
+      inset 0 1px 0 rgba(var(--surface), 1), inset 0 -1px 0 rgba(var(--surface), 0.45),
+      inset 0 0 18px rgba(var(--surface), 0.25);
+    /* 崩溃屏等“不能透底”的面使用此回退色，避免依赖未定义变量。 */
+    --panel-fallback: rgba(244, 243, 247, 0.94);
+    --shadow: 0 8px 30px rgba(70, 60, 90, 0.12);
+    --float-shadow: 0 18px 46px rgba(60, 45, 85, 0.22), 0 4px 14px rgba(60, 45, 85, 0.12);
 
-  --text:  #2c2c3a;
-  --muted: #5f5f6b;
-  --line:  rgba(var(--surface), 0.55);
+    --text: #2c2c3a;
+    --muted: #5f5f6b;
+    --line: rgba(var(--surface), 0.55);
 
-                 
-                                                     
-                                       
-                                  
-                                     
-                                                
-                                          
-                                        
-                                          
-                                                                  
-                    
-  --z-ctx-mask:   900;
-  --z-ctx-menu:   901;
-  --z-popover:    905;
-  --z-popover-deco: 907;
-  --z-modal:      950;
-  --z-crash:      9999;
+    --z-ctx-mask: 900;
+    --z-ctx-menu: 901;
+    --z-popover: 905;
+    --z-popover-deco: 907;
+    --z-modal: 950;
+    --z-crash: 9999;
+    --z-drag: 10000;
+    /* 基础堆叠阶梯。数值保持原样，不改变现有层级；语义层级（标题栏/播放条/浮层）
+       等全量视觉回归后再统一。 */
+    --z-behind: -1;
+    --z-base: 0;
+    --z-raised: 1;
+    --z-raised-2: 2;
+    --z-raised-3: 3;
+    --z-playerbar: 4;
+    --z-titlebar: 5;
+    --z-overlay: 5;
+    --z-overlay-2: 6;
+    --z-titlebar-controls: 10;
+    --z-wall-fail: 50;
 
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-  color: var(--text);
+    /* 标题栏：窗口拖拽热区、窗口按钮与舞台遮罩共用同一高度。 */
+    --titlebar-h: 42px;
+    /* 播放条几何：76px 高 + 12px 离底；内容滚动区再留 96px 呼吸区。 */
+    --bar-h: 76px;
+    --bar-inset: 12px;
+    --bar-safe: 96px;
 
-                             
-  --r-sm: 8px;
-  --r-md: 14px;
-  --r-lg: 22px;
-  --r-pill: 999px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+    color: var(--text);
 
-                 
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s7: 32px;
+    --r-2xs: 2px;
+    --r-xs: 6px;
+    --r-sm: 9px;
+    --r-md: 14px;
+    --r-lg: 18px;
+    --r-xl: 26px;
+    --r-2xl: 38px;
+    --r-pill: 999px;
 
-                                          
-  --t-cap: calc(11px * var(--fs, 1));
-  --t-sm: calc(12px * var(--fs, 1));
-  --t-base: calc(14px * var(--fs, 1));
-  --t-lg: calc(16px * var(--fs, 1));
-  --t-xl: calc(20px * var(--fs, 1));
-  --t-2xl: calc(26px * var(--fs, 1));
+    /* 2px 微栅格：1/3/5… 是光学修正刻度，也收进 token，避免散落裸 px。 */
+    --s-0-25: 1px;
+    --s-half: 2px;
+    --s-0-75: 3px;
+    --s-1: 4px;
+    --s-1-25: 5px;
+    --s-1-5: 6px;
+    --s-1-75: 7px;
+    --s-2: 8px;
+    --s-2-25: 9px;
+    --s-2-5: 10px;
+    --s-2-75: 11px;
+    --s-3: 12px;
+    --s-3-25: 13px;
+    --s-3-5: 14px;
+    --s-3-75: 15px;
+    --s-4: 16px;
+    --s-4-5: 18px;
+    --s-5: 20px;
+    --s-5-5: 22px;
+    --s-6: 24px;
+    --s-6-5: 28px;
+    --s-7: 32px;
+    /* 旧变量名保留为别名，避免一次性改动所有引用。 */
+    --s1: var(--s-1);
+    --s2: var(--s-2);
+    --s3: var(--s-3);
+    --s4: var(--s-4);
+    --s5: var(--s-5);
+    --s6: var(--s-6);
+    --s7: var(--s-7);
 
-          
-  --i-sm: 16px; --i-md: 20px; --i-lg: 24px;
+    --t-2xs: calc(9px * var(--fs, 1));
+    --t-xs: calc(10px * var(--fs, 1));
+    --t-cap: calc(11px * var(--fs, 1));
+    --t-sm: calc(12px * var(--fs, 1));
+    --t-md: calc(13px * var(--fs, 1));
+    --t-base: calc(14px * var(--fs, 1));
+    --t-lg: calc(16px * var(--fs, 1));
+    --t-title: calc(18px * var(--fs, 1));
+    --t-xl: calc(20px * var(--fs, 1));
+    --t-display: calc(22px * var(--fs, 1));
+    --t-24: calc(24px * var(--fs, 1));
+    --t-2xl: calc(26px * var(--fs, 1));
+    --t-4xl: calc(34px * var(--fs, 1));
 
-              
-  --e-1: 0 1px 2px rgba(32, 26, 48, .06);
-  --e-2: 0 6px 18px rgba(32, 26, 48, .10);
-  --e-3: 0 18px 48px rgba(32, 26, 48, .18);
+    --i-sm: 16px;
+    --i-md: 20px;
+    --i-lg: 24px;
 
-                              
-  --g1-bg: rgba(var(--surface), .44);
-  --g2-bg: rgba(var(--surface), .62);
-  --g1-blur: blur(18px) saturate(140%);
-  --g2-blur: blur(26px) saturate(160%);
-  --g-stroke: rgba(var(--surface), .5);
-  --g-top: inset 0 1px 0 rgba(var(--surface), .92);
-  --g-bottom: inset 0 -1px 0 rgba(var(--surface), .28);
+    --e-1: 0 1px 2px rgba(32, 26, 48, 0.06);
+    --e-2: 0 6px 18px rgba(32, 26, 48, 0.1);
+    --e-3: 0 18px 48px rgba(32, 26, 48, 0.18);
 
-                                               
-  --noise: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+    --g1-bg: rgba(var(--surface), 0.44);
+    --g2-bg: rgba(var(--surface), 0.62);
+    --g1-blur: blur(18px) saturate(140%);
+    --g2-blur: blur(26px) saturate(160%);
+    --g-stroke: rgba(var(--surface), 0.5);
+    --g-top: inset 0 1px 0 rgba(var(--surface), 0.92);
+    --g-bottom: inset 0 -1px 0 rgba(var(--surface), 0.28);
 
-                    
-  --card-bg: rgba(var(--surface), .38);
-  --card-stroke: rgba(var(--surface), .45);
+    --noise: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
 
-                        
-  --tone-radio: 18 72% 62%;
-  --tone-heart: 336 62% 66%;
-  --tone-roam: 168 52% 52%;
-  --tone-radar: 262 52% 64%;
-  --tone-qishui: 208 62% 60%;
+    --card-bg: rgba(var(--surface), 0.38);
+    --card-stroke: rgba(var(--surface), 0.45);
 
-  --accent: #3b3547;
-  --accent-2: #4a4258;
-  --accent-soft: rgba(58, 50, 74, .10);
-  --accent-shadow: rgba(46, 30, 74, .26);
+    --accent: #3b3547;
+    --accent-2: #4a4258;
+    --accent-soft: rgba(58, 50, 74, 0.1);
+    --accent-shadow: rgba(46, 30, 74, 0.26);
+    /* 焦点环跟随主题 accent；a11y.css 只引用它，不另造颜色。 */
+    --focus-ring: var(--accent);
 
-  --lg-line: rgba(255, 255, 255, .42);                  
-  --lg-line-soft: rgba(255, 255, 255, .30);
-  --lg-face: rgba(255, 255, 255, .18);                     
-  --lg-face-strong: rgba(255, 255, 255, .26);
-  --lg-row: rgba(255, 255, 255, .20);
- --stage-morph: .82s; --stage-morph-out: .66s;
+    --lg-line: rgba(255, 255, 255, 0.42);
+    --lg-line-soft: rgba(255, 255, 255, 0.3);
+    --lg-face: rgba(255, 255, 255, 0.18);
+    --lg-face-strong: rgba(255, 255, 255, 0.26);
+    --lg-row: rgba(255, 255, 255, 0.2);
+    --stage-morph: 0.82s;
+    --stage-morph-out: 0.66s;
 
-                                                         
-  --ios-label:        #2c2c3a;
-  --ios-label-2:      #71717f;                        
-  --ios-label-3:      rgba(44,44,58,.38);                  
-  --ios-separator:    rgba(44,44,58,.12);                     
-  --ios-bg-base:      #f4f2ef;                        
-  --ios-bg-elevated:  #ffffff;                             
-  --ios-tint:         #e0745a;                                  
-  --ios-tint-soft:    rgba(224,116,90,.16);
+    --ios-label: #2c2c3a;
+    --ios-label-2: #71717f;
+    --ios-label-3: rgba(44, 44, 58, 0.66);
+    --ios-separator: rgba(44, 44, 58, 0.12);
+    --ios-bg-base: #f4f2ef;
+    --ios-bg-elevated: #ffffff;
+    --ios-tint: #e0745a;
+    --ios-tint-soft: rgba(224, 116, 90, 0.16);
 
-                                                          
-  --ios-space-1: 4px;
-  --ios-space-2: 8px;
-  --ios-space-3: 12px;
-  --ios-space-4: 16px;
-  --ios-space-5: 20px;
-  --ios-space-6: 24px;
-  --ios-space-7: 28px;
-  --ios-space-8: 32px;
-  --ios-space-10: 40px;
+    --ios-space-1: 4px;
+    --ios-space-2: 8px;
+    --ios-space-3: 12px;
+    --ios-space-4: 16px;
+    --ios-space-5: 20px;
+    --ios-space-6: 24px;
+    --ios-space-7: 28px;
+    --ios-space-8: 32px;
+    --ios-space-10: 40px;
 
-                                              
-  --ios-r-control: 12px;                  
-  --ios-r-panel:   20px;                    
-  --ios-r-sheet:   28px;                
-  --ios-r-pill:    999px;          
+    --ios-r-control: 12px;
+    --ios-r-panel: 20px;
+    --ios-r-sheet: 28px;
+    --ios-r-pill: 999px;
 
-                                                
-  --ios-text-caption: 11px;  --ios-leading-caption: 16px;
-  --ios-text-body:    13px;  --ios-leading-body:    18px;                  
-  --ios-text-title3:  15px;  --ios-leading-title3:  20px;                  
-  --ios-text-title2:  17px;  --ios-leading-title2:  22px;                  
-  --ios-text-title1:  22px;  --ios-leading-title1:  28px;                  
+    --ios-text-caption: 11px;
+    --ios-leading-caption: 16px;
+    --ios-text-body: 13px;
+    --ios-leading-body: 18px;
+    --ios-text-title3: 15px;
+    --ios-leading-title3: 20px;
+    --ios-text-title2: 17px;
+    --ios-leading-title2: 22px;
+    --ios-text-title1: 22px;
+    --ios-leading-title1: 28px;
 
-                                                      
-                                                 
-  --ios-glass-pill-band:       10px;
-  --ios-glass-pill-thickness:  44px;
-  --ios-glass-pill-specular:   0.85;
+    --ios-glass-pill-band: 10px;
+    --ios-glass-pill-thickness: 44px;
+    --ios-glass-pill-specular: 0.85;
 
-  --ios-glass-control-band:      14px;
-  --ios-glass-control-thickness: 60px;
-  --ios-glass-control-specular:  0.75;
+    --ios-glass-control-band: 14px;
+    --ios-glass-control-thickness: 60px;
+    --ios-glass-control-specular: 0.75;
 
-  --ios-glass-panel-band:       22px;
-  --ios-glass-panel-thickness:  80px;
-  --ios-glass-panel-specular:   0.60;
+    --ios-glass-panel-band: 22px;
+    --ios-glass-panel-thickness: 80px;
+    --ios-glass-panel-specular: 0.6;
 
-                                                      
-                                     
-                                                 
-                                       
-  --ios-content-fill:  rgba(255,255,255,.92);
-  --ios-content-line:  rgba(255,255,255,.55);
-  --ios-content-blur:  18px;
+    --ios-content-fill: rgba(255, 255, 255, 0.92);
+    --ios-content-line: rgba(255, 255, 255, 0.55);
+    --ios-content-blur: 18px;
 
-                                                     
-  --ios-dur-press:   0ms;               
-  --ios-dur-hover:   100ms;
-  --ios-dur-control: 260ms;                   
-  --ios-dur-sheet:   340ms;                   
+    --ios-dur-press: 0ms;
+    --ios-dur-hover: 100ms;
+    --ios-dur-control: 260ms;
+    --ios-dur-sheet: 340ms;
 
-                                                      
-                                                  
-                                               
-                                                        
-                                                
-                               
-                                                          
-                                                                  
-  --ios-spring-press-k:   380;
-  --ios-spring-press-z:   0.67;
-  --ios-spring-release-k: 250;
-  --ios-spring-release-z: 0.60;
-  --ios-spring-slider-k:  250;
-  --ios-spring-slider-z:  0.60;
-  --ios-spring-knob-k:    300;
-  --ios-spring-knob-z:    0.50;
-  --ios-spring-pill-k:    1400;
-  --ios-spring-pill-z:    0.70;
+    --ios-spring-press-k: 380;
+    --ios-spring-press-z: 0.67;
+    --ios-spring-release-k: 250;
+    --ios-spring-release-z: 0.6;
+    --ios-spring-slider-k: 250;
+    --ios-spring-slider-z: 0.6;
+    --ios-spring-knob-k: 300;
+    --ios-spring-knob-z: 0.5;
+    --ios-spring-pill-k: 1400;
+    --ios-spring-pill-z: 0.7;
 
-                                               
-                                            
-                                    
-                               
-  --ios-ease-out:     cubic-bezier(.20, 1, .36, 1);
-  --ios-ease-in:      cubic-bezier(.40, 0, 1, 1);
-  --ios-ease-std:     cubic-bezier(.40, 0, .20, 1);
-  --ios-ease-release: cubic-bezier(.34, 1.2, .64, 1);
-}
+    --ios-ease-out: cubic-bezier(0.2, 1, 0.36, 1);
+    --ios-ease-in: cubic-bezier(0.4, 0, 1, 1);
+    --ios-ease-std: cubic-bezier(0.4, 0, 0.2, 1);
+    --ios-ease-release: cubic-bezier(0.34, 1.2, 0.64, 1);
+  }
 
-/* 深色：与现有主题选择器保持一致，语义色整体切换，不做简单反色 */
-html:is([data-theme="dark"], [data-ink="light"]){
-  --surface:      36, 38, 52;
-  --text:         #ecebf4;
-  --muted:        #a5a4b6;
-  --line:         rgba(var(--surface), 0.55);
-  --shadow:       0 8px 30px rgba(0, 0, 0, 0.38);
-  --float-shadow: 0 18px 46px rgba(0, 0, 0, 0.5), 0 4px 14px rgba(0, 0, 0, 0.32);
-  --app-bg:       linear-gradient(135deg, #191b28 0%, #211d30 30%, #2a2029 62%, #1a2422 100%);
-  --spot-a:       radial-gradient(circle at 35% 35%, #3b4a8a 0%, #2e3a70 55%, #222c55 100%);
-  --spot-b:       radial-gradient(circle at 60% 40%, #8a4a3e 0%, #6e3a34 55%, #502a28 100%);
-  color-scheme: dark;
+  /* 深色：与现有主题选择器保持一致，语义色整体切换，不做简单反色 */
+  html:is([data-theme='dark'], [data-ink='light']) {
+    --surface: 36, 38, 52;
+    --text: #ecebf4;
+    --muted: #a5a4b6;
+    --line: rgba(var(--surface), 0.55);
+    --shadow: 0 8px 30px rgba(0, 0, 0, 0.38);
+    --float-shadow: 0 18px 46px rgba(0, 0, 0, 0.5), 0 4px 14px rgba(0, 0, 0, 0.32);
+    --app-bg: linear-gradient(135deg, #191b28 0%, #211d30 30%, #2a2029 62%, #1a2422 100%);
+    --spot-a: radial-gradient(circle at 35% 35%, #3b4a8a 0%, #2e3a70 55%, #222c55 100%);
+    --spot-b: radial-gradient(circle at 60% 40%, #8a4a3e 0%, #6e3a34 55%, #502a28 100%);
+    color-scheme: dark;
 
-  --e-1: 0 1px 2px rgba(0, 0, 0, .28);
-  --e-2: 0 8px 22px rgba(0, 0, 0, .38);
-  --e-3: 0 20px 54px rgba(0, 0, 0, .5);
-  --g1-bg: rgba(var(--surface), .40);
-  --g2-bg: rgba(var(--surface), .58);
-  --g-stroke: rgba(255, 255, 255, .10);
-  --g-top: inset 0 1px 0 rgba(255, 255, 255, .10);
-  --g-bottom: inset 0 -1px 0 rgba(0, 0, 0, .3);
-  --card-bg: rgba(var(--surface), .34);
-  --card-stroke: rgba(255, 255, 255, .08);
+    --e-1: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --e-2: 0 8px 22px rgba(0, 0, 0, 0.38);
+    --e-3: 0 20px 54px rgba(0, 0, 0, 0.5);
+    --g1-bg: rgba(var(--surface), 0.4);
+    --g2-bg: rgba(var(--surface), 0.58);
+    --g-stroke: rgba(255, 255, 255, 0.1);
+    --g-top: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    --g-bottom: inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+    --card-bg: rgba(var(--surface), 0.34);
+    --card-stroke: rgba(255, 255, 255, 0.08);
 
-  --stroke-ui: rgba(255, 255, 255, .14);
-  --stroke-ui-strong: rgba(255, 255, 255, .22);
-  --fill-ui: rgba(255, 255, 255, .06);
-  --fill-ui-hover: rgba(255, 255, 255, .11);
+    --stroke-ui: rgba(255, 255, 255, 0.14);
+    --stroke-ui-strong: rgba(255, 255, 255, 0.22);
+    --fill-ui: rgba(255, 255, 255, 0.06);
+    --fill-ui-hover: rgba(255, 255, 255, 0.11);
 
-  --accent: rgba(255, 255, 255, .88);
-  --accent-2: rgba(255, 255, 255, .72);
-  --accent-soft: rgba(255, 255, 255, .12);
-  --accent-shadow: rgba(0, 0, 0, .50);
+    --accent: rgba(255, 255, 255, 0.88);
+    --accent-2: rgba(255, 255, 255, 0.72);
+    --accent-soft: rgba(255, 255, 255, 0.12);
+    --accent-shadow: rgba(0, 0, 0, 0.5);
 
-  --ios-label:        #ecebf4;
-  --ios-label-2:      #a5a4b6;
-  --ios-label-3:      rgba(236,235,244,.38);
-  --ios-separator:    rgba(236,235,244,.14);
-  --ios-bg-base:      #191b28;
-  --ios-bg-elevated:  #24263a;                        
-  --ios-tint:         #f08a70;
-  --ios-tint-soft:    rgba(240,138,112,.18);
-  --ios-content-fill: rgba(26,24,36,.88);
-  --ios-content-line: rgba(255,255,255,.20);
-}
+    --ios-label: #ecebf4;
+    --ios-label-2: #a5a4b6;
+    --ios-label-3: rgba(236, 235, 244, 0.55);
+    --ios-separator: rgba(236, 235, 244, 0.14);
+    --ios-bg-base: #191b28;
+    --ios-bg-elevated: #24263a;
+    --ios-tint: #f08a70;
+    --ios-tint-soft: rgba(240, 138, 112, 0.18);
+    --ios-content-fill: rgba(26, 24, 36, 0.88);
+    --ios-content-line: rgba(255, 255, 255, 0.2);
+  }
 
-/* 降低动态效果：时长归零，位移改用交叉淡化（由 motion 层负责） */
-@media (prefers-reduced-motion: reduce){
-  :root{
-    --ios-dur-hover:   0ms;
-    --ios-dur-control: 0ms;
-    --ios-dur-sheet:   0ms;
+  /* 降低动态效果：时长归零，位移改用交叉淡化（由 motion 层负责） */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --ios-dur-hover: 0ms;
+      --ios-dur-control: 0ms;
+      --ios-dur-sheet: 0ms;
+    }
   }
 }

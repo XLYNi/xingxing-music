@@ -1,8 +1,10 @@
-/* ============================================================
-   星星music · 统一图标集（v2）
-   - 全部 24×24 网格、线性描边、单一 strokeWidth（1.7）
-   - 替代原先散落各处的字形图标（♫ ♡ ≡ ◷ ⇣ ❄ ♬ ♪ ◍ ◉ ⌨ ♩ ⚙ 🔇 ▶ ◀ ❚ …）
-   ============================================================ */
+/*
+ * ============================================================
+ * 星星Music 统一图标集
+ * - 全部 24×24 网格、线性描边、统一 strokeWidth（1.7）
+ * - 用 SVG 组件替代散落的字形图标，保证跨平台形状一致
+ * ============================================================
+ */
 
 const P = {
   /* 品牌 / 通用 */
@@ -39,7 +41,9 @@ const P = {
       <path d="M7.4 18.6h8.9" opacity=".9" />
     </>
   ),
-  heart: <path d="M20.4 6.2a4.4 4.4 0 0 0-6.3 0L12 8.3l-2.1-2.1a4.4 4.4 0 1 0-6.3 6.3l8.4 8.1 8.4-8.1a4.4 4.4 0 0 0 0-6.3z" />,
+  heart: (
+    <path d="M20.4 6.2a4.4 4.4 0 0 0-6.3 0L12 8.3l-2.1-2.1a4.4 4.4 0 1 0-6.3 6.3l8.4 8.1 8.4-8.1a4.4 4.4 0 0 0 0-6.3z" />
+  ),
   list: (
     <>
       <path d="M9 6.5h11M9 12h11M9 17.5h11" />
@@ -100,10 +104,10 @@ const P = {
       <path d="M18.2 5.8v12.4" />
     </>
   ),
-  /* 播放模式：顺序播完即停 / 列表循环 / 单曲循环 / 随机
-     顺序＝列表 + 向下的箭头（"一条一条往下走，走完就停"）。
-     刻意不用"箭头撞竖杠"（会和下一曲 ▶| 撞），箭头尾部只有 V 形箭头、没有托盘线，
-     也不会被读成下载 */
+  /*
+   * 播放模式：顺序播完即停 / 列表循环 / 单曲循环 / 随机
+   * 顺序＝列表 + 向下的箭头（"一条一条往下走，走完就停"）。刻意不用"箭头撞竖杠"（会和下一曲 ▶| 撞），箭头尾部只有 V 形箭头、没有托盘线，也不会被读成下载
+   */
   modeOrder: (
     <>
       <path d="M4.8 7.2h7.2" />
@@ -210,6 +214,7 @@ const P = {
   ),
   chevronRight: <path d="M9 5.6l6.4 6.4-6.4 6.4" />,
   chevronLeft: <path d="M15 5.6L8.6 12l6.4 6.4" />,
+  chevronDown: <path d="M6.6 9.4l5.4 5.2 5.4-5.2" />,
   trash: (
     <>
       <path d="M4.8 7.4h14.4" />
@@ -217,26 +222,39 @@ const P = {
       <path d="M6.6 7.4l.9 11a1.8 1.8 0 0 0 1.8 1.6h5.4a1.8 1.8 0 0 0 1.8-1.6l.9-11" />
     </>
   ),
-};
+}
 
 /* 旧代码里以字形当图标的位置，统一映射到新图标名 */
 export const GLYPH_TO_NAME = {
-  '♫': 'music', '♪': 'note', '♩': 'music', '♬': 'music',
-  '♡': 'heart', '≡': 'list', '◷': 'clock', '⇣': 'download',
-  '❄': 'snow', '◍': 'disc', '◉': 'user', '⌨': 'keyboard',
-  '✦': 'sparkle', '⚙': 'settings', '▶': 'play', '❚❚': 'pause',
-  '‹': 'chevronLeft', '›': 'chevronRight', '✓': 'check', '×': 'x',
-};
+  '♫': 'music',
+  '♪': 'note',
+  '♩': 'music',
+  '♬': 'music',
+  '♡': 'heart',
+  '≡': 'list',
+  '◷': 'clock',
+  '⇣': 'download',
+  '❄': 'snow',
+  '◍': 'disc',
+  '◉': 'user',
+  '⌨': 'keyboard',
+  '✦': 'sparkle',
+  '⚙': 'settings',
+  '▶': 'play',
+  '❚❚': 'pause',
+  '‹': 'chevronLeft',
+  '›': 'chevronRight',
+  '✓': 'check',
+  '×': 'x',
+}
 
-export const glyphName = (g) => GLYPH_TO_NAME[g] || 'music';
+export const glyphName = (g) => GLYPH_TO_NAME[g] || 'music'
 
-/* HIG 要求导航栏优先使用实心符号：选中项改用实心/加粗图标，
-   其余保持线性，让"选中"这件事有第三种信号（颜色 + 字重 + 图形密度）
-
-   注意：**线性图标不能靠 fill 直接"填实"**。
-   开放折线被填充后会得到错误形状（时钟的指针会变成一块三角、雪花会糊成一团），
-   所以需要实心的图标必须单独给一份 solid 版本 —— 这也正是 SF Symbols 的做法：
-   outline 与 fill 是两套图形，不是同一套改个属性。 */
+/*
+ * HIG 要求导航栏优先使用实心符号：选中项改用实心/加粗图标，其余保持线性，让"选中"这件事有第三种信号（颜色 + 字重 + 图形密度）
+ * 注意：**线性图标不能靠 fill 直接"填实"**。开放折线被填充后会得到错误形状（时钟的指针会变成一块三角、雪花会糊成一团），所以需要实心的图标必须单独给一份 solid 版本 —— 这也正是 SF
+ * Symbols 的做法：outline 与 fill 是两套图形，不是同一套改个属性。
+ */
 const FILLABLE = new Set(['heart', 'disc', 'user', 'music', 'note'])
 
 const SOLID = {
@@ -251,8 +269,7 @@ const SOLID = {
       <circle cx="4.8" cy="17.5" r="1.5" fill="currentColor" stroke="none" />
     </>
   ),
-  /* 最近播放：实心盘 + 用 evenodd 挖出"指针"缺口。
-     挖空比"再画一层白针"稳：缺口透出的是底下的选中胶囊，浅色/深色主题都成立。 */
+  /* 最近播放：实心盘 + 用 evenodd 挖出"指针"缺口。挖空比"再画一层白针"稳：缺口透出的是底下的选中胶囊，浅色/深色主题都成立。 */
   clock: (
     <path
       fillRule="evenodd"
@@ -287,19 +304,35 @@ const SOLID = {
   /* 设置：实心盘 + 挖空内孔（evenodd）+ 加厚的八齿 */
   gear: (
     <>
-      <path fillRule="evenodd" d="M12 5.9a6.1 6.1 0 1 0 0 12.2 6.1 6.1 0 1 0 0-12.2zm0 3.7a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 1 1 0-4.8z" fill="currentColor" stroke="none" />
-      <path d="M12 3.1v2.9M12 18v2.9M3.1 12h2.9M18 12h2.9M6 6l1.9 1.9M16.1 16.1l1.9 1.9M18 6l-1.9 1.9M7.9 16.1L6 18" fill="none" strokeWidth="2.2" />
+      <path
+        fillRule="evenodd"
+        d="M12 5.9a6.1 6.1 0 1 0 0 12.2 6.1 6.1 0 1 0 0-12.2zm0 3.7a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 1 1 0-4.8z"
+        fill="currentColor"
+        stroke="none"
+      />
+      <path
+        d="M12 3.1v2.9M12 18v2.9M3.1 12h2.9M18 12h2.9M6 6l1.9 1.9M16.1 16.1l1.9 1.9M18 6l-1.9 1.9M7.9 16.1L6 18"
+        fill="none"
+        strokeWidth="2.2"
+      />
     </>
   ),
 }
 
-export default function Icon({ name, size = 18, className = '', strokeWidth = 1.7, filled = false, ...rest }) {
+export default function Icon({
+  name,
+  size = 18,
+  className = '',
+  strokeWidth = 1.7,
+  filled = false,
+  ...rest
+}) {
   const solidBody = filled ? SOLID[name] : null
   const body = solidBody || P[name] || P.music
-  /* 两条实心路径：
-     ① 有专门 solid 图形的（list/clock/download/snow/cloud/gear）→ 直接换图形，svg 的 fill 交空，
-        由图形自己声明哪几块是实心、哪几笔仍是线；
-     ② 本身是闭合轮廓、填充即得实心的（heart/disc/user/music/note）→ fill 整块填色。 */
+  /*
+   * 两条实心路径：① 有专门 solid 图形的（list/clock/download/snow/cloud/gear）→ 直接换图形，svg 的 fill 交空，由图形自己声明哪几块是实心、哪几笔仍是线；②
+   * 本身是闭合轮廓、填充即得实心的（heart/disc/user/music/note）→ fill 整块填色。
+   */
   const fillBody = !solidBody && filled && FILLABLE.has(name)
   return (
     <svg
@@ -318,5 +351,5 @@ export default function Icon({ name, size = 18, className = '', strokeWidth = 1.
     >
       {body}
     </svg>
-  );
+  )
 }

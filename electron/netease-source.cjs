@@ -1,14 +1,19 @@
-// 网易云音乐官方音源模块（Electron 主进程）
-// 复用 netease-login.cjs 的 weapi 加密与扫码登录态，直连网易云官方接口：
-//   搜索 /weapi/search/get
-//   播放 URL /weapi/song/enhance/player/url/v1
-//   歌词 /weapi/song/lyric
-//   收藏（我喜欢的音乐）/weapi/user/playlist + /weapi/v3/playlist/detail
-//   心动模式 /eapi/api/playmode/intelligence/list（eapi 加密）
-//   私人漫游 /weapi/v1/radio/get（每次 1 首，反复拉取去重成池）
-//   私人雷达（每日推荐）/weapi/v3/discovery/recommend/songs
+/*
+ * 网易云音乐官方音源（主进程）
+ *
+ * 复用 netease-login.cjs 的 weapi 加密与扫码登录态，直连官方接口：
+ * - 搜索：/weapi/search/get
+ * - 播放地址：/weapi/song/enhance/player/url/v1
+ * - 歌词：/weapi/song/lyric
+ * - 收藏：/weapi/user/playlist、/weapi/v3/playlist/detail
+ * - 心动模式：/eapi/api/playmode/intelligence/list（eapi 加密）
+ * - 私人漫游：/weapi/v1/radio/get（每次 1 首，反复拉取去重成池）
+ * - 私人雷达：/weapi/v3/discovery/recommend/songs
+ */
 const crypto = require('crypto')
+const https = require('https')
 const ne = require('./netease-login.cjs')
+const { withSourceRetry } = require('./lib/source-retry.cjs')
 
 const _post = ne.post
 const getCookie = ne.getCookie
@@ -18,7 +23,27 @@ const getCsrf = () => {
 }
 
 // weapi POST（返回已解析 json）—— 必须传登录 cookie，否则是游客身份
-const post = async (pathname, data) => (await _post(pathname, { ...data, csrf_token: getCsrf() }, getCookie())).json
+// 响应若轮换 __csrf，先并回 cookie，再让下一次请求使用新值。
+// 网络超时/429/5xx 只重试一次；业务 code（版权、未登录等）立即返回，不重复打上游。
+const post = async (pathname, data) =>
+  withSourceRetry(
+    async () => {
+      // 每次尝试都重新读 __csrf：第一次请求可能已把它轮换掉，重试不能继续用旧值。
+      const res = await _post(pathname, { ...data, csrf_token: getCsrf() }, getCookie())
+      if (Array.isArray(res.setCookie) && res.setCookie.length) await ne.mergeFromSetCookie(res.setCookie)
+      if (res.json?.code === -1 && /响应解析失败/i.test(String(res.json?.msg || ''))) {
+        throw new Error('网易云响应不是合法 JSON')
+      }
+      return res.json
+    },
+    {
+      attempts: 2,
+      baseDelay: 350,
+      maxDelay: 1200,
+      label: `netease-${pathname}`,
+      onRetry: (err, attempt) => console.warn('[netease] 请求失败，自动重试', pathname, attempt, err?.message || err),
+    }
+  )
 
 // eapi POST（心动模式等 /api 接口需要）：AES-ECB(key='e82ckenh8dichen8')
 const EAPI_KEY = 'e82ckenh8dichen8'
@@ -29,9 +54,15 @@ function eapiBody(pathname, obj) {
   const cipher = crypto.createCipheriv('aes-128-ecb', Buffer.from(EAPI_KEY), null)
   return new URLSearchParams({ params: Buffer.concat([cipher.update(data, 'utf8'), cipher.final()]).toString('hex') }).toString()
 }
-function postEapi(pathname, obj) {
+function postEapiOnce(pathname, obj) {
   const body = eapiBody(pathname, obj)
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const done = (fn, value) => {
+      if (settled) return
+      settled = true
+      fn(value)
+    }
     const req = require('https').request(
       {
         hostname: 'music.163.com', port: 443, path: '/eapi' + pathname, method: 'POST',
@@ -45,16 +76,44 @@ function postEapi(pathname, obj) {
       },
       (res) => {
         let d = ''
-        res.on('data', (c) => (d += c))
+        let tooLarge = false
+        res.setEncoding('utf8')
+        res.on('data', (chunk) => {
+          if (tooLarge) return
+          if (d.length + chunk.length > 2 * 1024 * 1024) {
+            tooLarge = true
+            try { res.destroy() } catch (_) {}
+            done(reject, new Error('eapi 响应体超过 2MB 上限'))
+            return
+          }
+          d += chunk
+        })
         res.on('end', () => {
-          try { resolve(JSON.parse(d)) } catch { resolve({ code: -99, raw: d.slice(0, 120) }) }
+          if (tooLarge) return
+          if (res.statusCode !== 200) {
+            done(reject, new Error('eapi HTTP ' + (res.statusCode || 'unknown')))
+            return
+          }
+          try { done(resolve, JSON.parse(d)) } catch {
+            done(reject, new Error('eapi 响应不是合法 JSON: ' + d.slice(0, 120)))
+          }
         })
       }
     )
-    req.on('error', (e) => resolve({ code: -98, msg: e.message }))
-    req.setTimeout(12000, () => { req.destroy(); resolve({ code: -97, msg: 'timeout' }) })
+    req.on('error', (e) => done(reject, e))
+    req.setTimeout(12000, () => { req.destroy(); done(reject, new Error('eapi timeout')) })
     req.write(body)
     req.end()
+  })
+}
+
+function postEapi(pathname, obj) {
+  return withSourceRetry(() => postEapiOnce(pathname, obj), {
+    attempts: 2,
+    baseDelay: 350,
+    maxDelay: 1200,
+    label: `netease-eapi-${pathname}`,
+    onRetry: (err, attempt) => console.warn('[netease] eapi 请求失败，自动重试', pathname, attempt, err?.message || err),
   })
 }
 
@@ -62,40 +121,96 @@ function postEapi(pathname, obj) {
 function mapSong(s) {
   if (!s) return null
   const id = s.id
+  // 网易云不同接口的曲目结构不统一：旧接口用 album/artists/duration，v3/v6 推荐与歌单接口用 al/ar/dt；只认前者会让封面和专辑整片为空。
+  const album = (s.album && typeof s.album === 'object' ? s.album : null) || s.al || {}
   const artists = s.artists || s.ar || s.singer || []
-  const pic = s.album?.picUrl || s.album?.blurPicUrl || s.picUrl || ''
+  const pic = album.picUrl || album.blurPicUrl || s.picUrl || ''
+  const duration = s.duration
+    ? Math.round(s.duration / 1000)
+    : s.dt
+      ? Math.round(s.dt / 1000)
+      : (s.interval || 0)
   return {
     mid: String(id),
     title: s.name || '',
     artist: (Array.isArray(artists) ? artists : []).map((x) => (typeof x === 'string' ? x : x.name)).join(' / '),
-    album: s.album?.name || '',
-    duration: s.duration ? Math.round(s.duration / 1000) : (s.interval || 0),
+    album: album.name || '',
+    duration,
     image: pic ? pic.replace(/^http:/, 'https:') : '',
   }
 }
 
 // ---------- 基础：搜索 / 播放 / 歌词 ----------
 async function search(keyword, count = 30) {
-  const j = await post('/weapi/search/get', { s: String(keyword || ''), type: 1, offset: 0, limit: count || 30, total: true })
+  const q = String(keyword || '').trim()
+  if (!q) return { ok: true, total: 0, list: [] }
+  // 旧 /weapi/search/get 只回 album.picId、不回 picUrl，搜索结果会整片没有封面
+  // 新版 cloudsearch 返回 al/ar/dt（含 al.picUrl），优先走它，失败或空结果再回落旧接口。
+  let j = null
+  try {
+    j = await post('/weapi/cloudsearch/get/web', {
+      s: q,
+      type: 1,
+      offset: 0,
+      limit: count || 30,
+      total: true,
+    })
+  } catch { j = null }
+  if (!(j?.code === 200 && Array.isArray(j.result?.songs) && j.result.songs.length)) {
+    j = await post('/weapi/search/get', { s: q, type: 1, offset: 0, limit: count || 30, total: true })
+  }
   if (j.code !== 200) return { ok: false, msg: j.msg || ('搜索失败 ' + j.code), list: [] }
   const songs = j.result?.songs || []
-  return { ok: true, total: j.result?.songCount || songs.length, list: songs.map(mapSong).filter(Boolean) }
+  let list = songs.map(mapSong).filter(Boolean)
+  // 旧接口只能给到 picId，无法直接拼 CDN 地址；用一次批量详情补齐缺失封面。
+  const missingIds = list.filter((t) => !t.image).map((t) => t.mid)
+  if (missingIds.length) {
+    const details = await getSongsByIds(missingIds)
+    const coverById = new Map(details.map((s) => [String(s.id), mapSong(s)]).filter(([, v]) => v?.image))
+    list = list.map((t) => (t.image ? t : { ...t, image: coverById.get(t.mid)?.image || '' }))
+  }
+  return { ok: true, total: j.result?.songCount || songs.length, list }
 }
 
 // 查询一批歌曲的可播放状态（一次批量请求，0.1s 级）→ 返回有源的 id 集合
-// 用于推荐池过滤：官方 dailySongs/radio 里常混入版权限制(code=-110)的歌，
-// 不过滤的话卡片随机到这些歌就会「暂无可播放音源」。
+// 用于推荐池过滤：官方 dailySongs/radio 里常混入版权限制(code=-110)的歌，不过滤的话卡片随机到这些歌就会「暂无可播放音源」。
+// 推荐链路会反复过滤同一批歌，2 分钟缓存避免每次心跳/雷达/漫游都多打一轮上游。
+const PLAYABLE_CACHE_TTL = 2 * 60 * 1000
+const PLAYABLE_CACHE_MAX = 500
+const playableCache = new Map()
+
 async function playableIds(ids) {
   const valid = [...new Set(ids.map(String).filter(Boolean))]
   if (!valid.length) return new Set()
   const ok = new Set()
+  const missing = []
+  const now = Date.now()
+  for (const id of valid) {
+    const hit = playableCache.get(id)
+    if (hit && now - hit.at < PLAYABLE_CACHE_TTL) {
+      if (hit.ok) ok.add(id)
+      continue
+    }
+    if (hit) playableCache.delete(id)
+    missing.push(id)
+  }
   // 分批，避免 URL 过长
-  for (let i = 0; i < valid.length; i += 100) {
-    const chunk = valid.slice(i, i + 100)
+  for (let i = 0; i < missing.length; i += 100) {
+    const chunk = missing.slice(i, i + 100)
     try {
       const j = await post('/weapi/song/enhance/player/url/v1', { ids: chunk, level: 'standard', encodeType: 'aac' })
-      for (const it of (j.data || [])) if (it.code === 200 && it.url) ok.add(String(it.id))
-    } catch { /* 单批失败不影响其它批 */ }
+      for (const it of (j.data || [])) {
+        const id = String(it.id)
+        const playable = it.code === 200 && Boolean(it.url)
+        playableCache.set(id, { ok: playable, at: Date.now() })
+        if (playable) ok.add(id)
+      }
+    } catch {
+      /* 单批失败不影响其它批；失败批次不写缓存，下一轮还会再试 */
+    }
+  }
+  while (playableCache.size > PLAYABLE_CACHE_MAX) {
+    playableCache.delete(playableCache.keys().next().value)
   }
   return ok
 }
@@ -105,46 +220,154 @@ async function filterPlayable(result) {
   if (!result?.ok || !Array.isArray(result.list) || !result.list.length) return result
   const ok = await playableIds(result.list.map((t) => t.mid))
   const kept = result.list.filter((t) => ok.has(String(t.mid)))
-  if (!kept.length) return result // 保守：宁可保留也无把卡片清空
-  return { ...result, list: kept, total: kept.length }
+  if (!kept.length) return { ...result, playableCount: 0 } // 保守：宁可保留也无把卡片清空
+  // 不要把原始 total 改写成过滤后的条数——卡片总量会和真实榜单/歌单数量对不上。
+  // 另给 playableCount 供调用方按需展示。
+  return { ...result, list: kept, playableCount: kept.length }
 }
 
-async function getPlayUrl(id) {
-  // 优先高音质；若该档位无源（部分版权曲只给标准音质），自动降级 standard 再试
-  let item = null
-  for (const level of ['exhigh', 'standard']) {
-    const j = await post('/weapi/song/enhance/player/url/v1', {
-      ids: [String(id)], level, encodeType: 'aac',
-    })
-    if (j.code !== 200) return { ok: false, msg: j.msg || ('获取播放链接失败 ' + j.code) }
-    item = j.data?.[0]
-    if (item && item.code === 200 && item.url) break
-    item = null
+// 网易云官方档位：标准 / 较高 / 极高 / 无损。高档位无版权或账号权限不足时逐级回退。
+const NETEASE_QUALITY_FALLBACK = {
+  standard: ['standard'],
+  higher: ['higher', 'standard'],
+  exhigh: ['exhigh', 'higher', 'standard'],
+  lossless: ['lossless', 'exhigh', 'higher', 'standard'],
+}
+
+// 服务端 level 字段并不可信：实测请求 lossless 也会返回 mp3/320k。
+// 按真实容器和码率识别，避免把 320k MP3 冒充成无损。
+function actualNeteaseLevel(item) {
+  const type = String(item.type || '').toLowerCase()
+  const br = Number(item.br) || 0
+  if (type === 'flac' || type === 'alac' || br >= 500000) return 'lossless'
+  if (br >= 256000) return 'exhigh'
+  if (br >= 128000) return 'higher'
+  return 'standard'
+}
+
+// 网易直链的 authSecret 兼容层。上游直链带该签名时第三方 CDN 会 403，去掉这一个参数仍保留其余签名；兼容策略集中在这里，便于测试和以后回退。
+function normalizePlayUrl(raw) {
+  const text = String(raw || '')
+  try {
+    const u = new URL(text)
+    const strippedAuthSecret = u.searchParams.has('authSecret')
+    if (strippedAuthSecret) u.searchParams.delete('authSecret')
+    const secure = u.toString().replace(/^http:/, 'https:')
+    return { url: secure, strippedAuthSecret }
+  } catch {
+    return { url: text.replace(/^http:/, 'https:'), strippedAuthSecret: false }
   }
-  if (!item || !item.url) return { ok: false, msg: '该歌曲暂无可播放音源' }
+}
+
+async function getPlayUrl(id, quality = 'exhigh') {
+  let item = null
+  let lastMsg = ''
+  // 音质档位必须显式存在，未知值不再静默降级成 exhigh。
+  const chain = NETEASE_QUALITY_FALLBACK[quality]
+  if (!chain) return { ok: false, msg: `不支持的网易云音质档位：${quality}` }
+  for (const level of chain) {
+    const j = await post('/weapi/song/enhance/player/url/v1', {
+      ids: [String(id)], level, encodeType: level === 'lossless' ? 'flac' : 'aac',
+    })
+    if (j.code !== 200) {
+      lastMsg = j.msg || ('获取播放链接失败 ' + j.code)
+      continue
+    }
+    item = j.data?.[0]
+    if (item && item.code === 200 && item.url) {
+      item.level = actualNeteaseLevel(item)
+      break
+    }
+    item = null
+    lastMsg = '该歌曲暂无可播放音源'
+  }
+  if (!item || !item.url) return { ok: false, msg: lastMsg || '该歌曲暂无可播放音源' }
   // 网易云新版直链带 authSecret 签名，第三方客户端请求 CDN 会被拒（403 Tengine）。
   // 实测去掉该参数后同一链接可正常 206 播放，其余签名参数保留即可。
-  let url = item.url
-  try {
-    const u = new URL(url)
-    u.searchParams.delete('authSecret')
-    url = u.toString()
-  } catch { /* URL 解析失败时保持原样 */ }
-  return { ok: true, url: url.replace(/^http:/, 'https:') }
+  const normalized = normalizePlayUrl(item.url)
+  // size/br/type 是同一响应里就有的字段：音质菜单直接用它显示每档体积，不必再 HEAD 一次。
+  return {
+    ok: true,
+    url: normalized.url,
+    quality: item.level,
+    size: Number(item.size) || 0,
+    bitrate: Number(item.br) || 0,
+    format: String(item.type || ''),
+  }
 }
 
 async function getLyric(id) {
-  const j = await post('/weapi/song/lyric', { id: String(id), lv: 1, kv: 1, tv: -1 })
+  const j = await post('/weapi/song/lyric', { id: String(id), lv: 1, kv: 1, tv: -1, yv: 1 })
   if (j.code !== 200) return { ok: false, msg: '歌词获取失败' }
-  return { ok: true, lyric: j.lrc?.lyric || '', trans: j.tlyric?.lyric || '' }
+  // yrc 是逐字时间轴：每行 [行开始,行时长] + (字开始,字时长,标记)字。
+  // weapi 不透传时再走一次公开 lyric 接口；两路都失败就退回普通 LRC。
+  let yrc = j.yrc?.lyric || ''
+  if (!yrc) {
+    try {
+      yrc = await fetchYrc(id)
+    } catch { /* 逐字歌词不可用不影响 LRC */ }
+  }
+  return { ok: true, lyric: j.lrc?.lyric || '', trans: j.tlyric?.lyric || '', yrc }
+}
+
+// 公开 lyric 接口拿 yrc。只用于 karaoke 逐字时间轴，失败就静默退回 LRC。
+function fetchYrc(id) {
+  return new Promise((resolve) => {
+    const url = 'https://music.163.com/api/song/lyric?id=' + encodeURIComponent(String(id)) + '&lv=-1&kv=-1&tv=-1&yv=1'
+    const req = https.get(url, {
+      headers: {
+        Referer: 'https://music.163.com/',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+      },
+    }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); resolve(''); return }
+      let body = ''
+      let bytes = 0
+      const max = 2 * 1024 * 1024
+      res.setEncoding('utf8')
+      res.on('data', (chunk) => {
+        // 按 UTF-8 字节计数；中文字符的 string.length 远小于真实字节数。
+        bytes += Buffer.byteLength(chunk, 'utf8')
+        if (bytes > max) {
+          body = ''
+          try { res.destroy() } catch (_) {}
+          resolve('')
+          return
+        }
+        body += chunk
+      })
+      res.on('end', () => {
+        if (!body) { resolve(''); return }
+        try { resolve(JSON.parse(body)?.yrc?.lyric || '') } catch { resolve('') }
+      })
+    })
+    req.on('error', () => resolve(''))
+    req.setTimeout(8000, () => { req.destroy(); resolve('') })
+  })
 }
 
 // ---------- 用户：我的收藏（我喜欢的音乐） ----------
+// 收藏、心动、雷达会连续调用账号接口；5 分钟内复用同一个 uid，避免一次发现页加载把 /nuser/account/get 重复打三四遍。
+const USER_ID_TTL = 5 * 60 * 1000
+let userIdCache = { key: '', id: '', at: 0 }
+
+function loginIdentity() {
+  const m = /MUSIC_U=([^;]+)/.exec(getCookie())
+  return m ? m[1] : ''
+}
+
 async function getUserId() {
+  const key = loginIdentity()
+  if (key && userIdCache.key === key && userIdCache.id && Date.now() - userIdCache.at < USER_ID_TTL) {
+    return userIdCache.id
+  }
   // 从账号接口取 uid（profile 为空时回落到 cookie 内 userid 字段）
   const j = await post('/weapi/w/nuser/account/get', {})
   const uid = j.profile?.userId || j.account?.id
-  if (uid) return uid
+  if (uid) {
+    if (key) userIdCache = { key, id: String(uid), at: Date.now() }
+    return uid
+  }
   const m = /userid=(\d+)/i.exec(getCookie())
   return m ? m[1] : ''
 }
@@ -156,16 +379,38 @@ async function getFavorite(limit = 0) {
   const pl = await post('/weapi/user/playlist', { uid, limit: 100, offset: 0 })
   const fav = (pl.playlist || []).find((p) => p.specialType === 5) || (pl.playlist || [])[0]
   if (!fav) return { ok: false, msg: '未找到「我喜欢的音乐」歌单' }
-  // 歌单详情一次拿全（trackIds 即全量顺序；v3 detail 自带 tracks）
-  const d = await post('/weapi/v3/playlist/detail', { id: fav.id, n: 100000, s: 0 })
-  let songs = d.playlist?.tracks || []
-  // 若 detail 只给了 trackIds 没给 tracks，则按 id 批量取详情
-  if ((!songs || !songs.length) && (d.playlist?.trackIds || []).length) {
-    const ids = d.playlist.trackIds.map((x) => x.id)
-    songs = await getSongsByIds(ids)
+  // 不再用一个 n=100000 的巨型请求拉全量。按 500 一页取到用户上限，每页都带上 s（offset）；超过 20000 首时截断，避免单次 IPC 返回过大。
+  const want = limit > 0 ? Math.min(limit, 20000) : 20000
+  const songs = []
+  const trackIds = []
+  let total = 0
+  for (let offset = 0; offset < want; offset += 500) {
+    const d = await post('/weapi/v3/playlist/detail', { id: fav.id, n: Math.min(500, want - offset), s: offset })
+    const page = d.playlist?.tracks || []
+    const ids = d.playlist?.trackIds || []
+    if (d.playlist?.trackCount) total = d.playlist.trackCount
+    if (page.length) songs.push(...page)
+    if (ids.length) trackIds.push(...ids)
+    if (!page.length && !ids.length) break
+    if (total && offset + 500 >= total) break
+    // 收藏很大时逐页拉取；留一点间隔，避免连续 500 条请求触发上游限流。
+    if (offset + 500 < want) await new Promise((resolve) => setTimeout(resolve, 150))
   }
-  const out = limit > 0 ? songs.slice(0, limit) : songs
-  return { ok: true, name: fav.name || '我喜欢的音乐', total: songs.length, list: out.map(mapSong).filter(Boolean) }
+  // 若 detail 只给了 trackIds 没给 tracks，则按 id 批量取详情
+  if (!songs.length && trackIds.length) {
+    songs.push(...await getSongsByIds(trackIds.slice(0, want).map((x) => x.id)))
+  }
+  // 分页/详情补取可能产生重复曲目，按 song.id 去重后再截断。
+  const seenSongs = new Set()
+  const uniqueSongs = []
+  for (const song of songs) {
+    const id = String(song && song.id ? song.id : '')
+    if (!id || seenSongs.has(id)) continue
+    seenSongs.add(id)
+    uniqueSongs.push(song)
+  }
+  const out = limit > 0 ? uniqueSongs.slice(0, limit) : uniqueSongs
+  return { ok: true, name: fav.name || '我喜欢的音乐', total: uniqueSongs.length, list: out.map(mapSong).filter(Boolean) }
 }
 
 // 按 id 批量取歌曲详情（每次 limit 个，规避过长）
@@ -184,11 +429,13 @@ async function getSongsByIds(ids) {
 }
 
 // ---------- 心动模式 ----------
-async function getHeartbeat(count = 100) {
+// N-ORIGINAL：原版心动模式「重点关注开启时正在播放的那首」——前端把当前播放曲 id 作为
+// seedId 传入，用它作为 songId/startMusicId；没有 seed（未播放/非网易云曲）才退回红心第一首。
+async function getHeartbeat(count = 100, inputSeedId = '') {
   if (!ne.hasCookie()) return { ok: false, needLogin: true, msg: '心动模式需要登录' }
-  // 需要红心歌单 id + 一首当前播放曲；无红心歌时退回私人漫游
+  // 需要红心歌单 id + 一首 seed；无红心歌时退回私人漫游
   let favId = ''
-  let seedId = ''
+  let fallbackSeed = ''
   try {
     const uid = await getUserId()
     const pl = await post('/weapi/user/playlist', { uid, limit: 100, offset: 0 })
@@ -196,9 +443,11 @@ async function getHeartbeat(count = 100) {
     if (fav) {
       favId = fav.id
       const d = await post('/weapi/v3/playlist/detail', { id: fav.id, n: 10, s: 0 })
-      seedId = d.playlist?.tracks?.[0]?.id || d.playlist?.trackIds?.[0]?.id || ''
+      fallbackSeed = d.playlist?.tracks?.[0]?.id || d.playlist?.trackIds?.[0]?.id || ''
     }
   } catch { /* 下面回落 */ }
+  // 优先用当前播放曲作 seed，其次红心第一首
+  const seedId = String(inputSeedId || '') || fallbackSeed
   if (!favId || !seedId) {
     const fb = await getRoaming(30)
     return { ...fb, source: 'roaming-fallback' }
@@ -214,54 +463,100 @@ async function getHeartbeat(count = 100) {
 }
 
 // ---------- 私人漫游（私人 FM）----------
-async function getRoaming(pulls = 20) {
+// N-ORIGINAL：支持 excludeIds 去重续拉——前端把已听过的 id 传进来，保证无限流里不重复循环。
+async function getRoaming(pulls = 20, excludeIds = []) {
   if (!ne.hasCookie()) return { ok: false, needLogin: true, msg: '私人漫游需要登录' }
-  const seen = new Set()
+  const seen = new Set((Array.isArray(excludeIds) ? excludeIds : []).map(String))
   const list = []
-  for (let i = 0; i < (pulls || 20); i++) {
-    let j
-    try { j = await post('/weapi/v1/radio/get', {}) } catch { break }
-    if (j.code !== 200 || !j.data?.length) break
-    for (const s of j.data) {
-      const id = s.id
-      if (!id || seen.has(id)) continue
-      seen.add(id)
-      const m = mapSong(s)
-      if (m) list.push(m)
+  let failed = false
+  // 漫游是无限流的一页来源，pulls 必须硬上限，避免渲染层传入巨大值把主进程拖死。
+  const pullCount = Math.min(60, Math.max(1, Number(pulls) || 20))
+  // 每次 radio/get 都是一次独立的随机抽歌（没有游标），可以并发拉取后再去重。
+  // 串行 20 次加每次 120ms 间隔实测 6.7s；改为 3 路并发后约为原来的 1/3。
+  const CONCURRENCY = 3
+  const perWorker = Math.ceil(pullCount / CONCURRENCY)
+  const worker = async () => {
+    for (let i = 0; i < perWorker; i++) {
+      let j
+      try {
+        j = await post('/weapi/v1/radio/get', {})
+      } catch (err) {
+        failed = true
+        console.warn('[netease] 漫游单次拉取失败:', err?.message || err)
+        return
+      }
+      if (j.code !== 200 || !j.data?.length) return
+      for (const s of j.data) {
+        const id = s.id
+        if (!id || seen.has(String(id))) continue
+        seen.add(String(id))
+        const m = mapSong(s)
+        if (m) list.push(m)
+      }
+      await new Promise((r) => setTimeout(r, 100))
     }
-    await new Promise((r) => setTimeout(r, 120))
   }
-  return await filterPlayable({ ok: true, total: list.length, list, source: 'roaming' })
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker))
+  // 一次都没拉到且确实发生过网络失败时，不能返回 ok:true + 空列表让卡片显示“没歌”。
+  if (!list.length && failed) return { ok: false, msg: '私人漫游加载失败，请稍后重试', list: [] }
+  const result = await filterPlayable({ ok: true, total: list.length, list, source: 'roaming' })
+  return failed ? { ...result, partial: true } : result
 }
 
-// ---------- 私人雷达（每日推荐）----------
+// ---------- 私人雷达（每日个性化歌单）----------
+// N-ORIGINAL：原版私人雷达是一个「每日更新的个性化歌单」（专属封面/歌单名，可点进列表），不是每日推荐歌曲列表。先从 recommend/resource 找雷达歌单（specialType=201），
+// 再取详情。
 async function getRadar() {
   if (!ne.hasCookie()) return { ok: false, needLogin: true, msg: '私人雷达需要登录' }
+  let radarPl = null
+  try {
+    const r = await post('/weapi/v1/discovery/recommend/resource', {})
+    const list = r?.recommend || []
+    // 雷达歌单：specialType===201 或名称含「私人雷达」；找不到则退回第一个推荐歌单
+    radarPl = list.find((p) => p.specialType === 201) ||
+      list.find((p) => /私人雷达/.test(p.name || '')) || list[0] || null
+  } catch { /* 下面回落每日推荐 */ }
+  if (radarPl?.id) {
+    try {
+      const d = await post('/weapi/v3/playlist/detail', { id: radarPl.id, n: 100, s: 0 })
+      const pl = d?.playlist
+      const songs = pl?.tracks || []
+      if (songs.length) {
+        return await filterPlayable({
+          ok: true, total: pl.trackCount || songs.length,
+          list: songs.map(mapSong).filter(Boolean),
+          source: 'radar-playlist',
+          playlist: { id: radarPl.id, name: pl.name || radarPl.name || '私人雷达', cover: pl.coverImgUrl || radarPl.coverUrl || '' },
+        })
+      }
+    } catch { /* 详情失败回落每日推荐 */ }
+  }
+  // 回落：每日推荐歌曲（保留旧行为）
   const j = await post('/weapi/v3/discovery/recommend/songs', {})
   if (j.code !== 200) return { ok: false, msg: '私人雷达获取失败' }
   const songs = j.data?.dailySongs || []
-  return await filterPlayable({ ok: true, total: songs.length, list: songs.map(mapSong).filter(Boolean), source: 'radar' })
+  return await filterPlayable({ ok: true, total: songs.length, list: songs.map(mapSong).filter(Boolean), source: 'radar-daily-fallback' })
 }
 
 // ---------- IPC 注册 ----------
 function register(ipcMain) {
-  ipcMain.handle('netease-search', async (_e, keyword, count) => {
+  ipcMain.handle('netease-search', async (_e, { keyword, count } = {}) => {
     try { return await search(keyword, count) } catch (err) { return { ok: false, msg: err.message, list: [] } }
   })
-  ipcMain.handle('netease-playurl', async (_e, id) => {
-    try { return await getPlayUrl(id) } catch (err) { return { ok: false, msg: err.message } }
+  ipcMain.handle('netease-playurl', async (_e, { id, quality } = {}) => {
+    try { return await getPlayUrl(id, quality) } catch (err) { return { ok: false, msg: err.message } }
   })
-  ipcMain.handle('netease-lyric', async (_e, id) => {
+  ipcMain.handle('netease-lyric', async (_e, { id } = {}) => {
     try { return await getLyric(id) } catch (err) { return { ok: false, msg: err.message } }
   })
-  ipcMain.handle('netease-favorite', async (_e, limit) => {
+  ipcMain.handle('netease-favorite', async (_e, { limit } = {}) => {
     try { return await getFavorite(limit || 0) } catch (err) { return { ok: false, msg: err.message } }
   })
-  ipcMain.handle('netease-heartbeat', async (_e, count) => {
-    try { return await getHeartbeat(count || 100) } catch (err) { return { ok: false, msg: err.message } }
+  ipcMain.handle('netease-heartbeat', async (_e, { count, seedId } = {}) => {
+    try { return await getHeartbeat(count || 100, seedId || '') } catch (err) { return { ok: false, msg: err.message } }
   })
-  ipcMain.handle('netease-roaming', async (_e, pulls) => {
-    try { return await getRoaming(pulls || 20) } catch (err) { return { ok: false, msg: err.message } }
+  ipcMain.handle('netease-roaming', async (_e, { pulls, excludeIds } = {}) => {
+    try { return await getRoaming(pulls || 20, excludeIds || []) } catch (err) { return { ok: false, msg: err.message } }
   })
   ipcMain.handle('netease-radar', async () => {
     try { return await getRadar() } catch (err) { return { ok: false, msg: err.message } }
@@ -269,6 +564,7 @@ function register(ipcMain) {
 }
 
 module.exports = {
+  normalizePlayUrl,
   register, search, getPlayUrl, getLyric, getFavorite,
   getHeartbeat, getRoaming, getRadar, getUserId,
 }

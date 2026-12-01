@@ -1,11 +1,17 @@
-/* 场景卡的静态文案与洗牌上下文表（拆分第 2 步：从 App.jsx 顶部搬出的纯数据）。
-   这些都是常量数组，改动只影响文案，与播放逻辑无关。 */
+/*
+ * 场景卡的静态文案与洗牌上下文表（
+ * 这些都是常量数组，改动只影响文案，与播放逻辑无关。
+ */
 
 // 场景卡各自用独立 bagKey，互不串台（QQ 两张 + 网易云三张 + 汽水两张；收藏/最近播放是列表不走洗牌）
 export const SHUFFLE_LIST_IDS = [
-  'discover-rec', 'discover-radio',
-  'netease-heartbeat', 'netease-roaming', 'netease-radar',
-  'qishui-feed', 'qishui-scene',
+  'discover-rec',
+  'discover-radio',
+  'netease-heartbeat',
+  'netease-roaming',
+  'netease-radar',
+  'qishui-feed',
+  'qishui-scene',
 ]
 
 // 猜你想听：QQ 音乐风格场景推荐卡（显示 = 当前播放曲，切歌走统一洗牌袋）

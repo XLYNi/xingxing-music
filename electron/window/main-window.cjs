@@ -1,0 +1,258 @@
+/* 主窗口：窗口状态记忆、创建、外链/导航白名单、窗口控制 IPC。窗口对象只存在本模块；其它模块通过 getMainWindow/isMainContentSender 访问。 */
+const { BrowserWindow, screen, shell } = require('electron')
+const path = require('path')
+const fs = require('fs')
+const { dataFile } = require('../data-path.cjs')
+const { writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
+const { themeBackground } = require('../store/settings.cjs')
+
+/* 外部链接只放行到已知音源官网；不再对任意 https 调 shell.openExternal。应用内本身没有 window.open 的入口，这里收紧不会影响现有交互。 */
+const EXTERNAL_HOSTS = ['music.163.com', 'y.qq.com', 'music.qq.com', 'kuwo.cn', 'kugou.com', 'douyin.com']
+
+// Windows 任务栏/Alt-Tab 用多尺寸 ICO，其他平台用 PNG。
+const APP_ICON = path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png')
+
+function isAllowedExternalUrl(raw) {
+  let u
+  try {
+    u = new URL(raw)
+  } catch {
+    return false
+  }
+  if (u.protocol !== 'https:') return false
+  // 带 username/password 的 URL 可能伪装目标站点，一律拒绝
+  if (u.username || u.password) return false
+  const host = u.hostname.toLowerCase()
+  return EXTERNAL_HOSTS.some((h) => host === h || host.endsWith('.' + h))
+}
+
+function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting, getSettings }) {
+  const WINDOW_STATE_FILE = dataFile('xx-window-state.json')
+  let mainWindow = null
+  let windowCreating = false
+  let windowStateSaveTimer = null
+  let windowStateVersion = 0
+  let windowStateWriteChain = Promise.resolve()
+
+  function readWindowState() {
+    try {
+      const s = JSON.parse(fs.readFileSync(WINDOW_STATE_FILE, 'utf8'))
+      if (Number.isFinite(s.width) && Number.isFinite(s.height) && s.width >= 820 && s.height >= 560) return s
+    } catch (_) {}
+    return null
+  }
+
+  // resize/move 已在下方 debounce；真正的写盘也走异步队列，不再在拖拽/缩放时同步 fsync。版本号让旧快照在 rename 前主动让位，否则 500ms
+  // 内连续两次保存可能由较慢的旧写覆盖新写。
+  function saveWindowState() {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return windowStateWriteChain
+    try {
+      const b = mainWindow.getBounds()
+      const text = JSON.stringify({
+        x: b.x,
+        y: b.y,
+        width: b.width,
+        height: b.height,
+        maximized: mainWindow.isMaximized(),
+      })
+      const version = ++windowStateVersion
+      windowStateWriteChain = windowStateWriteChain
+        .catch(() => {})
+        .then(() =>
+          writeFileAtomicAsync(WINDOW_STATE_FILE, text, { canCommit: () => version === windowStateVersion }),
+        )
+        .catch((err) => {
+          console.error('[星星Music] 窗口状态写入失败:', err && err.message)
+          return false
+        })
+      return windowStateWriteChain
+    } catch (err) {
+      console.error('[星星Music] 窗口状态写入失败:', err && err.message)
+      return Promise.resolve(false)
+    }
+  }
+
+  function scheduleSaveWindowState() {
+    clearTimeout(windowStateSaveTimer)
+    // 窗口关闭时清掉待执行定时器，避免销毁后还跑一次状态读取。
+    windowStateSaveTimer = setTimeout(() => {
+      windowStateSaveTimer = null
+      saveWindowState()
+    }, 500)
+  }
+
+  function openExternalSafe(raw) {
+    if (!isAllowedExternalUrl(raw)) return
+    try {
+      Promise.resolve(shell.openExternal(raw)).catch(() => {})
+    } catch (_) {}
+  }
+
+  function createWindow() {
+    // second-instance / 托盘点击可能并发进来，已有窗口只聚焦，不重复创建。
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.show()
+      mainWindow.focus()
+      return
+    }
+    if (windowCreating) return
+    windowCreating = true
+    try {
+      const saved = readWindowState()
+      const winOpts = {
+        width: saved?.width || 1080,
+        height: saved?.height || 720,
+        minWidth: 820,
+        minHeight: 560,
+        frame: false, // 无边框，由 React 自绘标题栏
+        icon: APP_ICON,
+        backgroundColor: themeBackground(getSettings().theme), // 跟着主题走，深色下不再闪白/漏浅角
+        webPreferences: {
+          preload: preloadPath,
+          contextIsolation: true,
+          nodeIntegration: false,
+          // 渲染进程关进 OS 沙箱：preload 只用到 electron 的 ipcRenderer/contextBridge，沙箱下照常工作；即使渲染层被 XSS，也拿不到 Node 的
+          // fs/child_process。
+          sandbox: true,
+        },
+      }
+      // 恢复位置前先确认仍在某块显示器可见区域内，避免换屏/拔外接屏后窗口跑到屏幕外找不着。
+      if (Number.isFinite(saved?.x) && Number.isFinite(saved?.y)) {
+        const inDisplay = screen.getAllDisplays().some((d) => {
+          const a = d.workArea
+          return (
+            saved.x >= a.x - 20 && saved.y >= a.y - 20 && saved.x < a.x + a.width && saved.y < a.y + a.height
+          )
+        })
+        if (inDisplay) {
+          winOpts.x = saved.x
+          winOpts.y = saved.y
+        }
+      }
+      mainWindow = new BrowserWindow(winOpts)
+      if (saved?.maximized) mainWindow.maximize()
+
+      // 窗口尺寸/位置变化时节流记忆（resize/move 由下方 close 兜底）
+      mainWindow.on('resize', scheduleSaveWindowState)
+      mainWindow.on('move', scheduleSaveWindowState)
+      mainWindow.on('maximize', () => {
+        saveWindowState()
+        try {
+          mainWindow.webContents.send('window-maximized', true)
+        } catch (_) {}
+      })
+      mainWindow.on('unmaximize', () => {
+        saveWindowState()
+        try {
+          mainWindow.webContents.send('window-maximized', false)
+        } catch (_) {}
+      })
+
+      // dev 下开发服务器没启动会白屏且无提示，这里给出明确的错误页与指引
+      mainWindow.webContents.on('did-fail-load', (_e, errorCode, errorDesc, validatedURL) => {
+        if (isDev && validatedURL.includes('127.0.0.1:5173')) {
+          mainWindow.loadURL(
+            'data:text/html;charset=utf-8,' +
+              encodeURIComponent(
+                '<body style="font-family:Microsoft YaHei,sans-serif;background:#f7f7f5;color:#333;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center">' +
+                  '<div><h2>星星Music</h2><p>未能连接开发服务器（' +
+                  errorCode +
+                  ' ' +
+                  errorDesc +
+                  '）</p>' +
+                  '<p>请改用 <code>npm start</code> 启动（会自动拉起 Vite），或先运行 <code>npm run dev</code> 再执行 <code>npm run electron</code>。</p></div></body>',
+              ),
+          )
+        }
+      })
+      if (isDev) {
+        mainWindow.loadURL('http://127.0.0.1:5173')
+      } else {
+        // 生产走 app:// 标准协议：file:// 的 null origin 会拦截 Vite 的 ES module 与 CSS。
+        mainWindow.loadURL(distIndex)
+      }
+
+      // 拦截外部导航与弹窗，只允许本地页面跳转到系统浏览器
+      mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+        // 渲染层能 window.open 任意地址时，至少不允许 file:/javascript:/data: 与非加密 http
+        openExternalSafe(url)
+        return { action: 'deny' }
+      })
+      mainWindow.webContents.on('will-navigate', (event, url) => {
+        // 只允许应用自己的入口文档；外部音源官网交给系统浏览器。
+        if (isAppUrl(url)) return
+        event.preventDefault()
+        openExternalSafe(url)
+      })
+
+      // 关窗行为：'tray' 时隐藏到托盘而非销毁，程序继续在后台播放。
+      mainWindow.on('close', (e) => {
+        if (isQuitting()) return // 托盘"退出"走正常销毁
+        if (getSettings().closeAction === 'tray') {
+          e.preventDefault()
+          saveWindowState()
+          mainWindow.hide()
+        }
+      })
+      mainWindow.on('closed', () => {
+        clearTimeout(windowStateSaveTimer)
+        windowStateSaveTimer = null
+        mainWindow = null
+      })
+    } catch (err) {
+      mainWindow = null
+      throw err
+    } finally {
+      windowCreating = false
+    }
+  }
+
+  // IPC 写状态通道只接受本应用自己的窗口：WebContents 相等比较不可伪造。
+  // 再校验发送方必须是主 frame 且仍停在应用入口文档，挡掉同进程里的
+  // 子 frame、被导航到第三方的页面以及未来新增的隐藏窗口。
+  function isMainContentSender(event) {
+    if (!mainWindow || mainWindow.isDestroyed()) return false
+    if (event?.sender !== mainWindow.webContents) return false
+    const frame = event.senderFrame
+    if (!frame || frame !== event.sender.mainFrame) return false
+    try {
+      return isAppUrl(frame.url)
+    } catch (_) {
+      return false
+    }
+  }
+
+  function registerWindowIpc(ipcMain) {
+    ipcMain.on('window-minimize', (event) => {
+      if (!isMainContentSender(event)) return
+      // 最小化到托盘：保留后台播放，和关窗收进托盘是两套独立开关。
+      if (getSettings().system?.minimizeToTray === true) {
+        saveWindowState()
+        mainWindow.hide()
+      } else {
+        mainWindow.minimize()
+      }
+    })
+    ipcMain.on('window-maximize', (event) => {
+      if (!isMainContentSender(event)) return
+      if (mainWindow.isMaximized()) mainWindow.unmaximize()
+      else mainWindow.maximize()
+    })
+    ipcMain.on('window-close', (event) => {
+      if (isMainContentSender(event)) mainWindow.close()
+    })
+    ipcMain.handle('window-is-maximized', () => !!mainWindow?.isMaximized())
+  }
+
+  return {
+    createWindow,
+    saveWindowState,
+    scheduleSaveWindowState,
+    isMainContentSender,
+    registerWindowIpc,
+    get: () => mainWindow,
+  }
+}
+
+module.exports = { createMainWindow }

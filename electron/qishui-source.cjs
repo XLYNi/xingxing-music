@@ -1,204 +1,636 @@
-// 汽水音乐完整音源（Electron 主进程）
-// 复用 qishui-login.cjs 的会话与 api 实例（搜索/播放/歌词均为车机公开读接口，无需登录）。
-// 上游返回：搜索 base_info/related_info/display_info；播放 audio 返回明文试听链接；
-// 歌词原文是「逐字时间戳」格式，需转成标准 LRC 供前端复用现有解析器。
-const { getApi } = require('./qishui-login.cjs')
+/*
+ * 汽水音乐完整音源（主进程）
+ *
+ * 底层使用 qishui-music-api 的车机开放协议。匿名即可 search / feed / lyrics /
+ * audio（standard / high 为明文，实际档位由账号权益与曲目决定）；登录态还支持
+ * liked / recent / dislike 等账号能力，并绕开 PC 扫码轮询的 2156 风控。
+ *
+ * 对外 IPC 保持 search / playurl / lyric / liked / recent / feed / scene-feed
+ * 的返回结构兼容。车机 audio 返回带签名的明文 HTTPS URL，直接交给播放器。
+ */
+const { call, isLoggedIn, isAuthError, errCode, currentUser } = require('./qishui-client.cjs')
+const { runLimited } = require('./lib/source-retry.cjs')
 
-// 把汽水封面引用拼成可访问 URL
-// display_info.cover_url = { uri, urls:[host...], template_prefix }
-function coverUrl(info) {
-  const cover = info?.display_info?.cover_url
-  if (!cover || !cover.uri) return ''
-  const host = (cover.urls && cover.urls[0]) || 'https://p3-luna.douyinpic.com/img/'
-  const prefix = cover.template_prefix || 'tplv-b829550vbb'
-  return `${host}${cover.uri}~${prefix}-image.image`
-}
-
-function artists(info) {
-  const links = info?.related_info?.artist_links
-  if (!Array.isArray(links) || !links.length) return '未知歌手'
-  return links.map((a) => a.name || a.simple_display_name).filter(Boolean).join(' / ') || '未知歌手'
-}
-
-// 映射汽水曲目为应用统一曲目模型（与 QQ / 落雪一致）
-function mapTrack(item) {
-  const id = String(item.id || item.base_info?.id || '')
-  const name = item.base_info?.name || ''
-  const durMs = Number(item.base_info?.duration_ms || 0)
-  return {
-    mid: id,
-    title: name,
-    artist: artists(item),
-    image: coverUrl(item),
-    duration: Math.round(durMs / 1000),
-    album: item.related_info?.album_link?.name || '',
+// 抖音图片服务：urls[0] + uri + ~tplv-<prefix>-crop-center:500:500.jpg
+function coverFromUrlCover(u) {
+  if (!u || typeof u !== 'object') return ''
+  const first = typeof u.urls?.[0] === 'string' ? u.urls[0] : ''
+  const uri = typeof u.uri === 'string' ? u.uri : ''
+  if (/^https?:\/\//i.test(first) && (!uri || first.includes(uri) || first.includes('?'))) return first
+  if (!first && !uri) return ''
+  let base = first
+  // 协议相对地址必须补 https，否则渲染层拿到的是无效封面 URL。
+  if (base.startsWith('//')) base = 'https:' + base
+  let cover = base.includes(uri) ? base : `${base}${uri}`
+  // 仍不是绝对 http(s) 的相对路径不回传，避免 <img> 反复 404。
+  if (!/^https?:\/\//i.test(cover)) return ''
+  if (cover && !cover.includes('~') && !cover.includes('?')) {
+    const prefix = String(u.template_prefix || 'tplv-b829550vbb').replace(/^tplv-/, '')
+    cover += `~tplv-${prefix || 'b829550vbb'}-crop-center:500:500.jpg`
   }
+  return cover
+}
+
+// 车机曲目的展示字段：base_info.name / related_info.artist_links / display_info.cover_url
+function mapTrack(raw) {
+  if (!raw?.id) return null
+  const base = raw.base_info || {}
+  const rel = raw.related_info || {}
+  const disp = raw.display_info || {}
+  const artists = Array.isArray(rel.artist_links)
+    ? rel.artist_links.map((a) => a?.name || a?.simple_display_name).filter(Boolean)
+    : []
+  return {
+    mid: String(raw.id),
+    title: String(base.name || raw.id),
+    artist: artists.join(' / ') || '未知歌手',
+    image: coverFromUrlCover(disp.cover_url),
+    duration: base.duration_ms ? Math.round(Number(base.duration_ms) / 1000) : 0,
+    album: String(rel.album_link?.name || ''),
+  }
+}
+
+function mapList(items) {
+  return (Array.isArray(items) ? items : []).map(mapTrack).filter((t) => t && t.mid && t.title)
+}
+
+function authFail(msg) {
+  return { ok: false, needLogin: true, msg: msg || '请先登录汽水音乐', list: [] }
 }
 
 async function search(keyword, count) {
-  const api = getApi()
-  const res = await api.request('search', { query: keyword, limit: Math.min(count || 20, 50), offset: 0 })
-  if (!res.ok) throw new Error(res.error?.message || '汽水搜索失败')
-  const list = (res.data?.items || []).map(mapTrack).filter((t) => t.mid && t.title)
-  return { ok: true, list }
-}
-
-async function getPlayUrl(track) {
-  const id = String(track.mid || track.id || '')
-  if (!id) return { ok: false, msg: '缺少汽水歌曲 ID' }
-  const api = getApi()
-  const res = await api.request('audio', { id, quality: 'standard' })
-  if (!res.ok) return { ok: false, msg: res.error?.message || '无法获取汽水播放链接' }
-  const url = res.data?.url
-  if (!url || !/^https?:\/\//i.test(url)) return { ok: false, msg: '汽水未返回有效播放链接' }
-  return {
-    ok: true,
-    url,
-    ...(res.data.preview ? { preview: true } : {}),
-    ...(res.data.clipStartMs ? { clipStartMs: res.data.clipStartMs } : {}),
+  try {
+    const data = await call('search', { query: String(keyword || ''), limit: Math.min(count || 20, 50) })
+    const list = mapList(data?.items)
+    return { ok: true, list, total: list.length }
+  } catch (err) {
+    if (isAuthError(err)) return authFail('汽水搜索需要登录')
+    return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
   }
 }
 
-// 逐字时间戳行：「[14690,6530]<0,210,0>故<210,200,0>事...」
-// → 标准 LRC 行：「[00:14.690]故事...」
-function qishuiLineToLrc(line) {
-  const head = line.match(/^\[(\d+),(\d+)\]/)
-  if (!head) return ''
-  const ms = Number(head[1])
-  const total = Math.floor(ms / 1000)
-  const mm = String(Math.floor(total / 60)).padStart(2, '0')
-  const ss = String(total % 60).padStart(2, '0')
-  const frac = String(ms % 1000).padStart(3, '0')
-  // 取每个 <...> 之后紧跟的字符片段，拼成整行文本
-  const text = [...line.matchAll(/<[^>]*>([^<]*)/g)].map((m) => m[1]).join('').trim()
-  if (!text) return ''
-  return `[${mm}:${ss}.${frac}]${text}`
+const QISHUI_QUALITIES = new Set(['standard', 'high', 'lossless', 'hires'])
+// 汽水音频实际会从字节系多个 CDN 下发；只放行这些后缀，避免把任意公网 URL
+// 当成媒体源交给渲染层。新增 CDN 时先确认再补进来。
+const QISHUI_AUDIO_SUFFIXES = [
+  '365yg.com',
+  'douyin.com',
+  'douyinpic.com',
+  'byteimg.com',
+  'bytedance.com',
+  'ixigua.com',
+  'snssdk.com',
+  'zijieapi.com',
+  'amemv.com',
+  'bytecdn.cn',
+  'volccdn.com',
+  'volces.com',
+  'pstatp.com',
+  'bdcgslb.com',
+  'smtcdns.com',
+]
+function isQishuiAudioHost(host) {
+  const h = String(host || '').toLowerCase()
+  return QISHUI_AUDIO_SUFFIXES.some((s) => h === s || h.endsWith('.' + s))
 }
 
-function qishuiContentToLrc(content) {
-  if (!content) return ''
-  return String(content).split(/\r?\n/).map(qishuiLineToLrc).filter(Boolean).join('\n')
+async function getPlayUrl(track, requestedQuality = 'standard') {
+  const id = String(track?.mid || track?.id || '')
+  if (!id) return { ok: false, msg: '缺少汽水歌曲 ID' }
+  const quality = QISHUI_QUALITIES.has(requestedQuality) ? requestedQuality : 'standard'
+  try {
+    // 车机接口只给未加密明文；档位由账号权益与上游实际返回决定，不在本地伪造。
+    const src = await call('audio', { id, quality })
+    if (!src?.url) return { ok: false, msg: '汽水未返回可播放音频' }
+    // 上游 URL 不可信：只允许绝对 http(s)，避免把 file:/javascript:/data: 之类
+    // 的地址交给渲染层当媒体源。
+    let playUrl
+    try {
+      const parsed = new URL(String(src.url))
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return { ok: false, msg: '汽水返回了不允许的播放地址协议' }
+      }
+      if (!isQishuiAudioHost(parsed.hostname)) {
+        return { ok: false, msg: '汽水返回了不在允许 CDN 内的播放地址' }
+      }
+      playUrl = parsed.toString()
+    } catch {
+      return { ok: false, msg: '汽水返回了非法播放地址' }
+    }
+    return {
+      ok: true,
+      url: playUrl,
+      quality: src.quality || 'standard',
+      ...(src.preview ? { preview: true } : {}),
+      ...(Number(src.clipStartMs) > 0 ? { clipStartMs: Number(src.clipStartMs) } : {}),
+    }
+  } catch (err) {
+    if (isAuthError(err)) return { ok: false, needLogin: true, msg: '播放汽水歌曲需要登录' }
+    return { ok: false, msg: String(errCode(err) || err?.message || err) }
+  }
+}
+
+// 车机歌词是 QRC 行：[startMs,durMs]<charOffset,charDur,flag>字...
+// charOffset 是行内相对毫秒；前端 parseYrc 和 QQ/网易 yrc 一样要吃绝对字首，所以这里统一加上行首，否则桌面歌词会把整行字瞬间描满（逐字失效）。
+function toLrcAndYrc(content) {
+  const lrc = []
+  const yrc = []
+  for (const line of String(content || '').split(/\r?\n/)) {
+    const head = line.match(/^\[(\d+),(\d+)\](.*)$/)
+    if (!head) continue
+    const start = Number(head[1])
+    const dur = Number(head[2])
+    const body = head[3] || ''
+    const plain = body.replace(/<(\d+),(\d+),(-?\d+)>/g, '').trim()
+    const timed = body.replace(/<(\d+),(\d+),(-?\d+)>/g, (_, off, charDur, flag) => {
+      const raw = Number(off)
+      const abs = Number.isFinite(raw) && raw < start ? start + raw : raw
+      return `(${abs},${charDur},${flag})`
+    })
+    if (plain) {
+      const total = Math.floor(start / 1000)
+      const mm = String(Math.floor(total / 60)).padStart(2, '0')
+      const ss = String(total % 60).padStart(2, '0')
+      const frac = String(start % 1000).padStart(3, '0')
+      lrc.push(`[${mm}:${ss}.${frac}]${plain}`)
+    }
+    // 不能拿转换后的括号判断“有逐字轴”，歌词正文本身就可能含“(”。
+    // 只认真正的 QRC 字级标签 <off,dur,flag>。
+    if (/<\d+,\d+,-?\d+>/.test(body)) yrc.push(`[${start},${dur}]${timed}`)
+  }
+  return { lyric: lrc.join('\n'), yrc: yrc.join('\n') }
 }
 
 async function getLyric(track) {
-  const id = String(track.mid || track.id || '')
+  const id = String(track?.mid || track?.id || '')
   if (!id) return { ok: false, msg: '缺少汽水歌曲 ID' }
-  const api = getApi()
-  const res = await api.request('lyrics', { id })
-  if (!res.ok) return { ok: false, msg: res.error?.message || '未找到汽水歌词' }
-  const entity = res.data?.lyric_entity || {}
-  // 原文：逐字时间戳格式，转 LRC
-  const lyric = entity.type === 'lrc' && /^\[\d/.test(entity.content || '')
-    ? entity.content
-    : qishuiContentToLrc(entity.content)
-  // 翻译：lang_translations 里第一份带 content 的译文（P1-17：逐字时间戳格式同样要转标准 LRC）
-  let trans = ''
-  const translations = res.data?.lang_translations || {}
-  for (const key of Object.keys(translations)) {
-    const t = translations[key]
-    if (t?.content) {
-      trans = entity.type === 'lrc' && /^\[\d/.test(t.content) ? t.content : qishuiContentToLrc(t.content)
-      break
-    }
+  try {
+    const data = await call('lyrics', { id })
+    const content = data?.lyric_entity?.content || ''
+    const { lyric, yrc } = toLrcAndYrc(content)
+    if (!lyric && !yrc) return { ok: false, msg: '该歌曲暂无歌词' }
+    return { ok: true, lyric, trans: '', yrc }
+  } catch (err) {
+    if (isAuthError(err)) return authFail('查看歌词需要登录')
+    return { ok: false, msg: String(errCode(err) || err?.message || err) }
   }
-  if (!lyric && !trans) return { ok: false, msg: '该歌曲暂无歌词' }
-  return { ok: true, lyric, trans }
 }
 
-// ---------- 汽水官方推荐接口（4 张卡片） ----------
-// 我的喜欢：liked_songs 只返回 id 列表，逐批补曲目详情
-async function getLiked(limit = 300) {
-  const api = getApi()
-  const res = await api.request('liked_songs')
-  if (!res.ok) return { ok: false, needLogin: res.error?.code === 'auth-required', msg: res.error?.message || '获取我的喜欢失败', list: [] }
-  const ids = (res.data?.ids || []).slice(0, limit)
-  const list = []
-  for (let i = 0; i < ids.length; i += 10) {
-    // M-11：批间 25ms 节流——300 首=30 批，避免瞬间 30 个并发批次打满上游触发风控；
-    // 不减少收录数量，仍遵循"有多少接多少"。
-    if (i > 0) await new Promise((r) => setTimeout(r, 25))
-    const batch = ids.slice(i, i + 10)
-    const parts = await Promise.all(batch.map((id) => api.request('song_detail', { id }).catch(() => null)))
-    for (const p of parts) {
-      if (!p?.ok || !p.data) continue
-      const t = mapTrack(p.data)
-      if (t.mid && t.title) list.push(t)
-    }
+// 车机 liked_songs 返回的是 ID 列表，详情按批补（上限 200 首，避免一次拉太多）。
+// 逐首串行 200 次 song_detail 会让首屏等数分钟；这里用小并发，
+// 单曲失败不拖垮整批。
+const LIKED_DETAIL_CONCURRENCY = 4
+
+// /playlist/detail/ 用 type:1 取红心歌单时，车机只回可播的 4 首且 has_more:false
+// 歌单元数据里的 track_cnt 仍是 8。这里从账号歌单里拿到红心歌单 id，再用
+// playlist_tracks（type:null）试一次完整列表；补不全时至少保留歌单声明总数，让 UI 能明确显示“共 8 首 / 当前可播 4 首”，不再把 4 当成全部。
+const LIKED_PLAYLIST_TTL = 10 * 60 * 1000
+let likedPlaylistCache = null
+let likedPlaylistAt = 0
+let likedPlaylistInflight = null
+
+async function findLikedPlaylist() {
+  if (likedPlaylistCache && Date.now() - likedPlaylistAt < LIKED_PLAYLIST_TTL) {
+    return likedPlaylistCache
   }
-  return { ok: true, name: '我喜欢的音乐', total: res.data?.total ?? ids.length, list }
+  if (likedPlaylistInflight) return likedPlaylistInflight
+  const task = call('user_playlists', { limit: 100, offset: 0 })
+    .then((data) => {
+      const items = Array.isArray(data?.items) ? data.items : []
+      const pick =
+        items.find(
+          (it) =>
+            Number(it?.base_info?.type) === 1 && /我喜欢|喜欢的音乐/.test(String(it?.base_info?.name || '')),
+        ) || items.find((it) => Number(it?.base_info?.type) === 1)
+      const base = pick?.base_info
+      if (!base?.id) return null
+      const ref = {
+        id: String(base.id),
+        ownerId: String(base.owner_id || ''),
+        trackCnt: Number(base.track_cnt || base.media_count || base.resource_cnt?.track_cnt || 0),
+      }
+      likedPlaylistCache = ref
+      likedPlaylistAt = Date.now()
+      return ref
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (likedPlaylistInflight === task) likedPlaylistInflight = null
+    })
+  likedPlaylistInflight = task
+  return task
 }
 
-// 最近播放：recent_played 直接返回曲目
+async function loadLiked(limit = 200) {
+  if (!isLoggedIn()) return authFail('登录后查看汽水红心歌曲')
+  try {
+    const [data, playlistRef] = await Promise.all([call('liked_songs'), findLikedPlaylist()])
+    const ids = (Array.isArray(data?.ids) ? data.ids : []).slice(0, Math.min(limit || 200, 200))
+    const declaredTotal = Number(data?.total) || ids.length
+    if (!ids.length) {
+      return {
+        ok: true,
+        name: '我喜欢的音乐',
+        total: 0,
+        expected: declaredTotal,
+        list: [],
+        whole: data?.whole !== false,
+      }
+    }
+
+    // 红心歌单改用 type:null 直接读一次；若能拿到比 liked_songs 更多的曲目就用完整列表。
+    let expected = declaredTotal
+    if (playlistRef?.id) {
+      try {
+        const full = await call('playlist_tracks', {
+          id: playlistRef.id,
+          ownerId: playlistRef.ownerId,
+          limit: 200,
+          offset: 0,
+        })
+        const list = mapList(full?.items)
+        const trackCnt = Number(full?.collection?.resource_cnt?.track_cnt || 0)
+        if (trackCnt > expected) expected = trackCnt
+        if (list.length > ids.length) {
+          const total = Math.max(expected, list.length)
+          const skipped = Math.max(0, total - list.length)
+          return {
+            ok: true,
+            name: '我喜欢的音乐',
+            total: list.length,
+            expected: total,
+            list,
+            whole: skipped === 0,
+            ...(skipped ? { partial: true, skipped } : {}),
+            source: 'car-liked-playlist',
+          }
+        }
+      } catch {
+        // 新路径失败就回退到 liked_songs 的逐首详情，不影响原链路。
+      }
+    }
+
+    let sawAuthError = false
+    const rows = await runLimited(ids, LIKED_DETAIL_CONCURRENCY, async (id) => {
+      try {
+        return mapTrack(await call('song_detail', { id: String(id) }))
+      } catch (err) {
+        if (isAuthError(err)) sawAuthError = true
+        return null
+      }
+    })
+    const list = rows.filter(Boolean)
+    if (!list.length) {
+      if (sawAuthError) return authFail('获取我的喜欢需要登录')
+      return {
+        ok: false,
+        msg: '汽水红心歌曲详情加载失败，请稍后重试',
+        list: [],
+        total: 0,
+        expected,
+      }
+    }
+    const skipped = Math.max(0, expected - list.length)
+    return {
+      ok: true,
+      name: '我喜欢的音乐',
+      total: list.length,
+      expected,
+      list,
+      whole: data?.whole !== false && skipped === 0,
+      ...(skipped ? { partial: true, skipped } : {}),
+    }
+  } catch (err) {
+    if (isAuthError(err)) return authFail('获取我的喜欢需要登录')
+    return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
+  }
+}
+
+// 从发现页切走再切回会解锁红心卡片重拉；10 秒缓存 + 在途请求复用，只合并快速切页的重复请求，同时让手机端刚新增的红心尽快出现。
+const LIKED_CACHE_TTL = 10 * 1000
+let likedCache = null
+let likedInflight = null
+
+async function getLiked(limit = 200) {
+  if (!isLoggedIn()) return authFail('登录后查看汽水红心歌曲')
+  const cap = Math.min(200, Math.max(1, Number(limit) || 200))
+  const user = currentUser()
+  const userId = user?.id || user?.userId || ''
+  const key = userId ? `${userId}|${cap}` : ''
+  if (key && likedCache && likedCache.key === key && Date.now() - likedCache.at < LIKED_CACHE_TTL) {
+    return likedCache.value
+  }
+  if (key && likedInflight && likedInflight.key === key) return likedInflight.promise
+  const promise = loadLiked(cap)
+    .then((res) => {
+      if (key && res?.ok) likedCache = { key, at: Date.now(), value: res }
+      return res
+    })
+    .finally(() => {
+      if (likedInflight?.promise === promise) likedInflight = null
+    })
+  if (key) likedInflight = { key, promise }
+  return promise
+}
 async function getRecent(limit = 100) {
-  const api = getApi()
-  const res = await api.request('recent_played', { limit, offset: 0 })
-  if (!res.ok) return { ok: false, needLogin: res.error?.code === 'auth-required', msg: res.error?.message || '获取最近播放失败', list: [] }
-  const list = (res.data?.items || []).map(mapTrack).filter((t) => t.mid && t.title)
-  return { ok: true, total: list.length, list }
+  if (!isLoggedIn()) return authFail('登录后查看汽水播放足迹')
+  try {
+    const data = await call('recent_played', { limit: Math.min(limit || 100, 100) })
+    const list = mapList(data?.items)
+    return { ok: true, total: list.length, list, hasMore: Boolean(data?.hasMore), source: 'car-recent' }
+  } catch (err) {
+    if (isAuthError(err)) return authFail('获取汽水列表需要登录')
+    return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
+  }
 }
 
-// 推荐流：同一队列反复拉取去重，做随机池（feed 内部队列串行推进，包每次固定返回 30 首）
-// 4 页约 120 首足够一轮洗牌不重复；8 页要 13 秒太慢，首屏体验差
-async function getFeed(pages = 4) {
-  const api = getApi()
-  const seen = new Set()
-  const list = []
-  for (let i = 0; i < pages; i++) {
-    let res
-    try { res = await api.request('feed', { count: 30, queue: 'fm', first: i === 0 }) } catch { break }
-    if (!res.ok) { if (i === 0) return { ok: false, msg: res.error?.message || '推荐流获取失败', list: [] }; break }
-    const items = res.data?.items || []
-    for (const it of items) {
-      const t = mapTrack(it)
-      if (!t.mid || !t.title || seen.has(t.mid)) continue
-      seen.add(t.mid)
-      list.push(t)
+// 本地再按已播放 mid 过滤一次，保证连续流不回推听过的歌。
+function excludeHeard(list, playedMids) {
+  const heard = new Set((Array.isArray(playedMids) ? playedMids : []).map(String))
+  return heard.size ? list.filter((t) => !heard.has(String(t.mid))) : list
+}
+
+// 推荐流：车机自有队列状态（内部维护 count/场景），first 控制是否重置。
+// 车机接口单次往返就要 1~1.5s，进页才发请求必然等满一趟；启动后预取首屏，缓存"用一次即失效"——这一批被页面消费掉就作废，下一批重新拉，不会把旧批次当新批次。
+const FIRST_SCREEN_TTL = 5 * 60 * 1000
+let firstFeed = null
+let firstFeedInflight = null
+const firstScene = new Map()
+const firstSceneInflight = new Map()
+let firstRecent = null
+let firstRecentInflight = null
+
+function freshFirst(cell, ttl = FIRST_SCREEN_TTL) {
+  return cell && Date.now() - cell.at < ttl ? cell : null
+}
+
+async function requestFeed(playedMids, isFirst) {
+  try {
+    // 首屏只取 15 首（库里参数名是 count）；无限流播到队尾时再续拉下一批。
+    const data = await call('feed', { queue: 'fm', first: isFirst !== false, count: 15 })
+    const list = excludeHeard(mapList(data?.items), playedMids)
+    return { ok: true, total: list.length, list, hasMore: Boolean(data?.hasMore), source: 'feed' }
+  } catch (err) {
+    if (isAuthError(err)) return authFail('汽水推荐需要登录')
+    return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
+  }
+}
+
+async function getFeed(playedMids = [], isFirst = true) {
+  warmModes()
+  const shareable = isFirst !== false && !(Array.isArray(playedMids) && playedMids.length)
+  if (!shareable) return requestFeed(playedMids, isFirst)
+  const hit = freshFirst(firstFeed)
+  if (hit) {
+    firstFeed = null
+    return hit.value
+  }
+  if (firstFeedInflight) return firstFeedInflight
+  const task = requestFeed(playedMids, isFirst).then((v) => {
+    if (v?.ok && v.list?.length) firstFeed = { at: Date.now(), value: v }
+    return v
+  })
+  firstFeedInflight = task
+  try {
+    return await task
+  } finally {
+    if (firstFeedInflight === task) firstFeedInflight = null
+  }
+}
+
+// feed_modes 场景表在一次登录态内基本不变，缓存 10 分钟：避免每次进场景卡都多付一趟往返。
+let modesCache = null
+let modesAt = 0
+let modesInflight = null
+const MODES_TTL = 10 * 60 * 1000
+async function loadModes() {
+  if (modesCache && Date.now() - modesAt < MODES_TTL) return modesCache
+  if (modesInflight) return modesInflight
+  const promise = call('feed_modes')
+    .then((modes) => {
+      modesCache = Array.isArray(modes) ? modes : []
+      modesAt = Date.now()
+      return modesCache
+    })
+    .finally(() => {
+      if (modesInflight === promise) modesInflight = null
+    })
+  modesInflight = promise
+  return promise
+}
+// 另一张卡（推荐流）先起跑时顺手预热场景表，让场景卡少等一趟往返。
+function warmModes() {
+  loadModes().catch(() => {})
+}
+
+// 场景电台：先用 feed_modes 拿到真实场景 ID，再按场景拉流；失败退回普通推荐。
+async function requestSceneFeed(playedMids, isFirst, sceneModeId) {
+  try {
+    let modes = []
+    try {
+      modes = await loadModes()
+    } catch {
+      modes = []
     }
-    if (!res.data?.hasMore) break
+    const wanted = String(sceneModeId || '')
+    const mode = modes.find((m) => String(m?.id) === wanted) || modes[0] || null
+    const scene = mode?.id
+    let data = null
+    if (scene) {
+      try {
+        data = await call('feed', { queue: 'fm', scene, first: isFirst !== false, count: 15 })
+      } catch {
+        data = null
+      }
+    }
+    if (!data?.items?.length) data = await call('feed', { queue: 'fm', first: isFirst !== false, count: 15 })
+    const list = excludeHeard(mapList(data?.items), playedMids)
+    return {
+      ok: true,
+      total: list.length,
+      list,
+      hasMore: Boolean(data?.hasMore),
+      scene: mode?.name || '随心而听',
+      sceneId: scene || String(sceneModeId || ''),
+      source: 'scene',
+    }
+  } catch (err) {
+    if (isAuthError(err)) return authFail('汽水场景电台需要登录')
+    return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
   }
-  return { ok: true, total: list.length, list, source: 'feed' }
 }
 
-// 场景电台：官方 feed_modes 取场景，随机选一个拉取该场景曲目
-async function getSceneFeed(count = 30) {
-  const api = getApi()
-  const modesRes = await api.request('feed_modes')
-  if (!modesRes.ok || !Array.isArray(modesRes.data) || !modesRes.data.length) {
-    return { ok: false, msg: '场景电台获取失败', list: [] }
+// 场景卡同一套首屏缓存：冷启动时它就是「feed_modes + feed」两趟串行，2.9s 就耗在这里。
+async function getSceneFeed(playedMids = [], isFirst = true, sceneModeId = 1) {
+  const key = String(sceneModeId || 1)
+  const shareable = isFirst !== false && !(Array.isArray(playedMids) && playedMids.length)
+  if (!shareable) return requestSceneFeed(playedMids, isFirst, sceneModeId)
+  const hit = freshFirst(firstScene.get(key))
+  if (hit) {
+    firstScene.delete(key)
+    return hit.value
   }
-  const modes = modesRes.data
-  const mode = modes[Math.floor(Math.random() * modes.length)]
-  const res = await api.request('feed', { count, scene: mode.id, queue: 'fm' })
-  if (!res.ok) return { ok: false, msg: res.error?.message || '场景曲目获取失败', list: [] }
-  const list = (res.data?.items || []).map(mapTrack).filter((t) => t.mid && t.title)
-  return { ok: true, total: list.length, list, scene: mode.name, sceneId: mode.id, source: 'scene' }
+  const inflight = firstSceneInflight.get(key)
+  if (inflight) return inflight
+  const task = requestSceneFeed(playedMids, isFirst, sceneModeId).then((v) => {
+    if (v?.ok && v.list?.length) firstScene.set(key, { at: Date.now(), value: v })
+    return v
+  })
+  firstSceneInflight.set(key, task)
+  try {
+    return await task
+  } finally {
+    if (firstSceneInflight.get(key) === task) firstSceneInflight.delete(key)
+  }
+}
+
+// 红心卡的首屏缓存：liked 本身只缓存 10s（手机端新增红心要尽快出现），撑不到用户点进汽水页；这里改成"预取一次、进页用一次"，第二次进页照旧重新拉。
+let firstLiked = null
+function currentUid() {
+  return String(currentUser()?.id || currentUser()?.userId || '')
+}
+async function getLikedCached() {
+  const hit = freshFirst(firstLiked)
+  // 账号态数据必须核对账号：预取后换号登录，不能把上一个账号的红心发给新账号。
+  if (hit && hit.uid === currentUid()) {
+    const { value } = hit
+    firstLiked = null
+    return value
+  }
+  return getLiked()
+}
+
+// 最近播放同样是一趟往返：预取一次，进页命中即用完作废（播放足迹随时会变）。
+async function getRecentCached(limit = 100) {
+  if (
+    firstRecent &&
+    freshFirst(firstRecent) &&
+    firstRecent.limit === limit &&
+    firstRecent.uid === currentUid()
+  ) {
+    const { value } = firstRecent
+    firstRecent = null
+    return value
+  }
+  if (firstRecentInflight) return firstRecentInflight
+  const task = getRecent(limit).then((v) => {
+    if (v?.ok) firstRecent = { at: Date.now(), limit, uid: currentUid(), value: v }
+    return v
+  })
+  firstRecentInflight = task
+  try {
+    return await task
+  } finally {
+    if (firstRecentInflight === task) firstRecentInflight = null
+  }
+}
+
+// 不感兴趣：车机写接口，需要登录态。disliked 必须是 boolean。
+async function setDislike(id) {
+  if (!isLoggedIn()) return authFail('登录后才能使用不感兴趣')
+  const songId = String(id || '')
+  if (!songId) return { ok: false, msg: '缺少歌曲 id' }
+  try {
+    await call('dislike_song', { id: songId, disliked: true })
+    return { ok: true }
+  } catch (err) {
+    if (isAuthError(err)) return authFail('不感兴趣操作需要登录')
+    return { ok: false, msg: String(errCode(err) || err?.message || err) }
+  }
+}
+
+// 启动后预取首屏：车机接口单趟 1~1.5s，场景卡冷启动更是两趟串行（2.9s）。
+// 把这几趟挪到用户还在看首页的空档里，进页时命中上面「用一次即失效」的缓存。
+let warmStarted = false
+function warmFirstScreen() {
+  if (warmStarted) return
+  warmStarted = true
+  loadModes().catch(() => {}) // 场景卡的前置依赖，先起跑
+  setTimeout(() => {
+    getFeed().catch(() => {})
+    getSceneFeed().catch(() => {})
+    getRecentCached().catch(() => {})
+    if (isLoggedIn()) {
+      getLiked()
+        .then((v) => {
+          if (v?.ok) firstLiked = { at: Date.now(), uid: currentUid(), value: v }
+        })
+        .catch(() => {})
+    }
+  }, 600)
 }
 
 function register(ipcMain) {
-  ipcMain.handle('qishui-search', async (_e, { keyword, count }) => {
-    try { return await search(keyword, count) }
-    catch (err) { return { ok: false, msg: err.message || String(err) } }
+  ipcMain.handle('qishui-search', async (_e, { keyword, count } = {}) => {
+    try {
+      return await search(keyword, count)
+    } catch (err) {
+      return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
+    }
   })
-  ipcMain.handle('qishui-playurl', async (_e, track) => {
-    try { return await getPlayUrl(track || {}) }
-    catch (err) { return { ok: false, msg: err.message || String(err) } }
+  ipcMain.handle('qishui-playurl', async (_e, { track, quality } = {}) => {
+    try {
+      return await getPlayUrl(track || {}, quality)
+    } catch (err) {
+      return { ok: false, msg: String(errCode(err) || err?.message || err) }
+    }
   })
-  ipcMain.handle('qishui-lyric', async (_e, track) => {
-    try { return await getLyric(track || {}) }
-    catch (err) { return { ok: false, msg: err.message || String(err) } }
+  ipcMain.handle('qishui-lyric', async (_e, { track } = {}) => {
+    try {
+      return await getLyric(track || {})
+    } catch (err) {
+      return { ok: false, msg: String(errCode(err) || err?.message || err) }
+    }
   })
   ipcMain.handle('qishui-liked', async () => {
-    try { return await getLiked() } catch (err) { return { ok: false, msg: err.message || String(err), list: [] } }
+    try {
+      return await getLikedCached()
+    } catch (err) {
+      return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
+    }
   })
-  ipcMain.handle('qishui-recent', async (_e, limit) => {
-    try { return await getRecent(limit || 100) } catch (err) { return { ok: false, msg: err.message || String(err), list: [] } }
+  ipcMain.handle('qishui-recent', async (_e, { limit } = {}) => {
+    try {
+      return await getRecentCached(limit || 100)
+    } catch (err) {
+      return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
+    }
   })
-  ipcMain.handle('qishui-feed', async (_e, pages) => {
-    try { return await getFeed(pages || 4) } catch (err) { return { ok: false, msg: err.message || String(err), list: [] } }
+  ipcMain.handle('qishui-feed', async (_e, { playedMids, isFirst } = {}) => {
+    try {
+      return await getFeed(playedMids || [], isFirst !== false)
+    } catch (err) {
+      return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
+    }
   })
-  ipcMain.handle('qishui-scene-feed', async (_e, count) => {
-    try { return await getSceneFeed(count || 30) } catch (err) { return { ok: false, msg: err.message || String(err), list: [] } }
+  ipcMain.handle('qishui-scene-feed', async (_e, { playedMids, isFirst, sceneModeId } = {}) => {
+    try {
+      return await getSceneFeed(playedMids || [], isFirst !== false, sceneModeId || 1)
+    } catch (err) {
+      return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
+    }
   })
+  ipcMain.handle('qishui-dislike', async (_e, { id } = {}) => {
+    try {
+      return await setDislike(id)
+    } catch (err) {
+      return { ok: false, msg: String(errCode(err) || err?.message || err) }
+    }
+  })
+  setTimeout(warmFirstScreen, 300)
 }
 
-module.exports = { register, search, getPlayUrl, getLyric, getLiked, getRecent, getFeed, getSceneFeed }
+module.exports = {
+  register,
+  search,
+  getPlayUrl,
+  getLyric,
+  getLiked,
+  getRecent,
+  getFeed,
+  getSceneFeed,
+  setDislike,
+  // 导出纯映射，离线验证封面相对 URL 与 artist_links 解析。
+  coverFromUrlCover,
+  mapTrack,
+}

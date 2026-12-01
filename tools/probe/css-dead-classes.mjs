@@ -1,22 +1,17 @@
-/* 找出「代码里从来没有出现过的类名」以及只由它们构成的规则（永不命中 = 死代码）。
-   与 css-shadow / css-dead-sweep 的区别：那两个判的是「写了但被覆盖」，这个判的是「写了但根本选不到元素」。
-
-   判定口径
-   - 类名来源：六个 CSS 文件里所有 `.foo` 形式的 token
-   - 代码来源：src / electron / public / index.html 全部 .js/.jsx/.mjs/.ts/.html（不含 CSS 自身）
-   - 动态拼接豁免：若代码里出现 `tone-${...}` 这类前缀插值，就把 tone-* 整族排除；
-     后缀插值（`x-${y}-tag`）和属性值拼类名不在自动识别范围内，需人工复核，见 README。
-   - 删除口径：单选择器规则里，只要有一个类在 `:not()` 之外且属于死类名，这条规则永不命中 → 可删。
-     组规则 `A, B {…}` 必须先 `css-split-groups.mjs --all --write` 拆开，否则会连坐 B。
-
-   用法
-   node tools/probe/css-dead-classes.mjs                 # 报告死类名与待删规则
-   node tools/probe/css-dead-classes.mjs --write         # 真删
-   node tools/probe/css-dead-classes.mjs --keep a,b,c    # 人工豁免若干类名
-
-   ⚠ 切区间只能按「规则本体」(from = 上一条规则右括号之后, to = 本条右括号)，退到行首会吃掉前一条规则的
-     收尾括号 —— 实测五个文件花括号全部失衡。删完必须跑 _probe/_brace.mjs 或等价检查。
-*/
+/*
+ * 找出「代码里从来没有出现过的类名」以及只由它们构成的规则（永不命中 = 死代码）。与 css-shadow / css-dead-sweep 的区别：那两个判的是「写了但被覆盖」，
+ * 这个判的是「写了但根本选不到元素」。判定口径
+ * - 类名来源：六个 CSS 文件里所有 `.foo` 形式的 token
+ * - 代码来源：src / electron / public / index.html 全部 .js/.jsx/.mjs/.ts/.html（不含 CSS 自身）
+ * - 动态拼接豁免：若代码里出现 `tone-${...}` 这类前缀插值，就把 tone-* 整族排除；后缀插值（`x-${y}-tag`）和属性值拼类名不在自动识别范围内，需人工复核，见 README。-
+ * 删除口径：单选择器规则里，只要有一个类在 `:not` 之外且属于死类名，这条规则永不命中 → 可删。组规则 `A, B {…}` 必须先 `css-split-groups.mjs --all
+ * --write` 拆开，否则会连坐 B。用法
+ * node tools/probe/css-dead-classes.mjs # 报告死类名与待删规则
+ * node tools/probe/css-dead-classes.mjs --write # 真删
+ * node tools/probe/css-dead-classes.mjs --keep a,b,c # 人工豁免若干类名
+ * ⚠ 切区间只能按「规则本体」(from = 上一条规则右括号之后, to = 本条右括号)，退到行首会吃掉前一条规则的
+ * 收尾括号 —— 实测五个文件花括号全部失衡。删完必须跑 或等价检查。
+ */
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -33,7 +28,15 @@ const CODE_EXT = /\.(jsx?|mjs|ts|html)$/
 
 const WRITE = process.argv.includes('--write')
 const keepArg = process.argv.find((a) => a.startsWith('--keep='))
-const KEEP = new Set(keepArg ? keepArg.slice(7).split(',').map((s) => s.trim()).filter(Boolean) : [])
+const KEEP = new Set(
+  keepArg
+    ? keepArg
+        .slice(7)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [],
+)
 
 const maskComments = (t) => {
   const o = t.split('')
@@ -61,7 +64,10 @@ const codeFiles = []
 const walk = (p) => {
   if (!fs.existsSync(p)) return
   const st = fs.statSync(p)
-  if (st.isFile()) { if (CODE_EXT.test(p)) codeFiles.push(p); return }
+  if (st.isFile()) {
+    if (CODE_EXT.test(p)) codeFiles.push(p)
+    return
+  }
   for (const e of fs.readdirSync(p)) {
     if (e === 'node_modules' || e === '_probe') continue
     walk(path.join(p, e))
@@ -108,7 +114,10 @@ for (const f of FILES) {
       let j = b
       for (; j < code.length; j++) {
         if (code[j] === '{') d++
-        else if (code[j] === '}') { d--; if (d === 0) break }
+        else if (code[j] === '}') {
+          d--
+          if (d === 0) break
+        }
       }
       i = b + 1
       /* 记录块边界，规则解析时遇到边界就跳过 */
@@ -122,7 +131,10 @@ for (const f of FILES) {
           let j2 = b2
           for (; j2 < code.length; j2++) {
             if (code[j2] === '{') d2++
-            else if (code[j2] === '}') { d2--; if (d2 === 0) break }
+            else if (code[j2] === '}') {
+              d2--
+              if (d2 === 0) break
+            }
           }
           i = j2 + 1
           continue
@@ -147,7 +159,13 @@ for (const f of FILES) {
     i = e + 1
   }
   if (!ranges.length) continue
-  console.log(`${f}  待删 ${ranges.length} 条`, ranges.slice(0, 3).map((r) => `[${r.dead.join(',')}]`).join(' '))
+  console.log(
+    `${f}  待删 ${ranges.length} 条`,
+    ranges
+      .slice(0, 3)
+      .map((r) => `[${r.dead.join(',')}]`)
+      .join(' '),
+  )
   planned += ranges.length
   if (!WRITE) continue
   let out = raw

@@ -1,0 +1,93 @@
+import { useCallback, useRef } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
+
+/*
+ * 长列表窗口化：只渲染视口附近的行。
+ * - 小列表走全量渲染，DOM 结构与间距不变；
+ * - 超过阈值才启用窗口化，避免改变 100 首以内列表的视觉与拖拽行为；
+ * - 用前后占位撑起滚动高度，行仍是 .track-list 的直接子元素，
+ *   因此 `:scope > [role="group"]` roving 查询与 CSS 相邻行间距都不受影响。
+ */
+const VIRTUAL_THRESHOLD = 120
+const ROW_SIZE = 52 // 48px 行高 + 4px 相邻行间距，与 ui-liquid.css 保持一致
+
+function PlainList({ tracks, className, renderRow }) {
+  return (
+    <div className={`track-list ${className}`.trim()} role="list" aria-label="歌曲列表">
+      {tracks.map((track, i) => renderRow(track, i, { setSize: tracks.length }))}
+    </div>
+  )
+}
+
+function VirtualList({ tracks, className, renderRow }) {
+  const parentRef = useRef(null)
+  const virtualizer = useVirtualizer({
+    count: tracks.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => ROW_SIZE,
+    overscan: 8,
+    // 首帧测量前也先铺满一屏，避免大列表切页时闪一下空白再出行。
+    initialRect: { width: 0, height: 600 },
+  })
+
+  // 行可能只挂载视口附近；键盘走到窗口边缘时，先滚到目标行，等它挂载后再聚焦。
+  const navigate = useCallback(
+    (target) => {
+      const index = target === 'start' ? 0 : target === 'end' ? tracks.length - 1 : target
+      if (index < 0 || index >= tracks.length) return
+      virtualizer.scrollToIndex(index, { align: 'center' })
+      // 目标行可能还没被虚拟器挂载：多等几帧再放弃，不能只重试两次。
+      let tries = 0
+      const tryFocus = () => {
+        const row = parentRef.current?.querySelector(`[data-track-index="${index}"]`)
+        if (row) {
+          row.tabIndex = 0
+          row.focus()
+          return
+        }
+        if (tries++ < 12) requestAnimationFrame(tryFocus)
+      }
+      requestAnimationFrame(tryFocus)
+    },
+    [tracks.length, virtualizer],
+  )
+
+  const items = virtualizer.getVirtualItems()
+  // 保留用户当前焦点行的 roving tabIndex：重算窗口时不能把焦点抢回第一行。
+  const focusedIndex = Number(
+    parentRef.current?.querySelector('.track-row:focus')?.getAttribute('data-track-index'),
+  )
+  const rovingIndex = Number.isFinite(focusedIndex) && focusedIndex >= 0 ? focusedIndex : -1
+  const firstIndex = items[0]?.index ?? 0
+  const start = items[0]?.start ?? 0
+  const end = items[items.length - 1]?.end ?? 0
+  const tail = Math.max(0, virtualizer.getTotalSize() - end)
+
+  return (
+    <div
+      ref={parentRef}
+      className={`track-list ${className} virtual-track-list`.trim()}
+      role="list"
+      aria-label="歌曲列表"
+    >
+      {start > 0 && <div role="presentation" style={{ height: start }} />}
+      {items.map((item) =>
+        renderRow(tracks[item.index], item.index, {
+          tabIndex: item.index === (rovingIndex >= 0 ? rovingIndex : firstIndex) ? 0 : -1,
+          onNavigate: navigate,
+          rowRef: virtualizer.measureElement,
+          setSize: tracks.length,
+        }),
+      )}
+      {tail > 0 && <div role="presentation" style={{ height: tail }} />}
+    </div>
+  )
+}
+
+export default function VirtualTrackList({ tracks, className = '', renderRow }) {
+  return tracks.length > VIRTUAL_THRESHOLD ? (
+    <VirtualList tracks={tracks} className={className} renderRow={renderRow} />
+  ) : (
+    <PlainList tracks={tracks} className={className} renderRow={renderRow} />
+  )
+}

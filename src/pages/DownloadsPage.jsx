@@ -1,50 +1,238 @@
-// 由 scripts/extract-pages.cjs 从 App.jsx 原样搬运（纯镜像，逻辑零改动）
-// 页面依赖通过单个 props 对象注入，函数体内 destructure 还原成同名变量
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
+import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import Icon from '../ui/Icon.jsx'
 import PlayAllButtons from '../components/PlayAllButtons.jsx'
-import { toLocalTrack } from '../lib/trackParse.js'
-export default function DownloadsPage(p) {
-  const { contextListsRef, downloads, playAll, playFromList, refreshDownloads, selectNav, setToast, setView, shuffleAll } = p
-      const dlTracks = useMemo(() => downloads.map((f) => toLocalTrack({ path: f.path, name: f.name })), [downloads])
-      useEffect(() => { contextListsRef.current.downloads = dlTracks }, [dlTracks, contextListsRef])
-      return (
-        <>
-          <ContentHead title="下载管理" sub={`${downloads.length} 个已下载文件 · 保存在应用数据目录`}>
-            <button className="soft-btn" onClick={() => ElectronAPI()?.openDownloadsDir?.()}>⊞ 打开下载目录</button>
-            <button className="soft-btn" onClick={refreshDownloads}>↻ 刷新</button>
-            <PlayAllButtons tracks={dlTracks} onPlayAll={playAll} onShuffleAll={shuffleAll} />
-          </ContentHead>
-          {downloads.length === 0
-            ? <Empty icon="⇣" text="还没有下载" hint="在在线歌曲右键菜单点「下载到本地」"
-                action={<button className="soft-btn primary" onClick={() => selectNav('lx')}>⌕ 去搜索歌曲</button>} />
-            : <div className="track-list">{downloads.map((f, i) => (
-                <div className="track-row download-row" key={f.path} onClick={() => playFromList(dlTracks, i, { replaceQueue: true })}
-                  role="button" tabIndex={0} aria-label={`播放 ${f.name}`}
-                  onKeyDown={(e) => {
-                    /* 行里还有两个真按钮：键盘事件会冒泡上来，只处理行自己收的键，
-                       否则在"删除"上按 Enter 会同时播放 + 删除。 */
-                    if (e.target !== e.currentTarget) return
-                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playFromList(dlTracks, i, { replaceQueue: true }) }
-                  }}
-                  onDoubleClick={() => { playFromList(dlTracks, i, { replaceQueue: true }); setView('stage') }}>
-                  <span className="row-index">{String(i + 1).padStart(2, '0')}</span>
-                  <span className="row-cover row-cover-ph"><Icon name="download" size={18} /></span>
-                  <span className="row-meta">
-                    <span className="row-title">{f.name}</span>
-                    <span className="row-artist">{Number.isFinite(f.size) ? (f.size / 1024 / 1024).toFixed(1) + ' MB · ' : ''}{new Date(f.mtime).toLocaleDateString()}</span>
-                  </span>
-                  <button className="row-remove" title="在文件夹中显示" aria-label="在文件夹中显示" onClick={(e) => { e.stopPropagation(); ElectronAPI()?.revealInFolder?.(f.path) }}>⊞</button>
-                  <button className="row-remove" title="删除文件" aria-label="删除文件" onClick={async (e) => {
-                    e.stopPropagation()
+import { usePlayer, useLibrary, useUI } from '../ui/AppContexts.jsx'
+import { useConfirm } from '../ui/ConfirmDialog.jsx'
+export default function DownloadsPage() {
+  const { playAll, playFromList, shuffleAll } = usePlayer()
+  const {
+    downloads,
+    downloadsLoading,
+    downloadTasks,
+    cancelDownload,
+    downloadsTracks,
+    localLibrary,
+    localLibraryRef,
+    refreshDownloads,
+    removeFromLibrary,
+  } = useLibrary()
+  const { selectNav, setToast, setView } = useUI()
+  const confirm = useConfirm()
+  const dlTracks = downloadsTracks
+  const activeTasks = useMemo(() => [...(downloadTasks?.values?.() || [])], [downloadTasks])
+  const totalSize = useMemo(
+    () => downloads.reduce((sum, f) => sum + (Number.isFinite(f.size) ? f.size : 0), 0),
+    [downloads],
+  )
+  return (
+    <>
+      <ContentHead
+        title="下载管理"
+        sub={
+          downloadsLoading
+            ? '正在读取下载记录…'
+            : `${downloads.length} 个已下载文件${totalSize ? ` · ${(totalSize / 1024 / 1024).toFixed(1)} MB` : ''} · 保存在应用数据目录`
+        }
+      >
+        <button type="button" className="soft-btn" onClick={() => ElectronAPI()?.openDownloadsDir?.()}>
+          ⊞ 打开下载目录
+        </button>
+        <button type="button" className="soft-btn" onClick={refreshDownloads}>
+          ↻ 刷新
+        </button>
+        <PlayAllButtons tracks={dlTracks} onPlayAll={playAll} onShuffleAll={shuffleAll} />
+      </ContentHead>
+      {activeTasks.length > 0 && (
+        <div className="download-tasks" role="region" aria-label="进行中的下载">
+          {activeTasks.map((task) => {
+            const pct = Math.max(0, Math.min(100, Number(task.progress) || 0))
+            const stateText =
+              task.state === 'queued'
+                ? '排队中'
+                : task.state === 'cancelling'
+                  ? '正在取消'
+                  : pct > 0
+                    ? `${pct}%`
+                    : '准备中'
+            return (
+              <div className="download-task" key={task.id}>
+                <span
+                  className="download-task-name"
+                  title={[task.title, task.artist].filter(Boolean).join(' · ')}
+                >
+                  {task.title || '下载任务'}
+                </span>
+                <span className="download-task-state">{stateText}</span>
+                <span className="download-task-bar" aria-hidden="true">
+                  <i style={{ width: `${pct}%` }} />
+                </span>
+                <button
+                  type="button"
+                  className="soft-btn"
+                  disabled={task.state === 'cancelling'}
+                  onClick={() => cancelDownload?.(task.id)}
+                >
+                  取消
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {downloadsLoading ? (
+        <Empty icon="↻" text="正在读取下载记录" hint="稍等，磁盘里的文件马上列出来" />
+      ) : downloads.length === 0 ? (
+        <Empty
+          icon="⇣"
+          text="还没有下载"
+          hint="在在线歌曲右键菜单点「下载到本地」"
+          action={
+            <button type="button" className="soft-btn primary" onClick={() => selectNav('lx')}>
+              ⌕ 去搜索歌曲
+            </button>
+          }
+        />
+      ) : (
+        <VirtualTrackList
+          tracks={downloads}
+          className="downloads-track-list"
+          renderRow={(f, i, extra) => (
+            // 复合行：内含两个原生按钮，故用 group + roving tabindex（仅首行入 Tab 序）
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+            <div
+              className="track-row download-row"
+              key={f.path}
+              data-track-index={i}
+              data-index={i}
+              ref={extra?.rowRef}
+              aria-posinset={i + 1}
+              aria-setsize={extra?.setSize || -1}
+              onClick={(e) => {
+                if (e.detail > 1) return
+                playFromList(dlTracks, i, { replaceQueue: true })
+              }}
+              role="listitem"
+              tabIndex={extra ? extra.tabIndex : i === 0 ? 0 : -1}
+              aria-label={`播放 ${f.name}`}
+              onFocus={(e) => {
+                // 和 TrackRow 同一套 roving：只在列表容器内重置，焦点行进入 Tab 序。
+                const row = e.currentTarget
+                const list = row.closest('.track-list') || row.parentElement
+                if (list) {
+                  for (const el of list.querySelectorAll(':scope > [role="listitem"][tabindex]')) {
+                    if (el !== row) el.tabIndex = -1
+                  }
+                }
+                row.tabIndex = 0
+              }}
+              onKeyDown={(e) => {
+                /* 行里还有两个真按钮：键盘事件会冒泡上来，只处理行自己收的键，否则在"删除"上按 Enter 会同时播放 + 删除。 */
+                if (e.target !== e.currentTarget) return
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+                  e.preventDefault()
+                  if (extra?.onNavigate) {
+                    extra.onNavigate(
+                      e.key === 'ArrowDown'
+                        ? i + 1
+                        : e.key === 'ArrowUp'
+                          ? i - 1
+                          : e.key === 'Home'
+                            ? 'start'
+                            : 'end',
+                    )
+                    return
+                  }
+                  const list = e.currentTarget.closest('.track-list') || e.currentTarget.parentElement
+                  const rows = list ? [...list.querySelectorAll(':scope > [role="listitem"][tabindex]')] : []
+                  if (!rows?.length) return
+                  let at = Array.prototype.indexOf.call(rows, e.currentTarget)
+                  if (e.key === 'ArrowDown') at += 1
+                  else if (e.key === 'ArrowUp') at -= 1
+                  else if (e.key === 'Home') at = 0
+                  else at = rows.length - 1
+                  at = Math.max(0, Math.min(rows.length - 1, at))
+                  rows[at]?.focus?.()
+                  return
+                }
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  playFromList(dlTracks, i, { replaceQueue: true })
+                }
+              }}
+              onDoubleClick={(e) => {
+                if (e.target.closest?.('button')) return
+                // 只进播放页；第二次 click 已被上面的 detail 守卫拦住，不会二次起播
+                setView('stage')
+              }}
+            >
+              <span className="row-index">{String(i + 1).padStart(2, '0')}</span>
+              <span className="row-cover row-cover-ph">
+                <Icon name="download" size={18} />
+              </span>
+              <span className="row-meta">
+                <span className="row-title">{f.name}</span>
+                <span className="row-artist">
+                  {Number.isFinite(f.size) ? (f.size / 1024 / 1024).toFixed(1) + ' MB · ' : ''}
+                  {Number.isFinite(f.mtime) ? new Date(f.mtime).toLocaleDateString() : '时间未知'}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="row-remove"
+                title="在文件夹中显示"
+                aria-label="在文件夹中显示"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  ElectronAPI()?.revealInFolder?.(f.path)
+                }}
+              >
+                ⊞
+              </button>
+              <button
+                type="button"
+                className="row-remove"
+                title="删除文件"
+                aria-label="删除文件"
+                onClick={async (e) => {
+                  e.stopPropagation()
+                  if (e.detail > 1) return
+                  if (
+                    !(await confirm({
+                      title: '删除下载文件？',
+                      message: `「${f.name}」将从磁盘删除，本地曲库与队列里的同一路径记录也会一并移除。`,
+                      confirmText: '删除',
+                      danger: true,
+                    }))
+                  )
+                    return
+                  try {
                     const r = await ElectronAPI()?.deleteDownload?.(f.path)
-                    if (r?.ok) { setToast({ text: '已删除下载文件' }); refreshDownloads() }
-                    else setToast({ text: '删除失败' })
-                  }}>×</button>
-                </div>
-              ))}</div>}
-        </>
-      )
+                    if (r?.ok) {
+                      // 文件已删除：同步摘掉本地曲库与队列中的同路径曲目，
+                      // 否则正在播放该文件时会留下一条无法打开的记录。
+                      // 确认/删除期间曲库可能已变，按路径在最新 ref 里重新定位。
+                      const liveLib = localLibraryRef?.current || localLibrary || []
+                      const idx = liveLib.findIndex(
+                        (t) => t.path === f.path || t.key === f.path || t.key === 'local:' + f.path,
+                      )
+                      if (idx >= 0) removeFromLibrary(idx, true)
+                      setToast({ text: '已删除下载文件' })
+                      refreshDownloads()
+                    } else setToast({ text: r?.msg || '删除失败，文件可能被占用' })
+                  } catch (e) {
+                    setToast({ text: '删除失败：' + (e?.message || e) })
+                  }
+                }}
+              >
+                ×
+              </button>
+            </div>
+          )}
+        />
+      )}
+    </>
+  )
 }

@@ -1,20 +1,46 @@
-/* 本轮没测过的分支：reduced-motion 与矮窗/窄窗媒体查询
-   A) 模拟 prefers-reduced-motion: reduce → 动效时长应归 0
-   B) 模拟 900×600 / 860×560 视口 → 截矮窗形态，检查是否错位/溢出 */
+/*
+ * 响应式分支检查：reduced-motion 与矮窗 / 窄窗媒体查询
+ * A) 模拟 prefers-reduced-motion: reduce → 动效时长应归 0
+ * B) 模拟 900×600 / 860×560 视口 → 截取矮窗形态，检查是否错位或溢出
+ */
 import fs from 'node:fs'
 import http from 'node:http'
 
-const get = (u) => new Promise((res, rej) => { http.get(u, (r) => { let b = ''; r.on('data', (c) => { b += c }); r.on('end', () => res(b)) }).on('error', rej) })
+const get = (u) =>
+  new Promise((res, rej) => {
+    http
+      .get(u, (r) => {
+        let b = ''
+        r.on('data', (c) => {
+          b += c
+        })
+        r.on('end', () => res(b))
+      })
+      .on('error', rej)
+  })
 const list = JSON.parse(await get('http://127.0.0.1:9222/json/list'))
 const page = list.find((p) => p.type === 'page' && p.url.includes('5173'))
 const ws = new WebSocket(page.webSocketDebuggerUrl)
 let seq = 0
 const pending = new Map()
-ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) } })
-const send = (method, params) => new Promise((res) => { const id = ++seq; pending.set(id, res); ws.send(JSON.stringify({ id, method, params })) })
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data)
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m)
+    pending.delete(m.id)
+  }
+})
+const send = (method, params) =>
+  new Promise((res) => {
+    const id = ++seq
+    pending.set(id, res)
+    ws.send(JSON.stringify({ id, method, params }))
+  })
 await new Promise((res) => ws.addEventListener('open', res, { once: true }))
 await send('Runtime.enable', {})
-const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value
+const ev = async (expr) =>
+  (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result
+    ?.result?.value
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const probe = async (label) => {
@@ -42,8 +68,16 @@ await send('Emulation.setEmulatedMedia', { features: [] })
 await sleep(600)
 
 console.log('— 窄窗/矮窗 —')
-for (const [w, h] of [[900, 600], [860, 560]]) {
-  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1.5, mobile: false })
+for (const [w, h] of [
+  [900, 600],
+  [860, 560],
+]) {
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: w,
+    height: h,
+    deviceScaleFactor: 1.5,
+    mobile: false,
+  })
   await sleep(1000)
   const metric = await ev(`(() => {
     const bar = document.querySelector('.playerbar').getBoundingClientRect()
@@ -58,7 +92,10 @@ for (const [w, h] of [[900, 600], [860, 560]]) {
       navLastBottom: navLast, docOverflowX: overflowX }
   })()`)
   console.log(`${w}x${h}`, JSON.stringify(metric))
-  const r = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: w, height: h, scale: 1 } })
+  const r = await send('Page.captureScreenshot', {
+    format: 'png',
+    clip: { x: 0, y: 0, width: w, height: h, scale: 1 },
+  })
   fs.writeFileSync(`_probe/small-${w}x${h}.png`, Buffer.from(r.result.data, 'base64'))
 }
 await send('Emulation.clearDeviceMetricsOverride', {})

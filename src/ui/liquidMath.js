@@ -1,11 +1,10 @@
 // 两条液滴动画（封面页 liquidStage / 播放设置 psMorph）共用的缓动与格式化。
-// 原先各写一份：同名函数两套实现（seg 一个有除零保护、一个没有；两位小数一个叫 r2、一个叫 f），
-// 调一处忘另一处就会出现"两个弹层节奏不一样"。统一到这里，只此一份。
+// 同名函数只保留一份实现，避免两处动画节奏漂移。
 export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
 export const lerp = (a, b, k) => a + (b - a) * k
 
-// 分段进度：b === a 时不能除出 Infinity（原先 liquidStage 那版没保护）
+// 分段进度：b === a 时用极小分母，避免除出 Infinity。
 export const seg = (t, a, b) => clamp01((t - a) / (b - a || 1e-6))
 
 export const easeIn = (k) => k * k * k

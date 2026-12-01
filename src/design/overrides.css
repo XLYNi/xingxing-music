@@ -1,0 +1,43 @@
+/*
+ * 层叠例外
+ *
+ * @layer 只比较层顺序。以下两组规则原本依赖更高特异性获胜，包层后会被
+ * 后层覆盖，因此放在最后一层显式恢复：
+ * 1. .app > .playerbar 的 z-index；
+ * 2. 舞台态播放条的阴影。
+ */
+@layer overrides {
+  .app > .playerbar {
+    z-index: var(--z-playerbar, 4);
+  }
+
+  .app:has(> .stage-sheet) > .playerbar {
+    box-shadow:
+      0 18px 44px -14px rgba(44, 30, 70, 0.24),
+      0 4px 12px -3px rgba(44, 30, 70, 0.1);
+  }
+
+  :is([data-theme='dark'], [data-ink='light']) .app:has(> .stage-sheet) > .playerbar {
+    box-shadow: 0 18px 44px -16px rgba(58, 50, 74, 0.22);
+  }
+
+  /* WebGL 失败时，所有液相表面退回静态膜。基础背景分散在更晚的层里，
+     必须放在最后一层才能覆盖，否则表面只剩一圈描边。 */
+  .side-nav:has(.glass-layer[data-glass='failed']),
+  .playerbar:has(.glass-layer[data-glass='failed']),
+  :where(.ctx-menu, .player-settings-pop, .nav-pill-face, .seg-liquid-face, .pl-chip):has(
+    .glass-layer[data-glass='failed']
+  ) {
+    background: rgba(var(--surface), 0.55);
+    border-color: var(--g-stroke);
+    backdrop-filter: var(--g1-blur);
+  }
+
+  /* 内容层不参与玻璃材质。玻璃层失败时用半实色回退，不能把
+     backdrop-filter 补到内容区，否则等于绕开“玻璃只用于功能层”。 */
+  .content:has(.glass-layer[data-glass='failed']) {
+    background: rgba(var(--surface), 0.78);
+    border-color: var(--g-stroke);
+    backdrop-filter: none;
+  }
+}

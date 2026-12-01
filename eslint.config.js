@@ -6,12 +6,7 @@ import globals from 'globals'
 
 export default [
   {
-    ignores: [
-      'dist/**',
-      'node_modules/**',
-      'scripts/_oneoff/**',   // v2 重构期的一次性迁移脚本，结构早已过期，不参与规范检查
-      '.css-backup/**',
-    ],
+    ignores: ['dist/**', 'node_modules/**'],
   },
 
   // 渲染进程：浏览器环境 + ESM + JSX
@@ -21,7 +16,8 @@ export default [
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      globals: { ...globals.browser, ...globals.node },
+      // 渲染层只允许浏览器全局；混入 node globals 会掩盖 process/Buffer 误用。
+      globals: { ...globals.browser },
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     plugins: { react, 'react-hooks': reactHooks, 'jsx-a11y': jsxA11y },
@@ -35,7 +31,10 @@ export default [
       'react/prop-types': 'off',
       'react/react-in-jsx-scope': 'off',
       // 未使用变量降级为提醒；允许下划线前缀与空 catch（大量 try/catch 是主动忽略）
-      'no-unused-vars': ['warn', { args: 'none', varsIgnorePattern: '^_', caughtErrors: 'all', caughtErrorsIgnorePattern: '^_' }],
+      'no-unused-vars': [
+        'warn',
+        { args: 'none', varsIgnorePattern: '^_', caughtErrors: 'all', caughtErrorsIgnorePattern: '^_' },
+      ],
       'no-empty': ['warn', { allowEmptyCatch: true }],
       'no-cond-assign': ['warn', 'except-parens'],
     },
@@ -54,16 +53,68 @@ export default [
     },
     rules: {
       ...js.configs.recommended.rules,
-      'no-unused-vars': ['warn', { args: 'none', varsIgnorePattern: '^_', caughtErrors: 'all', caughtErrorsIgnorePattern: '^_' }],
+      'no-unused-vars': [
+        'warn',
+        { args: 'none', varsIgnorePattern: '^_', caughtErrors: 'all', caughtErrorsIgnorePattern: '^_' },
+      ],
       'no-empty': ['warn', { allowEmptyCatch: true }],
       // Node 19+ 把 crypto 挂成全局，而这里 3 个源文件是 `const crypto = require('crypto')`（CJS 习惯写法）
       'no-redeclare': ['error', { builtinGlobals: false }],
     },
   },
 
-  // 构建期脚本：Node ESM
+  // 桌面歌词窗的浏览器脚本（从 HTML 内联块抽出，CSP 不再放开 unsafe-inline）
   {
-    files: ['scripts/*.cjs', 'vite.config.js'],
-    languageOptions: { globals: { ...globals.node } },
+    files: ['electron/desktop-lyrics.js'],
+    ...js.configs.recommended,
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'script',
+      globals: { ...globals.browser },
+    },
+  },
+
+  // 构建期脚本（CJS）：至少跑 recommended，避免语法/未定义/重复键从质量门漏掉
+  {
+    files: ['scripts/**/*.cjs'],
+    ...js.configs.recommended,
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: { ...globals.node },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-unused-vars': 'off',
+    },
+  },
+  // 构建配置与测试（ESM）
+  {
+    files: ['vite.config.js', 'test/**/*.mjs'],
+    ...js.configs.recommended,
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-unused-vars': 'off',
+    },
+  },
+  // 探针脚本：Node ESM；只查真正的语法/未定义错误，不追风格
+  {
+    files: ['tools/**/*.mjs'],
+    ...js.configs.recommended,
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: { ...globals.node },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      // 一次性探针脚本：保留中途取样的变量便于按需打印，不把未使用当问题
+      'no-unused-vars': 'off',
+    },
   },
 ]

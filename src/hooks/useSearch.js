@@ -1,35 +1,64 @@
-/* 搜索：单源搜索、全源并发合并（谁先回谁先上屏）、关键词历史。
-   拆分第 10 步，从 App.jsx 镜像搬迁——逻辑一字未改。
-
-   保留的关键行为：
-   - F-03 searchToken 让过期结果无法覆盖最新结果（包括同步 throw 被 async 包装吃掉）；
-   - H-04 全源搜索不分平台等最慢一路，按平台桶轮转交错合并，第一批到就撤"搜索中"；
-   - H-03 某音源 0 条时给出"已显示其他音源"的温和提示。 */
+/*
+ * 搜索：单源搜索、全源并发合并（谁先返回谁先上屏）、关键词历史。
+ *
+ * 关键行为：
+ * - searchToken 让过期结果无法覆盖最新结果，包括同步 throw 被 async 包装的情况；
+ * - 全源搜索不等待最慢一路，按平台桶轮转交错合并，首批返回即结束「搜索中」；
+ * - 官方平台只搜已登录的，落雪始终参与；官方全未登录时实际只搜落雪；
+ * - 某音源 0 条时提示「已显示其他音源」。
+ */
 import { useCallback } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 
 export default function useSearch({
-  source, lxPlatform, keyword, searchTokenRef,
-  setSearching, setSearchErr, setSearchResults, setSearchNotice,
-  setNav, setView, setAllFilter, setKeyword, setSearchHistory,
+  source,
+  lxPlatform,
+  keyword,
+  statuses,
+  searchTokenRef,
+  setSearching,
+  setSearchErr,
+  setSearchResults,
+  setSearchNotice,
+  setNav,
+  setView,
+  setAllFilter,
+  setKeyword,
+  setSearchHistory,
 }) {
   // ---------- 搜索 ----------
   const doSearch = async (kw, src = source, platformOverride) => {
     const api = ElectronAPI()
     if (!api) return
-    const token = ++searchTokenRef.current   // F-03：过期结果不得覆盖新搜索
+    const token = ++searchTokenRef.current // 过期结果不得覆盖新搜索
     setSearching(true)
     setSearchErr('')
+    // 搜索期间旧列表仍可点击播放，先清空避免把上一轮结果当成本轮结果。
+    setSearchResults([])
+    let timer = 0
     try {
       let res
-      // P0-05：落雪平台筛选接回搜索链路，platformOverride 优先于 state（避免 setState 异步导致用旧平台）
-      if (src === 'lx') res = await api.lxSearch(kw, platformOverride ?? lxPlatform, 20)
-      else if (src === 'qishui') res = await api.qishuiSearch(kw, 20)
-      else res = await api.qqSearch(kw, 1, 20)
+      // 单源搜索也要有看门狗：某个音源 IPC 卡死时不能永久停在“搜索中”。
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ __timeout: true }), 20000)
+      })
+      // 落雪平台筛选接回搜索链路，platformOverride 优先于 state（避免 setState 异步导致用旧平台）
+      let call
+      if (src === 'lx') call = () => api.lxSearch(kw, platformOverride ?? lxPlatform, 20)
+      else if (src === 'qishui') call = () => api.qishuiSearch(kw, 20)
+      else if (src === 'netease') call = () => api.neteaseSearch(kw, 20)
+      else call = () => api.qqSearch(kw, 1, 20)
+      res = await Promise.race([call(), timeout])
       if (token !== searchTokenRef.current) return
+      if (res?.__timeout) {
+        setSearchErr('搜索超时，请稍后重试')
+        setSearchResults([])
+        return
+      }
       if (res?.ok) {
-        setSearchResults(res.list)
-        if (!res.list.length) setSearchErr('没有找到相关歌曲')
+        const list = Array.isArray(res.list) ? res.list : []
+        setSearchResults(list)
+        if (!list.length) setSearchErr('没有找到相关歌曲')
       } else {
         setSearchErr(res?.msg || '搜索失败')
         setSearchResults([])
@@ -39,21 +68,22 @@ export default function useSearch({
       setSearchErr('搜索失败：' + (err.message || err))
       setSearchResults([])
     } finally {
+      clearTimeout(timer)
       if (token === searchTokenRef.current) setSearching(false)
     }
   }
 
-  // P2-12：搜索历史（localStorage，最多 12 条，最新在前，去重）
-  const pushSearchHistory = useCallback((kw) => {
-    setSearchHistory((prev) => {
-      const next = [kw, ...prev.filter((x) => x !== kw)].slice(0, 12)
-      try { localStorage.setItem('xx-search-history', JSON.stringify(next)) } catch (_) {}
-      return next
-    })
-  }, [setSearchHistory])
+  // 搜索历史（localStorage，最多 12 条，最新在前，去重）
+  const pushSearchHistory = useCallback(
+    (kw) => {
+      // React 严格模式会双调用 updater；写 localStorage 是副作用，不能放在 updater 里。
+      // 只更新状态，落盘统一交给 App 的 useEffect。
+      setSearchHistory((prev) => [kw, ...prev.filter((x) => x !== kw)].slice(0, 12))
+    },
+    [setSearchHistory],
+  )
   const clearSearchHistory = () => {
     setSearchHistory([])
-    try { localStorage.removeItem('xx-search-history') } catch (_) {}
   }
   const handleGlobalSearch = async (e, kwOverride) => {
     e?.preventDefault()
@@ -61,30 +91,40 @@ export default function useSearch({
     if (!kw) return
     pushSearchHistory(kw)
     const api = ElectronAPI()
-    setNav('all')        // 顶部搜索 = 全源结果页
+    setNav('all') // 顶部搜索 = 全源结果页
     setView('browse')
-    setAllFilter('')     // 新搜索重置来源筛选
-    const token = ++searchTokenRef.current   // F-03：过期结果不得覆盖新搜索
+    setAllFilter('') // 新搜索重置来源筛选
+    const token = ++searchTokenRef.current // 过期结果不得覆盖新搜索
     setSearching(true)
     setSearchErr('')
     setSearchNotice('')
-    if (!api) { // P1-05：无 Electron 环境（浏览器预览）时优雅降级，不再对 undefined 取 .catch
+    // 切到 all 时不保留上一轮结果，避免旧结果在加载期间被误点。
+    setSearchResults([])
+    if (!api) {
+      // 无 Electron 环境（浏览器预览）时优雅降级，避免对 undefined 取 .catch。
       setSearchResults([])
       setSearchErr('请在桌面应用中搜索在线音乐')
       setSearching(false)
       return
     }
     let watchdog = null
+    // 看门狗超时后必须"封盘"：迟到的结果不能把已显示的超时态覆盖掉
+    let timedOut = false
     try {
-      // F-03：safe 必须捕获"同步 throw"——函数体在 Promise.resolve 参数位置执行，
-      // 同步抛错会逃逸出 Promise 链、击穿整个搜索。用 async 包装把同步异常转成 rejected Promise。
+      // safe 必须捕获"同步 throw"——函数体在 Promise.resolve 参数位置执行，同步抛错会逃逸出 Promise 链、击穿整个搜索。用 async 包装把同步异常转成 rejected
+      // Promise。
       const safe = async (p) => {
-        try { return await (typeof p === 'function' ? p() : null) } catch (_) { return null }
+        try {
+          return await (typeof p === 'function' ? p() : null)
+        } catch (_) {
+          return null
+        }
       }
-      // H-04：全源搜索改成"谁先回谁先上屏"。
-      // 实测各音源冷启动耗时差极大：落雪·酷我 0.1s、酷狗 0.3s、QQ 0.5s，而落雪·网易 11s、
-      // 汽水 10s（服务不可达）、网易云官方 5s 超时。原来 Promise.all 要等最慢的一路，
-      // 于是整页白等 10 秒以上。现在每个音源独立一轮，回来就合并上屏，最慢的那路只补后排。
+      // 全源搜索采用「谁先返回谁先上屏」。
+      // 各音源冷启动耗时差异很大：落雪·酷我 0.1s、酷狗 0.3s、QQ 0.5s，
+      // 而落雪·网易 11s、汽水 10s（服务不可达）、网易云官方 5s 超时。
+      // 若等待全部完成，整页会白等 10 秒以上；现在每个音源独立一轮，
+      // 返回即合并上屏，最慢的一路只补充后排。
       // 按来源平台分桶：qq / netease(官方) / tx(QQ曲库) / wy / kw / kg / qishui
       // 注意：不去重——同一首歌在每个平台的版本都保留，方便按平台选播放源
       const buckets = { qq: [], netease: [], qishui: [] }
@@ -94,12 +134,19 @@ export default function useSearch({
       // 兜底看门狗：任何一路 IPC 卡死，也不能让"搜索中"永久转圈
       watchdog = setTimeout(() => {
         if (token !== searchTokenRef.current) return
+        timedOut = true
+        // 超时后让本轮 token 失效，迟到结果无法覆盖超时态或新搜索。
+        searchTokenRef.current++
         setSearching(false)
+        // 超时也要告诉用户“已经上屏的是先回来的部分”，不能因为 pending
+        // 永远不归零而连提示都不出现；未回来的结果已被封盘，不会覆盖当前列表。
         if (!painted) setSearchErr('搜索超时，请稍后重试')
+        else setSearchNotice('部分音源响应超时，已显示先返回的结果')
       }, 20000)
       const mergeNow = () => {
-        // 每个平台各取前 8 条，再按平台轮转交错合并，保证各平台的结果都出现
-        const PER = 8
+        // 每个平台最多取前 20 条（后端单页上限），再按平台轮转交错合并。
+        // 上限低于接口返回量会无声丢掉后排结果。
+        const PER = 20
         const keys = Object.keys(buckets).filter((k) => buckets[k].length)
         const merged = []
         for (let i = 0; i < PER; i++) {
@@ -115,7 +162,7 @@ export default function useSearch({
         setSearchResults(merged)
         if (merged.length && !painted) {
           painted = true
-          setSearching(false)      // 第一批结果一到就撤掉"搜索中"，不等慢音源
+          setSearching(false) // 第一批结果一到就撤掉"搜索中"，不等慢音源
           setSearchErr('')
         }
         return merged
@@ -124,14 +171,14 @@ export default function useSearch({
         pending++
         safe(call).then((res) => {
           pending--
-          if (token !== searchTokenRef.current) return
+          if (timedOut || token !== searchTokenRef.current) return
           const list = res?.ok && Array.isArray(res.list) ? res.list : []
           if (list.length) put(list)
           else failedSources.push(name)
           const merged = flush()
           if (pending === 0) {
             clearTimeout(watchdog)
-            // 全部回来：收口提示。H-03：某音源 0 条时明说，避免"静默降级"让人以为全网都没有
+            // 全部回来：收口提示。某音源 0 条时明说，避免"静默降级"让人以为全网都没有
             if (!painted) {
               setSearching(false)
               setSearchErr('没有找到相关歌曲')
@@ -144,21 +191,47 @@ export default function useSearch({
           }
         })
       }
-      runSource('QQ 音乐', () => api.qqSearch(kw, 1, 20), (l) => l.forEach((x) => buckets.qq.push({ ...x, __source: 'qq' })))
-      runSource('网易云', () => api.neteaseSearch(kw, 20), (l) => l.forEach((x) => buckets.netease.push({ ...x, __source: 'netease' })))
-      runSource('汽水', () => api.qishuiSearch(kw, 20), (l) => l.forEach((x) => buckets.qishui.push({ ...x, __source: 'qishui' })))
+      // 官方平台只在“已确认登录”时参与全源搜索；未登录、登录态未知、尚未
+      // 查询完成一律跳过，避免对未登录平台发无效请求或拿游客结果充数。
+      // 落雪无需登录，始终参与；三家官方都没登录时，实际只剩落雪。
+      const officialLoggedIn = (id) => statuses?.[id]?.loggedIn === true
+      if (officialLoggedIn('qq')) {
+        runSource(
+          'QQ 音乐',
+          () => api.qqSearch(kw, 1, 20),
+          (l) => l.forEach((x) => buckets.qq.push({ ...x, __source: 'qq' })),
+        )
+      }
+      if (officialLoggedIn('netease')) {
+        runSource(
+          '网易云',
+          () => api.neteaseSearch(kw, 20),
+          (l) => l.forEach((x) => buckets.netease.push({ ...x, __source: 'netease' })),
+        )
+      }
+      if (officialLoggedIn('qishui')) {
+        runSource(
+          '汽水',
+          () => api.qishuiSearch(kw, 20),
+          (l) => l.forEach((x) => buckets.qishui.push({ ...x, __source: 'qishui' })),
+        )
+      }
       // 落雪拆成四个平台各走一路：酷狗/酷我 0.3 秒就回，不能被落雪·网易那一路拖住
       for (const p of ['tx', 'wy', 'kw', 'kg']) {
-        runSource(`落雪·${p.toUpperCase()}`, () => api.lxSearch(kw, p, 20), (l) => l.forEach((x) => {
-          const k = x.platform || p
-          if (!buckets[k]) buckets[k] = []
-          buckets[k].push({ ...x, __source: 'lx' })
-        }))
+        runSource(
+          `落雪·${p.toUpperCase()}`,
+          () => api.lxSearch(kw, p, 20),
+          (l) =>
+            l.forEach((x) => {
+              const k = x.platform || p
+              if (!buckets[k]) buckets[k] = []
+              buckets[k].push({ ...x, __source: 'lx' })
+            }),
+        )
       }
-      // 不去重：同一首歌各平台版本都保留（如"晴天"的 QQ官方/落雪·TX/网易/落雪·WY 各一份），
-      // 靠下方"平台"筛选栏区分，让用户自己挑免费落雪源还是需 VIP 的官方源。
+      // 不去重：同一首歌各平台版本都保留（如"晴天"的 QQ官方/落雪·TX/网易/落雪·WY 各一份），靠下方"平台"筛选栏区分，让用户自己挑免费落雪源还是需 VIP 的官方源。
     } catch (err) {
-      if (token !== searchTokenRef.current) return
+      if (timedOut || token !== searchTokenRef.current) return
       clearTimeout(watchdog)
       setSearchErr('搜索失败：' + (err.message || err))
       setSearchResults([])
@@ -171,7 +244,6 @@ export default function useSearch({
     setKeyword(kw)
     handleGlobalSearch(null, kw)
   }
-
 
   return { doSearch, pushSearchHistory, clearSearchHistory, handleGlobalSearch, runSearchFromHistory }
 }

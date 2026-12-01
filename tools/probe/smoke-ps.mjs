@@ -1,5 +1,7 @@
-/* 播放设置弹层冒烟：开 → 关（Esc）→ 开 → 点遮罩，验证 closePlayerSettings 改成 useCallback 后
-   退场动画仍走完、面板确实卸载，键盘 effect 拿到的不是过期闭包。 */
+/*
+ * 播放设置弹层冒烟：开 → 关（Esc）→ 开 → 点遮罩，验证 closePlayerSettings 改成 useCallback 后
+ * 退场动画仍走完、面板确实卸载，键盘 effect 拿到的不是过期闭包。
+ */
 import fs from 'node:fs'
 
 const outDir = '_probe/ps-smoke'
@@ -12,9 +14,17 @@ let seq = 0
 const pending = new Map()
 ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data)
-  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) }
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m)
+    pending.delete(m.id)
+  }
 })
-const send = (method, params) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })) })
+const send = (method, params) =>
+  new Promise((r) => {
+    const id = ++seq
+    pending.set(id, r)
+    ws.send(JSON.stringify({ id, method, params }))
+  })
 await new Promise((r) => ws.addEventListener('open', r, { once: true }))
 const ev = async (expr) => {
   const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })
@@ -26,7 +36,9 @@ const shot = async (name) => {
   fs.writeFileSync(`${outDir}/${name}.png`, Buffer.from(a.result.data, 'base64'))
 }
 const clickSel = async (sel) => {
-  const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left + b.width/2), Math.round(b.top + b.height/2)] })()`)
+  const r = await ev(
+    `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left + b.width/2), Math.round(b.top + b.height/2)] })()`,
+  )
   if (!r) return false
   for (const type of ['mousePressed', 'mouseReleased']) {
     await send('Input.dispatchMouseEvent', { type, x: r[0], y: r[1], button: 'left', clickCount: 1 })
@@ -37,7 +49,8 @@ const key = async (k, code, vk) => {
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk })
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk })
 }
-const state = () => ev(`(() => {
+const state = () =>
+  ev(`(() => {
   const pop = document.querySelector('.player-settings-pop')
   return { open: !!pop, vis: pop ? getComputedStyle(pop).opacity : null, pe: pop ? getComputedStyle(pop).pointerEvents : null }
 })()`)
@@ -48,7 +61,9 @@ await sleep(600)
 
 const clickMaskCorner = async () => {
   // 遮罩铺满全屏，正中落在面板上会点到面板本身；取左上角附近一定落在遮罩空白处
-  const r = await ev(`(() => { const e = document.querySelector('.ctx-mask'); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left + 40), Math.round(b.top + 60)] })()`)
+  const r = await ev(
+    `(() => { const e = document.querySelector('.ctx-mask'); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left + 40), Math.round(b.top + 60)] })()`,
+  )
   if (!r) return false
   for (const type of ['mousePressed', 'mouseReleased']) {
     await send('Input.dispatchMouseEvent', { type, x: r[0], y: r[1], button: 'left', clickCount: 1 })

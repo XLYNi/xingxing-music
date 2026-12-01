@@ -1,0 +1,408 @@
+/*
+ * 桌面歌词浮窗：创建/关闭、位置记忆、主进程跟随光标拖动、点击穿透轮询、浮窗命令转发。点击穿透只放行功能层：顶部拖动带、控制条，以及锁定时中央的解锁胶囊。未锁定时整窗正常接收鼠标；只有锁定后才穿透，
+ * 把歌词和空白区放给下层窗口。
+ */
+const { BrowserWindow, screen } = require('electron')
+const { pathToFileURL } = require('url')
+const { dataFile } = require('../data-path.cjs')
+const { writeFileAtomic, writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
+
+const LYRICS_CLICK_BAND_H = 44      // 顶部控制条高度；锁定态的解锁胶囊落在这条带里
+/* 窗口不再常驻 800×190 的固定画布：渲染层按当前歌词实测文字尺寸后回报，这里只负责夹到工作区。初始值只用于第一帧和“还没量到内容”的兜底。 */
+const LYRICS_W = 640
+const LYRICS_H = 132
+/* 上下限跟着整体缩放留余量：缩放拉到 200% 时一句长词也要能整句放下，到顶再靠渲染层逐档缩字兜底。下限只防“量成 0”。 */
+const LYRICS_MIN_W = 240
+const LYRICS_MIN_H = 80
+const LYRICS_MAX_W = 1500
+const LYRICS_MAX_H = 700
+
+function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPreloadPath, lyricsHtmlPath }) {
+  const LYRICS_POS_FILE = dataFile('lyrics-position.json')
+  let lyricsWindow = null
+  let lastLyricsData = null // 缓存最近一次歌词数据，窗口加载完成后补推，避免首帧空白
+  let lyricsHoverTimer = null // 主进程轮询穿透定时器
+  let lyricsHovered = false // 鼠标是否在歌词窗内（决定控制条浮出）
+  let lyricsInteractive = false // 当前是否处于"可交互"状态（功能层命中）
+  let lyricsLocked = false // 歌词位置是否锁定（锁定后只留中央解锁胶囊）
+  let lyricsMenuOpen = false // 设置菜单是否展开（展开时整窗可点，保证点外能关闭）
+  let lyricsDragState = null // 顶部拖动带正在拖动时的起始窗口/鼠标位置
+/*
+ * 窗口横向锚点（窗口中心，DIP）：换句/缩放改尺寸时围绕它左右收放。用固定锚点而不是每次从当前 bounds 反推中心 —— 后者每改一次尺寸都会把
+ * 舍入误差（1.5× DPI 下取整不是整数）累计进去，连滚几档滚轮窗口就会往一侧跑。
+ */
+let lyricsAnchorX = null
+  let lyricsDragTimer = null
+  let lyricsPosTimer = null
+
+  function readLyricsPos() {
+    try {
+      const p = JSON.parse(require('fs').readFileSync(LYRICS_POS_FILE, 'utf8'))
+      if (Number.isFinite(p.x) && Number.isFinite(p.y)) return p
+    } catch (_) {}
+    return null
+  }
+
+  function writeLyricsPos(sync = false) {
+    if (!lyricsWindow || lyricsWindow.isDestroyed()) return
+    const b = lyricsWindow.getBounds()
+    const text = JSON.stringify({ x: b.x, y: b.y })
+    // 拖动过程中 200ms 合并一次，走异步原子写；只有松手/关闭这类必须
+    // 立刻落盘的路径才同步写，避免每次移动都阻塞主进程。
+    if (sync) writeFileAtomic(LYRICS_POS_FILE, text)
+    else writeFileAtomicAsync(LYRICS_POS_FILE, text).catch(() => {})
+  }
+
+  /*
+   * 'moved' 在拖动期间每帧都来，不能每帧写盘；200ms 合并一次，关闭前必须强制落一次
+   * （'close' 时窗口还活着，'closed' 时 getBounds 已经取不到）。
+   */
+  function saveLyricsPos(immediate) {
+    if (immediate) {
+      if (lyricsPosTimer) { clearTimeout(lyricsPosTimer); lyricsPosTimer = null }
+      writeLyricsPos(true)
+      return
+    }
+    if (lyricsPosTimer) return
+    lyricsPosTimer = setTimeout(() => { lyricsPosTimer = null; writeLyricsPos(false) }, 200)
+  }
+
+  function endLyricsDrag() {
+    if (lyricsDragTimer) { clearInterval(lyricsDragTimer); lyricsDragTimer = null }
+    const wasDragging = !!lyricsDragState
+    const keepW = lyricsDragState?.width
+    const keepH = lyricsDragState?.height
+    lyricsDragState = null
+    // 拖动过程只 setPosition（见下），落位后把尺寸再钉一次：Windows 跨 DPI 显示器拖动时，单独移动偶发把透明窗撑大一圈，松手这一下补回来。
+    if (wasDragging && lyricsWindow && !lyricsWindow.isDestroyed() && keepW && keepH) {
+      const b = lyricsWindow.getBounds()
+      if (b.width !== keepW || b.height !== keepH) {
+        try { lyricsWindow.setBounds({ x: b.x, y: b.y, width: keepW, height: keepH }) } catch (_) {}
+      }
+      // 锚点按"改回尺寸之后"的中心算：拖动中被撑大过的话，用旧边界算会把中心
+      // 多算半个差值，松手后第一次换句窗口就横跳一下。
+      const fixed = lyricsWindow.getBounds()
+      lyricsAnchorX = fixed.x + fixed.width / 2
+    }
+    if (wasDragging) saveLyricsPos(true)
+  }
+
+  // 透明无边框窗在 Windows 上靠 -webkit-app-region 拖动并不可靠，且点击穿透后
+  // 只有锁定态才穿透；这里改成主进程跟随系统光标移动窗口，避免拖动带失效。
+  function startLyricsDrag() {
+    if (!lyricsWindow || lyricsWindow.isDestroyed()) return
+    endLyricsDrag()
+    const b = lyricsWindow.getBounds()
+    const pt = screen.getCursorScreenPoint()
+    // 工作区只在按下时算一次：每帧查显示器在跨屏拖动时既抖又慢。
+    const wa = screen.getDisplayNearestPoint(pt).workArea
+    lyricsDragState = {
+      x: b.x,
+      y: b.y,
+      width: b.width,
+      height: b.height,
+      cursorX: pt.x,
+      cursorY: pt.y,
+      minX: wa.x,
+      maxX: Math.max(wa.x, wa.x + wa.width - b.width),
+      minY: wa.y,
+      maxY: Math.max(wa.y, wa.y + wa.height - b.height),
+      lastX: b.x,
+      lastY: b.y,
+    }
+    lyricsHovered = true
+    lyricsInteractive = true
+    lyricsWindow.setIgnoreMouseEvents(false, { forward: true })
+    // 8ms 一拍：165Hz 屏上光标每 6ms 一个位置，16ms 采样等于最多落后两帧，拖快时手感就是"窗口黏在光标后面"。窗口只在位置真的变了才移动。
+    lyricsDragTimer = setInterval(() => {
+      if (!lyricsWindow || lyricsWindow.isDestroyed() || !lyricsDragState) return endLyricsDrag()
+      const s = lyricsDragState
+      const p = screen.getCursorScreenPoint()
+      const wantX = s.x + p.x - s.cursorX
+      const wantY = s.y + p.y - s.cursorY
+      const x = Math.round(Math.min(Math.max(wantX, s.minX), s.maxX))
+      const y = Math.round(Math.min(Math.max(wantY, s.minY), s.maxY))
+      // 顶到工作区边缘就重新锚定：光标还能继续走、窗口走不动，不重锚的话
+      // 手指退回来要先补完这段越界距离窗口才动，手感就是"越拖越远、抓不住了"。
+      if (x !== Math.round(wantX)) {
+        s.x = x
+        s.cursorX = p.x
+      }
+      if (y !== Math.round(wantY)) {
+        s.y = y
+        s.cursorY = p.y
+      }
+      if (x === s.lastX && y === s.lastY) return
+      s.lastX = x
+      s.lastY = y
+      // 尺寸一起带上：只调 setPosition 时，1.5 倍 DPI 上窗口会在拖动中一段段变宽
+      // （实测 6 段来回 +48px），松手再被 fit 缩回。带上按下时的尺寸，系统没有
+      // resize 可做，窗口大小在整段拖动里保持不变。
+      lyricsWindow.setBounds({ x, y, width: s.w, height: s.h })
+    }, 8)
+  }
+
+  // 桌面歌词“点击穿透”的命中判定。
+  // 穿透态下渲染层收不到 mousemove，因此由主进程轮询鼠标屏幕坐标：- 未锁定：整窗接管鼠标（歌词、空白、顶部控制条都可交互，QQ 音乐也是锁住才穿透）
+  // - 锁定时：只有中央解锁胶囊可点，其余全部穿透
+  //   - 设置菜单展开：整窗暂时接管，点菜单外面能收起。
+  function startLyricsHoverWatch() {
+    stopLyricsHoverWatch()
+    const tick = () => {
+      if (!lyricsWindow || lyricsWindow.isDestroyed()) return stopLyricsHoverWatch()
+      if (lyricsWindow.isMinimized() || !lyricsWindow.isVisible()) {
+        lyricsHoverTimer = setTimeout(tick, 240)
+        return
+      }
+      // 拖动时窗口跟着光标走，不能再按旧的“鼠标是否在窗内”把窗口切回穿透。
+      // 拖动期间把巡检间隔放到 120ms：主进程这一拍的主要开销是移动窗口本身，30ms 一次的 getBounds + getCursorScreenPoint 会和拖动定时器抢事件循环。
+      if (lyricsDragState) {
+        lyricsHoverTimer = setTimeout(tick, 120)
+        return
+      }
+      const b = lyricsWindow.getBounds()
+      const pt = screen.getCursorScreenPoint()
+      const inWindow = pt.x >= b.x && pt.x <= b.x + b.width && pt.y >= b.y && pt.y <= b.y + b.height
+      const localX = pt.x - b.x
+      const localY = pt.y - b.y
+      const inTopBand = inWindow && localY >= 0 && localY <= LYRICS_CLICK_BAND_H
+      // 解锁胶囊在顶部中央：宽约 64px，留一圈命中余量，手指不用压在字上。
+      const inUnlock = lyricsLocked && inTopBand && Math.abs(localX - b.width / 2) <= 72
+      // 解锁时整窗始终接管鼠标，不等鼠标进入窗口的轮询，避免快速点进来第一下漏给下层
+      // 锁住后才把正文和空白区放给下层窗口，只留中央解锁胶囊。
+      const interactive = !lyricsLocked || (inWindow && (lyricsMenuOpen || inUnlock))
+
+      if (!inWindow) lyricsMenuOpen = false
+      let hoverChanged = false
+      if (inWindow !== lyricsHovered) {
+        lyricsHovered = inWindow
+        hoverChanged = true
+      }
+      if (interactive !== lyricsInteractive) {
+        lyricsInteractive = interactive
+        lyricsWindow.setIgnoreMouseEvents(!interactive, { forward: true })
+        hoverChanged = true
+      }
+      // over 决定控制条浮出，interactive 决定窗口是否接管鼠标；一次包发完，避免连发两包。
+      if (hoverChanged) {
+        lyricsWindow.webContents.send('desktop-lyrics-hover', {
+          over: lyricsHovered,
+          interactive: lyricsInteractive,
+        })
+      }
+      // 未命中窗口时慢一点巡检；进入窗口后要快速判离，避免控制条/穿透状态滞后。
+      lyricsHoverTimer = setTimeout(tick, inWindow ? 30 : 60)
+    }
+    lyricsHoverTimer = setTimeout(tick, 60)
+  }
+
+  function stopLyricsHoverWatch() {
+    if (lyricsHoverTimer) { clearTimeout(lyricsHoverTimer); lyricsHoverTimer = null }
+    lyricsInteractive = false
+    lyricsHovered = false
+  }
+
+  function createLyricsWindow() {
+    if (lyricsWindow && !lyricsWindow.isDestroyed()) {
+      lyricsWindow.show()
+      startLyricsHoverWatch()
+      return
+    }
+    // 默认落在主显示器工作区中上部（不贴边），并做 workArea 夹取，避免上次坐标来自已拔掉的副屏 / 负坐标导致歌词窗开到屏幕外找不着。
+    // 尺寸由页面实测后回报（desktop-lyrics-fit），这里只给首帧兜底值。
+    const wa = screen.getPrimaryDisplay().workArea
+    const saved = readLyricsPos()
+    const rawX = Number.isFinite(saved?.x) ? saved.x : Math.round(wa.x + (wa.width - LYRICS_W) / 2)
+    const rawY = Number.isFinite(saved?.y) ? saved.y : Math.round(wa.y + 80)
+    const pos = {
+      x: Math.min(Math.max(rawX, wa.x), wa.x + wa.width - LYRICS_W),
+      y: Math.min(Math.max(rawY, wa.y), wa.y + wa.height - LYRICS_H),
+    }
+    lyricsWindow = new BrowserWindow({
+      width: LYRICS_W,
+      height: LYRICS_H,
+      minWidth: LYRICS_MIN_W,
+      minHeight: LYRICS_MIN_H,
+      ...pos,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      // 尺寸跟着文字走，手动拖边会和自适应打架；这里关掉，位置仍可拖。
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      backgroundColor: '#00000000',
+      webPreferences: {
+        preload: lyricsPreloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    })
+    lyricsLocked = false
+    lyricsMenuOpen = false
+    lyricsWindow.loadFile(lyricsHtmlPath)
+    // 首次贴合的横向锚点 = 建窗位置的中心；之后只在拖动结束时更新。
+    lyricsAnchorX = pos.x + LYRICS_W / 2
+    // 整体缩放由渲染层的 --s 控制（Ctrl+滚轮自己接管并 preventDefault），这里把 Chromium 自带的视觉缩放钉死，避免两层缩放叠加把布局算乱。
+    lyricsWindow.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {})
+    // 桌面歌词窗只应播放本地页面：禁止开新窗、禁止导航到任何外部地址
+    lyricsWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    lyricsWindow.webContents.on('will-navigate', (event, url) => {
+      const self = pathToFileURL(lyricsHtmlPath).href
+      if (url !== self) event.preventDefault()
+    })
+    // loadFile 是异步的，首次开启那一帧页面还没注册监听，直接在 open 时 send 会丢。
+    // 等 did-finish-load 后把缓存数据补推一次，保证第一帧就有歌词。
+    // 用 on 而不是 once：窗口重载（Ctrl+R / 崩溃恢复）后会再次触发，若不重推就是一片空白
+    lyricsWindow.webContents.on('did-finish-load', () => {
+      if (!lyricsWindow || lyricsWindow.isDestroyed()) return
+      // transparent+穿透切换的时序偶发把窗口高度压成一条（innerHeight 132 但窗口 ~37）。
+      // 页面加载完成后按当前尺寸再钉一次；只有被压扁时才回到兜底高度。
+      const cur = lyricsWindow.getBounds()
+      if (cur.height < LYRICS_MIN_H || cur.width < LYRICS_MIN_W) {
+        lyricsWindow.setContentSize(Math.max(cur.width, LYRICS_W), Math.max(cur.height, LYRICS_H))
+      } else {
+        lyricsWindow.setContentSize(cur.width, cur.height)
+      }
+      if (lastLyricsData) lyricsWindow.webContents.send('desktop-lyrics-data', lastLyricsData)
+      // 重载后把当前鼠标状态补推一次：页面已注册监听，但主进程的定时器只在状态变化时发。
+      lyricsWindow.webContents.send('desktop-lyrics-hover', {
+        over: lyricsHovered,
+        interactive: lyricsInteractive,
+      })
+    })
+    // 未锁定时整窗先接管鼠标；只有锁住后才由 hover 巡检逐块切开穿透区。
+    lyricsWindow.setIgnoreMouseEvents(false, { forward: true })
+    lyricsWindow.setAlwaysOnTop(true, 'screen-saver')
+    // 拖动期间每帧都会触发 moved；位置在松手时统一落盘，避免拖动中反复原子写文件抢主线程。
+    lyricsWindow.on('moved', () => {
+      if (lyricsDragState) return
+      saveLyricsPos()
+    })   // 合并写（200ms）
+    lyricsWindow.on('close', () => saveLyricsPos(true)) // 关窗前窗口还活着，强制落一次
+    lyricsWindow.on('closed', () => {
+      stopLyricsHoverWatch()
+      lyricsLocked = false
+      lyricsMenuOpen = false
+      lyricsWindow = null
+    })
+    startLyricsHoverWatch()
+  }
+
+  function isLyricsSender(event) {
+    return !!lyricsWindow && !lyricsWindow.isDestroyed() && event?.sender === lyricsWindow.webContents
+  }
+
+  // 开/关都回执，渲染层不再“盲发”后把按钮点亮。
+  function closeLyricsWindow() {
+    // 必须 destroy 而非 hide——隐藏的窗口仍计入 window-all-closed，否则关掉主窗口后进程残留且无托盘入口，只能任务管理器结束。
+    endLyricsDrag()
+    stopLyricsHoverWatch()
+    lyricsLocked = false
+    lyricsMenuOpen = false
+    const closing = lyricsWindow
+    lyricsWindow = null
+    // 先让 invoke 的回执发出去，下一拍再 destroy；否则歌词窗自己点关闭时，页面在 await 返回前就被销毁，promise 永远不落地。
+    if (closing && !closing.isDestroyed()) setTimeout(() => { if (!closing.isDestroyed()) closing.destroy() }, 120)
+    const mainWindow = getMainWindow()
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop-lyrics-hidden')
+  }
+
+  function register(ipcMain) {
+    ipcMain.handle('desktop-lyrics-open', (event) => {
+      if (!isMainContentSender(event)) return false
+      try { createLyricsWindow(); return true } catch { return false }
+    })
+    ipcMain.handle('desktop-lyrics-close', (event) => {
+      if (!isMainContentSender(event) && !isLyricsSender(event)) return false
+      closeLyricsWindow()
+      return true
+    })
+    ipcMain.on('desktop-lyrics-update', (event, { data } = {}) => {
+      if (!isMainContentSender(event)) return
+      // 渲染层只该送当前歌词的小对象；限制形状和体积，避免大 payload
+      if (!data || typeof data !== 'object') return
+      let text
+      try {
+        text = JSON.stringify(data)
+      } catch {
+        return
+      }
+      if (!text || text.length > 256 * 1024) return
+      lastLyricsData = data
+      if (lyricsWindow && !lyricsWindow.isDestroyed()) {
+        lyricsWindow.webContents.send('desktop-lyrics-data', data)
+      }
+    })
+    ipcMain.on('desktop-lyrics-progress', (event, { data } = {}) => {
+      if (!isMainContentSender(event)) return
+      if (lyricsWindow && !lyricsWindow.isDestroyed()) {
+        lyricsWindow.webContents.send('desktop-lyrics-progress', data)
+      }
+    })
+    // 歌词窗把锁定/菜单状态报给主进程：锁定后只留中央解锁胶囊可点，菜单展开时整窗暂时接管，否则点菜单外面会穿透到下层窗口。
+    ipcMain.on('desktop-lyrics-interaction', (event, { locked, menuOpen } = {}) => {
+      if (!isLyricsSender(event)) return
+      lyricsLocked = !!locked
+      lyricsMenuOpen = !!menuOpen
+    })
+    // 顶部拖动带不依赖系统 drag region：按下开始，松手结束；窗口移动由主进程按光标位移完成。
+    ipcMain.on('desktop-lyrics-drag-start', (event) => {
+      if (!isLyricsSender(event)) return
+      startLyricsDrag()
+    })
+    ipcMain.on('desktop-lyrics-drag-end', (event) => {
+      if (!isLyricsSender(event)) return
+      endLyricsDrag()
+    })
+    // 浮窗里的上一首/播放/下一首、歌词提前/延后只发命令，播放状态仍由主窗口持有；主进程只做转发。
+    ipcMain.on('desktop-lyrics-command', (event, { cmd } = {}) => {
+      if (!isLyricsSender(event)) return
+      if (!['prev', 'next', 'toggle', 'offset-back', 'offset-forward'].includes(cmd)) return
+      const mainWindow = getMainWindow()
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('desktop-lyrics-command', cmd)
+      }
+    })
+    // 桌面歌词的“总在最前”开关：浮窗自己只存偏好，窗口层级仍由主进程管理。
+    ipcMain.on('desktop-lyrics-pin', (event, { on } = {}) => {
+      if (!isLyricsSender(event)) return
+      lyricsWindow.setAlwaysOnTop(!!on, 'screen-saver')
+    })
+    // 歌词窗尺寸由渲染层实测后回报：高度包住当前双行（开菜单时临时加高），宽度包住这首歌最长的一句。主进程只做上下限与工作区夹取。
+    ipcMain.on('desktop-lyrics-fit', (event, { width, height } = {}) => {
+      if (!isLyricsSender(event)) return
+      if (!lyricsWindow || lyricsWindow.isDestroyed()) return
+      // 拖动中不改尺寸：移动和 resize 同时进行会明显掉帧，松手后下一句歌词自然会再对齐一次。
+      if (lyricsDragState) return
+      const b = lyricsWindow.getBounds()
+      const wa = screen.getDisplayMatching(b).workArea
+      const maxW = Math.min(LYRICS_MAX_W, wa.width)
+      const maxH = Math.min(LYRICS_MAX_H, wa.height)
+      const w = Math.min(Math.max(Math.round(Number(width) || b.width), LYRICS_MIN_W), maxW)
+      const h = Math.min(Math.max(Math.round(Number(height) || b.height), LYRICS_MIN_H), maxH)
+      if (w === b.width && h === b.height) return
+      // 宽度围绕中心：换句时窗口左右同时收放，视觉上文字不会横移。
+      // 中心取固定锚点（拖动结束/新建时更新），不从当前 bounds 反推，避免逐次取整累积漂移。
+      const center = Number.isFinite(lyricsAnchorX) ? lyricsAnchorX : b.x + b.width / 2
+      const x = Math.min(Math.max(Math.round(center - w / 2), wa.x), wa.x + wa.width - w)
+      const y = Math.min(Math.max(b.y, wa.y), wa.y + wa.height - h)
+      lyricsWindow.setBounds({ x, y, width: w, height: h })
+      // 每次换句都会改尺寸，位置没变就不必再触发一次合并写盘。
+      if (x !== b.x || y !== b.y) saveLyricsPos()
+    })
+  }
+
+  return {
+    register,
+    create: createLyricsWindow,
+    close: closeLyricsWindow,
+    stopHoverWatch: stopLyricsHoverWatch,
+    isLyricsSender,
+    get: () => lyricsWindow,
+  }
+}
+
+module.exports = { createLyricsWindowModule }

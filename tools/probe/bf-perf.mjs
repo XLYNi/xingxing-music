@@ -1,16 +1,34 @@
 const list = await (await fetch('http://127.0.0.1:9222/json/list')).json()
-const page = list.find(t => t.type === 'page' && String(t.url).includes('5173'))
-const ws = new WebSocket(page.webSocketDebuggerUrl); let seq=0; const pending=new Map()
-ws.addEventListener('message', e => { const m=JSON.parse(e.data); if(m.id&&pending.has(m.id)){pending.get(m.id)(m);pending.delete(m.id)} })
-const send=(m,p)=>new Promise(r=>{const id=++seq;pending.set(id,r);ws.send(JSON.stringify({id,method:m,params:p}))})
-await new Promise(r=>ws.addEventListener('open',r,{once:true}))
-const ev=async x=>(await send('Runtime.evaluate',{expression:x,returnByValue:true,awaitPromise:true})).result?.result?.value
-const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+const page = list.find((t) => t.type === 'page' && String(t.url).includes('5173'))
+const ws = new WebSocket(page.webSocketDebuggerUrl)
+let seq = 0
+const pending = new Map()
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data)
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m)
+    pending.delete(m.id)
+  }
+})
+const send = (m, p) =>
+  new Promise((r) => {
+    const id = ++seq
+    pending.set(id, r)
+    ws.send(JSON.stringify({ id, method: m, params: p }))
+  })
+await new Promise((r) => ws.addEventListener('open', r, { once: true }))
+const ev = async (x) =>
+  (await send('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true })).result?.result
+    ?.value
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // 稳定：若 stage 已开则先收起
-await ev(`(() => { const b=[...document.querySelectorAll('.stage-back')][0]; if (document.querySelector('.stage-sheet') && b) b.click(); return 1 })()`)
+await ev(
+  `(() => { const b=[...document.querySelectorAll('.stage-back')][0]; if (document.querySelector('.stage-sheet') && b) b.click(); return 1 })()`,
+)
 await sleep(1200)
 const styleId = 'probe-bf'
-const setBF = bf => ev(`(() => {
+const setBF = (bf) =>
+  ev(`(() => {
   let s=document.getElementById('${styleId}')
   if(!s){ s=document.createElement('style'); s.id='${styleId}'; document.head.appendChild(s) }
   s.textContent = ${JSON.stringify('.stage-sheet{ -webkit-backdrop-filter:')}+bf+${JSON.stringify(' !important; backdrop-filter:')}+bf+${JSON.stringify(' !important; }')}
@@ -25,13 +43,26 @@ const openAndMeasure = async () => {
     requestAnimationFrame(tick)
   })`)
   const t = await p
-  const sorted=[...t].sort((a,b)=>a-b)
-  const avg=t.reduce((a,b)=>a+b,0)/t.length
-  return {n:t.length, avg:+avg.toFixed(2), p50:+sorted[Math.floor(t.length*.5)].toFixed(2), p95:+sorted[Math.floor(t.length*.95)].toFixed(2), max:+sorted[t.length-1].toFixed(2)}
+  const sorted = [...t].sort((a, b) => a - b)
+  const avg = t.reduce((a, b) => a + b, 0) / t.length
+  return {
+    n: t.length,
+    avg: +avg.toFixed(2),
+    p50: +sorted[Math.floor(t.length * 0.5)].toFixed(2),
+    p95: +sorted[Math.floor(t.length * 0.95)].toFixed(2),
+    max: +sorted[t.length - 1].toFixed(2),
+  }
 }
-const closeStage = async () => { await ev(`(() => { const b=document.querySelector('.stage-back'); if(b) b.click(); return 1 })()`); await sleep(1400) }
+const closeStage = async () => {
+  await ev(`(() => { const b=document.querySelector('.stage-back'); if(b) b.click(); return 1 })()`)
+  await sleep(1400)
+}
 
-for (const bf of ['blur(26px) saturate(1.5)', 'blur(56px) saturate(1.3) brightness(1.08)', 'blur(36px) saturate(1.3) brightness(1.05)']) {
+for (const bf of [
+  'blur(26px) saturate(1.5)',
+  'blur(56px) saturate(1.3) brightness(1.08)',
+  'blur(36px) saturate(1.3) brightness(1.05)',
+]) {
   console.log('=== bf', bf)
   console.log(setBF(bf))
   await closeStage()

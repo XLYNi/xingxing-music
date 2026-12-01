@@ -1,4 +1,4 @@
-# 星星music
+# 星星Music
 
 本地 + 在线音乐播放器，Electron + React（Vite）桌面客户端，视觉为 iOS 液态玻璃（Liquid Glass）风格。
 玻璃只用于功能层（导航、播放条、弹层、控件），内容层不叠玻璃。
@@ -26,25 +26,63 @@ node_modules/electron/dist/electron.exe . --remote-debugging-port=9222
 ## 检查
 
 ```bash
-npm run lint         # eslint src electron（含 jsx-a11y）
-npm run test         # CSS 静态检查 + lint
-npm run check        # test + vite build
+npm run lint         # src/electron/scripts/vite/tools/test；.ts/.tsx 未接 TypeScript ESLint 解析器，CCNET.js 忽略
+npm run test         # CSS 静态检查 + lint + node:test 单元测试
+npm run typecheck    # 严格检查 src/lib 的 .ts，并以 allowJs 检查 src/lib + src/hooks 的 .js（.jsx/.cjs 不在范围）
+npm run format:check # Prettier
+npm run verify:lx    # 校验 CCNET 内置副本与已存在的运行副本、星海脚本的 SHA-256
+npm run test:runtime # 需 5173+9222：先刷新页面，再巡检 11 页 console（不纳入 npm test）
+npm run dist         # 先过 LX 再分发许可闸门，再 build + electron-builder；确认授权后设对应 ACK 环境变量
+npm run check        # test + format:check + typecheck + build
 ```
+
+> 根目录再出现同名旧 CSS/JS 副本会被 `npm run test` 拦截；`dist`/`dist:dir` 在检测到 `CCNET.js` 时默认拒绝打包，避免把来源未核实的第三方内核直接分发出去。
+
+> 已知质量门禁边界：`.ts/.tsx` 没有接入 TypeScript ESLint 解析器，`electron/lx/CCNET.js`（第三方生成文件）不参与 lint；TypeScript 严格覆盖 `audioQuality.ts`/`prefs.ts`/`timeStore.ts`，`allowJs` 只覆盖 `src/lib` 与 `src/hooks` 的 `.js`，`.jsx`/`.cjs` 仍不在类型检查范围。通过 lint/typecheck 不等于全仓类型安全，详见 `TYPECHECK.md`。
+
+> 汽水试听策略：当前接受上游只返回 30/60 秒 `preview` 文件，按试听段从 0 播放，不跨源补整首；开通 VIP 后上游若返回完整文件，现有链路会自然播放整首，不需要改代码。下载链路会保留 `preview` 标记，避免把试听文件误当完整版。
+>
+> 下载重试：QQ / 网易 / 落雪失败后按 5 次重新取流并逐档回退，汽水 7 次；业务性无源、无版权、未登录和本地磁盘/重命名错误不重试。每次重试使用新的 `.part` 临时文件，失败或取消会清理残留。
+
+> 落雪聚合音质：设置页只暴露“标准 / 高品质 / 无损”，主进程分别映射为 `128k / 320k / flac`；第三方脚本可能降级返回，不能把“请求无损”当成实际文件规格。CCNET 返回的酷我直链会先读音频头部核对真实格式/码率，不符合同样回退官方 `convert_url`；官方返回的实际码率/编码也会复核。两段都不达标时直接拒绝并回滚当前设置，不再显示与实际文件不符的档位。
+>
+> 落雪双引擎：CCNET（当前内置 3.7.0）仍是主源；星海 3.2.22 默认启用，只在主源取流失败时调用，运行时不直连远程脚本。CCNET 运行时副本与星海一样放 userData 的 `lx/CCNET.js`，首次启动从 `electron/lx/CCNET.js` 内置副本复制并校验固定 SHA-256；运行目录里若残留与当前锁定哈希不一致的脚本、且没有生效的签名覆盖，启动预热会用内置副本原位修复，再进入哈希校验；打包后 asar 只读，更新只改 userData 副本，不改安装包。星海脚本默认随安装包放在 `electron/lx/xinghai-music-sourcev3.2.22.js`，首次启动复制到 userData 的 `lx/xinghai-music-sourcev3.2.22.js`；若安装包未带该文件，才从锁定直链下载、校验固定 SHA-256 后落盘，之后只读本地副本，不自动追新。下载失败只影响备用源，不影响主源。启动时后台预热会确保这两个脚本存在（缺失时复制/下载一次），不初始化子进程、不请求星海接口。`XINGXING_LX_SECONDARY=0` 可强制关闭，`XINGXING_LX_SECONDARY_SCRIPT` 仍可覆盖星海路径。星海脚本不纳入版本库（`.gitignore` 忽略），但会在确认授权后随安装包分发；两个引擎各自独立 utilityProcess、独立哈希校验与崩溃状态。星海单次取流 6s，超时后再试一次，给首次换 token 的冷启动留余量；第二引擎返回的 URL 也会读音频头部核对实际格式/码率，不达标就拒绝，不再按请求档位冒充实际规格。设置页可手动检查两引擎更新：CCNET 读 GitHub 提交与 jsDelivr 文件，星海解析 `vers.php` 标准版段落。检查只显示版本/哈希；用户确认后才下载到临时文件、校验 SHA-256、保留 `.bak`、替换并初始化验证，失败自动回滚。更新后的版本/哈希写入 `userData/lx/engine-state.json`，重启仍生效；不做后台静默替换。
+
+> 当前环境的 npm 镜像（npmmirror）没有实现 audit 接口，`npm audit` 会返回 404/`NOT_IMPLEMENTED`；这不是依赖有漏洞，需换官方 registry 或改用 `npm audit --registry=https://registry.npmjs.org` 单独跑。
 
 运行时探针在 `tools/probe/`（需要 5173 与 9222 同时在跑）：
 
-| 脚本 | 用途 |
-| --- | --- |
-| `audit.mjs` | 侧栏 11 页巡检，收集 console 错误/警告 |
-| `stage-cycle.mjs [n]` | 播放页开合，校验条几何复位 |
-| `smoke-ps.mjs` | 播放设置弹层开 / Esc / 点遮罩 |
-| `func-sweep.mjs` | 搜索、队列、歌词弹层、主题、播放控制 |
-| `responsive-check.mjs` | 窄窗（900×600 / 860×560）横向溢出 |
-| `desktop-lyrics-check.mjs` | 桌面歌词浮窗内容与开关窗 |
-| `ipc-audit.mjs` | main 注册 / preload 暴露的 IPC 双向差集 |
-| `css-dead-classes.mjs` | CSS 类名是否有 DOM/JS 引用 |
+| 脚本                       | 用途                                    |
+| -------------------------- | --------------------------------------- |
+| `audit.mjs`                | 侧栏 11 页巡检，收集 console 错误/警告  |
+| `stage-cycle.mjs [n]`      | 播放页开合，校验条几何复位              |
+| `smoke-ps.mjs`             | 播放设置弹层开 / Esc / 点遮罩           |
+| `func-sweep.mjs`           | 搜索、队列、歌词弹层、主题、播放控制    |
+| `responsive-check.mjs`     | 窄窗（900×600 / 860×560）横向溢出       |
+| `desktop-lyrics-check.mjs` | 桌面歌词浮窗内容与开关窗                |
+| `ipc-audit.mjs`            | main 注册 / preload 暴露的 IPC 双向差集 |
+| `css-dead-classes.mjs`     | CSS 类名是否有 DOM/JS 引用              |
 
 跑运行时探针前先 `Page.reload`：Vite HMR 的中间态会产生 `Failed to reload /src/App.jsx` 之类假错误。
+
+## IPC 约定
+
+- **入参**：`ipcRenderer.invoke/send/sendSync` 带参数时一律传单个命名对象，不传位置参数。
+- **失败**：`electron/lib/ipc-result.cjs` 只在 `ipcMain.handle` 注册层兜底，未捕获异常转成 `{ ok: false, msg }`；`ipcMain.on`/`sendSync` 路径没有这层统一包装，仍需 handler 自己处理。业务失败也应由 handler 自身返回同形状。
+- **成功**：写操作和音源查询返回 `{ ok: true, ... }`。下面这些只读通道的返回类型本身就是语义，保留直接值，不包 `{ ok }`：
+
+| 通道                                           | 返回                                       |
+| ---------------------------------------------- | ------------------------------------------ |
+| `image-data-url`                               | data URL 字符串；无封面/非法 URL 为 `null` |
+| `downloads-list`                               | 文件数组                                   |
+| `open-audio-files` / `open-audio-folder`       | 曲目数组；取消为 `[]`                      |
+| `playback-state-load`                          | 快照对象；无快照/损坏为 `null`             |
+| `get-close-action`                             | `'tray'` 或 `'quit'`                       |
+| `get-ui-settings`                              | 设置对象                                   |
+| `window-is-maximized`                          | boolean                                    |
+| `desktop-lyrics-open` / `desktop-lyrics-close` | boolean                                    |
+
+新增通道优先走 `{ ok, ... }`；确实要返回裸值时必须在上表登记，并在渲染层按类型消费。
 
 ## 打包（Windows）
 
@@ -52,6 +90,16 @@ npm run check        # test + vite build
 npm run dist:dir     # 只出 release/win-unpacked，便于先验证
 npm run dist         # NSIS 安装包 + 便携版 exe
 ```
+
+两个 LX 内核随包分发前必须确认再分发授权，打包时显式设置：
+
+```powershell
+$env:LX_CCNET_LICENSE_ACK='1'
+$env:LX_XINGHAI_LICENSE_ACK='1'
+npm run dist
+```
+
+星海脚本位于 `electron/lx/xinghai-music-sourcev3.2.22.js`，首次启动复制到 userData；不设置对应 ACK 时许可闸门会拒绝打包。
 
 - 产物在 `release/`（已 gitignore）。
 - `build.electronDist` 指向 `node_modules/electron/dist`，打包不再从 GitHub 下 Electron；
@@ -64,13 +112,16 @@ npm run dist
 ```
 
 - 未配置代码签名证书时会跳过签名（Windows SmartScreen 会提示未知发布者）；正式分发前应配置证书。
+- NSIS 卸载默认**保留** `%APPDATA%\星星Music`（歌单、本地曲库索引、登录态、播放现场），
+  避免升级/重装时误删用户数据；需要彻底清理时由用户手动删除该目录。
 
 ## 目录
 
 ```
 electron/          主进程：窗口、IPC、协议、第三方音源/登录
   main.cjs         入口、协议注册、IPC、CSP/权限策略
-  lxsource.cjs     落雪 CCNET 音源（vm 沙箱，禁用动态代码生成）
+  lxsource.cjs     落雪音源 IPC 编排（搜索 / 取流 / 歌词 / 榜单 / 引擎更新）
+  lx/              落雪实现：HTTP/SSRF、音源偏好、引擎进程、搜索、取流兜底、歌词、榜单；CCNET.js 为内置脚本
   qqmusic.cjs / netease-source.cjs / qishui-source.cjs
   preload.cjs      渲染层 API 白名单（contextBridge）
 src/
@@ -78,7 +129,7 @@ src/
   components/      PlayerBar、ModalMask、TrackRow 等通用件
   pages/           11 个侧栏页面 + 播放页
   hooks/           播放/搜索/歌词/焦点陷阱等
-  ui/              玻璃、滑杆、导航液态件、GL 舞台
+  ui/              玻璃、滑杆、导航液态件
   design/          设计 token、内容层/功能层样式
 tools/probe/       运行时 CDP 探针
 scripts/           构建辅助（等待端口、CSS 检查）

@@ -1,12 +1,14 @@
 /* IPC 通道对账：main 注册的 handle/on vs preload 暴露给渲染层的 invoke/send */
 import fs from 'node:fs'
 
-const main = fs.readdirSync('electron')
+const main = fs
+  .readdirSync('electron')
   .filter((f) => f.endsWith('.cjs'))
   .map((f) => fs.readFileSync(`electron/${f}`, 'utf8'))
   .join('\n')
 const preload = fs.readFileSync('electron/preload.cjs', 'utf8')
-const src = fs.readdirSync('src', { recursive: true })
+const src = fs
+  .readdirSync('src', { recursive: true })
   .filter((f) => /\.(jsx?|mjs)$/.test(String(f)))
   .map((f) => fs.readFileSync(String(f).startsWith('src') ? String(f) : `src/${f}`, 'utf8'))
   .join('\n')
@@ -26,4 +28,10 @@ exposedNotHandled.forEach((c) => console.log('   ', c))
 console.log('\n[B] main 注册但 preload 没提到（可能是主进程内部事件，需人工判）:', handledNotExposed.length)
 handledNotExposed.forEach((c) => console.log('   ', c))
 console.log('\npreload 里出现的全部字符串通道（抽样）:', [...exposed].join(' '))
-console.log('\n渲染层直接用的通道名（若绕过 preload 会报错）:', src.match(/['"](?:to-|from-)[a-z-]+['"]/gi)?.slice(0, 10)?.join(' ') || '（无）')
+console.log(
+  '\n渲染层直接用的通道名（若绕过 preload 会报错）:',
+  src
+    .match(/['"](?:to-|from-)[a-z-]+['"]/gi)
+    ?.slice(0, 10)
+    ?.join(' ') || '（无）',
+)

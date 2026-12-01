@@ -5,16 +5,40 @@ import http from 'node:http'
 const SEL = process.argv[2] || '.soft-btn'
 const PROPS = (process.argv[3] || 'transition,transition-duration').split(',')
 
-const get = (u) => new Promise((res, rej) => { http.get(u, (r) => { let b = ''; r.on('data', (c) => { b += c }); r.on('end', () => res(b)) }).on('error', rej) })
+const get = (u) =>
+  new Promise((res, rej) => {
+    http
+      .get(u, (r) => {
+        let b = ''
+        r.on('data', (c) => {
+          b += c
+        })
+        r.on('end', () => res(b))
+      })
+      .on('error', rej)
+  })
 const list = JSON.parse(await get('http://127.0.0.1:9222/json/list'))
 const page = list.find((p) => p.type === 'page' && p.url.includes('5173'))
 const ws = new WebSocket(page.webSocketDebuggerUrl)
 let seq = 0
 const pending = new Map()
-ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) } })
-const send = (method, params) => new Promise((res) => { const id = ++seq; pending.set(id, res); ws.send(JSON.stringify({ id, method, params })) })
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data)
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m)
+    pending.delete(m.id)
+  }
+})
+const send = (method, params) =>
+  new Promise((res) => {
+    const id = ++seq
+    pending.set(id, res)
+    ws.send(JSON.stringify({ id, method, params }))
+  })
 await new Promise((res) => ws.addEventListener('open', res, { once: true }))
-const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value
+const ev = async (expr) =>
+  (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result
+    ?.result?.value
 
 const out = await ev(`(() => {
   const els = [...document.querySelectorAll(${JSON.stringify(SEL)})].slice(0, 3)

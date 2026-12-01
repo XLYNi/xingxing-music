@@ -1,13 +1,13 @@
-/* 两条液滴动画（封面页浮层 liquidStage.js / 播放设置弹层 psMorph.js）共用的
-   路径构件 —— 之前两边各抄了一份，改一处必漏另一处。
-
-   - `capsuleD(g, p)`：播放条那圈标准胶囊（闭合），g = {bl,bt,bw,bh,R}
-   - `roundRectD(x,y,w,h,r,p)`：圆角矩形（闭合）
-   p 是坐标格式化函数 `(x, y) => "… …"`，绝对坐标或局部坐标都由调用方注入。
-
-   ⚠ 这里只有**圆弧**（K=0.5523 的三次贝塞尔圆弧近似）。连续曲率（squircle）
-   不在 path 里：轮廓走 `corner-shape`，位移带靠 glassSurface 的 SDF 幂参数，
-   两套都不经过本文件。别在这里补 squircle。 */
+/*
+ * 两条液滴动画（封面页浮层 liquidStage.js / 播放设置弹层 psMorph.js）共用的
+ * 路径构件：
+ * - capsuleD(g, p)：播放条标准胶囊（闭合），g = {bl,bt,bw,bh,R}
+ * - roundRectD(x,y,w,h,r,p)：圆角矩形（闭合）
+ * p 是坐标格式化函数 (x, y) => "… …"，绝对坐标或局部坐标由调用方注入。
+ *
+ * 这里只生成圆弧（K=0.5523 的三次贝塞尔近似）。连续曲率 squircle 不经过
+ * 本文件：轮廓走 CSS corner-shape，位移带由 glassSurface 的 SDF 幂参数控制。
+ */
 export const K = 0.5523
 
 export function capsuleD(g, p) {

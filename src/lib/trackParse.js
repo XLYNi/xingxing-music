@@ -1,10 +1,11 @@
-/* 曲目解析：LRC 解析与"原始条目 → 播放器曲目"归一化。
-   拆分第 5 步：从 App.jsx 搬出的纯函数，无副作用。 */
+/* 曲目解析：LRC 解析与"原始条目 → 播放器曲目"归一化。无副作用。 */
 import { parseName } from './trackUtils.js'
 
 export function parseLrc(lrc) {
   if (!lrc) return []
-  const tagRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g
+  // 支持 [mm:ss]、[mm:ss.xx]、[mm:ss:xx]（部分平台用冒号分隔百分秒）、
+  // [hh:mm:ss.xx]（超过 1 小时的曲目）以及一行多个时间标签。
+  const tagRegex = /\[(?:(\d{1,2}):)?(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g
   const result = []
   for (const line of lrc.split(/\r?\n/)) {
     const tags = [...line.matchAll(tagRegex)]
@@ -12,35 +13,108 @@ export function parseLrc(lrc) {
     const text = line.replace(tagRegex, '').trim()
     if (!text) continue
     for (const m of tags) {
-      const frac = m[3] ? parseInt(m[3].padEnd(3, '0'), 10) / 1000 : 0
-      result.push({ time: parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + frac, text })
+      const hour = m[1] ? parseInt(m[1], 10) : 0
+      const min = parseInt(m[2], 10)
+      const sec = parseInt(m[3], 10)
+      // 秒必须落在 0–59，[00:99.00] 这类坏标签直接丢弃，不能当成 99 秒。
+      if (!Number.isFinite(min) || !Number.isFinite(sec) || sec > 59) continue
+      const frac = m[4] ? parseInt(m[4].padEnd(3, '0').slice(0, 3), 10) / 1000 : 0
+      result.push({ time: hour * 3600 + min * 60 + sec + frac, text })
     }
   }
   return result.sort((a, b) => a.time - b.time)
 }
 
-export const toLocalTrack = (f) => ({ key: 'local:' + f.path, source: 'local', ...parseName(f.name), path: f.path })
+// 本地曲目：优先用主进程解析出的标签；旧调用方只传 { path, name } 时退回文件名解析。
+// key 仍然是 `local:<path>`，不要因为加了元数据字段改变播放/去重口径。
+export const toLocalTrack = (f) => {
+  const fallback = parseName(f.name || f.path || '')
+  const title = cleanTitle(f.title) || fallback.title || '未知曲目'
+  const artist = String(f.artist || '').trim() || fallback.artist || '未知歌手'
+  return {
+    key: 'local:' + f.path,
+    source: 'local',
+    title,
+    artist,
+    path: f.path,
+    album: f.album || '',
+    duration: Number(f.duration) || 0,
+    artists: Array.isArray(f.artists) ? f.artists : [],
+    year: f.year,
+    trackNo: f.trackNo,
+    discNo: f.discNo,
+    codec: f.codec || '',
+    pinyin: f.pinyin || '',
+    pinyinInitials: f.pinyinInitials || '',
+  }
+}
 
-// G-03：清洗搜索标题脏数据——HTML 实体未解码、结尾多余右括号、装饰性 ♪ 前缀
-export const cleanTitle = (s) => String(s == null ? '' : s)
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-  .replace(/^[♪♫]\s*/, '')
-  .replace(/\){2,}$/, ')')
-  .trim()
+// 清洗搜索标题脏数据——HTML 实体未解码、结尾多余右括号、装饰性 ♪ 前缀
+export const cleanTitle = (s) =>
+  String(s == null ? '' : s)
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/^[♪♫]\s*/, '')
+    .replace(/\){2,}$/, ')')
+    .trim()
 
 export const toOnlineTrack = (item, source) => {
+  if (!item || typeof item !== 'object') return null
   // 跨平台搜索结果都带 __source，必须优先用它判定来源；否则在落雪页搜到的汽水歌会被
   // 用当前页 nav 强行打成落雪源，导致播放接口错配。卡片曲目无 __source 时回退到 source 参数。
   const src = item.__source || source
   const title = cleanTitle(item.title)
+  // 歌手也走清洗/去空白，列表与详情不会出现首尾空格或 HTML 实体。
+  const artist = cleanTitle(item.artist)
+  const id = item.mid || item.id || item.songmid || ''
+  // 平台偶发返回没有 mid 的条目：仍保留可展示行，key 用标题与歌手兜底。
+  // 播放解析会明确失败，不会生成 `qq:undefined` 这类无法追踪的 key。
+  const fallbackId = (title || '') + '@' + (artist || '')
   if (src === 'lx') {
-    return { key: 'lx:' + item.platform + ':' + (item.mid || title), source: 'lx', title, artist: item.artist, image: item.image, duration: item.duration, platform: item.platform, musicInfo: item.musicInfo }
+    return {
+      key: 'lx:' + (item.platform || '') + ':' + (id || fallbackId),
+      source: 'lx',
+      title,
+      artist,
+      image: item.image,
+      duration: item.duration,
+      platform: item.platform,
+      mid: id,
+      musicInfo: item.musicInfo,
+    }
   }
   if (src === 'netease') {
-    return { key: 'netease:' + item.mid, source: 'netease', title, artist: item.artist, image: item.image, duration: item.duration, mid: item.mid }
+    return {
+      key: 'netease:' + (id || fallbackId),
+      source: 'netease',
+      title,
+      artist,
+      image: item.image,
+      duration: item.duration,
+      mid: id,
+    }
   }
   if (src === 'qishui') {
-    return { key: 'qishui:' + item.mid, source: 'qishui', title, artist: item.artist, image: item.image, duration: item.duration, mid: item.mid }
+    return {
+      key: 'qishui:' + (id || fallbackId),
+      source: 'qishui',
+      title,
+      artist,
+      image: item.image,
+      duration: item.duration,
+      mid: id,
+    }
   }
-  return { key: 'qq:' + item.mid, source: 'qq', title, artist: item.artist, image: item.image, duration: item.duration, mid: item.mid }
+  return {
+    key: 'qq:' + (id || fallbackId),
+    source: 'qq',
+    title,
+    artist,
+    image: item.image,
+    duration: item.duration,
+    mid: id,
+  }
 }
