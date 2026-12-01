@@ -41,9 +41,15 @@ test('未使用的 GPL 依赖不回到依赖声明，音源依赖全部锁定精
   assert.match(deps['qishui-music-api'] || '', /^\d+\.\d+\.\d+$/, '汽水音源依赖必须锁精确版本')
 })
 
-test('CI 复用完整 test 脚本，避免手工测试清单再次漂移', () => {
+test('CI 复用完整 test 脚本，并锁定 Node 24 运行时', () => {
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
-  assert.match(ci, /node-version:\s*22/, 'CI Node 版本应与 engines 保持一致')
+  const requiredNodeMajor = 24
+  assert.equal(pkg.engines?.node, `>=${requiredNodeMajor}`, 'package.json engines 应锁定 Node 24')
+  assert.match(
+    ci,
+    new RegExp(`node-version:\\s*${requiredNodeMajor}\\b`),
+    'CI Node 版本应与 engines 保持一致',
+  )
   assert.match(ci, /run:\s*npm run test/, 'CI 必须复用 npm run test')
   assert.doesNotMatch(ci, /node --test test\//, 'CI 不应再手工枚举测试文件')
   assert.match(pkg.scripts?.test || '', /test\/\*\.test\.mjs/, 'test 脚本应自动发现全部测试')

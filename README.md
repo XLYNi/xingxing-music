@@ -5,6 +5,8 @@
 
 ## 开发
 
+开发与 CI 统一以 Node.js 24 LTS 为基线；本机验证版本为 Node 24.22.1 / npm 11.19.1，`engines` 与实际运行时保持一致。
+
 ```bash
 npm install
 npm run start        # vite (5173) + 等端口就绪后启动 Electron
