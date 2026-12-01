@@ -26,9 +26,9 @@ node_modules/electron/dist/electron.exe . --remote-debugging-port=9222
 ## 检查
 
 ```bash
-npm run lint         # src/electron/scripts/vite/tools/test；.ts/.tsx 未接 TypeScript ESLint 解析器，CCNET.js 忽略
+npm run lint         # src/electron/scripts/vite/tools/test；.ts 已接 TypeScript ESLint 解析器，CCNET.js 忽略
 npm run test         # CSS 静态检查 + lint + node:test 单元测试
-npm run typecheck    # 严格检查 src/lib 的 .ts，并以 allowJs 检查 src/lib + src/hooks 的 .js（.jsx/.cjs 不在范围）
+npm run typecheck    # 严格检查 src/lib 的 .ts；.js 只纳入 allowJs 解析、不做类型检查（.jsx/.cjs 不在范围）
 npm run format:check # Prettier
 npm run verify:lx    # 校验 CCNET 内置副本与已存在的运行副本、星海脚本的 SHA-256
 npm run test:runtime # 需 5173+9222：先刷新页面，再巡检 11 页 console（不纳入 npm test）
@@ -38,7 +38,7 @@ npm run check        # test + format:check + typecheck + build
 
 > 根目录再出现同名旧 CSS/JS 副本会被 `npm run test` 拦截；`dist`/`dist:dir` 在检测到 `CCNET.js` 时默认拒绝打包，避免把来源未核实的第三方内核直接分发出去。
 
-> 已知质量门禁边界：`.ts/.tsx` 没有接入 TypeScript ESLint 解析器，`electron/lx/CCNET.js`（第三方生成文件）不参与 lint；TypeScript 严格覆盖 `audioQuality.ts`/`prefs.ts`/`timeStore.ts`，`allowJs` 只覆盖 `src/lib` 与 `src/hooks` 的 `.js`，`.jsx`/`.cjs` 仍不在类型检查范围。通过 lint/typecheck 不等于全仓类型安全，详见 `TYPECHECK.md`。
+> 已知质量门禁边界：`.tsx` 没有接入 TypeScript ESLint 解析器，`electron/lx/CCNET.js`（第三方生成文件）不参与 lint；TypeScript 严格覆盖 `audioQuality.ts`/`prefs.ts`/`timeStore.ts`，`allowJs` 只把 `src/lib` 与 `src/hooks` 的 `.js` 纳入解析、不做类型检查，`.jsx`/`.cjs` 仍不在类型检查范围。通过 lint/typecheck 不等于全仓类型安全，详见 `TYPECHECK.md`。
 
 > 汽水试听策略：当前接受上游只返回 30/60 秒 `preview` 文件，按试听段从 0 播放，不跨源补整首；开通 VIP 后上游若返回完整文件，现有链路会自然播放整首，不需要改代码。下载链路会保留 `preview` 标记，避免把试听文件误当完整版。
 >
@@ -101,6 +101,7 @@ npm run dist
 
 星海脚本位于 `electron/lx/xinghai-music-sourcev3.2.22.js`，首次启动复制到 userData；不设置对应 ACK 时许可闸门会拒绝打包。
 
+
 - 产物在 `release/`（已 gitignore）。
 - `build.electronDist` 指向 `node_modules/electron/dist`，打包不再从 GitHub 下 Electron；
   内网/离线环境只需预先装好 `electron`。
@@ -114,6 +115,10 @@ npm run dist
 - 未配置代码签名证书时会跳过签名（Windows SmartScreen 会提示未知发布者）；正式分发前应配置证书。
 - NSIS 卸载默认**保留** `%APPDATA%\星星Music`（歌单、本地曲库索引、登录态、播放现场），
   避免升级/重装时误删用户数据；需要彻底清理时由用户手动删除该目录。
+
+## 已知安全权衡
+
+- `enableNodeOptionsEnvironmentVariable` 保留为 `true`：Electron 会过滤 `execArgv` 里的 `--permission`，第三方引擎子进程只能通过 `NODE_OPTIONS` 获得 Node 权限模型。这是有意为之，不是配置错误。子进程的 `NODE_OPTIONS` 由 `engine-runtime.cjs` 的 `buildEngineNodeOptions()` 重新构造，**不继承外部环境变量**，避免 `--require`/`--import` 注入；对应测试为 `test/lx-engine-runtime.test.mjs`。
 
 ## 目录
 

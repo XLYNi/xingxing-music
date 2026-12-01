@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 
 const require = createRequire(import.meta.url)
 const pkg = require('../package.json')
@@ -33,8 +34,22 @@ test('NOTICE 不被全局 md 排除规则吃掉', () => {
   assert.ok(!files.includes('!**/*.md'), '全局 md 排除规则会把 NOTICE.md 一并排除')
 })
 
-test('未使用的 GPL 依赖不回到依赖声明，QQ 依赖锁定精确版本', () => {
+test('未使用的 GPL 依赖不回到依赖声明，音源依赖全部锁定精确版本', () => {
   const deps = pkg.dependencies || {}
   assert.equal(deps['ly-music-source'], undefined, 'ly-music-source 不应回到 dependencies')
   assert.match(deps['qqmusic-api-enhanced'] || '', /^\d+\.\d+\.\d+$/, 'QQ 音源依赖必须锁精确版本')
+  assert.match(deps['qishui-music-api'] || '', /^\d+\.\d+\.\d+$/, '汽水音源依赖必须锁精确版本')
+})
+
+test('CI 复用完整 test 脚本，避免手工测试清单再次漂移', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  assert.match(ci, /node-version:\s*22/, 'CI Node 版本应与 engines 保持一致')
+  assert.match(ci, /run:\s*npm run test/, 'CI 必须复用 npm run test')
+  assert.doesNotMatch(ci, /node --test test\//, 'CI 不应再手工枚举测试文件')
+  assert.match(pkg.scripts?.test || '', /test\/\*\.test\.mjs/, 'test 脚本应自动发现全部测试')
+})
+
+test('生产构建保留隐藏 sourcemap，崩溃栈可映射但不公开引用', () => {
+  const vite = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8')
+  assert.match(vite, /sourcemap:\s*'hidden'/, '生产构建应生成 hidden sourcemap')
 })

@@ -2,6 +2,8 @@ import js from '@eslint/js'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
 import jsxA11y from 'eslint-plugin-jsx-a11y'
+import tsParser from '@typescript-eslint/parser'
+import tsPlugin from '@typescript-eslint/eslint-plugin'
 import globals from 'globals'
 
 export default [
@@ -37,6 +39,29 @@ export default [
       ],
       'no-empty': ['warn', { allowEmptyCatch: true }],
       'no-cond-assign': ['warn', 'except-parens'],
+    },
+  },
+
+  // 渲染层 TypeScript：此前 .ts 既不在 lint 也不接 typescript-eslint 解析器。
+  // 只做语法与非类型感知规则，避免引入需要 projectService 的慢检查。
+  {
+    files: ['src/**/*.ts'],
+    ...js.configs.recommended,
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      parser: tsParser,
+      globals: { ...globals.browser },
+    },
+    plugins: { '@typescript-eslint': tsPlugin },
+    rules: {
+      ...js.configs.recommended.rules,
+      ...tsPlugin.configs.recommended.rules,
+      'no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { args: 'none', varsIgnorePattern: '^_', caughtErrors: 'all', caughtErrorsIgnorePattern: '^_' },
+      ],
     },
   },
 

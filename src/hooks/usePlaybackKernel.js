@@ -7,14 +7,14 @@
 import { useCallback, useRef } from 'react'
 import { baseKey, shuffledIndices } from '../lib/trackUtils.js'
 import { resolveUrl, invalidateResolvedUrl, isPreviewClip } from '../lib/resolveUrl.js'
+import {
+  isDefinitiveResolveError,
+  isLocalTrack,
+  resolveAttemptLimit,
+  takePlayToken,
+  isPlayTokenCurrent,
+} from '../lib/playbackResolve.js'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
-
-// 音源明确回复“没有可播地址/无版权/未登录”时，重试不会改变结果，只会把
-// 一次失败拖成 10 秒以上。只对媒体失败、超时、坏 CDN 节点继续换地址重试。
-function isDefinitiveResolveError(error) {
-  const msg = String(error?.message || '')
-  return /暂无可播放音源|无版权|需要登录|请先登录|不支持平台|缺少文件路径|缺少可用/.test(msg)
-}
 
 export default function usePlaybackKernel({
   audioRef,
@@ -98,10 +98,10 @@ export default function usePlaybackKernel({
         audio = audioRef.current
         if (!audio) return
       }
-      const token = ++playTokenRef.current // 每次点歌让旧请求令牌过期
+      const token = takePlayToken(playTokenRef) // 每次点歌让旧请求令牌过期
       setPlayErr('')
       failedTrackRef.current = null
-      const valid = () => token === playTokenRef.current
+      const valid = () => isPlayTokenCurrent(playTokenRef, token)
       // 令牌已失效时，把"本次点亮的缓冲态"收回去；不属于本次的（已被新起播接管）不动
       const releaseBuffering = () => {
         if (bufferingTokenRef.current === token && bufferingRef.current) {
@@ -136,11 +136,8 @@ export default function usePlaybackKernel({
       let lastErr = null
       let succeeded = false
       // 在线音源第一次解析出的地址可能落在坏边缘节点或已过期；失败后必须重新解析，不能拿同一个 URL 连续重试。汽水实测同一个签名地址会连续报媒体错误，重新取流后换到另一个 CDN 节点即可正常出元数据。
-      const isLocal = track.source === 'local' || (!track.source && Boolean(track.path))
-      // 汽水车机 CDN 的坏边缘节点比例明显高于其它源：同一个签名地址经常直接
-      // MEDIA_ERR_SRC_NOT_SUPPORTED，重新取流换节点才会好。给汽水多几次机会，仍然只在失败时触发，不影响正常播放速度。其它在线源也给 5 次：酷我/酷狗偶发坏节点，实际成功往往就在第 4、5
-      // 次。
-      const maxAttempts = isLocal ? 2 : track.source === 'qishui' ? 7 : 5
+      const isLocal = isLocalTrack(track)
+      const maxAttempts = resolveAttemptLimit(track)
       try {
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
           try {

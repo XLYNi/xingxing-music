@@ -13,14 +13,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
+      - run: npm run test
       - run: npm run format:check
       - run: npm run typecheck
-      - run: node scripts/css-check.cjs
-      - run: node scripts/css-architecture-check.cjs
-      - run: node --test test/track.test.mjs test/audio-metadata.test.mjs test/playback-store.test.mjs test/playback-snapshot.test.mjs test/ipc-contract.test.mjs test/ipc-result.test.mjs test/context-contract.test.mjs test/qrc-worker.test.mjs
       - run: npm run audit:prod
       - run: npm run build

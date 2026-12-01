@@ -33,7 +33,8 @@ export default defineConfig({
   build: {
     // Electron 45 自带 Chromium 140，按现代内核编译，不必为旧浏览器降级。
     target: 'chrome120',
-    sourcemap: false,
+    // 保留隐藏 sourcemap：崩溃栈能映射到源码行号，但构建产物不公开引用。
+    sourcemap: 'hidden',
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {

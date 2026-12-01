@@ -72,6 +72,17 @@ function resetEngine(id) {
 }
 
 /*
+ * 子进程只接收本进程构造的权限参数，不继承外部 NODE_OPTIONS。
+ * 否则调用方环境里的 --require/--import 会绕过这里的权限模型。
+ */
+function buildEngineNodeOptions(readRoots) {
+  return [
+    '--permission',
+    ...readRoots.filter(Boolean).map((p) => `--allow-fs-read="${p}"`),
+  ].join(' ')
+}
+
+/*
  * 把第三方音源脚本放进 Electron utilityProcess 跑。子进程没有主进程的窗口/IPC 权限；即便脚本被替换，最坏也只影响这个子进程。初始化失败或连续崩溃到上限后只停用该引擎，不再退回主进程
  * vm（vm 不是安全边界）。
  */
@@ -85,11 +96,7 @@ function createIsolatedEngine(scriptText, config, state) {
       // NODE_OPTIONS 生效；因此打包时不能关闭 enableNodeOptionsEnvironmentVariable。
       const appPath = require('electron').app?.getAppPath?.() || electronRoot
       const readRoots = [...new Set([appPath, path.dirname(appPath), electronRoot])]
-      const permissionFlags = [
-        '--permission',
-        ...readRoots.filter(Boolean).map((p) => `--allow-fs-read="${p}"`),
-      ]
-      const nodeOptions = [process.env.NODE_OPTIONS, ...permissionFlags].filter(Boolean).join(' ')
+      const nodeOptions = buildEngineNodeOptions(readRoots)
       child = utilityProcess.fork(path.join(electronRoot, 'lx-engine-worker.cjs'), [], {
         serviceName: 'lx-engine-' + config.id,
         env: { ...process.env, NODE_OPTIONS: nodeOptions },
@@ -393,6 +400,7 @@ function getEngine(input = 'ccnet') {
 }
 
 module.exports = {
+  buildEngineNodeOptions,
   ensureSecondaryScript,
   getEngine,
   resetEngine,

@@ -170,13 +170,7 @@ const windowApi = {
   minimize: () => ipcRenderer.send('window-minimize'),
   maximize: () => ipcRenderer.send('window-maximize'),
   isMaximized: () => ipcRenderer.invoke('window-is-maximized'),
-  onMaximized: (cb) => {
-    let last = false
-    return subscribe('window-maximized', (v) => {
-      last = !!v
-      cb(last)
-    })
-  },
+  onMaximized: (cb) => subscribe('window-maximized', (v) => cb(!!v)),
   close: () => ipcRenderer.send('window-close'),
 }
 
