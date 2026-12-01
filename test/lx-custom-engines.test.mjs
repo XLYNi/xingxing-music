@@ -141,6 +141,34 @@ test('自定义音源：语法错误在导入阶段被拒绝，不写入列表',
   }
 })
 
+test('自定义音源：状态文件损坏时先备份，再按空列表启动', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xingxing-custom-engine-corrupt-'))
+  const stateDir = path.join(dir, 'lx', 'custom-engines')
+  fs.mkdirSync(stateDir, { recursive: true })
+  fs.writeFileSync(path.join(stateDir, 'custom-engines.json'), '{broken', 'utf8')
+  const env = { ...process.env, XINGXING_DATA_DIR: dir }
+  try {
+    const out = runScript(
+      [
+        "const fs = require('fs')",
+        "const path = require('path')",
+        "const c = require('./electron/lx/custom-engines.cjs')",
+        'const list1 = c.listCustomEngines()',
+        'const list2 = c.listCustomEngines()',
+        "const files = fs.readdirSync(path.join(process.env.XINGXING_DATA_DIR, 'lx', 'custom-engines'))",
+        'process.stdout.write(JSON.stringify({ list1, list2, files }))',
+      ].join('\n'),
+      env,
+    )
+    assert.deepEqual(out.list1, [])
+    assert.deepEqual(out.list2, [])
+    assert.equal(out.files.filter((name) => name.includes('.corrupt-')).length, 1)
+    assert.ok(out.files.includes('custom-engines.json'))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('自定义音源：只接受 .js 文件', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xingxing-custom-engine-ext-'))
   const source = path.join(dir, 'not-a-source.txt')

@@ -6,7 +6,6 @@
  */
 const { app, BrowserWindow, ipcMain, session } = require('electron')
 const path = require('path')
-const fs = require('node:fs')
 // 在 require 任何业务模块之前固定最终数据目录，
 // 保证所有模块看到同一个路径。
 // 显示名改为「星星Music」后，Electron 默认 userData 会随 productName 变化；
@@ -53,7 +52,11 @@ const {
 } = require('./store/downloads.cjs')
 const { register: registerCoverProxy } = require('./net/cover-proxy.cjs')
 const { createAppUrlGuard } = require('./net/app-url.cjs')
-const { registerSchemePrivileges, installAppProtocol, installLocalAudioProtocol } = require('./net/protocols.cjs')
+const {
+  registerSchemePrivileges,
+  installAppProtocol,
+  installLocalAudioProtocol,
+} = require('./net/protocols.cjs')
 const { installRefererOverride, installCsp, installPermissionPolicy } = require('./net/headers.cjs')
 const { createMainWindow } = require('./window/main-window.cjs')
 const { createLyricsWindowModule } = require('./window/lyrics-window.cjs')
@@ -67,11 +70,9 @@ if (process.platform === 'win32') app.setAppUserModelId('com.xingxing.music')
 
 const isDev = !app.isPackaged
 const appUrl = 'app://bundle/index.html'
-const packagedDistDir = path.join(process.resourcesPath, 'app.asar.unpacked', 'dist')
-// asarUnpack 会把渲染层静态站点放到 app.asar.unpacked；生产用 app:// 标准协议加载，
-// 避免 file:// 的 null origin 拦截 ES module / CSS 的 CORS 请求。
-const distDir =
-  app.isPackaged && fs.existsSync(packagedDistDir) ? packagedDistDir : path.join(__dirname, '../dist')
+// 渲染层静态站点留在 app.asar 内，随 asar 一起受 embedded integrity 校验；
+// Electron 主进程的 fs 已支持 asar 内 stat/createReadStream，app:// 协议直接流式读取。
+const distDir = path.join(__dirname, '../dist')
 const distIndex = app.isPackaged ? appUrl : path.join(__dirname, '../dist/index.html')
 const isAppUrl = createAppUrlGuard({ isDev, distIndex, appUrl: app.isPackaged ? appUrl : '' })
 const assetsDir = path.join(__dirname, 'assets')

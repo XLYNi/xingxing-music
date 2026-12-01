@@ -146,7 +146,10 @@ export default function useAppShortcuts({
         volumeRef.current = n
         setVolume(n)
         setVolHint(`音量 ${Math.round(n * 100)}%`)
-      } else if (hit(e, 'mute')) setMuted((v) => !v)
+      } else if (hit(e, 'mute')) {
+        e.preventDefault()
+        setMuted((v) => !v)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

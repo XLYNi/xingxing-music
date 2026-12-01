@@ -6,23 +6,7 @@
  */
 import { useCallback, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
-
-async function copyText(text) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text)
-    return
-  }
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.setAttribute('readonly', '')
-  textarea.style.position = 'fixed'
-  textarea.style.top = '-9999px'
-  document.body.appendChild(textarea)
-  textarea.select()
-  const copied = document.execCommand('copy')
-  textarea.remove()
-  if (!copied) throw new Error('当前环境不允许写入剪贴板')
-}
+import { copyText } from './clipboard.js'
 
 export default function useEngineUpdates() {
   const [checkingUpdates, setCheckingUpdates] = useState(false)

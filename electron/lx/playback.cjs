@@ -98,6 +98,9 @@ function probeAudioHead(url, { timeout = 4000, maxBytes = 65536, redirects = 3 }
       return
     }
     let settled = false
+    // 进入递归重定向后，外层请求的 error/timeout 不能再抢答；否则一次有效重定向
+    // 可能被已经 resume 掉的旧连接误判为失败。
+    let handedOff = false
     const finish = (result) => {
       if (settled) return
       settled = true
@@ -133,7 +136,10 @@ function probeAudioHead(url, { timeout = 4000, maxBytes = 65536, redirects = 3 }
             finish({ ok: false, status, msg: '播放地址重定向无效' })
             return
           }
-          probeAudioHead(next, { timeout, maxBytes, redirects: redirects - 1 }).then(finish)
+          handedOff = true
+          probeAudioHead(next, { timeout, maxBytes, redirects: redirects - 1 }).then(finish, (err) =>
+            finish({ ok: false, msg: err?.message || '重定向探测失败' }),
+          )
           return
         }
         if (status !== 200 && status !== 206) {
@@ -202,11 +208,20 @@ function probeAudioHead(url, { timeout = 4000, maxBytes = 65536, redirects = 3 }
             finalUrl: u.href,
           })
         })
-        res.on('error', (err) => finish({ ok: false, status, msg: err?.message || '读取失败' }))
+        res.on('error', (err) => {
+          if (handedOff) return
+          finish({ ok: false, status, msg: err?.message || '读取失败' })
+        })
       },
     )
-    req.setTimeout(timeout, () => req.destroy(new Error('探测超时')))
-    req.on('error', (err) => finish({ ok: false, msg: err?.message || '探测失败' }))
+    req.setTimeout(timeout, () => {
+      if (handedOff) return
+      req.destroy(new Error('探测超时'))
+    })
+    req.on('error', (err) => {
+      if (handedOff) return
+      finish({ ok: false, msg: err?.message || '探测失败' })
+    })
     req.end()
   })
 }

@@ -122,6 +122,7 @@ npm run dist
 
 ## 已知安全权衡
 
+- 渲染层 `dist` 留在 `app.asar` 内，不再进入 `asarUnpack`；`app://` 通过 Electron 的 asar-aware `fs` 流式读取，因此 `enableEmbeddedAsarIntegrityValidation` 的完整性校验覆盖渲染层。未配置代码签名时，攻击者仍可直接替换未签名的可执行文件。
 - `enableNodeOptionsEnvironmentVariable` 保留为 `true`：Electron 会过滤 `execArgv` 里的 `--permission`，第三方引擎子进程只能通过 `NODE_OPTIONS` 获得 Node 权限模型。这是有意为之，不是配置错误。子进程的 `NODE_OPTIONS` 由 `engine-runtime.cjs` 的 `buildEngineNodeOptions()` 重新构造，**不继承外部环境变量**，避免 `--require`/`--import` 注入；对应测试为 `test/lx-engine-runtime.test.mjs`。
 
 ## 目录

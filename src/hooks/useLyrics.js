@@ -132,6 +132,15 @@ function attachYrc(lines, yrc, opts = {}) {
   })
 }
 
+/* 当前时间落在哪一句：前奏返回 -1，最后一句一直保持到下一首。抽成纯函数便于单测。 */
+export function findLyricIndex(lines, time, offset = 0) {
+  if (!Array.isArray(lines) || !lines.length) return -1
+  const offsetSec = Number(offset)
+  const tt = Number(time) + (Number.isFinite(offsetSec) ? offsetSec : 0)
+  if (!Number.isFinite(tt)) return -1
+  return lines.findIndex((line, i) => tt >= line.time && (i === lines.length - 1 || tt < lines[i + 1].time))
+}
+
 export default function useLyrics({
   current,
   lyricOffset,
@@ -443,14 +452,9 @@ export default function useLyrics({
    */
   const [currentLyricIndex, setCurrentLyricIndex] = useState(-1)
   useEffect(() => {
-    const calc = (t) => {
-      if (!lyrics.length) return -1
-      const tt = t + lyricOffset
-      return lyrics.findIndex((l, i) => tt >= l.time && (i === lyrics.length - 1 || tt < lyrics[i + 1].time))
-    }
-    setCurrentLyricIndex(calc(getTime()))
+    setCurrentLyricIndex(findLyricIndex(lyrics, getTime(), lyricOffset))
     return subscribeTime((t) => {
-      const i = calc(t)
+      const i = findLyricIndex(lyrics, t, lyricOffset)
       setCurrentLyricIndex((prev) => (prev === i ? prev : i))
     })
   }, [lyrics, lyricOffset])
@@ -552,3 +556,5 @@ export default function useLyrics({
     currentLyricIndex,
   }
 }
+
+export { attachYrc, parseYrc, yrcKey }

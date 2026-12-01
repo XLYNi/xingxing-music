@@ -16,16 +16,26 @@ test('Electron fuses 关闭 Node CLI / 只从 asar 加载', () => {
   assert.equal(fuses.enableNodeOptionsEnvironmentVariable, true, 'NODE_OPTIONS 需保留给子进程权限模型')
 })
 
-test('worker、QQ 依赖与渲染层静态站点必须 asarUnpack', () => {
+test('worker 与 QQ 依赖必须 asarUnpack，渲染层留在 asar 内', () => {
   const unpack = pkg.build?.asarUnpack || []
   for (const entry of [
     'node_modules/qqmusic-api-enhanced/**/*',
     'electron/qrc-worker.cjs',
     'electron/lx-engine-worker.cjs',
-    'dist/**/*',
   ]) {
     assert.ok(unpack.includes(entry), `asarUnpack 缺少 ${entry}`)
   }
+  assert.ok(!unpack.includes('dist/**/*'), 'dist 不能解包，否则渲染层绕过 asar 完整性校验')
+})
+
+test('渲染层从 asar 内加载，不再指向 app.asar.unpacked', () => {
+  const main = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8')
+  assert.match(
+    main,
+    /const distDir = path\.join\(__dirname, '\.\.\/dist'\)/,
+    'distDir 必须指向 __dirname/../dist',
+  )
+  assert.doesNotMatch(main, /app\.asar\.unpacked['"],\s*['"]dist/, '渲染层不能继续从 app.asar.unpacked 读取')
 })
 
 test('NOTICE 不被全局 md 排除规则吃掉', () => {
@@ -58,4 +68,12 @@ test('CI 复用完整 test 脚本，并锁定 Node 24 运行时', () => {
 test('生产构建保留隐藏 sourcemap，崩溃栈可映射但不公开引用', () => {
   const vite = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8')
   assert.match(vite, /sourcemap:\s*'hidden'/, '生产构建应生成 hidden sourcemap')
+})
+
+test('sourcemap 不进入安装包', () => {
+  const files = pkg.build?.files || []
+  const includeAt = files.indexOf('dist/**/*')
+  const excludeAt = files.indexOf('!dist/**/*.map')
+  assert.ok(includeAt >= 0, 'build.files 应包含 dist')
+  assert.ok(excludeAt > includeAt, 'build.files 必须在 dist 之后排除 dist/**/*.map')
 })

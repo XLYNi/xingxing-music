@@ -6,6 +6,12 @@ import { useCallback, useEffect, useRef } from 'react'
 import { ElectronAPI, PLAY_MODES } from '../lib/trackUtils.js'
 import { buildSnapshot, savedTime, snapshotFingerprint } from '../lib/playbackSnapshot.js'
 
+/* 写盘失败后的退避：5s 起步、指数增长、60s 封顶。抽成纯函数便于单测。 */
+export function saveRetryDelay(failCount) {
+  const n = Math.max(1, Math.floor(Number(failCount) || 1))
+  return Math.min(60000, 5000 * 2 ** (n - 1))
+}
+
 export default function usePlaybackRestore({
   audioRef,
   playlistRef,
@@ -75,13 +81,13 @@ export default function usePlaybackRestore({
             retryAtRef.current = 0
           } else {
             saveFailRef.current += 1
-            retryAtRef.current = Date.now() + Math.min(60000, 5000 * 2 ** (saveFailRef.current - 1))
+            retryAtRef.current = Date.now() + saveRetryDelay(saveFailRef.current)
             console.error('[星星Music] 播放状态未保存:', res?.msg || '写入失败')
           }
         })
         .catch((e) => {
           saveFailRef.current += 1
-          retryAtRef.current = Date.now() + Math.min(60000, 5000 * 2 ** (saveFailRef.current - 1))
+          retryAtRef.current = Date.now() + saveRetryDelay(saveFailRef.current)
           console.error('[星星Music] 播放状态保存失败:', e?.message || e)
         })
     },

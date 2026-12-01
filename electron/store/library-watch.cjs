@@ -237,11 +237,6 @@ function register(ipcMain, { getMainWindow: getWindow, isMainContentSender, getF
     if (!folders.length) return { ok: true, changed: 0 }
     return runScan('manual', force !== false)
   })
-
-  ipcMain.handle('library-watch-list', async (event) => {
-    if (!allowed(event)) return { ok: false }
-    return { ok: true, folders: [...folders] }
-  })
 }
 
 module.exports = { register, applyFolders, isAudioName }

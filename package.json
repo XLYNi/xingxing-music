@@ -70,8 +70,7 @@
     "asarUnpack": [
       "node_modules/qqmusic-api-enhanced/**/*",
       "electron/qrc-worker.cjs",
-      "electron/lx-engine-worker.cjs",
-      "dist/**/*"
+      "electron/lx-engine-worker.cjs"
     ],
     "electronDist": "node_modules/electron/dist",
     "electronFuses": {
@@ -90,6 +89,7 @@
     },
     "files": [
       "dist/**/*",
+      "!dist/**/*.map",
       "electron/**/*",
       "package.json",
       "LICENSE",

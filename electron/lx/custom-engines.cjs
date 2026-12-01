@@ -24,17 +24,34 @@ const MAX_SCRIPT_BYTES = 4 * 1024 * 1024
 const MAX_CUSTOM_ENGINES = 8
 const CUSTOM_ID_RE = /^custom-[a-f0-9]{12}$/
 const CUSTOM_FILE_RE = /^custom-[a-f0-9]{12}\.js$/
+// 设置页每次刷新都会走 toPublic；按 mtime + size 缓存哈希，避免 8×4MB 脚本反复同步读盘。
+const integrityCache = new Map()
+let corruptStateBackedUp = false
 
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex')
 }
 
+function backupCorruptState() {
+  if (corruptStateBackedUp) return
+  try {
+    if (!fs.existsSync(STATE_PATH)) return
+    corruptStateBackedUp = true
+    fs.copyFileSync(STATE_PATH, `${STATE_PATH}.corrupt-${Date.now()}`)
+  } catch (_) {
+    /* 备份失败不能阻止应用继续以空列表启动 */
+  }
+}
+
 function readState() {
   try {
     const parsed = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'))
-    const list = Array.isArray(parsed?.engines) ? parsed.engines : []
+    if (!Array.isArray(parsed?.engines)) throw new Error('自定义音源状态格式无效')
+    const list = parsed.engines
+    corruptStateBackedUp = false
     return list.map(normalizeEntry).filter(Boolean)
   } catch {
+    backupCorruptState()
     return []
   }
 }
@@ -99,11 +116,24 @@ function toPublic(entry) {
   if (fileExists) {
     try {
       const stat = fs.statSync(fullPath)
-      integrityOk =
-        stat.isFile() && stat.size === entry.size && sha256(fs.readFileSync(fullPath)) === entry.sha256
+      if (!stat.isFile() || stat.size !== entry.size) {
+        integrityCache.delete(fullPath)
+      } else {
+        const cached = integrityCache.get(fullPath)
+        if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+          integrityOk = cached.hash === entry.sha256
+        } else {
+          const hash = sha256(fs.readFileSync(fullPath))
+          integrityCache.set(fullPath, { mtimeMs: stat.mtimeMs, size: stat.size, hash })
+          integrityOk = hash === entry.sha256
+        }
+      }
     } catch {
+      integrityCache.delete(fullPath)
       integrityOk = false
     }
+  } else {
+    integrityCache.delete(fullPath)
   }
   return {
     id: entry.id,
@@ -184,6 +214,8 @@ function writeScriptFile(target, buf) {
     } catch (_) {}
     throw err
   }
+  // 文件刚被替换，下一次 list 必须重新计算哈希。
+  integrityCache.delete(target)
 }
 
 async function importScriptFile(sourcePath) {
@@ -293,15 +325,15 @@ function removeCustomEngine(id) {
   const entry = engines.find((item) => item.id === String(id || ''))
   if (!entry) return null
   writeState(engines.filter((item) => item.id !== entry.id))
+  const target = path.join(CUSTOM_DIR, entry.file)
+  integrityCache.delete(target)
   try {
-    fs.rmSync(path.join(CUSTOM_DIR, entry.file), { force: true })
+    fs.rmSync(target, { force: true })
   } catch (_) {}
   return toPublic(entry)
 }
 
 module.exports = {
-  CUSTOM_DIR,
-  MAX_CUSTOM_ENGINES,
   getCustomEngine,
   getEnabledCustomEngines,
   importScriptFile,
