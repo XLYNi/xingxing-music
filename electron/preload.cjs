@@ -126,7 +126,11 @@ const sources = {
     // 只读酷我快照：有快照时立刻补到 28 张，不必等主题歌单/热度推荐加载完
     lxToplistKwPeek: () => ipcRenderer.invoke('lx-toplist', { group: 'kw-peek' }),
     lxCheckUpdates: () => ipcRenderer.invoke('lx-check-updates'),
-    lxApplyUpdate: (engineId) => ipcRenderer.invoke('lx-apply-update', { engineId }),
+    lxListCustomEngines: () => ipcRenderer.invoke('lx-custom-engines-list'),
+    lxImportCustomEngine: () => ipcRenderer.invoke('lx-custom-engine-import'),
+    lxSetCustomEngineEnabled: (id, enabled) =>
+      ipcRenderer.invoke('lx-custom-engine-set-enabled', { id, enabled }),
+    lxRemoveCustomEngine: (id) => ipcRenderer.invoke('lx-custom-engine-remove', { id }),
   },
 }
 

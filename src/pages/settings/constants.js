@@ -36,5 +36,5 @@ export function updateEngineStatus(engine) {
       : `已是最新（${current}）`
   }
   const hash = engine.latestSha256 ? ` · SHA-256 ${engine.latestSha256.slice(0, 12)}…` : ''
-  return `发现 ${latest}，当前 ${current}${hash}；可手动更新`
+  return `发现 ${latest}，当前 ${current}${hash}；可复制链接手动处理`
 }

@@ -10,6 +10,7 @@ import PlaybackSettings from './settings/PlaybackSettings.jsx'
 import LyricsSettings from './settings/LyricsSettings.jsx'
 import QualitySettings from './settings/QualitySettings.jsx'
 import SourceSettings from './settings/SourceSettings.jsx'
+import CustomSourceSettings from './settings/CustomSourceSettings.jsx'
 import DownloadSettings from './settings/DownloadSettings.jsx'
 import SystemSettings from './settings/SystemSettings.jsx'
 import WallpaperSettings from './settings/WallpaperSettings.jsx'
@@ -29,6 +30,7 @@ export default function SettingsPage() {
         <LyricsSettings />
         <QualitySettings />
         <SourceSettings />
+        <CustomSourceSettings />
         <DownloadSettings />
         <SystemSettings appInfo={appInfo} />
         <WallpaperSettings />

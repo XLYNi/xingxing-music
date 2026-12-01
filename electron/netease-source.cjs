@@ -286,6 +286,9 @@ async function getPlayUrl(id, quality = 'exhigh') {
   // 实测去掉该参数后同一链接可正常 206 播放，其余签名参数保留即可。
   const normalized = normalizePlayUrl(item.url)
   // size/br/type 是同一响应里就有的字段：音质菜单直接用它显示每档体积，不必再 HEAD 一次。
+  // freeTrialInfo 表示上游只给了试听段；直接网易入口仍按自身权益播放，
+  // 落雪聚合会在 playback.cjs 里据此拒绝试听、继续找完整源。
+  const trial = item.freeTrialInfo && typeof item.freeTrialInfo === 'object' ? item.freeTrialInfo : null
   return {
     ok: true,
     url: normalized.url,
@@ -293,6 +296,13 @@ async function getPlayUrl(id, quality = 'exhigh') {
     size: Number(item.size) || 0,
     bitrate: Number(item.br) || 0,
     format: String(item.type || ''),
+    preview: Boolean(trial),
+    ...(trial
+      ? {
+          trialStartSec: Number(trial.start) || 0,
+          trialEndSec: Number(trial.end) || 0,
+        }
+      : {}),
   }
 }
 

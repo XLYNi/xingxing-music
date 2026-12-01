@@ -17,6 +17,7 @@ test('播放取流：业务性无源错误不重试，媒体/超时错误可重�
     '不支持平台',
     '缺少文件路径',
     '缺少可用音质',
+    '落雪聚合只接受完整音频：检测到约 30 秒的试听片段（曲目约 240 秒），已跳过',
   ]) {
     assert.equal(isDefinitiveResolveError(new Error(message)), true, message)
   }

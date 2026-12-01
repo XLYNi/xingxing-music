@@ -1,21 +1,37 @@
 /**
- * 音源引擎更新
+ * 音源引擎更新检查
  *
- * 检查只读版本信息；更新动作必须由用户确认，主进程负责下载、SHA-256 校验、
- * 备份与初始化验证，验证失败会自行回滚。
+ * 只读远端版本、哈希与下载地址；不下载、不替换、不执行新脚本。
+ * 下载链接只交给用户复制，后续操作由用户自行决定。
  */
 import { useCallback, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.top = '-9999px'
+  document.body.appendChild(textarea)
+  textarea.select()
+  const copied = document.execCommand('copy')
+  textarea.remove()
+  if (!copied) throw new Error('当前环境不允许写入剪贴板')
+}
 
 export default function useEngineUpdates() {
   const [checkingUpdates, setCheckingUpdates] = useState(false)
   const [updateResult, setUpdateResult] = useState(null)
   const [updateError, setUpdateError] = useState('')
   const [updateMessage, setUpdateMessage] = useState('')
-  const [applyingEngineId, setApplyingEngineId] = useState('')
 
   const checkEngineUpdates = useCallback(async () => {
-    if (checkingUpdates || applyingEngineId) return
+    if (checkingUpdates) return
     setCheckingUpdates(true)
     setUpdateError('')
     setUpdateMessage('')
@@ -31,58 +47,29 @@ export default function useEngineUpdates() {
     } finally {
       setCheckingUpdates(false)
     }
-  }, [applyingEngineId, checkingUpdates])
+  }, [checkingUpdates])
 
-  const applyEngineUpdate = useCallback(
-    async (engine) => {
-      if (!engine?.updateAvailable || applyingEngineId) return
-      const name = (engine.label || '音源引擎').replace(/\s+v?\d+(?:\.\d+)*$/i, '') || '音源引擎'
-      const confirmed = window.confirm(
-        `更新 ${name} 到 ${engine.latestVersion}？\n\n会下载到临时文件、校验 SHA-256、备份当前脚本，再替换并初始化验证；验证失败会自动回滚。`,
-      )
-      if (!confirmed) return
-      setApplyingEngineId(engine.id)
-      setUpdateError('')
+  const copyEngineDownload = useCallback(async (engine) => {
+    const url = String(engine?.downloadUrl || '')
+    if (!url) {
       setUpdateMessage('')
-      try {
-        const api = ElectronAPI()
-        if (!api?.lxApplyUpdate) throw new Error('当前环境不支持引擎更新')
-        const result = await api.lxApplyUpdate(engine.id)
-        if (!result?.ok) throw new Error(result?.msg || '更新失败')
-        setUpdateMessage(`${name} 已更新到 ${result.version}；旧版本备份在当前脚本同目录的 .bak 文件。`)
-        setUpdateResult((prev) =>
-          prev
-            ? {
-                ...prev,
-                engines: prev.engines.map((item) =>
-                  item.id === engine.id
-                    ? {
-                        ...item,
-                        label: `${(item.label || '音源引擎').replace(/\s+v?\d+(?:\.\d+)*$/i, '')} ${result.version}`,
-                        currentVersion: result.version,
-                        currentSha256: result.sha256,
-                        updateAvailable: false,
-                        contentChanged: false,
-                      }
-                    : item,
-                ),
-              }
-            : prev,
-        )
-      } catch (err) {
-        setUpdateError(err?.message || String(err))
-      } finally {
-        setApplyingEngineId('')
-      }
-    },
-    [applyingEngineId],
-  )
+      setUpdateError('这次检查没有返回可用的下载地址')
+      return
+    }
+    try {
+      await copyText(url)
+      setUpdateError('')
+      setUpdateMessage(`已复制 ${engine.label || '音源引擎'} 的下载链接`)
+    } catch (err) {
+      setUpdateMessage('')
+      setUpdateError(`复制失败，请手动选中链接复制：${err?.message || err}`)
+    }
+  }, [])
 
   return {
-    applyingEngineId,
-    applyEngineUpdate,
     checkingUpdates,
     checkEngineUpdates,
+    copyEngineDownload,
     updateError,
     updateMessage,
     updateResult,

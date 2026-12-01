@@ -87,7 +87,10 @@ async function resolveUrlInner(track, audioQuality, attempt = 0) {
   }
   if (track.source === 'lx') {
     const res = await api.lxPlayUrl(track, quality)
-    if (!res?.ok) throw new Error(res?.msg || '无法获取播放地址')
+    // 落雪聚合只接受完整音频；即使主进程漏标 preview，这里也不把试听段交给播放器。
+    if (!res?.ok || res.preview) {
+      throw new Error(res?.msg || '落雪聚合只接受完整音频，已跳过试听片段')
+    }
     return { url: res.url, quality: res.quality || quality }
   }
   if (track.source === 'qishui') {

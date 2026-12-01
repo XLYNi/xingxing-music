@@ -6,7 +6,11 @@
  */
 import { useCallback, useRef } from 'react'
 import { baseKey, shuffledIndices } from '../lib/trackUtils.js'
-import { resolveUrl, invalidateResolvedUrl, isPreviewClip } from '../lib/resolveUrl.js'
+import {
+  resolveUrl as resolveUrlDefault,
+  invalidateResolvedUrl as invalidateResolvedUrlDefault,
+  isPreviewClip,
+} from '../lib/resolveUrl.js'
 import {
   isDefinitiveResolveError,
   isLocalTrack,
@@ -14,9 +18,11 @@ import {
   takePlayToken,
   isPlayTokenCurrent,
 } from '../lib/playbackResolve.js'
-import { useConfirm } from '../ui/ConfirmDialog.jsx'
 
 export default function usePlaybackKernel({
+  confirm,
+  resolveUrl = resolveUrlDefault,
+  invalidateResolvedUrl = invalidateResolvedUrlDefault,
   audioRef,
   playTokenRef,
   failedTrackRef,
@@ -52,7 +58,6 @@ export default function usePlaybackKernel({
   setQueueSelectMode,
   moveTrackInPlaylist,
 }) {
-  const confirm = useConfirm()
   // 谁把"缓冲中"点亮了：令牌作废时要由点亮者自己收回，否则删当前曲/清队列后
   // 会停在"取流中…"永不消失（新起播已接管时不能误收，所以用令牌判定归属）
   const bufferingTokenRef = useRef(0)
@@ -388,12 +393,14 @@ export default function usePlaybackKernel({
       audioRef,
       autoSkipFailedRef,
       fadeInMsRef,
+      invalidateResolvedUrl,
       nextTrackRef,
       bufferingRef,
       currentIndexRef,
       failedTrackRef,
       playlistRef,
       playTokenRef,
+      resolveUrl,
       restoreSeekRef,
       setCurrentIndex,
       setCurrentTime,

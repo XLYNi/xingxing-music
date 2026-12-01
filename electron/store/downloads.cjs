@@ -155,7 +155,7 @@ const DOWNLOAD_QUALITY_FALLBACK = {
 }
 // 这些是业务结论，重试不会变化；命中就立即失败，避免把“无版权”拖成 5 次空转。
 const DEFINITIVE_DOWNLOAD_ERROR_RE =
-  /暂无可播放音源|无版权|需要登录|请先登录|不支持平台|该来源暂不支持|缺少文件路径|缺少可用|重命名|ENOSPC|EACCES|EPERM|EROFS|磁盘空间/
+  /暂无可播放音源|无版权|需要登录|请先登录|不支持平台|该来源暂不支持|缺少文件路径|缺少可用|重命名|ENOSPC|EACCES|EPERM|EROFS|磁盘空间|落雪聚合只接受完整音频|试听片段/
 
 function downloadAttemptsFor(source) {
   return DOWNLOAD_MAX_ATTEMPTS[source] || DOWNLOAD_MAX_ATTEMPTS.default

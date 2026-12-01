@@ -95,6 +95,12 @@ test('重试策略：汽水 7 次，其它在线源 5 次；业务错误不重�
   assert.equal(downloads.isRetryableDownloadError(new Error('HTTP 503')), true)
   assert.equal(downloads.isRetryableDownloadError(new Error('暂无可播放音源')), false)
   assert.equal(downloads.isRetryableDownloadError(new Error('无版权')), false)
+  assert.equal(
+    downloads.isRetryableDownloadError(
+      new Error('落雪聚合只接受完整音频：检测到约 30 秒的试听片段（曲目约 240 秒），已跳过'),
+    ),
+    false,
+  )
   assert.equal(downloads.isRetryableDownloadError(new Error('ENOSPC: no space left')), false)
 })
 

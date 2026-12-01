@@ -36,6 +36,7 @@ import WindowControls from './components/WindowControls.jsx'
 import StageLayer from './components/StageLayer.jsx'
 import PlayerSettingsPopover from './components/PlayerSettingsPopover.jsx'
 import TrackContextMenu from './components/TrackContextMenu.jsx'
+import { useConfirm } from './ui/ConfirmDialog.jsx'
 import {
   LoginDialog,
   ShortcutsDialog,
@@ -680,6 +681,8 @@ export default function App() {
   })
 
   // ---------- 播放内核（hooks/usePlaybackKernel.js） ----------
+  // 确认框由 App 注入，播放内核只保留纯 JS 依赖，便于 Node 侧直接测试状态机。
+  const confirm = useConfirm()
   const {
     play,
     retryPlay,
@@ -704,6 +707,7 @@ export default function App() {
     prevTrack,
     togglePlay,
   } = usePlaybackKernel({
+    confirm,
     audioRef,
     playTokenRef,
     failedTrackRef,

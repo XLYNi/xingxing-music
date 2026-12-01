@@ -8,7 +8,8 @@
 
 // 音源明确回复“没有可播地址/无版权/未登录”时，重试不会改变结果，只会把
 // 一次失败拖成 10 秒以上。只对媒体失败、超时、坏 CDN 节点继续换地址重试。
-const DEFINITIVE_RESOLVE_ERROR = /暂无可播放音源|无版权|需要登录|请先登录|不支持平台|缺少文件路径|缺少可用/
+const DEFINITIVE_RESOLVE_ERROR =
+  /暂无可播放音源|无版权|需要登录|请先登录|不支持平台|缺少文件路径|缺少可用|落雪聚合只接受完整音频|试听片段/
 
 export function isDefinitiveResolveError(error) {
   return DEFINITIVE_RESOLVE_ERROR.test(String(error?.message || ''))

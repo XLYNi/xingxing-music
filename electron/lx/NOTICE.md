@@ -53,19 +53,25 @@ node scripts/verify-lx.cjs
 星海脚本不纳入版本库；确认 `LX_XINGHAI_LICENSE_ACK=1` 后才允许随安装包分发。
 许可确认是打包闸门，不是运行时加载条件；未确认授权前不要随包分发。
 
-### 引擎更新检查与安装
+### 引擎更新检查
 
 设置页「引擎 → 音源引擎更新」只做手动检查：CCNET 读取 GitHub `chao921125/document`
 的最新提交，再经 jsDelivr 按该 commit 读取 `CCNET.js`；星海解析
-`https://zrcdy.dpdns.org/lx/vers.php` 的「标准版」段落。检查只显示版本/哈希，不写磁盘。
+`https://zrcdy.dpdns.org/lx/vers.php` 的「标准版」段落。检查只显示版本、哈希和原始下载链接，
+不写磁盘、不下载、不替换、不执行新脚本。
 
-用户确认「更新」后才进入安装：下载到目标目录旁的临时文件 → 校验 SHA-256 与版本 →
-**再下载同目录的 `.sig`，用内置 Ed25519 公钥验证 `{id, version, sha256}` 签名** →
-把旧脚本改名为 `.bak` → 临时文件改名为正式脚本 → 写入 `engine-state.json` →
-用新脚本初始化引擎。初始化失败则恢复 `.bak` 和旧版本/哈希，并重置引擎。
-缺少 `.sig` 或签名不匹配一律拒绝安装；同源 SHA-256 只用于防传输损坏，不能替代签名。
+客户端不提供自动安装入口，也不在后台静默替换。用户复制链接后自行处理下载文件；
+若要让客户端采用新脚本，需由用户把下载脚本放到引擎路径，再走签名覆盖流程：用
+`scripts/lx-sign-engine.cjs <engineId> <version> <sha256> <privateKeyPath>` 生成签名，
+把版本、哈希和签名写入 `engine-state.json`。私钥只放发布机/CI secret，不进仓库与安装包。
+`engine-state.json` 中没有有效签名的覆盖项会被忽略并回退内置版本。
 
-发布侧用 `scripts/lx-sign-engine.cjs <engineId> <version> <sha256> <privateKeyPath>`
-生成签名，把结果写为 `<下载地址>.sig`。私钥只放发布机/CI secret，不进仓库与安装包。
-`engine-state.json` 中旧的、没有签名的覆盖项会被忽略并回退内置版本。
-失败不会留下半替换状态；成功后 `.bak` 保留，供手动回退。
+## 用户导入的自定义音源
+
+设置页「自定义音源」允许用户导入自己的 LX 兼容 `.js` 脚本。这些脚本不在本项目分发范围内，
+来源、授权和安全性由用户自行确认并承担风险。客户端只做以下边界：
+
+- 导入时只做 UTF-8 解码、大小上限和 `vm.Script` 语法编译检查，不执行脚本；默认不启用。
+- 脚本复制到 `userData/lx/custom-engines/`，记录 SHA-256；启用加载前按同一份字节校验，落盘后被修改会拒绝加载。
+- 只在独立 `utilityProcess` 中运行，受 Node Permission Model 限制，不能读取用户文件；没有发布方签名。
+- 空 `allowedHosts` 只做公网 SSRF 防护，不限制公网域名；脚本仍可访问任意公网地址。

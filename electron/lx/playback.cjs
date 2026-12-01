@@ -34,6 +34,8 @@ const {
 const { isPrivateHost, isPrivateAddress, safeLookup } = require('../net/remote-guard.cjs')
 const { cleanQuery } = require('./query.cjs')
 const { requestAsync, UA } = require('./http-client.cjs')
+const { estimateAudioDurationSec, isPreviewDuration, describePreview } = require('./audio-integrity.cjs')
+const customEngines = require('./custom-engines.cjs')
 
 // ---------- 取播放链接 ----------
 // QQ 平台：落雪自定义音源的第三方代理经常超时/失效，改用本项目自带的官方 vkey 链路，稳定得多。
@@ -141,7 +143,14 @@ function probeAudioHead(url, { timeout = 4000, maxBytes = 65536, redirects = 3 }
         }
         const headers = res.headers
         const rangeMatch = String(headers['content-range'] || '').match(/\/\s*(\d+)\s*$/)
-        const contentLength = rangeMatch ? Number(rangeMatch[1]) : Number(headers['content-length']) || 0
+        // 206 必须读 Content-Range 的总长度；有些 CDN 不返回 Content-Range，
+        // 此时 Content-Length 只是本次 32KB 分片的长度，不能拿来推算整首时长，
+        // 否则会把完整曲目误判成 32KB 的试听片段。拿不到总长就按未知处理。
+        const contentLength = rangeMatch
+          ? Number(rangeMatch[1])
+          : status === 200
+            ? Number(headers['content-length']) || 0
+            : 0
         const chunks = []
         let total = 0
         res.on('data', (chunk) => {
@@ -154,13 +163,20 @@ function probeAudioHead(url, { timeout = 4000, maxBytes = 65536, redirects = 3 }
           if (total >= maxBytes) {
             res.destroy()
             const head = Buffer.concat(chunks)
+            const info = inspectAudioHead(head)
             finish({
               ok: true,
               status,
-              format: inspectAudioHead(head).format,
-              bitrate: inspectAudioHead(head).bitrate,
+              format: info.format,
+              bitrate: info.bitrate,
               contentType: headers['content-type'] || '',
               contentLength,
+              durationSec: estimateAudioDurationSec({
+                head,
+                format: info.format,
+                bitrate: info.bitrate,
+                contentLength,
+              }),
               // 星海的 zddyr 代理会被 Chromium 的媒体 URL 安全检查直接拒绝
               // 把 302 后的真实 CDN 地址交给 <audio>，既避开代理域名也少一次跳转。
               finalUrl: u.href,
@@ -177,6 +193,12 @@ function probeAudioHead(url, { timeout = 4000, maxBytes = 65536, redirects = 3 }
             bitrate: info.bitrate,
             contentType: headers['content-type'] || '',
             contentLength,
+            durationSec: estimateAudioDurationSec({
+              head,
+              format: info.format,
+              bitrate: info.bitrate,
+              contentLength,
+            }),
             finalUrl: u.href,
           })
         })
@@ -207,6 +229,21 @@ async function inspectPlayUrlQuality(url, track, { timeout = 2500, maxBytes = 32
       msg: `返回的 Content-Type 是 ${contentType || '未知'}，不是音频流`,
     }
   }
+  // 落雪聚合不接收试听片段：只要能从音频头/容器/Content-Length 推出真实时长，
+  // 且明显短于曲目时长，就在交给播放器前判失败，让调用方继续找完整源。
+  const expectedDurationSec = Number(track?.duration) || 0
+  if (isPreviewDuration(probe.durationSec, expectedDurationSec)) {
+    return {
+      ok: false,
+      preview: true,
+      actualDurationSec: probe.durationSec,
+      expectedDurationSec,
+      msg: describePreview({
+        actualDurationSec: probe.durationSec,
+        expectedDurationSec,
+      }),
+    }
+  }
   let bitrate = Number(probe.bitrate) || 0
   if (!bitrate && probe.format !== 'flac') {
     bitrate = estimateBitrate(probe.contentLength, track?.duration)
@@ -217,13 +254,18 @@ async function inspectPlayUrlQuality(url, track, { timeout = 2500, maxBytes = 32
     bitrate,
     contentType: probe.contentType || '',
     finalUrl: probe.finalUrl || url,
+    durationSec: probe.durationSec,
   }
 }
 
 async function verifyPlayUrlQuality(url, requestedQuality, track, label) {
   const actual = await inspectPlayUrlQuality(url, track)
   if (!actual.ok) {
-    return { ok: false, msg: `${label} 链接不可用：${actual.msg}` }
+    return {
+      ok: false,
+      preview: Boolean(actual.preview),
+      msg: `${label} 链接不可用：${actual.msg}`,
+    }
   }
   const info = {
     ok: true,
@@ -237,7 +279,7 @@ async function verifyPlayUrlQuality(url, requestedQuality, track, label) {
       msg: `${label} 实际 ${describeKuwoQuality(info)}，未达到${kuwoQualityLabel(requestedQuality)}档`,
     }
   }
-  return { ok: true, actual: info }
+  return { ok: true, actual: info, durationSec: actual.durationSec }
 }
 
 async function verifyKuwoPrimaryUrl(url, requestedQuality, track) {
@@ -279,6 +321,7 @@ async function getKuwoOfficialUrl(track, requestedQuality) {
       url: actual.actual?.finalUrl || url,
       engine: 'kuwo-official',
       quality: requestedQuality,
+      verified: true,
     }
   } catch (err) {
     return { ok: false, msg: '酷我官方取流失败：' + (err?.message || String(err)) }
@@ -309,11 +352,19 @@ async function getKugouOfficialUrl(track, requestedQuality) {
         lastMsg = '酷狗官方返回了非酷狗域名的播放地址'
         continue
       }
+      // tracker 的 extName/bitRate 只是返回声明，真正的流仍可能是试听片段；
+      // 落雪聚合要求完整曲目，这里先读头部确认时长再接收。
+      const checked = await inspectPlayUrlQuality(url, track, { timeout: 2000, maxBytes: 32768 })
+      if (!checked.ok) {
+        lastMsg = checked.msg || '酷狗官方链接不可用'
+        continue
+      }
       return {
         ok: true,
-        url,
+        url: checked.finalUrl || url,
         engine: 'kugou-official',
         quality: qualityFromKugouTracker(body),
+        verified: true,
       }
     } catch (err) {
       lastMsg = '酷狗官方取流失败：' + (err?.message || String(err))
@@ -355,11 +406,24 @@ async function getQqFallbackUrl(track, requestedQuality) {
     try {
       const res = await withTimeout(qqmusic.getPlayUrl(hit.mid, requestedQuality), 6000, 'QQ 备用取流超时')
       if (res?.ok && res.url) {
+        if (res.preview) {
+          lastMsg = 'QQ 备用只返回了试听片段'
+          continue
+        }
+        const checked = await inspectPlayUrlQuality(res.url, track, {
+          timeout: 2000,
+          maxBytes: 32768,
+        })
+        if (!checked.ok) {
+          lastMsg = checked.msg || 'QQ 备用链接不可用'
+          continue
+        }
         return {
           ok: true,
-          url: res.url,
+          url: checked.finalUrl || res.url,
           engine: 'qq-cross-source',
           quality: res.quality || requestedQuality,
+          verified: true,
         }
       }
       lastMsg = res?.msg || 'QQ 备用未返回播放地址'
@@ -418,12 +482,22 @@ async function getPrimaryPlayUrl(track, requestedQuality) {
           3000,
           '网易官方取流超时',
         )
-        if (res?.ok && res.url) {
+        // 网易官方会在 freeTrialInfo 里声明试听；落雪不走试听，继续让 CCNET / 星海
+        // 尝试完整音源。三个官方入口本身的试听策略不受这里影响。
+        // 有些响应没有 freeTrialInfo，但 size 只有试听段的体积，这里用
+        // size + bitrate 再核一次，避免官方接口漏标。
+        const size = Number(res?.size) || 0
+        const bitrate = Number(res?.bitrate) || 0
+        const actualDurationSec = size > 0 && bitrate > 0 ? (size * 8) / (bitrate * 1000) : 0
+        const preview =
+          Boolean(res?.preview) || isPreviewDuration(actualDurationSec, Number(track?.duration) || 0)
+        if (res?.ok && res.url && !preview) {
           return {
             ok: true,
             url: res.url,
             engine: 'netease-official',
             quality: res.quality || requestedQuality,
+            verified: true,
           }
         }
       } catch {
@@ -436,12 +510,21 @@ async function getPrimaryPlayUrl(track, requestedQuality) {
     if (mid) {
       try {
         const res = await withTimeout(qqmusic.getPlayUrl(mid, requestedQuality), 4000, 'QQ 官方取流超时')
-        if (res?.ok && res.url) {
-          return {
-            ok: true,
-            url: res.url,
-            engine: 'qq-official',
-            quality: res.quality || requestedQuality,
+        if (res?.ok && res.url && !res.preview) {
+          // 落雪聚合要求完整曲目；QQ 官方响应没有稳定的试听标记，只能读头部
+          // 用实际时长/Content-Length 判断。试听或探测失败就回落到 CCNET。
+          const checked = await inspectPlayUrlQuality(res.url, track, {
+            timeout: 2000,
+            maxBytes: 32768,
+          })
+          if (checked.ok) {
+            return {
+              ok: true,
+              url: checked.finalUrl || res.url,
+              engine: 'qq-official',
+              quality: res.quality || requestedQuality,
+              verified: true,
+            }
           }
         }
       } catch {
@@ -518,8 +601,16 @@ async function getPrimaryPlayUrl(track, requestedQuality) {
       if (official.ok) return official
       return {
         ok: false,
+        preview: Boolean(check.preview),
         msg: check.msg + '；' + (official.msg || '酷我官方暂无可用直链'),
       }
+    }
+    return {
+      ok: true,
+      url: check.actual?.finalUrl || url,
+      engine: 'ccnet',
+      quality: qualityFromProbe(check.actual),
+      verified: true,
     }
   }
   if (platform === 'kg') {
@@ -533,7 +624,7 @@ async function getPrimaryPlayUrl(track, requestedQuality) {
     if (!check.ok) {
       return getKugouFallbackUrl(track, requestedQuality, 'CCNET 酷狗链接不可用：' + check.msg)
     }
-    return { ok: true, url: fixed, engine: 'ccnet', quality: qualityFromProbe(check) }
+    return { ok: true, url: fixed, engine: 'ccnet', quality: qualityFromProbe(check), verified: true }
   }
   if (platform === 'wy') {
     // 网易官方直链失败后，CCNET 偶尔会回 175.27.166.236/wy/wy.php 这类代理
@@ -548,10 +639,26 @@ async function getPrimaryPlayUrl(track, requestedQuality) {
       url: check.finalUrl || url,
       engine: 'ccnet',
       quality: qualityFromProbe(check),
+      verified: true,
     }
   }
   // 脚本只返回 URL，不返回实际码率/编码；这里只记录“请求档位”，不当成实际档位。
-  return { ok: true, url, engine: 'ccnet', quality: requestedQuality }
+  // 但落雪不接受试听，仍需读一次头部确认实际时长。
+  const check = await inspectPlayUrlQuality(url, track, { timeout: 2000, maxBytes: 32768 })
+  if (!check.ok) {
+    return {
+      ok: false,
+      preview: Boolean(check.preview),
+      msg: 'CCNET 链接不可用：' + (check.msg || '探测失败'),
+    }
+  }
+  return {
+    ok: true,
+    url: check.finalUrl || url,
+    engine: 'ccnet',
+    quality: requestedQuality,
+    verified: true,
+  }
 }
 
 async function getSecondaryPlayUrl(track, requestedQuality) {
@@ -598,6 +705,7 @@ async function getSecondaryPlayUrl(track, requestedQuality) {
             url: actual.actual?.finalUrl || url,
             engine: 'xinghai',
             quality: requestedQuality,
+            verified: true,
           }
         }
         lastError = res?.msg || `${secondary.label} 未返回播放链接`
@@ -615,6 +723,86 @@ async function getSecondaryPlayUrl(track, requestedQuality) {
   }
 }
 
+async function getCustomPlayUrl(track, requestedQuality) {
+  const engines = customEngines.getEnabledCustomEngines()
+  if (!engines.length) return null
+  const platform = track.platform || 'tx'
+  const errors = []
+  let attempted = false
+  for (const config of engines) {
+    try {
+      // 启用时已经缓存过平台列表；能确定不支持就先跳过，避免为每首歌都冷启动无关脚本。
+      if (config.platforms?.length && !config.platforms.includes(platform)) continue
+      const engine = await getEngine(config)
+      if (!engine.platforms.includes(platform)) continue
+      attempted = true
+      const res = await withTimeout(
+        engine.call(platform, 'musicUrl', {
+          type: toEngineQuality(requestedQuality),
+          musicInfo: track.musicInfo || {},
+        }),
+        6000,
+        `${config.label} 取流超时`,
+      )
+      if (!res?.ok) {
+        errors.push(`${config.label}：${res?.msg || '未返回播放链接'}`)
+        continue
+      }
+      const url = typeof res.data === 'string' ? res.data : res.data?.url || ''
+      if (!/^https?:\/\//i.test(url)) {
+        errors.push(`${config.label}：未返回有效播放链接`)
+        continue
+      }
+      // 自定义源同样属于落雪聚合：必须确认是完整音频，且实际码率满足当前档位。
+      const actual = await verifyPlayUrlQuality(url, requestedQuality, track, config.label)
+      if (!actual.ok) {
+        errors.push(actual.msg || `${config.label} 链接不可用`)
+        continue
+      }
+      return {
+        ok: true,
+        url: actual.actual?.finalUrl || url,
+        engine: 'custom:' + config.id,
+        quality: requestedQuality,
+        verified: true,
+      }
+    } catch (err) {
+      attempted = true
+      errors.push(`${config.label}：${err?.message || String(err)}`)
+    }
+  }
+  if (!attempted) return null
+  return { ok: false, msg: errors.join('；') || '自定义音源未返回可用链接' }
+}
+
+async function ensureFullTrack(result, track) {
+  if (!result?.ok) return result
+  if (result.preview) {
+    return {
+      ok: false,
+      preview: true,
+      msg: result.msg || '落雪聚合只接受完整音频，已跳过试听片段',
+    }
+  }
+  if (result.verified) return result
+  const checked = await inspectPlayUrlQuality(result.url, track, {
+    timeout: 2000,
+    maxBytes: 32768,
+  })
+  if (!checked.ok) {
+    return {
+      ok: false,
+      preview: Boolean(checked.preview),
+      msg: checked.msg || '落雪聚合未能确认该地址是完整音频',
+    }
+  }
+  return {
+    ...result,
+    url: checked.finalUrl || result.url,
+    verified: true,
+  }
+}
+
 async function getPlayUrl(track, quality) {
   const platform = track.platform || 'tx'
   const requestedQuality = normalizeLxQuality(quality ?? track.quality)
@@ -623,29 +811,56 @@ async function getPlayUrl(track, quality) {
 
   try {
     const primary = await getPrimaryPlayUrl(track, requestedQuality)
-    if (primary.ok) {
-      logPlayUrl({ platform, quality: requestedQuality, engine: primary.engine, started, ok: true })
-      return primary
+    const accepted = await ensureFullTrack(primary, track)
+    if (accepted.ok) {
+      logPlayUrl({ platform, quality: requestedQuality, engine: accepted.engine, started, ok: true })
+      return accepted
     }
-    primaryError = primary.msg || '主音源取流失败'
+    primaryError = accepted.msg || '主音源取流失败'
   } catch (err) {
     primaryError = err?.message || String(err)
   }
 
+  // 自定义音源默认不启用；启用后排在 CCNET 之后、星海之前，作为额外的完整音频补充源。
+  const custom = await getCustomPlayUrl(track, requestedQuality)
+  const acceptedCustom = await ensureFullTrack(custom, track)
+  if (acceptedCustom?.ok) {
+    logPlayUrl({
+      platform,
+      quality: requestedQuality,
+      engine: acceptedCustom.engine,
+      started,
+      ok: true,
+    })
+    return acceptedCustom
+  }
+
   const secondary = await getSecondaryPlayUrl(track, requestedQuality)
-  if (secondary?.ok) {
-    logPlayUrl({ platform, quality: requestedQuality, engine: secondary.engine, started, ok: true })
-    return secondary
+  const acceptedSecondary = await ensureFullTrack(secondary, track)
+  if (acceptedSecondary?.ok) {
+    logPlayUrl({
+      platform,
+      quality: requestedQuality,
+      engine: acceptedSecondary.engine,
+      started,
+      ok: true,
+    })
+    return acceptedSecondary
   }
   logPlayUrl({ platform, quality: requestedQuality, engine: 'none', started, ok: false })
-  if (secondary?.msg) {
-    return { ok: false, msg: `${primaryError}；备用源：${secondary.msg}` }
+  const customError = acceptedCustom?.msg ? '自定义源：' + acceptedCustom.msg : ''
+  if (acceptedSecondary?.msg) {
+    return {
+      ok: false,
+      msg: [primaryError, customError, '备用源：' + acceptedSecondary.msg].filter(Boolean).join('；'),
+    }
   }
-  return { ok: false, msg: primaryError || '取流失败' }
+  return { ok: false, msg: [primaryError, customError].filter(Boolean).join('；') || '取流失败' }
 }
 
 module.exports = {
   getPlayUrl,
+  getCustomPlayUrl,
   isAllowedPlaybackHost,
   isDeadKwStreamUrl,
   isEncryptedKwUrl,

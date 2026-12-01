@@ -217,7 +217,10 @@ qqmusic.register(ipcMain)
 login.register(ipcMain)
 neteaseLogin.register(ipcMain)
 neteaseSource.register(ipcMain)
-lxsource.register(ipcMain, { getSourceSettings: () => settings.get().sources })
+lxsource.register(ipcMain, {
+  getSourceSettings: () => settings.get().sources,
+  getMainWindow: () => mainWindowApi?.get() || null,
+})
 qishuiLogin.register(ipcMain)
 qishuiSource.register(ipcMain)
 // 音质菜单每档的文件大小：要拿 qq / netease / lx 的播放地址，必须在三者注册之后

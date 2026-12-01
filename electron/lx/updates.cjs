@@ -1,19 +1,10 @@
 /*
- * 引擎更新检查：只读远端元数据，不保存、不替换、不执行新脚本。- CCNET：GitHub 提交定位最新版本，经 jsDelivr 读取同一 commit 的 CCNET.js，读文件头版本并算 SHA-256。
- * - 星海：解析下载中心的「标准版」段落，拿版本和直链；有新版本才把脚本读进内存算哈希。检查结果只缓存候选；真正替换必须再走 applyUpdate 的显式确认、落盘校验、备份和自检。
+ * 引擎更新检查：只读远端元数据，不保存、不下载、不替换、不执行新脚本。
+ * - CCNET：GitHub 提交定位最新版本，经 jsDelivr 读取同一 commit 的 CCNET.js，读文件头版本并算 SHA-256。
+ * - 星海：解析下载中心的「标准版」段落，拿版本和直链；有新版本才把脚本读进内存算哈希。
+ * 检查结果只返回版本、哈希和下载地址；是否手动下载替换由用户决定，客户端不自动安装。
  */
-const fs = require('fs')
-const path = require('path')
-const {
-  getPrimaryEngine,
-  getSecondaryEngine,
-  getEngineConfig,
-  setEngineOverride,
-  clearEngineOverride,
-  getEngineOverride,
-} = require('./engines.cjs')
-const { isSha256 } = require('../lib/hash.cjs')
-const { verifyEngineSignature } = require('./engine-signing.cjs')
+const { getPrimaryEngine, getSecondaryEngine } = require('./engines.cjs')
 const { isAllowedEngineHost } = require('./host-allowlist.cjs')
 const CCNET_REPO = 'chao921125/document'
 const CCNET_PATH = 'Source/lxmusic/CCNET.js'
@@ -24,12 +15,6 @@ const XINGHAI_VERS_URL = 'https://zrcdy.dpdns.org/lx/vers.php'
 const GITHUB_HEADERS = {
   accept: 'application/vnd.github+json',
   'x-github-api-version': '2022-11-28',
-}
-const updateCandidates = new Map()
-
-function parseScriptVersion(text) {
-  const match = String(text || '').match(/@version\s+v?([0-9][0-9A-Za-z._-]*)/i)
-  return match ? match[1] : null
 }
 
 function shortError(err) {
@@ -223,17 +208,6 @@ async function checkLxUpdates({ requestAsync }) {
       }
     }),
   )
-  updateCandidates.clear()
-  for (const result of results) {
-    if (result.ok && result.updateAvailable && isSha256(result.latestSha256) && result.latestVersion) {
-      updateCandidates.set(result.id, {
-        id: result.id,
-        version: result.latestVersion,
-        sha256: result.latestSha256.toLowerCase(),
-        downloadUrl: result.downloadUrl,
-      })
-    }
-  }
   return {
     ok: true,
     checkedAt: new Date().toISOString(),
@@ -241,108 +215,9 @@ async function checkLxUpdates({ requestAsync }) {
   }
 }
 
-function restoreConfig(id, oldEntry) {
-  try {
-    // 旧覆盖项如果本身带有效签名，原样写回；旧的无签名覆盖或默认版本直接清掉，避免回滚时又调用 setEngineOverride 因为缺签名而失败。
-    if (oldEntry && oldEntry.signature) setEngineOverride(id, oldEntry)
-    else clearEngineOverride(id)
-  } catch (err) {
-    console.error('[lx-updates] 恢复引擎配置失败:', err?.message || err)
-    try {
-      clearEngineOverride(id)
-    } catch (_) {}
-  }
-}
-
-async function applyUpdate({ engineId, requestAsync, resetEngine, validate }) {
-  const id = String(engineId || '')
-  const candidate = updateCandidates.get(id)
-  if (!candidate) throw new Error('没有可用的更新候选，请先检查更新')
-  const engine = getEngineConfig(id)
-  if (!engine?.enabled) throw new Error(`${engine?.label || '音源引擎'} 未启用`)
-  if (!isSha256(candidate.sha256)) throw new Error('更新候选缺少有效 SHA-256')
-  const target = engine.path
-  const backup = `${target}.bak`
-  const temp = `${target}.update-${process.pid}-${Date.now()}`
-  const oldEntry = getEngineOverride(id)
-  let movedOld = false
-  let replaced = false
-
-  try {
-    const parsed = new URL(candidate.downloadUrl)
-    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('更新地址协议不允许')
-    if (id === 'ccnet' && parsed.hostname !== 'cdn.jsdelivr.net') throw new Error('CCNET 更新地址不在允许的 CDN')
-    if (id === 'xinghai' && !isAllowedEngineHost(parsed.hostname, engine.allowedHosts || [])) {
-      throw new Error('星海更新地址不在允许的源站列表内')
-    }
-    const { body } = await requestAsync(candidate.downloadUrl, {
-      timeout: 30000,
-      headers: { accept: 'application/javascript, text/javascript, */*', 'user-agent': 'xingxing-music-updater' },
-    })
-    if (typeof body !== 'string' || !body.trim()) throw new Error('更新下载内容为空')
-    const buf = Buffer.from(body, 'utf8')
-    const actual = sha256(buf)
-    if (actual !== candidate.sha256) throw new Error(`更新文件校验失败：期望 ${candidate.sha256}，实际 ${actual}`)
-    const scriptVersion = id === 'ccnet' ? parseCcnetMeta(body).version : parseScriptVersion(body)
-    if (scriptVersion && normalizeVersion(scriptVersion) !== normalizeVersion(candidate.version)) {
-      throw new Error(`更新文件版本不一致：期望 ${candidate.version}，实际 ${scriptVersion}`)
-    }
-
-    // 同源 SHA-256 只能防传输损坏，不能防上游/CDN/DNS 与内容一起被改。
-    // 更新必须同时提供 `.sig`（Ed25519，签名对象为 {id, version, sha256}），由内置公钥验签；缺失或错误一律拒绝，不再“哈希对上就安装”。
-    const signatureUrl = new URL(candidate.downloadUrl)
-    signatureUrl.pathname += '.sig'
-    const { body: signatureBody } = await requestAsync(signatureUrl.toString(), {
-      timeout: 15000,
-      headers: { accept: 'text/plain, application/octet-stream' },
-    })
-    const signature = String(signatureBody || '').trim()
-    if (!verifyEngineSignature({ id, version: candidate.version, sha256: candidate.sha256, signature })) {
-      throw new Error('更新缺少有效签名，已拒绝安装')
-    }
-
-    await fs.promises.mkdir(path.dirname(target), { recursive: true })
-    await fs.promises.writeFile(temp, buf, { mode: 0o600 })
-    if (fs.existsSync(target)) {
-      await fs.promises.rm(backup, { force: true })
-      await fs.promises.rename(target, backup)
-      movedOld = true
-    }
-    await fs.promises.rename(temp, target)
-    replaced = true
-    setEngineOverride(id, { version: candidate.version, sha256: candidate.sha256, signature })
-    await validate(id)
-    updateCandidates.delete(id)
-    return {
-      ok: true,
-      engineId: id,
-      version: candidate.version,
-      sha256: candidate.sha256,
-      backup: movedOld ? backup : null,
-    }
-  } catch (err) {
-    await fs.promises.rm(temp, { force: true }).catch(() => {})
-    if (replaced) await fs.promises.rm(target, { force: true }).catch(() => {})
-    if (movedOld) {
-      await fs.promises.rename(backup, target).catch((restoreErr) => {
-        console.error('[lx-updates] 恢复旧脚本失败:', restoreErr?.message || restoreErr)
-      })
-    }
-    restoreConfig(id, oldEntry)
-    try {
-      await resetEngine(id)
-    } catch (resetErr) {
-      console.error('[lx-updates] 回滚后重置引擎失败:', resetErr?.message || resetErr)
-    }
-    throw new Error(`更新失败，已回滚：${shortError(err)}`)
-  }
-}
-
 module.exports = {
   compareVersions,
   parseCcnetMeta,
-  parseScriptVersion,
   parseXinghaiVersPage,
   checkLxUpdates,
-  applyUpdate,
 }

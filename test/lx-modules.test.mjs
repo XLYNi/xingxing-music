@@ -82,10 +82,14 @@ test('lxsource IPC 注册完整；关闭的平台直接短路，不触发上游'
     'lx-lyric',
     'lx-toplist',
     'lx-check-updates',
-    'lx-apply-update',
+    'lx-custom-engines-list',
+    'lx-custom-engine-import',
+    'lx-custom-engine-set-enabled',
+    'lx-custom-engine-remove',
   ]) {
     assert.equal(typeof handlers.get(channel), 'function', `${channel} 应已注册`)
   }
+  assert.equal(handlers.has('lx-apply-update'), false, '只检查模式不应注册自动替换 IPC')
 
   const searches = await handlers.get('lx-search')(null, { keyword: '晴天', platform: 'wy' })
   assert.deepEqual(searches, { ok: true, list: [], platforms: [] })
