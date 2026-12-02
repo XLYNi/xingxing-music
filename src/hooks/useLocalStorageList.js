@@ -19,6 +19,9 @@ function writeList(key, list) {
   }
 }
 
+/**
+ * @returns {[any[], import('react').Dispatch<import('react').SetStateAction<any[]>>]}
+ */
 export default function useLocalStorageList(key, { limit = 0 } = {}) {
   const [list, setList] = useState(() => readList(key, limit))
   const keyRef = useRef(key)

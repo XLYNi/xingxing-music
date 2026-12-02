@@ -169,7 +169,7 @@ export function LyricDialog({
             value={lyricSearchKw}
             onChange={(e) => setLyricSearchKw(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.isComposing && !e.nativeEvent?.isComposing) searchLyricCandidates()
+              if (e.key === 'Enter' && !e.nativeEvent?.isComposing) searchLyricCandidates()
             }}
             placeholder="歌名 / 歌手"
             aria-label="搜索歌词"
@@ -244,7 +244,7 @@ export function PlaylistDialog({
             value={playlistName}
             onChange={(e) => setPlaylistName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.isComposing && !e.nativeEvent?.isComposing) onSubmit()
+              if (e.key === 'Enter' && !e.nativeEvent?.isComposing) onSubmit()
             }}
           />
           <div className="pl-dialog-actions">

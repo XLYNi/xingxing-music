@@ -3,18 +3,29 @@ import { memo } from 'react'
 import Icon, { glyphName } from '../ui/Icon.jsx'
 import { onImgError, thumbUrl } from '../lib/trackUtils.js'
 
+/**
+ * @typedef {Object} EntryCardBadge
+ * @property {string} text
+ * @property {string} [tone]
+ */
+
+/**
+ * @typedef {Object} EntryCardProps
+ * @property {string} [icon]
+ * @property {string} title
+ * @property {string} [sub]
+ * @property {string} [cover]
+ * @property {string} [tone]
+ * @property {() => void} [onOpen]
+ * @property {EntryCardBadge} [badge]
+ * @property {boolean} [showOpen]
+ * @property {boolean} [pending]
+ */
+
 // 入口卡片（我的收藏 / 热歌榜）：点击整卡打开列表
-export const EntryCard = memo(function EntryCard({
-  icon,
-  title,
-  sub,
-  cover,
-  tone,
-  onOpen,
-  badge,
-  showOpen = true,
-  pending = false,
-}) {
+/** @type {import('react').NamedExoticComponent<EntryCardProps>} */
+export const EntryCard = memo(function EntryCard(/** @type {EntryCardProps} */ props) {
+  const { icon, title, sub, cover, tone, onOpen, badge, showOpen = true, pending = false } = props
   // 登录态还没回来（pending）：走骨架，不先画「扫码登录后可查看」再翻成真实曲目数。
   if (pending) {
     return (
@@ -68,7 +79,17 @@ export const EntryCard = memo(function EntryCard({
   )
 })
 
-export function ContentHead({ title, sub, children, cover }) {
+/**
+ * @typedef {Object} ContentHeadProps
+ * @property {string} title
+ * @property {string} [sub]
+ * @property {import('react').ReactNode} [children]
+ * @property {string} [cover]
+ */
+
+/** @param {ContentHeadProps} props */
+export function ContentHead(props) {
+  const { title, sub, children = null, cover = null } = props
   return (
     <div className="content-head">
       {cover ? <img className="content-head-cover" src={cover} alt="" /> : null}
@@ -81,7 +102,17 @@ export function ContentHead({ title, sub, children, cover }) {
   )
 }
 
-export function Empty({ icon, text, hint, action }) {
+/**
+ * @typedef {Object} EmptyProps
+ * @property {string} icon
+ * @property {string} text
+ * @property {string} [hint]
+ * @property {import('react').ReactNode} [action]
+ */
+
+/** @param {EmptyProps} props */
+export function Empty(props) {
+  const { icon, text, hint, action = null } = props
   return (
     <div className="empty-hint">
       <div className="empty-icon">

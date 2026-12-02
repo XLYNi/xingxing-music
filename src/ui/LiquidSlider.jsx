@@ -39,7 +39,7 @@ export default function LiquidSlider({
   ariaLabel,
   ariaValueText,
   className = '',
-  onPressChange,
+  onPressChange = undefined,
   disabled = false,
 }) {
   const hostRef = useRef(null)

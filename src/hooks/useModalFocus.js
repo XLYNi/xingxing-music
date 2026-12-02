@@ -146,9 +146,10 @@ export default function useModalFocus(open, ref, { manageFocus = true } = {}) {
         active !== document.body &&
         active.closest?.('[role="dialog"], [aria-modal="true"], .modal-panel, .stage-sheet')
       )
-      if (!anotherModalOpen && prev && typeof prev.focus === 'function' && prev.isConnected) {
+      const prevEl = /** @type {any} */ (prev)
+      if (!anotherModalOpen && prev && typeof prevEl.focus === 'function' && prev.isConnected) {
         try {
-          prev.focus({ preventScroll: true })
+          prevEl.focus({ preventScroll: true })
         } catch (_) {}
       }
     }

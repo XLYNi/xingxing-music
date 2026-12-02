@@ -144,7 +144,12 @@ function scan() {
     for (const el of document.querySelectorAll(s.sel)) {
       if (!el.isConnected || seen.has(el)) continue
       seen.add(el)
-      candidates.push({ el, opts, priority: s.priority || 0, order: order++ })
+      candidates.push({
+        el: /** @type {HTMLElement} */ (el),
+        opts,
+        priority: s.priority || 0,
+        order: order++,
+      })
     }
   }
   // 优先级相同按文档顺序，避免每次扫描顺序抖动导致反复换面
@@ -153,7 +158,7 @@ function scan() {
 
   // 名额外的既有折射面立刻回收；它们会回到 CSS 静态材质，不是消失
   for (const el of document.querySelectorAll('[data-glass="svg"]')) {
-    if (!keep.has(el)) disposeGlassTree(el)
+    if (!keep.has(/** @type {HTMLElement} */ (el))) disposeGlassTree(el)
   }
 
   // 上一轮还没画完的尾巴只保留仍在预算内的
@@ -204,7 +209,8 @@ export function installGlassSurfaces() {
       // 节点被移除：立刻回收它的位移图与 ResizeObserver，否则 filter 会一直堆在 <defs> 里
       if (r.removedNodes && r.removedNodes.length) {
         for (const n of r.removedNodes) {
-          const hadGlass = n?.nodeType === 1 && (n.dataset?.glass || n.querySelector?.('[data-glass]'))
+          const node = /** @type {HTMLElement} */ (n)
+          const hadGlass = n?.nodeType === 1 && (node.dataset?.glass || node.querySelector?.('[data-glass]'))
           disposeGlassTree(n)
           // 只有真的回收了折射面才需要重扫，让名额空出来给别的面；普通文本增删不触发
           if (hadGlass) needScan = true
@@ -223,8 +229,9 @@ export function installGlassSurfaces() {
         const nowSurface = hasSurfaceClass(r.target)
         // 旧的玻璃面被摘掉 class（收菜单/关设置）：把它的位移图与 ResizeObserver 一起回收
         if (!nowSurface) {
-          if (r.target.dataset?.glass) {
-            disposeGlassTree(r.target)
+          const target = /** @type {HTMLElement} */ (r.target)
+          if (target.dataset?.glass) {
+            disposeGlassTree(target)
             needScan = true
           }
           continue

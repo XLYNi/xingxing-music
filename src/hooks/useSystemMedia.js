@@ -2,6 +2,19 @@
 import { useEffect, useRef } from 'react'
 import { ElectronAPI, artType, TRANSPARENT_PIXEL } from '../lib/trackUtils.js'
 
+/**
+ * @typedef {Object} SystemMediaOptions
+ * @property {import('react').RefObject<any>} audioRef
+ * @property {number} audioEpoch
+ * @property {boolean} isPlaying
+ * @property {Record<string, any> | null} [current]
+ * @property {() => void} togglePlay
+ * @property {() => void} nextTrack
+ * @property {() => void} prevTrack
+ * @property {(value: boolean) => void} setIsPlaying
+ */
+
+/** @param {SystemMediaOptions} props */
 export default function useSystemMedia({
   audioRef,
   audioEpoch,
@@ -14,7 +27,7 @@ export default function useSystemMedia({
 }) {
   // ---------- 系统集成：托盘/媒体键/缩略图按钮 → 渲染层控制 ----------
   // 主进程媒体命令监听只注册一次；动作函数放 ref，避免 play/next 身份变化时摘挂丢键。
-  const commandsRef = useRef({})
+  const commandsRef = useRef(/** @type {any} */ ({}))
   useEffect(() => {
     commandsRef.current = { togglePlay, nextTrack, prevTrack }
   }, [togglePlay, nextTrack, prevTrack])
@@ -90,6 +103,7 @@ export default function useSystemMedia({
   }, [isPlaying])
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+    /** @type {Array<[MediaSessionAction, MediaSessionActionHandler]>} */
     const handlers = [
       [
         'play',

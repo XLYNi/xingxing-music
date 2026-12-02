@@ -9,7 +9,35 @@ import { beginDragGhost, hideNativeDragImage } from '../ui/dragGhost.js'
 import { useTrackLike } from '../ui/LikedContext.jsx'
 import { fmtTime, onImgError, thumbUrl } from '../lib/trackUtils.js'
 
+/**
+ * @typedef {Object} TrackRowProps
+ * @property {Record<string, any>} track
+ * @property {number} index
+ * @property {boolean} [active]
+ * @property {boolean} [isPlaying]
+ * @property {(listId: string, index: number) => void} onPlay
+ * @property {string} listId
+ * @property {(...args: any[]) => void} [onRemove]
+ * @property {string} [removeLabel]
+ * @property {(...args: any[]) => void} [onContextMenu]
+ * @property {(...args: any[]) => void} [onDoubleClick]
+ * @property {boolean} [drag]
+ * @property {(...args: any[]) => void} [onDragStart]
+ * @property {(...args: any[]) => void} [onDragOver]
+ * @property {(...args: any[]) => void} [onDrop]
+ * @property {(...args: any[]) => void} [onDragEnd]
+ * @property {boolean} [selected]
+ * @property {boolean} [selectMode]
+ * @property {(...args: any[]) => void} [onToggleSelect]
+ * @property {number} [tabIndex]
+ * @property {(...args: any[]) => void} [onNavigate]
+ * @property {import('react').Ref<any>} [rowRef]
+ * @property {number} [setSize]
+ * @property {(...args: any[]) => void} [onRowFocus]
+ */
+
 const TrackRow = memo(
+  /** @param {TrackRowProps} props */
   function TrackRow({
     track,
     index,
@@ -63,7 +91,7 @@ const TrackRow = memo(
           const list = row.closest('.track-list') || row.parentElement
           if (list) {
             for (const el of list.querySelectorAll(':scope > [role="listitem"][tabindex]')) {
-              if (el !== row) el.tabIndex = -1
+              if (el !== row && el instanceof HTMLElement) el.tabIndex = -1
             }
           }
           row.tabIndex = 0
@@ -101,7 +129,8 @@ const TrackRow = memo(
             else if (e.key === 'Home') at = 0
             else at = rows.length - 1
             at = Math.max(0, Math.min(rows.length - 1, at))
-            rows[at]?.focus?.()
+            const targetRow = rows[at]
+            if (targetRow instanceof HTMLElement) targetRow.focus()
             return
           }
           if (e.key === 'Enter' || e.key === ' ') {
@@ -164,12 +193,12 @@ const TrackRow = memo(
         onDoubleClick={(e) => {
           if (selectMode) return
           // 删除按钮上的双击不得冒泡成"打开播放页"
-          if (e.target.closest?.('button')) return
+          if (e.target instanceof Element && e.target.closest('button')) return
           onDoubleClick?.(track, index, listId)
         }}
         onContextMenu={(e) => {
           // 右键落在行内按钮上时保留按钮自己的菜单语义，不打开曲目菜单
-          if (e.target.closest?.('button')) return
+          if (e.target instanceof Element && e.target.closest('button')) return
           e.preventDefault()
           onContextMenu?.(e, track, index, listId)
         }}
@@ -276,6 +305,10 @@ const TrackRow = memo(
       </div>
     )
   },
+  /**
+   * @param {any} prev
+   * @param {any} next
+   */
   (prev, next) => {
     // App 因 currentTime 每秒重渲染，renderContent 会重建 track 对象数组。
     // 按渲染实际用到的字段比较，字段不变就跳过——即使 track 是新对象也不重绘，从根本上消除"进度走动时整列表反复重建"的性能浪费与潜在 hover 抖动。

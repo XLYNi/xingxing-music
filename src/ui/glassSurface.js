@@ -38,7 +38,8 @@ const FADE_TABLE = (() => {
 })()
 
 function ensureDefs() {
-  let svg = document.getElementById(DEFS_ID)
+  /** @type {SVGSVGElement | null} */
+  let svg = /** @type {SVGSVGElement | null} */ (/** @type {unknown} */ (document.getElementById(DEFS_ID)))
   if (!svg) {
     svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     svg.id = DEFS_ID

@@ -59,9 +59,12 @@ export default function TrackContextMenu({
             onClose()
             return
           }
-          const items = [...e.currentTarget.querySelectorAll('[role="menuitem"]:not([disabled])')]
+          const items = /** @type {HTMLElement[]} */ ([
+            ...e.currentTarget.querySelectorAll('[role="menuitem"]:not([disabled])'),
+          ])
           if (!items.length) return
-          const at = items.indexOf(document.activeElement)
+          const at =
+            document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
             e.preventDefault()
             let next = at

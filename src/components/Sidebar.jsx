@@ -138,7 +138,7 @@ export default function Sidebar({
                       },
                       onDragLeave: (e) => {
                         // 指针移进按钮内部子元素也会触发 dragleave；只有真正离开卡片才清态。
-                        if (!e.currentTarget.contains(e.relatedTarget)) {
+                        if (!e.currentTarget.contains(/** @type {Node | null} */ (e.relatedTarget))) {
                           e.currentTarget.classList.remove('drop-on')
                         }
                       },
@@ -164,7 +164,7 @@ export default function Sidebar({
                           if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
                         },
                         onDragLeave: (e) => {
-                          if (!e.currentTarget.contains(e.relatedTarget)) {
+                          if (!e.currentTarget.contains(/** @type {Node | null} */ (e.relatedTarget))) {
                             e.currentTarget.classList.remove('drop-on')
                           }
                         },

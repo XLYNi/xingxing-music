@@ -12,6 +12,22 @@ const PLATFORM_ICON = { qq: qqMusicIcon, netease: neteaseMusicIcon, qishui: qish
 // 平台配置缺项时用中性兜底，避免访问 PLATFORM[platform].name 抛 TypeError。
 const PLATFORM_FALLBACK = { name: '音乐平台' }
 
+/**
+ * @typedef {Object} AccountStatus
+ * @property {boolean} [loggedIn]
+ * @property {boolean} [unknown]
+ * @property {string} [label]
+ */
+
+/**
+ * @typedef {Object} AccountCardProps
+ * @property {string} platform
+ * @property {AccountStatus} [status]
+ * @property {(platform: string) => void | Promise<void>} [onLogin]
+ * @property {(platform: string) => void | Promise<void>} [onLogout]
+ */
+
+/** @param {AccountCardProps} props */
 export default function AccountCard({ platform, status = {}, onLogin, onLogout }) {
   const confirm = useConfirm()
   // 退出是异步动作，按钮在请求期间要禁用并显示进行中，避免连点重复退出。

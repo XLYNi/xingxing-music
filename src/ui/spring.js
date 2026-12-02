@@ -55,8 +55,8 @@ export const dampingFor = (stiffness, zeta) => 2 * zeta * Math.sqrt(stiffness)
  * @param {number} [o.value] 起始值
  * @param {number} [o.stiffness] 刚度，越大越快
  * @param {number} [o.damping] 阻尼，越大越不晃
- * @param {(v:number)=>void} o.onFrame 每帧回调（写样式用）
- * @param {=>void} [o.onSettle] 停稳后回调
+ * @param {(v:number)=>void} [o.onFrame] 每帧回调（写样式用）
+ * @param {() => void} [o.onSettle] 停稳后回调
  */
 export function createSpring({ value = 0, stiffness = 300, damping = 20, onFrame, onSettle }) {
   let x = value

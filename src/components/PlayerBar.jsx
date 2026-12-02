@@ -12,6 +12,18 @@ import { LYRIC_OFFSET_LIMIT, stepLyricOffset } from '../lib/lyricsOffset.js'
 // 没有音源时复用一个空数组：每次渲染新建 [] 会让下面查体积的 effect 依赖每帧都变。
 const NO_QUALITY_ITEMS = []
 
+/**
+ * @typedef {Object} PlayerBarProps
+ * @property {Record<string, any>} [track]
+ * @property {Record<string, any>} [transport]
+ * @property {Record<string, any>} [playbackMode]
+ * @property {Record<string, any>} [volumeControl]
+ * @property {Record<string, any>} [lyrics]
+ * @property {Record<string, any>} [settings]
+ * @property {import('react').Ref<any>} [barRef]
+ */
+
+/** @param {PlayerBarProps} props */
 export default function PlayerBar({
   track = {},
   transport = {},

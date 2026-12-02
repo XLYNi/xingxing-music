@@ -186,7 +186,7 @@ export default function useEqualizer({
     }
     const src = audio.currentSrc || audio.src
     const online = /^https?:/i.test(src)
-    const AC = window.AudioContext || window.webkitAudioContext
+    const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext
     if (!AC) {
       setToast({ text: '当前环境不支持均衡器' })
       return

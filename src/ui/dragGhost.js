@@ -22,6 +22,7 @@ const SOURCE_LABEL = { netease: '网易云', qishui: '汽水', qq: 'QQ' }
 
 let el = null
 let alive = false
+let installed = false
 let tgtX = 0
 let tgtY = 0
 let curX = 0
@@ -181,8 +182,8 @@ export function hideNativeDragImage(dataTransfer) {
 }
 
 export function installDragGhost() {
-  if (typeof document === 'undefined' || installDragGhost.done) return
-  installDragGhost.done = true
+  if (typeof document === 'undefined' || installed) return
+  installed = true
   const onDrag = (e) => {
     if (alive) moveDragGhost(e.clientX, e.clientY)
   }
@@ -202,7 +203,7 @@ export function installDragGhost() {
     document.removeEventListener('dragend', onEnd, true)
     document.removeEventListener('drop', onEnd, true)
     window.removeEventListener('blur', onBlur)
-    installDragGhost.done = false
+    installed = false
     endDragGhost(true)
   }
 }

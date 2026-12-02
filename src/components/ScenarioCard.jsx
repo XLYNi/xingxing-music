@@ -7,21 +7,54 @@ import Icon from '../ui/Icon.jsx'
 import { onImgError, thumbUrl, baseKey } from '../lib/trackUtils.js'
 import { RECOMMEND_SCENES } from '../lib/scenes.js'
 
-const ScenarioCard = memo(function ScenarioCard({
-  tracks,
-  onPlay,
-  onNext,
-  onPrev,
-  onResume,
-  current,
-  isPlaying,
-  listId,
-  label = '猜你想听',
-  scenes = RECOMMEND_SCENES,
-  idleText = '待播放 · 点▶开始猜你喜欢',
-  loading = false,
-  onDislike,
-}) {
+/**
+ * @typedef {Object} ScenarioTrack
+ * @property {string} key
+ * @property {string} title
+ * @property {string} artist
+ * @property {string} [image]
+ */
+
+/**
+ * @typedef {Object} ScenarioScene
+ * @property {string} title
+ * @property {string} desc
+ */
+
+/**
+ * @typedef {Object} ScenarioCardProps
+ * @property {ScenarioTrack[] | null} [tracks]
+ * @property {(listId: string, index: number) => void} onPlay
+ * @property {() => void} [onNext]
+ * @property {() => void} [onPrev]
+ * @property {() => void} [onResume]
+ * @property {ScenarioTrack | null} [current]
+ * @property {boolean} [isPlaying]
+ * @property {string} listId
+ * @property {string} [label]
+ * @property {ScenarioScene[]} [scenes]
+ * @property {string} [idleText]
+ * @property {boolean} [loading]
+ * @property {(track: ScenarioTrack) => void} [onDislike]
+ */
+
+/** @type {import('react').NamedExoticComponent<ScenarioCardProps>} */
+const ScenarioCard = memo(function ScenarioCard(/** @type {ScenarioCardProps} */ props) {
+  const {
+    tracks,
+    onPlay,
+    onNext,
+    onPrev,
+    onResume,
+    current,
+    isPlaying,
+    listId,
+    label = '猜你想听',
+    scenes = RECOMMEND_SCENES,
+    idleText = '待播放 · 点▶开始猜你喜欢',
+    loading = false,
+    onDislike,
+  } = props
   // 推荐池可能从接口带回空洞/undefined，先过滤再算长度和索引，避免 track.title 崩。
   const list = Array.isArray(tracks) ? tracks.filter(Boolean) : []
   const n = list.length

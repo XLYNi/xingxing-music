@@ -16,9 +16,9 @@ import { SQUIRCLE_K } from './shapeSDF'
  * 1.5px 环，角度跟随指针，避免被面板滚动或位移裁掉。
  */
 export default function Glass({
-  radius,
-  band,
-  strength,
+  radius = undefined,
+  band = undefined,
+  strength = undefined,
   diffuse = 0,
   squircle = SQUIRCLE_K,
   rim = false,
@@ -55,7 +55,7 @@ export default function Glass({
       el.style.width = `${r.width}px`
       el.style.height = `${r.height}px`
       el.style.borderRadius = shape.borderRadius
-      el.style.setProperty('corner-shape', shape.cornerShape)
+      el.style.setProperty('corner-shape', shape.getPropertyValue('corner-shape'))
     }
 
     const scheduleGeometry = () => {

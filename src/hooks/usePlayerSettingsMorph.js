@@ -29,7 +29,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
   const psRimBaseRef = useRef(null)
   const psDropRef = useRef(null)
   const psRafRef = useRef(0)
-  const psGeoRef = useRef({ PW: 0, PH: 0, ext: 0, W: 0, m: null })
+  const psGeoRef = useRef(/** @type {any} */ ({ PW: 0, PH: 0, ext: 0, W: 0, m: null }))
   const psPadRef = useRef(0)
   const psSideRef = useRef(null)
   /*

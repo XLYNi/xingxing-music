@@ -47,7 +47,7 @@ export default function usePlaybackRestore({
    * 音量/静音/模式/倍速/歌词偏移只作为"快照内容"存在，不参与 persistPlayback 的依赖：它们如果进依赖，回调每次改音量都换身份 → 下面"队列/索引变化即强写"的 effect
    * 也会跟着每次重建并强写一遍，拖音量滑杆就变成每帧整份落盘。
    */
-  const liveRef = useRef({})
+  const liveRef = useRef(/** @type {any} */ ({}))
   liveRef.current = { volume, muted, playMode, playbackRate }
 
   // ---------- 落盘 ----------

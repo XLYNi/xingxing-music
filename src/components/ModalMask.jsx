@@ -6,7 +6,12 @@ import { useRef } from 'react'
  * 仍可能是遮罩。必须 pointerdown 与 pointerup 都发生在遮罩本身才关闭。
  */
 
-export default function ModalMask({ onClose, className = 'modal-mask', onContextMenu, children }) {
+export default function ModalMask({
+  onClose,
+  className = 'modal-mask',
+  onContextMenu = undefined,
+  children = null,
+}) {
   const downOnMaskRef = useRef(false)
   const upOnMaskRef = useRef(false)
   return (

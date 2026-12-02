@@ -12,6 +12,28 @@ import LiquidSlider from '../ui/LiquidSlider.jsx'
 const EQ_BANDS = ['low', 'mid', 'high']
 const EQ_LABELS = { low: '低音', mid: '中音', high: '高音' }
 
+/**
+ * @typedef {Object} PlayerSettingsPopoverProps
+ * @property {boolean} open
+ * @property {() => void} close
+ * @property {number} playbackRate
+ * @property {(value: number) => void} changePlaybackRate
+ * @property {number} sleepMinutes
+ * @property {(value: number) => void} setSleepMinutes
+ * @property {import('react').Ref<any>} [sleepEndRef]
+ * @property {boolean} eqOn
+ * @property {() => void} toggleEq
+ * @property {Record<string, number>} eqBands
+ * @property {(band: string, value: number) => void} setEqGain
+ * @property {import('react').Ref<any>} [psBlobRef]
+ * @property {import('react').Ref<any>} [psBlobBodyRef]
+ * @property {import('react').Ref<any>} [psRimBaseRef]
+ * @property {import('react').Ref<any>} [psRimRef]
+ * @property {import('react').Ref<any>} [psDropRef]
+ * @property {import('react').Ref<any>} [psPopRef]
+ */
+
+/** @param {PlayerSettingsPopoverProps} props */
 export default function PlayerSettingsPopover({
   open,
   close,

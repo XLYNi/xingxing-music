@@ -16,6 +16,10 @@ export const AUDIO_READY_TIMEOUT_MS = 10000
  * - autoplay=false：等 loadedmetadata；preload="metadata" 的元素本来就会主动
  *   取元数据，不需要为了拿时长而 play。
  */
+/**
+ * @param {HTMLAudioElement | null} audio
+ * @param {{ autoplay?: boolean, timeoutMs?: number, isStale?: () => boolean }} [options]
+ */
 export function waitForAudioReady(
   audio,
   { autoplay = true, timeoutMs = AUDIO_READY_TIMEOUT_MS, isStale = () => false } = {},
@@ -79,6 +83,11 @@ export function waitForAudioReady(
 /*
  * 汽水试听段：只有拿到整首音频时才按 clipStartMs 跳到副歌起点。
  * 返回的函数用于在重试/失败时摘掉监听；metadata 已同步可读时会立即执行并返回 null。
+ */
+/**
+ * @param {HTMLAudioElement | null} audio
+ * @param {any} cached
+ * @param {{ isStale?: () => boolean }} [options]
  */
 export function armClipSeek(audio, cached, { isStale = () => false } = {}) {
   if (!audio || !cached?.clipStartMs) return null
