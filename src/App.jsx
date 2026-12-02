@@ -1,47 +1,13 @@
 /**
  * 应用根组件
  *
- * 组装全局状态、播放内核、资料库与界面上下文，并按导航渲染页面。
+ * 组装全局状态、播放内核、资料库与界面上下文，由 AppShell 渲染页面外壳。
  * 页面通过按领域拆分的 Context 读取数据；播放、歌词、搜索等重逻辑分别放在 hooks 中。
  */
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, memo } from 'react'
-import AppFrame from './ui/AppFrame.jsx'
-import PlaybackArea from './ui/PlaybackArea.jsx'
-import AppOverlays from './ui/AppOverlays.jsx'
-import AppSidebar from './ui/AppSidebar.jsx'
-import AppContent from './ui/AppContent.jsx'
-import { LikedContext } from './ui/LikedContext.jsx'
-import {
-  PlayerStateContext,
-  PlayerActionsContext,
-  LyricsContext,
-  LibraryContext,
-  DownloadContext,
-  HistoryContext,
-  SearchContext,
-  ExploreContext,
-  NavigationContext,
-  SettingsContext,
-  AppearanceContext,
-  AccountContext,
-  AppActionsContext,
-} from './ui/AppContexts.jsx'
-import {
-  ElectronAPI,
-  createShuffleBag,
-  PLATFORM,
-  SOURCE_NAME,
-  SOURCE_FILTER_ORDER,
-  baseKey,
-  onImgError,
-} from './lib/trackUtils.js'
-import { SHUFFLE_LIST_IDS } from './lib/scenes.js'
-import { toOnlineTrack } from './lib/trackParse.js'
-import { normalizeAudioQuality } from './lib/audioQuality.ts'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import AppShell from './ui/AppShell.jsx'
+import { createShuffleBag, baseKey } from './lib/trackUtils.js'
 import { publishTime } from './lib/timeStore.ts'
-import { clampLyricOffset, stepLyricOffset } from './lib/lyricsOffset.js'
-import { resetShuffleBag } from './lib/shuffleBag.js'
-import { queuePlayNext } from './lib/queueOps.js'
 import {
   usePlaybackSnapshot,
   playlistRef,
@@ -49,50 +15,38 @@ import {
   setPlaybackPlaylist as setPlaylist,
   setPlaybackIndex as setCurrentIndex,
 } from './lib/playbackStore.js'
-import { useConfirm } from './ui/ConfirmDialog.jsx'
-import { LoginDialog } from './components/Dialogs.jsx'
 import usePlayerSettingsMorph from './hooks/usePlayerSettingsMorph.js'
-import usePlaybackRestore from './hooks/usePlaybackRestore.js'
-import usePlaybackKernel from './hooks/usePlaybackKernel.js'
-import useAutoCrossfade from './hooks/useAutoCrossfade.js'
-import useEqualizer from './hooks/useEqualizer.js'
-import useSearch from './hooks/useSearch.js'
-import useAudioEvents from './hooks/useAudioEvents.js'
-import useSystemMedia from './hooks/useSystemMedia.js'
+import usePlaybackSession from './hooks/usePlaybackSession.js'
+import useAudioQualitySwitch from './hooks/useAudioQualitySwitch.js'
+import useTrackContextMenu from './hooks/useTrackContextMenu.js'
+import useSearchDomain from './hooks/useSearchDomain.js'
 import useLyrics from './hooks/useLyrics.js'
+import useLyricsPreferences from './hooks/useLyricsPreferences.js'
 import useStageMorph from './hooks/useStageMorph.js'
 import useWallpaper from './hooks/useWallpaper.js'
 import useLoginSession from './hooks/useLoginSession.js'
 import useLocalLibraryActions from './hooks/useLocalLibraryActions.js'
-import useDiscoverFeeds from './hooks/useDiscoverFeeds.js'
+import useDiscoverDomain from './hooks/useDiscoverDomain.js'
 import useAppChrome from './hooks/useAppChrome.js'
 import usePlayerStateContextValue from './hooks/usePlayerStateContextValue.js'
 import usePlayerActionsContextValue from './hooks/usePlayerActionsContextValue.js'
 import useLibraryContextValue from './hooks/useLibraryContextValue.js'
-import useDownloadContextValue from './hooks/useDownloadContextValue.js'
-import useHistoryContextValue from './hooks/useHistoryContextValue.js'
-import useSearchContextValue from './hooks/useSearchContextValue.js'
-import useExploreContextValue from './hooks/useExploreContextValue.js'
 import useNavigationContextValue from './hooks/useNavigationContextValue.js'
 import useSettingsContextValue from './hooks/useSettingsContextValue.js'
 import useAppearanceContextValue from './hooks/useAppearanceContextValue.js'
 import useAccountContextValue from './hooks/useAccountContextValue.js'
 import useAppActionsValue from './hooks/useAppActionsValue.js'
-import { loadDiscoverCache, saveDiscoverCache } from './lib/discoverCache.js'
 import useEndlessFeed from './hooks/useEndlessFeed.js'
-import useLxExplore from './hooks/useLxExplore.js'
 import useAppShortcuts from './hooks/useAppShortcuts.js'
+import useAppNotifications from './hooks/useAppNotifications.js'
 import useOverlayExclusivity from './hooks/useOverlayExclusivity.js'
 import useModalFocus from './hooks/useModalFocus.js'
-import useLocalLibrary from './hooks/useLocalLibrary.js'
-import useDownloads from './hooks/useDownloads.js'
-import useLocalStorageList from './hooks/useLocalStorageList.js'
-import usePlaylists from './hooks/usePlaylists.js'
+import useWindowMaximized from './hooks/useWindowMaximized.js'
+import useLibraryDomain from './hooks/useLibraryDomain.js'
+import useDownloadsDomain from './hooks/useDownloadsDomain.js'
+import usePlaybackHistory from './hooks/usePlaybackHistory.js'
+import usePlaybackUiState from './hooks/usePlaybackUiState.js'
 import useAppSettings from './hooks/useAppSettings.js'
-import StagePage from './pages/StagePage.jsx'
-
-// 全屏播放页不参与导航路由，只由舞台层按 view 挂载；memo 避免播放进度重渲染整页。
-const StagePageMemo = memo(StagePage)
 
 // 播放条采用 CSS 表面 + SVG 位移图实现真实折射，而非 WebGL 自绘玻璃。
 export default function App() {
@@ -115,76 +69,64 @@ export default function App() {
   const searchInputRef = useRef(null)
   const focusSearch = useCallback(() => searchInputRef.current?.focus(), [])
   const importBusyRef = useRef(false) // 导入选择器只允许一个在途，防止连点重复批次
-  const teardownEqRef = useRef(null) // 下方 teardownEq 的转发引用，规避 useCallback 依赖 TDZ
+  const teardownEqRef = useRef(null) // 播放会话内 teardownEq 的转发引用，规避 useCallback 依赖 TDZ
   // 当前播放来源列表：从哪个列表点歌，上一首/下一首就在那个列表里切
   const playContextRef = useRef({ list: [], id: '' })
   // 各页面渲染时登记自己的曲目列表，供点击回调按 ctxId 取用
   const contextListsRef = useRef({})
 
   // 播放历史（最近 100 首，localStorage 持久化，重启后仍保留）
-  const [history, setHistory] = useLocalStorageList('xx-history', { limit: 100 })
-  const [isPlaying, setIsPlaying] = useState(false)
-  const [isBuffering, setIsBuffering] = useState(false) // 取流/缓冲中提示，避免"点了没反应"
-  const [toast, setToast] = useState(null) // { text, action?:{label,onClick} }
-  // info/成功提示走 toast，红色 playErr 只留给真错误
-  // 提前到下载 hook 之前声明，useDownloads 才能在下载失败时写进来。
-  const [playErr, setPlayErr] = useState('')
+  const { toast, setToast, playErr, setPlayErr } = useAppNotifications()
+  const { history, setHistory, historyContextValue } = usePlaybackHistory({ setToast })
   /*
    * currentTime 由 lib/timeStore.js 的模块级值承载，避免 App 以 4 Hz 频率重渲染。
    * 写入入口是 publishTime；读取方是进度条（ProgressBar，useSyncExternalStore）
    * 和歌词（useLyrics 内部订阅）。
    */
-  const [duration, setDuration] = useState(0)
-  const [volume, setVolume] = useState(0.8)
-  const volumeRef = useRef(volume)
-  // 音量在入口处一次夹紧，避免额外的纠正 effect。
-  // 滑杆拖动阶段只写 ref/audio，松手才提交 state。
-  const changeVolume = useCallback(
-    (value) => {
-      const n = Number(value)
-      const v = Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.8
-      volumeRef.current = v
-      setVolume(v)
-      if (audioRef.current) audioRef.current.volume = v
-    },
-    [audioRef],
-  )
-  const [muted, setMuted] = useState(false)
-  /* 键盘改音量时给读屏播一句"音量 65%"（滑杆本身有 aria-valuetext，但↑↓是全局快捷键，焦点不在滑杆上，读屏拿不到任何反馈） */
-  const [volHint, setVolHint] = useState('')
-  // 播放模式四态（唯一真相源）：order 顺序播完即停 | loop 列表循环 | single 单曲循环 | shuffle 随机。
-  // 旧的 shuffle/repeat 两个布尔同时开时语义含糊，这里统一为单选；下方派生常量保留旧引用兼容。
-  const [playMode, setPlayMode] = useState('order')
-  const shuffle = playMode === 'shuffle'
-  const repeat = playMode === 'single'
-  const [playbackRate, setPlaybackRate] = useState(1) // 倍速
-  // 倍速在滑杆入口夹到 0.5–2.0；续播值已在 usePlaybackRestore 中夹紧，
-  // 两条入口都不产生额外的 setState 提交。
-  const changePlaybackRate = useCallback((value) => {
-    const v = Number(value)
-    setPlaybackRate(Number.isFinite(v) ? Math.min(2, Math.max(0.5, v)) : 1)
-  }, [])
-  const [sleepMinutes, setSleepMinutes] = useState(0) // 睡眠定时：0=关闭，>0=分钟
+  const {
+    isPlaying,
+    setIsPlaying,
+    isBuffering,
+    setIsBuffering,
+    duration,
+    setDuration,
+    volume,
+    volumeRef,
+    changeVolume,
+    previewVolume,
+    muted,
+    setMuted,
+    volHint,
+    setVolHint,
+    playMode,
+    setPlayMode,
+    playbackRate,
+    setPlaybackRate,
+    changePlaybackRate,
+    sleepMinutes,
+    setSleepMinutes,
+    sleepEndRef,
+    eqOn,
+    setEqOn,
+    eqBands,
+    setEqBands,
+    audioGraphRef,
+    audioEpoch,
+    setAudioEpoch,
+    queueSelectMode,
+    setQueueSelectMode,
+    queueSelected,
+    setQueueSelected,
+  } = usePlaybackUiState({ audioRef, playlist })
   /* 快捷键 / 换歌词条件渲染弹层的焦点容器（见 hooks/useModalFocus.js）；登录层的焦点在 useLoginSession 内。 */
   const shortcutsRef = useRef(null)
   const lyricDialogRef = useRef(null)
   // 洗牌袋按 App 实例创建，不共享模块级单例。
   const shuffleBagRef = useRef(createShuffleBag())
-  /* 歌单命名与加入歌单两个条件渲染弹层，各自绑定焦点陷阱 ref。 */
-  const playlistDialogRef = useRef(null)
-  const addPlaylistRef = useRef(null)
   const liveWallDialogRef = useRef(null)
   /* 焦点 hook 的调用要在相关 state / ref 都声明之后，统一放在 App 后半段（见 showLyricDialog 之后） */
   const [showShortcuts, setShowShortcuts] = useState(false) // 快捷键说明弹层
-  const [isMaximized, setIsMaximized] = useState(false)
-  useEffect(() => {
-    const api = ElectronAPI()
-    api
-      ?.isMaximized?.()
-      .then((v) => setIsMaximized(!!v))
-      .catch(() => {})
-    return api?.onWindowMaximized?.((v) => setIsMaximized(!!v))
-  }, [])
+  const isMaximized = useWindowMaximized()
 
   // 主题、音质、播放/下载/系统/音源偏好与关窗行为统一由设置 hook 持有。
   const {
@@ -244,30 +186,6 @@ export default function App() {
     applyWeProject,
   } = useWallpaper({ theme, setToast })
 
-  const [ctxMenu, setCtxMenu] = useState(null) // 右键菜单 { x, y, track, index, listId }（上移供键盘 effect 依赖）
-  const ctxMenuRef = useRef(null)
-  useEffect(() => {
-    if (!ctxMenu) return
-    const first = ctxMenuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')
-    first?.focus?.()
-  }, [ctxMenu])
-  // 菜单渲染后测量真实宽高并夹回视口，不使用固定尺寸估算。
-  useLayoutEffect(() => {
-    if (!ctxMenu) return
-    const el = ctxMenuRef.current
-    if (!el) return
-    const w = el.offsetWidth
-    const h = el.offsetHeight
-    const maxLeft = Math.max(8, window.innerWidth - w - 8)
-    const maxTop = Math.max(8, window.innerHeight - h - 8)
-    el.style.left = `${Math.max(8, Math.min(ctxMenu.x, maxLeft))}px`
-    el.style.top = `${Math.max(8, Math.min(ctxMenu.y, maxTop))}px`
-  }, [ctxMenu])
-  const [eqOn, setEqOn] = useState(false) // 均衡器开关
-  const [eqBands, setEqBands] = useState({ low: 0, mid: 0, high: 0 }) // 均衡器三段增益（dB）
-  const sleepEndRef = useRef(0) // 定时结束时间戳
-  const audioGraphRef = useRef(null) // 均衡器 Web Audio 图
-  const [audioEpoch, setAudioEpoch] = useState(0) // EQ 拆线后重建 audio 元素，解除 Web Audio 永久接管
   // 输出设备：Chromium 的 setSinkId 在切换音频元素（EQ 重建）后要重新应用。
   useEffect(() => {
     const audio = audioRef.current
@@ -280,70 +198,56 @@ export default function App() {
       setToast({ text: '当前系统不支持切换输出设备' })
     }
   }, [audioEpoch, playbackPrefs.outputDevice, setToast])
-  const searchTokenRef = useRef(0) // 搜索令牌，让过期结果无法覆盖最新结果
 
-  // 本地曲库独立持久化；读盘/迁移/损坏保护统一在 hook 内。
-  const { localLibrary, localLibraryRef, localLibraryLoadedRef, persistLocalLibrary } = useLocalLibrary({
-    setToast,
-  })
-
-  // 自建歌单的读盘/慢 IPC 合并/损坏保护/CRUD 统一在 hook 内，App 只消费状态与动作。
+  // 本地曲库、自建歌单、歌单弹层与「我的喜欢」派生统一由 useLibraryDomain 持有。
   const {
+    localLibrary,
+    localLibraryRef,
+    localLibraryLoadedRef,
+    persistLocalLibrary,
     myPlaylists,
-    createPlaylist,
-    renamePlaylist,
     deletePlaylist,
     addTracksToPlaylist,
     removeTrackFromPlaylist,
     removeTracksFromPlaylist,
     moveTrackInPlaylist,
-    toggleTrackInPlaylist,
     setPlaylistCover,
     importPlaylist,
-  } = usePlaylists({ setToast })
-  const [playlistDialog, setPlaylistDialog] = useState(null) // { mode:'create'|'rename', id?, name }
-  const [playlistName, setPlaylistName] = useState('')
-  const [addToPlaylistFor, setAddToPlaylistFor] = useState(null) // 右键「加入歌单」时存 track(s)
+    likedKeys,
+    toggleTrackLike,
+    likedContextValue,
+    playlistDialog,
+    setPlaylistDialog,
+    playlistName,
+    setPlaylistName,
+    addToPlaylistFor,
+    setAddToPlaylistFor,
+    playlistDialogRef,
+    addPlaylistRef,
+    submitPlaylistDialog,
+    openCreatePlaylist,
+  } = useLibraryDomain({ setToast })
   // 拖拽索引用 ref 承载，让 TrackRow 的拖拽回调引用稳定（memo 比较器才能生效）
   const dragIndexRef = useRef(null) // 拖拽起点索引
   const dragListIdRef = useRef(null) // 拖拽所属歌单 id（自建歌单拖拽用）
   const dragTrackRef = useRef(null) // 被拖起的曲目本体，供跨列表落点读取
-  const [queueSelectMode, setQueueSelectMode] = useState(false) // 队列批量管理模式
-  const [queueSelected, setQueueSelected] = useState(new Set()) // 选中的队列实例下标
-  // 队列选择按“实例下标”存储：队列增删后只裁掉越界下标，不静默退出批量管理；
-  // 否则用户刚选好就被一次插入打断。删除导致的前移由播放内核按被删下标重映射。
-  useEffect(() => {
-    setQueueSelected((prev) => {
-      if (!prev.size) return prev
-      const next = new Set([...prev].filter((i) => Number.isInteger(i) && i >= 0 && i < playlist.length))
-      return next.size === prev.size ? prev : next
-    })
-  }, [playlist])
-  // 下载完成入队必须走播放内核；内核在 useDownloads 之后创建，用 ref 把
-  // enqueueTracks 注入，避免这里直接改 store 绕过随机袋/上下文维护。
-  const downloadQueueAppendRef = useRef(null)
-  // 下载领域状态与任务机由 hooks/useDownloads.js 管理。
+  // 下载领域状态、任务机、入队 ref 与 DownloadContext 值统一由 useDownloadsDomain 持有。
   const {
-    downloads,
-    downloadsLoading,
     refreshDownloads,
     downloading,
     downloadProgress,
-    downloadTasks,
     downloadTrack,
-    downloadTracks,
-    cancelDownload,
     downloadsTracks,
     downloadErr,
     retryDownload,
-  } = useDownloads({
+    downloadContextValue,
+  } = useDownloadsDomain({
     audioQuality,
     localLibraryRef,
     localLibraryLoadedRef,
     persistLocalLibrary,
     shuffleBagRef,
     setToast,
-    appendToQueueRef: downloadQueueAppendRef,
   })
 
   const [nav, setNav] = useState('library') // library | queue | qq | netease | lx | account
@@ -381,162 +285,20 @@ export default function App() {
     psRimBaseRef,
     psDropRef,
   } = usePlayerSettingsMorph(playerBarRef)
-  const [source, setSource] = useState('qq') // 搜索使用的音源：qq | lx
-  const [lxPlatform, setLxPlatform] = useState('')
-  const [allFilter, setAllFilter] = useState('') // 全源搜索结果的来源筛选
-  const [keyword, setKeyword] = useState('')
-  const [searchResults, setSearchResults] = useState([])
-  const [searching, setSearching] = useState(false)
-  const [searchErr, setSearchErr] = useState('')
-  const [searchNotice, setSearchNotice] = useState('') // 部分音源无结果时的温和提示（非错误）
-  const [searchSort, setSearchSort] = useState('default') // default | durationAsc | durationDesc
-  const [searchHistory, setSearchHistory] = useLocalStorageList('xx-search-history')
-  // info/成功提示走独立通道，红色 playErr 只留给真错误；下载成功带路径与打开入口。
-  // toast 状态已提到顶部（useAudioEvents 等 hook 需要 setToast，不能晚于调用声明）。
-  // QQ 音乐发现页：我的收藏 / 猜你想听 / 热歌榜
-  const [discover, setDiscover] = useState(() => ({
-    favorite: null,
-    recommend: null,
-    radio: null,
-    hot: null,
-    neteaseFavorite: null,
-    neteaseHeartbeat: null,
-    neteaseRoaming: null,
-    neteaseRadar: null,
-    qishuiLiked: null,
-    qishuiRecent: null,
-    qishuiFeed: null,
-    qishuiScene: null,
-    // 首屏先用上次的快照把卡片画出来（只含内容流，不含私人歌单），真实请求回来后由 useDiscoverFeeds 覆盖；没有缓存时保持 null → 骨架。
-    ...loadDiscoverCache(),
-  }))
+  // 搜索状态、请求、分页、派生结果与 SearchContext 值统一由 useSearchDomain 持有。
   // 入口卡片下钻打开的列表：null 或 { kind, title, sub, total }
   const [detailList, setDetailList] = useState(null)
-  // 落雪聚合页：榜单、主题歌单、热度推荐与按需加载（hooks/useLxExplore.js）
-  const {
-    lxHot,
-    lxToplists,
-    setLxToplists,
-    lxThemes,
-    lxHotLoading,
-    lxThemesLoading,
-    loadLxThemes,
-    loadLxHot,
-  } = useLxExplore()
 
-  const [lyricOffset, setLyricOffset] = useState(0) // 歌词时间轴偏移（秒），修正 LRC 常见 0.2–1s 偏差
-  const lyricOffsetReadyRef = useRef(false)
-  // 歌词偏移是“歌词偏好”，持久化在 settings.lyrics.offset，不再塞进播放快照；
-  // 重置设置能真正回到 0，三个入口共用同一份 ±30s 值。
-  useEffect(() => {
-    let alive = true
-    const api = ElectronAPI()
-    if (!api?.getUISettings) {
-      lyricOffsetReadyRef.current = true
-      return undefined
-    }
-    Promise.resolve(api.getUISettings())
-      .then((s) => {
-        if (!alive) return
-        if (Number.isFinite(s?.lyrics?.offset)) setLyricOffset(clampLyricOffset(s.lyrics.offset))
-        lyricOffsetReadyRef.current = true
-      })
-      .catch(() => {
-        if (alive) lyricOffsetReadyRef.current = true
-      })
-    return () => {
-      alive = false
-    }
-  }, [])
-  useEffect(() => {
-    if (!lyricOffsetReadyRef.current) return undefined
-    const timer = setTimeout(() => {
-      Promise.resolve(ElectronAPI()?.setUISettings?.({ lyrics: { offset: lyricOffset } })).catch(() => {})
-    }, 250)
-    return () => clearTimeout(timer)
-  }, [lyricOffset])
-  const [desktopLyrics, setDesktopLyrics] = useState(false) // 桌面歌词浮窗开关
-  /*
-   * 桌面歌词偏好：浮窗与设置页读写主进程里的同一份，任一侧改动都会广播过来。fontLevel -2..4；scale 0.7–2（整体缩放：字号/行距/留白/控制条等比）；layout
-   * double|center|single；palette dusk|sakura|moon；opacity 0.35–1。
-   */
-  const [lyricsPrefs, setLyricsPrefs] = useState({
-    fontLevel: 0,
-    scale: 1,
-    layout: 'double',
-    palette: 'dusk',
-    locked: false,
-    pin: true,
-    opacity: 1,
-  })
-  const lyricsPrefsRef = useRef(lyricsPrefs)
-  useEffect(() => {
-    const api = ElectronAPI()
-    let alive = true
-    api
-      ?.desktopLyricsGetSettings?.()
-      .then((r) => {
-        if (!alive || !r || r.ok === false || !r.lyrics) return
-        lyricsPrefsRef.current = { ...lyricsPrefsRef.current, ...r.lyrics }
-        setLyricsPrefs(lyricsPrefsRef.current)
-      })
-      .catch(() => {})
-    const off = api?.onDesktopLyricsSettings?.((p) => {
-      if (!p || typeof p !== 'object') return
-      lyricsPrefsRef.current = { ...lyricsPrefsRef.current, ...p }
-      setLyricsPrefs(lyricsPrefsRef.current)
-    })
-    return () => {
-      alive = false
-      off?.()
-    }
-  }, [])
-  const changeLyricsPrefs = useCallback(
-    (patch) => {
-      if (!patch || typeof patch !== 'object') return Promise.resolve({ ok: true })
-      const prev = lyricsPrefsRef.current
-      const next = { ...prev, ...patch }
-      lyricsPrefsRef.current = next
-      setLyricsPrefs(next)
-      return Promise.resolve(ElectronAPI()?.desktopLyricsSetSettings?.(patch))
-        .then((r) => {
-          if (r && r.ok === false) {
-            lyricsPrefsRef.current = prev
-            setLyricsPrefs(prev)
-            setToast({ text: r.msg || '桌面歌词设置保存失败' })
-            return r
-          }
-          if (r?.lyrics) {
-            lyricsPrefsRef.current = { ...lyricsPrefsRef.current, ...r.lyrics }
-            setLyricsPrefs(lyricsPrefsRef.current)
-          }
-          return r
-        })
-        .catch(() => {
-          lyricsPrefsRef.current = prev
-          setLyricsPrefs(prev)
-          setToast({ text: '桌面歌词设置保存失败' })
-          return { ok: false }
-        })
-    },
-    [setToast],
-  )
-  // 设置页的「显示桌面歌词」开关：和播放条上的「词」按钮走同一对 IPC，只按主进程回执改状态。
-  const toggleDesktopLyrics = useCallback(async (show) => {
-    const api = ElectronAPI()
-    if (!api?.desktopLyricsOpen || !api?.desktopLyricsClose) return
-    try {
-      if (show) {
-        const ok = await api.desktopLyricsOpen()
-        if (ok === true) setDesktopLyrics(true)
-      } else {
-        const ok = await api.desktopLyricsClose()
-        if (ok === true) setDesktopLyrics(false)
-      }
-    } catch (_) {
-      /* 主进程窗口已销毁时保持原状态，由 onHidden 事件兜底 */
-    }
-  }, [])
+  // 歌词偏移、桌面歌词开关与浮窗偏好统一由 useLyricsPreferences 持有。
+  const {
+    lyricOffset,
+    setLyricOffset,
+    desktopLyrics,
+    setDesktopLyrics,
+    lyricsPrefs,
+    changeLyricsPrefs,
+    toggleDesktopLyrics,
+  } = useLyricsPreferences({ setToast })
   // 手动歌词覆盖（本地 .lrc / 手动换源）。{ key, lines, label }，只对 key 匹配曲目生效。
   const [showLyricDialog, setShowLyricDialog] = useState(false)
 
@@ -566,34 +328,14 @@ export default function App() {
   useModalFocus(!!addToPlaylistFor && !playlistDialog, addPlaylistRef)
 
   const current = currentIndex >= 0 ? playlist[currentIndex] : null
-  // 播放条红心只对固定的「我的喜欢」生效：默认歌单永远存在，但磁盘恢复期间仍以 isDefault 为准。
-  const likedPlaylist = useMemo(
-    () => myPlaylists.find((p) => p.isDefault) || myPlaylists[0] || null,
-    [myPlaylists],
-  )
-  const likedKeys = useMemo(
-    () => new Set((likedPlaylist?.tracks || []).map((t) => baseKey(t.key))),
-    [likedPlaylist],
-  )
-  const toggleTrackLike = useCallback(
-    (track) => {
-      if (!track?.key || !likedPlaylist) return
-      toggleTrackInPlaylist(likedPlaylist.id, track)
-    },
-    [likedPlaylist, toggleTrackInPlaylist],
-  )
-  const likedContextValue = useMemo(
-    () => ({ likedKeys, toggleTrack: toggleTrackLike }),
-    [likedKeys, toggleTrackLike],
-  )
   const currentLiked = useMemo(
     () => !!(current?.key && likedKeys.has(baseKey(current.key))),
     [current, likedKeys],
   )
   const toggleCurrentLike = useCallback(() => {
-    if (!current?.key || !likedPlaylist) return
-    toggleTrackInPlaylist(likedPlaylist.id, current)
-  }, [current, likedPlaylist, toggleTrackInPlaylist])
+    if (!current?.key) return
+    toggleTrackLike(current)
+  }, [current, toggleTrackLike])
   // 下一首预告（纯派生，不切歌）。单曲循环显示本曲、随机显示提示、顺序播完即停显示结束。
   const nextUp = (() => {
     if (!current || playlist.length < 1) return null
@@ -605,107 +347,7 @@ export default function App() {
     return t && t !== current ? { track: t, label: '下一首' } : null
   })()
 
-  useEffect(() => {
-    if (!toast) return
-    const id = setTimeout(() => setToast(null), 6000)
-    return () => clearTimeout(id)
-  }, [toast])
-  // ErrorBoundary 只能接渲染树里的异常；事件回调/异步 Promise 抛错会直接进
-  // window，这里转成一条可见的失败提示，至少不让用户面对“点了没反应”的静默失败。
-  useEffect(() => {
-    const messageOf = (err) => {
-      const text = typeof err === 'string' ? err : err?.message || String(err || '')
-      return text.slice(0, 160)
-    }
-    const onError = (event) => {
-      if (!event?.error) return
-      console.error('[window.error]', event.error)
-      setToast({ text: '操作出错：' + messageOf(event.error) })
-    }
-    const onRejection = (event) => {
-      console.error('[unhandledrejection]', event.reason)
-      setToast({ text: '操作出错：' + messageOf(event.reason) })
-    }
-    window.addEventListener('error', onError)
-    window.addEventListener('unhandledrejection', onRejection)
-    return () => {
-      window.removeEventListener('error', onError)
-      window.removeEventListener('unhandledrejection', onRejection)
-    }
-  }, [setToast])
-
-  useEffect(() => {
-    const api = ElectronAPI()
-    const off = api?.onDesktopLyricsHidden?.(() => setDesktopLyrics(false))
-    return () => off?.()
-  }, [])
-
-  // 浮层互斥与 Esc 关闭顺序统一在 useOverlayExclusivity。
-  const { overlayOpen, closeTopOverlay } = useOverlayExclusivity({
-    showLogin,
-    closeLogin,
-    showPlayerSettings,
-    closePlayerSettings,
-    showShortcuts,
-    setShowShortcuts,
-    showLyricDialog,
-    setShowLyricDialog,
-    liveDialog,
-    liveBusy,
-    setLiveDialog,
-    playlistDialog,
-    setPlaylistDialog,
-    addToPlaylistFor,
-    setAddToPlaylistFor,
-    ctxMenu,
-    setCtxMenu,
-  })
-
-  /*
-   * 拖动音量时只写 audio 元素和 ref，不让每个 pointermove 都 setState
-   * 触发整棵 App 树重渲染；松手才提交一次状态并落盘。
-   */
-  const previewVolume = (v) => {
-    if (!Number.isFinite(v)) return
-    const n = Math.min(1, Math.max(0, v))
-    volumeRef.current = n
-    if (audioRef.current) audioRef.current.volume = n
-  }
-
-  // ---------- 续播 ----------
-  // 恢复 / 落盘 / 节流 / 退出兜底已整块搬到 usePlaybackRestore（hooks/usePlaybackRestore.js）。
-  // 落盘时机全在 hook 内部（播放态变化、每 15s、卸载 flush），App 不需要再持有 persistPlayback。
-  usePlaybackRestore({
-    audioRef,
-    playlistRef,
-    currentIndexRef,
-    restoreSeekRef,
-    playContextRef,
-    restoredRef,
-    shuffleBagRef: shuffleBagRef.current,
-    volume,
-    muted,
-    playMode,
-    playbackRate,
-    playlist,
-    currentIndex,
-    isPlaying,
-    audioEpoch,
-    settingsReady,
-    restoreSession: playbackPrefs.restoreSession,
-    defaultPlayMode: playbackPrefs.defaultMode,
-    setPlaylist,
-    setCurrentIndex,
-    setVolume: changeVolume,
-    setMuted,
-    setPlayMode,
-    setPlaybackRate,
-    setCurrentTime: publishTime,
-  })
-
-  // ---------- 播放内核（hooks/usePlaybackKernel.js） ----------
-  // 确认框由 App 注入，播放内核只保留纯 JS 依赖，便于 Node 侧直接测试状态机。
-  const confirm = useConfirm()
+  // ---------- 播放会话：续播、内核、音频事件、EQ、系统媒体 ----------
   const {
     play,
     retryPlay,
@@ -729,100 +371,75 @@ export default function App() {
     nextTrack,
     prevTrack,
     togglePlay,
-  } = usePlaybackKernel({
-    confirm,
+    toggleEq,
+    setEqGain,
+    seek,
+  } = usePlaybackSession({
     audioRef,
     playTokenRef,
     failedTrackRef,
     restoreSeekRef,
-    playlistRef,
-    currentIndexRef,
+    restoredRef,
     bufferingRef,
+    seekingRef,
+    sleepEndRef,
     playContextRef,
     contextListsRef,
-    shuffleBagRef: shuffleBagRef.current,
+    shuffleBag: shuffleBagRef.current,
     audioGraphRef,
     teardownEqRef,
     dragIndexRef,
     dragListIdRef,
     dragTrackRef,
-    shuffle,
-    playMode,
-    audioQualityRef,
     autoSkipFailedRef,
     fadeInMsRef,
     crossfadeMsRef,
     nextTrackRef,
+    playlistRef,
+    currentIndexRef,
+    playlist,
+    currentIndex,
+    current,
+    isPlaying,
+    volume,
+    muted,
+    playMode,
+    playbackRate,
+    sleepMinutes,
+    audioEpoch,
+    settingsReady,
+    playbackPrefs,
+    audioQualityRef,
+    changeVolume,
+    moveTrackInPlaylist,
     setPlaylist,
     setCurrentIndex,
     setIsPlaying,
     setIsBuffering,
-    setCurrentTime: publishTime,
     setDuration,
     setPlayErr,
     setToast,
     setHistory,
     setPlayMode,
+    setPlaybackRate,
     setQueueSelected,
     setQueueSelectMode,
-    moveTrackInPlaylist,
-  })
-  // 自动跳过失败曲目时，内核需要调用“下一首”，但 nextTrack 在 play 之后才定义。
-  nextTrackRef.current = nextTrack
-  // 下载完成后的入队回调：内核队列接口是唯一入口。
-  useEffect(() => {
-    downloadQueueAppendRef.current = enqueueTracks
-  }, [enqueueTracks])
-
-  // 自然播完前进入交叉淡化窗口时提前切歌；单曲循环和顺序播放最后一首不抢结束逻辑。
-  useAutoCrossfade({
-    audioRef,
-    audioGraphRef,
-    audioEpoch,
-    crossfadeMs: playbackPrefs.crossfadeMs,
-    playlist,
-    currentIndex,
-    playMode,
-    nextTrack,
+    setSleepMinutes,
+    setAudioEpoch,
+    setEqBands,
+    setEqOn,
+    setMuted,
+    setLyricOffset,
   })
 
   // 音质设置落盘之外，当前曲目若正好来自同一声源，就按新档位重新取流。
-  // 进度与播放/暂停态由内核的 preserveProgress / autoplay 分支保持。
-  const changeAudioQualityNow = useCallback(
-    async (source, value) => {
-      if (audioQualityRef.current?.[source] === value) return
-      const previousValue = audioQualityRef.current?.[source]
-      const saved = await changeAudioQuality(source, value)
-      // 保存失败时不要继续重载并提示“已切换”：用户会以为新档位已生效。
-      if (saved && saved.ok === false) return
-      const next = normalizeAudioQuality({ ...audioQualityRef.current, [source]: value })
-      if (current?.source === source) {
-        const ok = await reloadCurrent(next)
-        if (!ok) {
-          // 当前曲无法按新档位取流时回滚设置，避免控制栏显示 FLAC、实际仍在播 320k。
-          await changeAudioQuality(source, previousValue)
-          setToast({ text: '当前歌曲无法切换到该音质，已保留原档位' })
-          return
-        }
-        setToast({ text: '音质已切换，正在重载当前歌曲' })
-      } else {
-        setToast({ text: '音质设置已保存' })
-      }
-    },
-    [audioQualityRef, changeAudioQuality, current?.source, reloadCurrent, setToast],
-  )
-
-  // 桌面歌词窗的上一首/播放/下一首、歌词提前/延后命令。浮窗不持有播放状态，只转发到这里执行。
-  useEffect(() => {
-    const off = ElectronAPI()?.onDesktopLyricsCommand?.((cmd) => {
-      if (cmd === 'prev') prevTrack()
-      else if (cmd === 'next') nextTrack()
-      else if (cmd === 'toggle') togglePlay()
-      else if (cmd === 'offset-back') setLyricOffset((v) => stepLyricOffset(v, -0.5))
-      else if (cmd === 'offset-forward') setLyricOffset((v) => clampLyricOffset(stepLyricOffset(v, 0.5)))
-    })
-    return () => off?.()
-  }, [nextTrack, prevTrack, togglePlay, setLyricOffset])
+  const changeAudioQualityNow = useAudioQualitySwitch({
+    audioQualityRef,
+    changeAudioQuality,
+    current,
+    reloadCurrent,
+    setToast,
+  })
 
   // ---------- 本地曲库动作（hooks/useLocalLibraryActions.js） ----------
   const { importTracks, removeFromLibrary, removeLocalTracksByKeys, dedupeLibrary } = useLocalLibraryActions({
@@ -843,118 +460,42 @@ export default function App() {
     resetCurrentAfterRemoval,
   })
 
-  // ---------- 搜索（hooks/useSearch.js） ----------
+  // ---------- 搜索（hooks/useSearchDomain.js） ----------
   const {
-    doSearch,
-    clearSearchHistory,
+    lxPlatform,
+    setLxPlatform,
+    keyword,
+    setKeyword,
+    searching,
+    searchRows,
     handleGlobalSearch,
     clearGlobalSearch,
-    runSearchFromHistory,
-    loadMoreSearch,
-    searchingMore,
-    searchHasMore,
-  } = useSearch({
-    source,
-    lxPlatform,
-    keyword,
-    statuses,
-    searchTokenRef,
-    setSearching,
-    setSearchErr,
-    setSearchResults,
-    setSearchNotice,
-    setNav,
-    setView,
-    setAllFilter,
-    setKeyword,
-    setSearchHistory,
-  })
-  const clearPlaybackHistory = useCallback(() => {
-    setHistory([])
-    setToast({ text: '最近播放已清空' })
-  }, [setHistory, setToast])
+    selectSource,
+    searchContextValue,
+  } = useSearchDomain({ statuses, localLibrary, setNav, setView })
   const selectNav = useCallback(
     (key) => {
       setNav(key)
       setView('browse')
       setDetailList(null)
-      // 所有导航项统一清空搜索态/错误态，切到网易云不会残留全源搜索结果挡住卡片
+      // 所有导航项统一清空搜索态/错误态，切到网易云不会残留全源搜索结果挡住卡片。
       if (key === 'qq' || key === 'lx' || key === 'netease' || key === 'qishui') {
-        setSource(key)
-        setSearchResults([])
-        setSearchErr('')
-        setSearchNotice('')
-        // 切页会让进行中的搜索令牌失效；必须同时收回“搜索中”，否则迟到的请求全部早退，SourcePage 会永久停在“搜索中…”。
-        searchTokenRef.current++ // 让进行中的搜索失效，切页后旧结果不得回填
-        setSearching(false)
+        selectSource(key)
       }
       if (key === 'downloads') refreshDownloads()
     },
-    [refreshDownloads],
+    [refreshDownloads, selectSource],
   )
 
-  // ---------- 发现页自动加载（hooks/useDiscoverFeeds.js） ----------
-  useDiscoverFeeds({ nav, view, statuses, setDiscover, setLxToplists })
-
-  /*
-   * 落雪页默认加载主题歌单与热度推荐，等官方榜单先落地（lxToplists != null）
-   * 再发，避免首屏卡片被并发队列挤后。离开落雪页时复位，下次进入只补尚未
-   * 加载成功的分区。
-   */
-  const lxAutoSectionsRef = useRef(false)
-  useEffect(() => {
-    if (nav !== 'lx' || view !== 'browse') {
-      lxAutoSectionsRef.current = false
-      return
-    }
-    if (lxToplists == null || lxAutoSectionsRef.current) return
-    lxAutoSectionsRef.current = true
-    if (lxThemes == null) loadLxThemes()
-    if (lxHot == null) loadLxHot()
-  }, [nav, view, lxToplists, lxThemes, lxHot, loadLxThemes, loadLxHot])
-
-  /* 酷我聚合榜排在主题歌单/热度推荐之后，避免 100 个搜索请求与默认加载抢并发；
-     已存在的 kw-* 榜（切页回来或上次已追加）不重复拉取。 */
-  const lxKwReqRef = useRef(false)
-  useEffect(() => {
-    if (nav !== 'lx' || view !== 'browse') {
-      lxKwReqRef.current = false
-      return
-    }
-    if (lxToplists == null || lxThemes == null || lxHot == null) return
-    if (lxThemesLoading || lxHotLoading) return
-    if (lxKwReqRef.current) return
-    if (lxToplists.some((b) => String(b?.id || '').startsWith('kw-'))) return
-    lxKwReqRef.current = true
-    const api = ElectronAPI()
-    ;(async () => {
-      // 主题歌单刚打完四平台搜索，酷我可能还在限流窗口；隔 1.2s 再发聚合榜，减少空页。
-      await new Promise((resolve) => setTimeout(resolve, 1200))
-      let extra = []
-      try {
-        if (typeof api?.lxToplistKw === 'function') {
-          const res = await api.lxToplistKw()
-          extra = res?.ok && Array.isArray(res.boards) ? res.boards : []
-        }
-      } catch {
-        extra = []
-      }
-      if (extra.length) {
-        // 追加在末尾、按 id 去重：官方榜单已渲染，酷我卡片只会在下方补进来。
-        setLxToplists((prev) => {
-          const base = Array.isArray(prev) ? prev : []
-          const seen = new Set(base.map((b) => b?.id))
-          const add = extra.filter((b) => b && !seen.has(b.id))
-          return add.length ? [...base, ...add] : base
-        })
-      }
-    })()
-  }, [nav, view, lxToplists, lxThemes, lxHot, lxThemesLoading, lxHotLoading, setLxToplists])
-
-  // 发现页快照写盘：下次冷启动先用它画卡片（写盘本身 debounce 400ms，不参与渲染）
-  useEffect(() => {
-    saveDiscoverCache(discover)
-  }, [discover])
+  // ---------- 发现页（hooks/useDiscoverDomain.js） ----------
+  const { discover, setDiscover, exploreContextValue } = useDiscoverDomain({
+    nav,
+    view,
+    statuses,
+    keyword,
+    lxPlatform,
+    setLxPlatform,
+  })
 
   // ---------- QQ 电台/雷达无限流：播到队尾自动续拉新歌（hooks/useEndlessFeed.js） ----------
   useEndlessFeed({
@@ -995,46 +536,55 @@ export default function App() {
     theme,
   })
 
-  // ---------- 音频事件（hooks/useAudioEvents.js） ----------
-  useAudioEvents({
-    audioRef,
-    bufferingRef,
-    seekingRef,
-    sleepEndRef,
-    volume,
-    muted,
-    playbackRate,
-    sleepMinutes,
-    audioEpoch,
-    repeat,
-    playMode,
-    nextTrack,
-    setIsPlaying,
-    setCurrentTime: publishTime,
-    setDuration,
-    setSleepMinutes,
-    setIsBuffering,
-    setPlayErr,
-    setToast,
-    failedTrackRef,
-    currentTrack: current,
-    currentIndex,
+  const meta = useMemo(
+    () =>
+      current
+        ? { title: current.title || '未知曲目', artist: current.artist || '未知歌手', image: current.image }
+        : { title: '尚未播放', artist: '选择一首音乐开始', image: null },
+    [current],
+  )
+
+  // 列表播放、右键菜单与菜单动作统一由 useTrackContextMenu 持有。
+  const { ctxMenu, setCtxMenu, onTrackPlay, onTrackContext, onTrackDouble, contextMenu } =
+    useTrackContextMenu({
+      play,
+      playFromList,
+      setView,
+      playlistRef,
+      currentIndexRef,
+      shuffleBagRef,
+      contextListsRef,
+      setPlaylist,
+      setCurrentIndex,
+      setAddToPlaylistFor,
+      enqueueTracks,
+      downloadTrack,
+      removeFromQueue,
+      downloading,
+      downloadProgress,
+    })
+
+  // 浮层互斥与 Esc 关闭顺序统一在 useOverlayExclusivity。
+  const { overlayOpen, closeTopOverlay } = useOverlayExclusivity({
+    showLogin,
+    closeLogin,
+    showPlayerSettings,
+    closePlayerSettings,
+    showShortcuts,
+    setShowShortcuts,
+    showLyricDialog,
+    setShowLyricDialog,
+    liveDialog,
+    liveBusy,
+    setLiveDialog,
+    playlistDialog,
+    setPlaylistDialog,
+    addToPlaylistFor,
+    setAddToPlaylistFor,
+    ctxMenu,
+    setCtxMenu,
   })
 
-  // ---------- 均衡器（hooks/useEqualizer.js） ----------
-  const { teardownEq, toggleEq, setEqGain } = useEqualizer({
-    audioRef,
-    audioGraphRef,
-    setEqBands,
-    setEqOn,
-    setPlayErr,
-    setToast,
-    setAudioEpoch,
-  })
-  // 供内核在切在线源前拆线；用 effect 同步，避免渲染期写 ref。
-  useEffect(() => {
-    teardownEqRef.current = teardownEq
-  }, [teardownEq])
   // ---------- 全局键盘快捷键（hooks/useAppShortcuts.js） ----------
   useAppShortcuts({
     audioRef,
@@ -1055,134 +605,8 @@ export default function App() {
     setShowShortcuts,
     shortcuts: shortcutsPrefs,
   })
-  // 系统级热键由主进程 globalShortcut 触发；只在设置里打开时注册，动作与窗口内快捷键一致。
-  useEffect(() => {
-    const off = ElectronAPI()?.onGlobalShortcut?.((action) => {
-      if (action === 'playPause') togglePlay()
-      else if (action === 'next') nextTrack()
-      else if (action === 'prev') prevTrack()
-      else if (action === 'mute') setMuted((v) => !v)
-    })
-    return () => off?.()
-  }, [togglePlay, nextTrack, prevTrack, setMuted])
-
-  // ---------- 系统集成（hooks/useSystemMedia.js） ----------
-  useSystemMedia({ audioRef, audioEpoch, isPlaying, current, togglePlay, nextTrack, prevTrack, setIsPlaying })
-
-  const seek = (val) => {
-    // 自绘滑杆（LiquidSlider）直接给数值；旧的原生 range 事件仍兼容
-    const t = typeof val === 'number' ? val : Number(val?.target?.value)
-    if (!Number.isFinite(t) || !audioRef.current) return
-    const duration = Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : t
-    const at = Math.max(0, Math.min(duration, t))
-    audioRef.current.currentTime = at
-    /* 拖动期间 timeupdate 被 seekingRef 挡住，这里必须主动推一次，否则进度条停在拖动前的位置 */
-    publishTime(at)
-  }
-
-  const meta = useMemo(
-    () =>
-      current
-        ? { title: current.title || '未知曲目', artist: current.artist || '未知歌手', image: current.image }
-        : { title: '尚未播放', artist: '选择一首音乐开始', image: null },
-    [current],
-  )
-
-  // 稳定的点击回调：按 listId 取该页面登记的列表，从 index 首开始播放
-  const onTrackPlay = useCallback(
-    (listId, index) => {
-      const isShuffle = SHUFFLE_LIST_IDS.includes(listId)
-      playFromList(contextListsRef.current[listId], index, {
-        random: isShuffle,
-        bagKey: isShuffle ? listId : '',
-        replaceQueue: true,
-      })
-    },
-    [playFromList],
-  )
-
-  // 右键菜单打开后列表可能被重排/删除；动作执行时按 track.key 重新定位，不能继续用打开菜单时存下的 index，否则会删错歌/播错歌。
-  const resolveCtxIndex = useCallback((ctx) => {
-    const list = ctx.listId === 'queue' ? playlistRef.current : contextListsRef.current[ctx.listId]
-    if (!Array.isArray(list) || !ctx.track) return -1
-    return list.findIndex((t) => baseKey(t.key) === baseKey(ctx.track.key))
-  }, [])
-
-  // 下一首播放——把曲目插到当前播放项的紧后面；已在队列则移动到该位置
-  const playNext = useCallback((track) => {
-    if (!track) return
-    const ci = currentIndexRef.current
-    const result = queuePlayNext(playlistRef.current, track, ci)
-    if (!result.changed) return
-    setPlaylist(result.list)
-    // 队列顺序变化后，旧洗牌袋下标/历史失效。
-    resetShuffleBag(shuffleBagRef.current)
-    if (result.currentIndex !== ci) setCurrentIndex(result.currentIndex)
-  }, [])
-
-  // 右键菜单：记录坐标与曲目上下文
-  const onTrackContext = useCallback((e, track, index, listId) => {
-    setCtxMenu({ x: e.clientX, y: e.clientY, track, index, listId })
-  }, [])
-  // 双击/右键详情——先把这首切为当前播放曲，再进舞台页
-  // 否则舞台渲染的是 current（另一首），出现"点了 A 却看到 B"。
-  const playThenStage = useCallback(
-    (track, index, listId) => {
-      const cur = playlistRef.current[currentIndexRef.current]
-      if (!cur || baseKey(cur.key) !== baseKey(track?.key || '')) {
-        if (listId != null && index != null) onTrackPlay(listId, index)
-        else if (track) play(track, currentIndexRef.current >= 0 ? currentIndexRef.current : 0)
-      }
-      setView('stage')
-    },
-    [onTrackPlay, play],
-  )
-  const onTrackDouble = playThenStage
 
   // 账号卡组件类型固定在模块作用域，状态与动作由 buildPageProps 透传给账号页。
-
-  // ---------- 搜索结果派生数据（useMemo） ----------
-  // 搜索页每次渲染都会 map 全量结果再 sort；按输入缓存，输入不变就复用，
-  // 避免播放进度触发重渲染时重复计算。
-  // 本地曲库参与顶部搜索：关键词非空时按标题/歌手/专辑过滤，排在在线结果前面。
-  // 本地曲目本身带 source: 'local'，来源筛选栏可直接切到「本地曲库」。
-  const localSearchPool = useMemo(() => {
-    const q = String(keyword || '')
-      .trim()
-      .toLowerCase()
-    if (!q) return []
-    return localLibrary
-      .filter((t) => `${t.title || ''} ${t.artist || ''} ${t.album || ''}`.toLowerCase().includes(q))
-      .slice(0, 200)
-  }, [localLibrary, keyword])
-  const searchPool = useMemo(
-    () => [
-      ...localSearchPool,
-      ...searchResults.map((item) => toOnlineTrack(item, item.__source)).filter(Boolean),
-    ],
-    [localSearchPool, searchResults],
-  )
-  const searchRows = useMemo(() => {
-    // 按来源筛选：'' 全部；'lx' 落雪聚合（全部落雪免费源）；其余只含该平台官方源（不混入落雪版本）
-    let tracks = allFilter ? searchPool.filter((t) => t.source === allFilter) : searchPool
-    // 默认保持搜索相关性（平台轮转顺序）；时长排序时无时长者沉底
-    if (searchSort !== 'default') {
-      tracks = [...tracks].sort((a, b) => {
-        const da = Number(a.duration) || 0,
-          db = Number(b.duration) || 0
-        if (!da && !db) return 0
-        if (!da) return 1
-        if (!db) return -1
-        return searchSort === 'durationAsc' ? da - db : db - da
-      })
-    }
-    return tracks
-  }, [searchPool, allFilter, searchSort])
-  // 只显示本次结果里实际有的来源，按固定顺序
-  const searchSources = useMemo(
-    () => SOURCE_FILTER_ORDER.filter((s) => searchPool.some((t) => t.source === s)),
-    [searchPool],
-  )
 
   /*
    * 静态列表源由 App 统一登记到 contextListsRef，避免每个页面各写一份 effect。
@@ -1271,61 +695,6 @@ export default function App() {
     setPlaylistName,
   })
 
-  const downloadContextValue = useDownloadContextValue({
-    downloads,
-    downloadsLoading,
-    downloadTasks,
-    downloadTrack,
-    downloadTracks,
-    cancelDownload,
-    refreshDownloads,
-    downloadsTracks,
-  })
-
-  const historyContextValue = useHistoryContextValue({
-    history,
-    setHistory,
-    clearPlaybackHistory,
-  })
-
-  const searchContextValue = useSearchContextValue({
-    allFilter,
-    clearSearchHistory,
-    doSearch,
-    keyword,
-    loadMoreSearch,
-    runSearchFromHistory,
-    searchErr,
-    searchHasMore,
-    searchHistory,
-    searchNotice,
-    searchResults,
-    searchRows,
-    searchSort,
-    searchSources,
-    searching,
-    searchingMore,
-    setAllFilter,
-    setSearchErr,
-    setSearchResults,
-    setSearchSort,
-    setSearching,
-  })
-
-  const exploreContextValue = useExploreContextValue({
-    discover,
-    keyword,
-    loadLxHot,
-    loadLxThemes,
-    lxHot,
-    lxHotLoading,
-    lxPlatform,
-    lxThemes,
-    lxThemesLoading,
-    lxToplists,
-    setLxPlatform,
-  })
-
   const navigationContextValue = useNavigationContextValue({
     nav,
     selectNav,
@@ -1393,287 +762,189 @@ export default function App() {
 
   // 页面一律按元素渲染（<X />），不得写成 X：按函数直接调用会让页面的 hook 计入 App 的 hook 链，且是条件调用，一旦某页加了
   // useState/useEffect，切页就会报 "Rendered more hooks than during the previous render"。
-  // ---------- 正在播放：全屏浮层 ----------
-  // 几何、转场与关闭手势已拆到 useStageMorph；这里只保留页面入口。
-  const renderStage = () => <StagePageMemo />
-
   const { navLift, pageContentRef } = useAppChrome(nav)
 
-  /* 歌单弹层只有一个提交入口：Enter 与「确定」都走它，避免两份逻辑漂移 */
-  const submitPlaylistDialog = () => {
-    if (!playlistDialog) return
-    const name = String(playlistName || '').trim()
-    if (!name) {
-      // 空名时保留弹层并提示原因。
-      setToast({ text: '歌单名称不能为空' })
-      return
-    }
-    if (playlistDialog.mode === 'create') {
-      const p = createPlaylist(name)
-      // 从「加入歌单 → 新建歌单」进来的目标曲目，必须落到刚建好的歌单里
-      if (p && Array.isArray(addToPlaylistFor) && addToPlaylistFor.length) {
-        addTracksToPlaylist(p.id, addToPlaylistFor)
-        setAddToPlaylistFor(null)
-      }
-    } else {
-      renamePlaylist(playlistDialog.id, name)
-    }
-    setPlaylistDialog(null)
-    setPlaylistName('')
-  }
-
+  const contentClassName =
+    'content' +
+    (nav === 'qq' || nav === 'lx' || nav === 'netease' || nav === 'qishui' ? ' source-transition-host' : '')
   return (
-    <LikedContext.Provider value={likedContextValue}>
-      <AppActionsContext.Provider value={appActionsContextValue}>
-        <PlayerStateContext.Provider value={playerStateContextValue}>
-          <PlayerActionsContext.Provider value={playerActionsContextValue}>
-            <LyricsContext.Provider value={lyricsContextValue}>
-              <LibraryContext.Provider value={libraryContextValue}>
-                <DownloadContext.Provider value={downloadContextValue}>
-                  <HistoryContext.Provider value={historyContextValue}>
-                    <SearchContext.Provider value={searchContextValue}>
-                      <ExploreContext.Provider value={exploreContextValue}>
-                        <NavigationContext.Provider value={navigationContextValue}>
-                          <SettingsContext.Provider value={settingsContextValue}>
-                            <AppearanceContext.Provider value={appearanceContextValue}>
-                              <AccountContext.Provider value={accountContextValue}>
-                                <AppFrame
-                                  isMaximized={isMaximized}
-                                  theme={theme}
-                                  contentClassName={
-                                    'content' +
-                                    (nav === 'qq' || nav === 'lx' || nav === 'netease' || nav === 'qishui'
-                                      ? ' source-transition-host'
-                                      : '')
-                                  }
-                                  contentRef={pageContentRef}
-                                  sidebar={
-                                    <AppSidebar
-                                      chrome={{ navLift, onToast: setToast }}
-                                      search={{
-                                        keyword,
-                                        setKeyword,
-                                        onSearch: handleGlobalSearch,
-                                        onClear: clearGlobalSearch,
-                                        searching,
-                                        inputRef: searchInputRef,
-                                      }}
-                                      navigation={{ nav, view, selectNav }}
-                                      drag={{
-                                        trackRef: dragTrackRef,
-                                        onDrop: dropOnQueue,
-                                        indexRef: dragIndexRef,
-                                      }}
-                                      playlists={{ items: myPlaylists, onAddToPlaylist: setAddToPlaylistFor }}
-                                      status={{
-                                        statuses,
-                                        toast,
-                                        playErr,
-                                        onRetryPlay: retryPlay,
-                                        downloadErr,
-                                        onRetryDownload: retryDownload,
-                                      }}
-                                    />
-                                  }
-                                  content={<AppContent nav={nav} />}
-                                >
-                                  <PlaybackArea
-                                    stage={{
-                                      open: view === 'stage',
-                                      stageOriginStyle,
-                                      shSheetRef,
-                                      blobWrapRef,
-                                      blobRef,
-                                      rimRef,
-                                      archRimRef,
-                                      sRimRef,
-                                      stageClosing,
-                                      sheetRef,
-                                      onStageWheel,
-                                      onStageTouchStart,
-                                      onStageTouchEnd,
-                                      children: view === 'stage' ? renderStage() : null,
-                                    }}
-                                    playerBar={{
-                                      track: {
-                                        current,
-                                        nextUp,
-                                        meta,
-                                        onImgError,
-                                        isBuffering,
-                                        liked: currentLiked,
-                                        onToggleLike: toggleCurrentLike,
-                                      },
-                                      transport: {
-                                        view,
-                                        toggleStage,
-                                        prevTrack,
-                                        togglePlay,
-                                        isPlaying,
-                                        nextTrack,
-                                        duration,
-                                        seekingRef,
-                                        seek,
-                                      },
-                                      playbackMode: {
-                                        playMode,
-                                        setPlayMode,
-                                        audioQuality,
-                                        onChangeQuality: changeAudioQualityNow,
-                                      },
-                                      volumeControl: {
-                                        muted,
-                                        setMuted,
-                                        volume,
-                                        setVolume: changeVolume,
-                                        onVolumePreview: previewVolume,
-                                        volHint,
-                                      },
-                                      lyrics: {
-                                        lyricOffset,
-                                        setLyricOffset,
-                                        desktopLyrics,
-                                        setDesktopLyrics,
-                                      },
-                                      settings: {
-                                        showPlayerSettings,
-                                        openPlayerSettings,
-                                        closePlayerSettings,
-                                        psBtnRef,
-                                      },
-                                      barRef: playerBarRef,
-                                    }}
-                                    loginDialog={
-                                      showLogin ? (
-                                        <LoginDialog
-                                          loginRef={loginRef}
-                                          closeLogin={closeLogin}
-                                          loginPlatform={loginPlatform}
-                                          qrimg={qrimg}
-                                          qrStatus={qrStatus}
-                                          qrMsg={qrMsg}
-                                          startLogin={startLogin}
-                                          platforms={PLATFORM}
-                                        />
-                                      ) : null
-                                    }
-                                    settings={{
-                                      open: showPlayerSettings,
-                                      close: closePlayerSettings,
-                                      playbackRate,
-                                      changePlaybackRate,
-                                      sleepMinutes,
-                                      setSleepMinutes,
-                                      sleepEndRef,
-                                      eqOn,
-                                      toggleEq,
-                                      eqBands,
-                                      setEqGain,
-                                      psBlobRef,
-                                      psBlobBodyRef,
-                                      psRimBaseRef,
-                                      psRimRef,
-                                      psDropRef,
-                                      psPopRef,
-                                    }}
-                                  />
-
-                                  <AppOverlays
-                                    liveWall={{
-                                      dialog: liveDialog,
-                                      dialogRef: liveWallDialogRef,
-                                      busy: liveBusy,
-                                      onClose: () => setLiveDialog(null),
-                                      onPickLocal: chooseLocalLive,
-                                      onScanWe: loadWeProjects,
-                                      onPickFolder: chooseWeFolder,
-                                      onApply: applyWeProject,
-                                      current: wall.live,
-                                    }}
-                                    shortcuts={{
-                                      open: showShortcuts,
-                                      dialogRef: shortcutsRef,
-                                      prefs: shortcutsPrefs,
-                                      onClose: () => setShowShortcuts(false),
-                                    }}
-                                    lyricDialog={{
-                                      open: showLyricDialog,
-                                      dialogRef: lyricDialogRef,
-                                      onClose: () => setShowLyricDialog(false),
-                                      keyword: lyricSearchKw,
-                                      setKeyword: setLyricSearchKw,
-                                      onSearch: searchLyricCandidates,
-                                      searching: lyricSearching,
-                                      onLoadLocal: loadLocalLyric,
-                                      message: lyricMsg,
-                                      candidates: lyricCandidates,
-                                      onApply: applyLyricCandidate,
-                                      sourceName: SOURCE_NAME,
-                                      override: lyricOverride,
-                                      onResetOverride: resetLyricOverride,
-                                    }}
-                                    playlistDialogs={{
-                                      dialog: playlistDialog,
-                                      dialogRef: playlistDialogRef,
-                                      onCloseDialog: () => setPlaylistDialog(null),
-                                      name: playlistName,
-                                      setName: setPlaylistName,
-                                      onSubmit: submitPlaylistDialog,
-                                      addTarget: addToPlaylistFor,
-                                      addRef: addPlaylistRef,
-                                      onCloseAdd: () => setAddToPlaylistFor(null),
-                                      myPlaylists,
-                                      onAddTracks: addTracksToPlaylist,
-                                      onCreate: () => {
-                                        // 不能在这里清 addToPlaylistFor：新歌单建好后 submitPlaylistDialog 还要用它
-                                        setPlaylistDialog({ mode: 'create' })
-                                        setPlaylistName('')
-                                      },
-                                    }}
-                                    contextMenu={{
-                                      menu: ctxMenu,
-                                      menuRef: ctxMenuRef,
-                                      onClose: () => setCtxMenu(null),
-                                      onPlayNow: (menu) => {
-                                        const i = resolveCtxIndex(menu)
-                                        if (i >= 0) onTrackPlay(menu.listId, i)
-                                        else if (menu.track)
-                                          play(
-                                            menu.track,
-                                            currentIndexRef.current >= 0 ? currentIndexRef.current : 0,
-                                          )
-                                      },
-                                      onPlayNext: playNext,
-                                      onEnqueue: (track) => enqueueTracks([track]),
-                                      onAddToPlaylist: (track) => setAddToPlaylistFor([track]),
-                                      onShowDetails: (menu) => {
-                                        const i = resolveCtxIndex(menu)
-                                        playThenStage(menu.track, i >= 0 ? i : undefined, menu.listId)
-                                      },
-                                      onDownload: downloadTrack,
-                                      onRemoveFromQueue: (menu) => {
-                                        const i = resolveCtxIndex(menu)
-                                        if (i >= 0) removeFromQueue(i)
-                                      },
-                                      downloading,
-                                      downloadProgress,
-                                    }}
-                                    audio={{ epoch: audioEpoch, audioRef }}
-                                  />
-                                </AppFrame>
-                              </AccountContext.Provider>
-                            </AppearanceContext.Provider>
-                          </SettingsContext.Provider>
-                        </NavigationContext.Provider>
-                      </ExploreContext.Provider>
-                    </SearchContext.Provider>
-                  </HistoryContext.Provider>
-                </DownloadContext.Provider>
-              </LibraryContext.Provider>
-            </LyricsContext.Provider>
-          </PlayerActionsContext.Provider>
-        </PlayerStateContext.Provider>
-      </AppActionsContext.Provider>
-    </LikedContext.Provider>
+    <AppShell
+      liked={likedContextValue}
+      appActions={appActionsContextValue}
+      playerState={playerStateContextValue}
+      playerActions={playerActionsContextValue}
+      lyrics={lyricsContextValue}
+      library={libraryContextValue}
+      download={downloadContextValue}
+      history={historyContextValue}
+      search={searchContextValue}
+      explore={exploreContextValue}
+      navigation={navigationContextValue}
+      settings={settingsContextValue}
+      appearance={appearanceContextValue}
+      account={accountContextValue}
+      frame={{ isMaximized, theme, contentClassName, contentRef: pageContentRef }}
+      sidebar={{
+        chrome: { navLift, onToast: setToast },
+        search: {
+          keyword,
+          setKeyword,
+          onSearch: handleGlobalSearch,
+          onClear: clearGlobalSearch,
+          searching,
+          inputRef: searchInputRef,
+        },
+        navigation: { nav, view, selectNav },
+        drag: { trackRef: dragTrackRef, onDrop: dropOnQueue, indexRef: dragIndexRef },
+        playlists: { items: myPlaylists, onAddToPlaylist: setAddToPlaylistFor },
+        status: {
+          statuses,
+          toast,
+          playErr,
+          onRetryPlay: retryPlay,
+          downloadErr,
+          onRetryDownload: retryDownload,
+        },
+      }}
+      playback={{
+        stage: {
+          open: view === 'stage',
+          stageOriginStyle,
+          shSheetRef,
+          blobWrapRef,
+          blobRef,
+          rimRef,
+          archRimRef,
+          sRimRef,
+          stageClosing,
+          sheetRef,
+          onStageWheel,
+          onStageTouchStart,
+          onStageTouchEnd,
+        },
+        playerBar: {
+          track: {
+            current,
+            nextUp,
+            meta,
+            isBuffering,
+            liked: currentLiked,
+            onToggleLike: toggleCurrentLike,
+          },
+          transport: {
+            view,
+            toggleStage,
+            prevTrack,
+            togglePlay,
+            isPlaying,
+            nextTrack,
+            duration,
+            seekingRef,
+            seek,
+          },
+          playbackMode: {
+            playMode,
+            setPlayMode,
+            audioQuality,
+            onChangeQuality: changeAudioQualityNow,
+          },
+          volumeControl: {
+            muted,
+            setMuted,
+            volume,
+            setVolume: changeVolume,
+            onVolumePreview: previewVolume,
+            volHint,
+          },
+          lyrics: { lyricOffset, setLyricOffset, desktopLyrics, setDesktopLyrics },
+          settings: {
+            showPlayerSettings,
+            openPlayerSettings,
+            closePlayerSettings,
+            psBtnRef,
+          },
+          barRef: playerBarRef,
+        },
+        login: {
+          show: showLogin,
+          loginRef,
+          closeLogin,
+          loginPlatform,
+          qrimg,
+          qrStatus,
+          qrMsg,
+          startLogin,
+        },
+        settings: {
+          open: showPlayerSettings,
+          close: closePlayerSettings,
+          playbackRate,
+          changePlaybackRate,
+          sleepMinutes,
+          setSleepMinutes,
+          sleepEndRef,
+          eqOn,
+          toggleEq,
+          eqBands,
+          setEqGain,
+          psBlobRef,
+          psBlobBodyRef,
+          psRimBaseRef,
+          psRimRef,
+          psDropRef,
+          psPopRef,
+        },
+      }}
+      overlays={{
+        liveWall: {
+          dialog: liveDialog,
+          dialogRef: liveWallDialogRef,
+          busy: liveBusy,
+          onClose: () => setLiveDialog(null),
+          onPickLocal: chooseLocalLive,
+          onScanWe: loadWeProjects,
+          onPickFolder: chooseWeFolder,
+          onApply: applyWeProject,
+          current: wall.live,
+        },
+        shortcuts: {
+          open: showShortcuts,
+          dialogRef: shortcutsRef,
+          prefs: shortcutsPrefs,
+          onClose: () => setShowShortcuts(false),
+        },
+        lyricDialog: {
+          open: showLyricDialog,
+          dialogRef: lyricDialogRef,
+          onClose: () => setShowLyricDialog(false),
+          keyword: lyricSearchKw,
+          setKeyword: setLyricSearchKw,
+          onSearch: searchLyricCandidates,
+          searching: lyricSearching,
+          onLoadLocal: loadLocalLyric,
+          message: lyricMsg,
+          candidates: lyricCandidates,
+          onApply: applyLyricCandidate,
+          override: lyricOverride,
+          onResetOverride: resetLyricOverride,
+        },
+        playlistDialogs: {
+          dialog: playlistDialog,
+          dialogRef: playlistDialogRef,
+          onCloseDialog: () => setPlaylistDialog(null),
+          name: playlistName,
+          setName: setPlaylistName,
+          onSubmit: submitPlaylistDialog,
+          addTarget: addToPlaylistFor,
+          addRef: addPlaylistRef,
+          onCloseAdd: () => setAddToPlaylistFor(null),
+          myPlaylists,
+          onAddTracks: addTracksToPlaylist,
+          onCreate: openCreatePlaylist,
+        },
+        contextMenu,
+      }}
+      audio={{ epoch: audioEpoch, audioRef }}
+    />
   )
 }
