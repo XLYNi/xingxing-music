@@ -216,7 +216,7 @@ export default function DownloadsPage() {
                 const list = row.closest('.track-list') || row.parentElement
                 if (list) {
                   for (const el of list.querySelectorAll(':scope > [role="listitem"][tabindex]')) {
-                    if (el !== row) el.tabIndex = -1
+                    if (el !== row && el instanceof HTMLElement) el.tabIndex = -1
                   }
                 }
                 row.tabIndex = 0
@@ -247,7 +247,8 @@ export default function DownloadsPage() {
                   else if (e.key === 'Home') at = 0
                   else at = rows.length - 1
                   at = Math.max(0, Math.min(rows.length - 1, at))
-                  rows[at]?.focus?.()
+                  const targetRow = rows[at]
+                  if (targetRow instanceof HTMLElement) targetRow.focus()
                   return
                 }
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -257,7 +258,7 @@ export default function DownloadsPage() {
                 }
               }}
               onDoubleClick={(e) => {
-                if (selectMode || e.target.closest?.('button')) return
+                if (selectMode || (e.target instanceof Element && e.target.closest('button'))) return
                 // 只进播放页；第二次 click 已被上面的 detail 守卫拦住，不会二次起播
                 setView('stage')
               }}

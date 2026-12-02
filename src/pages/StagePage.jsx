@@ -144,10 +144,10 @@ export default function StagePage() {
                     if (!next) return
                     const nextIndex = lines.indexOf(next)
                     lines.forEach((el, j) => {
-                      el.tabIndex = j === nextIndex ? 0 : -1
+                      if (el instanceof HTMLElement) el.tabIndex = j === nextIndex ? 0 : -1
                     })
                     setLyricTab(nextIndex)
-                    next.focus()
+                    if (next instanceof HTMLElement) next.focus()
                   }}
                 >
                   <span className="lyric-text">{l.text}</span>

@@ -5,8 +5,20 @@
  * writeText，一旦被拒绝就会跳过下面的兜底，用户看到的是“复制失败”。依赖可注入，
  * 便于在 Node 测试里覆盖成功、拒绝和兜底失败三条路径。
  */
-export async function copyText(text, { clipboard, document: doc } = {}) {
-  const clipboardApi = clipboard === undefined ? globalThis.navigator?.clipboard : clipboard
+/**
+ * @typedef {Object} CopyTextOptions
+ * @property {{ writeText?: (text: string) => Promise<void> }} [clipboard]
+ * @property {Pick<Document, 'createElement' | 'body' | 'execCommand'>} [document]
+ */
+
+/**
+ * @param {string} text
+ * @param {CopyTextOptions} [options]
+ */
+export async function copyText(text, options = {}) {
+  const { clipboard, document: doc } = options
+  const g = /** @type {any} */ (globalThis)
+  const clipboardApi = clipboard === undefined ? g.navigator?.clipboard : clipboard
   if (clipboardApi?.writeText) {
     try {
       await clipboardApi.writeText(text)
@@ -16,7 +28,7 @@ export async function copyText(text, { clipboard, document: doc } = {}) {
     }
   }
 
-  const target = doc === undefined ? globalThis.document : doc
+  const target = doc === undefined ? g.document : doc
   if (!target?.createElement || !target?.body) throw new Error('当前环境不支持写入剪贴板')
   if (typeof target.execCommand !== 'function') throw new Error('当前环境不支持写入剪贴板')
 

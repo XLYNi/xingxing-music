@@ -48,6 +48,12 @@ import usePlaybackHistory from './hooks/usePlaybackHistory.js'
 import usePlaybackUiState from './hooks/usePlaybackUiState.js'
 import useAppSettings from './hooks/useAppSettings.js'
 
+/**
+ * 各页面登记的曲目列表：local / queue / history / all / downloads 是已知键，
+ * 自定义来源页还可能按动态 id 追加，所以保留索引签名。
+ * @typedef {Record<string, any[]>} ContextLists
+ */
+
 // 播放条采用 CSS 表面 + SVG 位移图实现真实折射，而非 WebGL 自绘玻璃。
 export default function App() {
   const audioRef = useRef(null)
@@ -73,7 +79,7 @@ export default function App() {
   // 当前播放来源列表：从哪个列表点歌，上一首/下一首就在那个列表里切
   const playContextRef = useRef({ list: [], id: '' })
   // 各页面渲染时登记自己的曲目列表，供点击回调按 ctxId 取用
-  const contextListsRef = useRef({})
+  const contextListsRef = useRef(/** @type {ContextLists} */ ({}))
 
   // 播放历史（最近 100 首，localStorage 持久化，重启后仍保留）
   const { toast, setToast, playErr, setPlayErr } = useAppNotifications()

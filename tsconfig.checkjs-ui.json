@@ -8,5 +8,11 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client"]
   },
-  "include": ["src/components/**/*.jsx", "src/hooks/**/*.js", "src/types/**/*.d.ts"]
+  "include": [
+    "src/components/**/*.jsx",
+    "src/hooks/**/*.js",
+    "src/pages/**/*.jsx",
+    "src/App.jsx",
+    "src/types/**/*.d.ts"
+  ]
 }

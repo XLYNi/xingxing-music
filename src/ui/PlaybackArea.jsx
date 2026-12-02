@@ -9,7 +9,22 @@ import StageLayer from '../components/StageLayer.jsx'
 import PlayerBar from '../components/PlayerBar.jsx'
 import PlayerSettingsPopover from '../components/PlayerSettingsPopover.jsx'
 
-export default function PlaybackArea({ stage = {}, playerBar = {}, loginDialog = null, settings = {} }) {
+/**
+ * @typedef {Object} PlaybackAreaProps
+ * @property {import('react').ComponentProps<typeof StageLayer>} [stage]
+ * @property {import('react').ComponentProps<typeof PlayerBar>} [playerBar]
+ * @property {import('react').ReactNode} [loginDialog]
+ * @property {import('react').ComponentProps<typeof PlayerSettingsPopover>} [settings]
+ */
+
+/** @param {PlaybackAreaProps} props */
+export default function PlaybackArea({
+  // 缺省空对象只用于组件独立渲染；AppShell 始终传完整 stage。
+  stage = /** @type {any} */ ({}),
+  playerBar = {},
+  loginDialog = null,
+  settings = /** @type {any} */ ({}),
+}) {
   return (
     <>
       <StageLayer {...stage} />
