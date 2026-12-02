@@ -335,7 +335,7 @@
     letter-spacing: 0.7px;
     color: rgba(58, 50, 72, 0.78);
   }
-  :is([data-theme='dark'], [data-ink='light']) .side-nav .nav-group-label {
+  [data-theme='dark'] .side-nav .nav-group-label {
     color: rgba(255, 255, 255, 0.62);
   }
   /* 拿到标题以后整体长高约 40px，把项内上下留白各收 1px、组间距收 2px 补回来 */
@@ -369,11 +369,11 @@
     box-shadow: none;
     transition: background-color var(--ios-dur-hover) var(--ios-ease-out);
   }
-  :is([data-theme='dark'], [data-ink='light']) .side-nav .nav-item:not(.active):hover {
+  [data-theme='dark'] .side-nav .nav-item:not(.active):hover {
     background: rgba(255, 255, 255, 0.09);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .side-nav .nav-stage:not(.active):hover {
+  [data-theme='dark'] .side-nav .nav-stage:not(.active):hover {
     background: rgba(255, 255, 255, 0.09);
   }
 

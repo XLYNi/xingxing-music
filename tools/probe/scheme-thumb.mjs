@@ -47,12 +47,7 @@ console.log(
   'OS 配色初始 =',
   await ev(`matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'`),
 )
-console.log(
-  '应用主题 =',
-  await ev(`document.documentElement.dataset.theme || '(未设)'`),
-  '/ ink =',
-  await ev(`document.documentElement.dataset.ink || '(未设)'`),
-)
+console.log('应用主题 =', await ev(`document.documentElement.dataset.theme || '(未设)'`))
 
 const shot = async (name) => {
   const r = await send('Page.captureScreenshot', {

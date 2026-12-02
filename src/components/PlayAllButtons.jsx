@@ -1,8 +1,11 @@
-/* 列表页头部的「播放全部 / 随机播放全部」两颗按钮（ */
+/* 列表页头部的「播放全部 / 随机播放全部 / 下载全部」按钮 */
 import Icon from '../ui/Icon.jsx'
+import { useLibrary } from '../ui/AppContexts.jsx'
 
 export default function PlayAllButtons({ tracks, onPlayAll, onShuffleAll }) {
+  const { downloadTracks } = useLibrary()
   if (!tracks?.length) return null
+  const canDownload = tracks.some((track) => track?.source && track.source !== 'local')
   return (
     <>
       <button type="button" className="soft-btn primary" onClick={() => onPlayAll(tracks)}>
@@ -13,6 +16,12 @@ export default function PlayAllButtons({ tracks, onPlayAll, onShuffleAll }) {
         <Icon name="shuffle" size={14} />
         随机播放
       </button>
+      {canDownload ? (
+        <button type="button" className="soft-btn" onClick={() => downloadTracks(tracks)}>
+          <Icon name="download" size={14} />
+          下载全部
+        </button>
+      ) : null}
     </>
   )
 }

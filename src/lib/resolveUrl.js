@@ -46,6 +46,39 @@ const URL_CACHE_TTL_MS = 5 * 60 * 1000
 const URL_CACHE_MAX = 64
 const urlCache = new Map()
 const urlInflight = new Map()
+const AUDIO_CACHE_SOURCES = new Set(['qq', 'netease', 'qishui', 'lx'])
+
+export function canCacheTrack(track) {
+  return Boolean(
+    track &&
+    AUDIO_CACHE_SOURCES.has(track.source) &&
+    !track.path &&
+    (track.mid || track.id || track.key || (track.title && track.artist)),
+  )
+}
+
+async function readAudioCache(track, quality) {
+  if (!canCacheTrack(track)) return null
+  const api = ElectronAPI()
+  if (!api?.getCachedAudio) return null
+  try {
+    const hit = await withTimeout(api.getCachedAudio(track, quality), 1800)
+    if (!hit?.ok || !hit.url) return null
+    return { url: hit.url, quality: hit.quality || quality, cached: true }
+  } catch (_) {
+    return null
+  }
+}
+
+// 播放链路在 canplay 之后调用：只把完整远程音频交给主进程落盘。
+// 试听片段和本地文件不缓存；缓存失败不能影响正在播放的媒体元素。
+export function cacheResolvedAudio(track, quality, url, { preview = false, clipStartMs = 0 } = {}) {
+  if (!canCacheTrack(track) || preview || Number(clipStartMs) > 0) return
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return
+  const api = ElectronAPI()
+  if (!api?.putAudioCache) return
+  Promise.resolve(api.putAudioCache(track, quality, url)).catch(() => {})
+}
 
 function cacheId(track) {
   if (track?.source === 'local') return track?.path || ''
@@ -158,14 +191,23 @@ export function resolveUrl(track, audioQuality, attempt = 0) {
   const quality = qualityForAttempt(track.source, requested, attempt)
   const key = cacheKey(track, quality)
   if (attempt === 0) {
-    const hit = readCached(key)
-    if (hit) return Promise.resolve(hit)
-    const pending = urlInflight.get(key)
-    if (pending) return pending
-  } else {
-    // 重试必须换新地址：上次缓存很可能就是坏边缘节点。
-    urlCache.delete(key)
+    // 先查磁盘缓存：同一首在线歌第二次播放应直接走本地文件，不再打音源接口。
+    // IPC 异常（缓存关闭、索引未就绪）只当作没命中，继续原来的取流链路。
+    return readAudioCache(track, quality).then((cached) => {
+      if (cached) return cached
+      const hit = readCached(key)
+      if (hit) return hit
+      const pending = urlInflight.get(key)
+      if (pending) return pending
+      return resolveWithNetwork(track, audioQuality, attempt, key)
+    })
   }
+  // 重试必须换新地址：上次缓存很可能就是坏边缘节点。
+  urlCache.delete(key)
+  return resolveWithNetwork(track, audioQuality, attempt, key)
+}
+
+function resolveWithNetwork(track, audioQuality, attempt, key) {
   const p = withTimeout(
     resolveUrlInner(track, audioQuality, attempt),
     track.source === 'lx'
@@ -186,10 +228,14 @@ export function resolveUrl(track, audioQuality, attempt = 0) {
 }
 
 // 媒体加载失败时清掉这首歌的所有缓存档位：坏边缘节点的地址不能再被复用。
+// 同时让主进程删掉对应的音频缓存，避免下一次 attempt=0 又把坏文件喂回来。
 export function invalidateResolvedUrl(track) {
   if (!track) return
   const prefix = `${track.source || 'local'}|${cacheId(track)}|`
   for (const key of urlCache.keys()) {
     if (key.startsWith(prefix)) urlCache.delete(key)
+  }
+  if (canCacheTrack(track)) {
+    Promise.resolve(ElectronAPI()?.invalidateCachedAudio?.(track)).catch(() => {})
   }
 }

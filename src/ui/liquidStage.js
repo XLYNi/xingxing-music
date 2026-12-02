@@ -28,6 +28,18 @@ import { clamp01, lerp, seg, easeIn, easeOut, easeInOut, r2 } from './liquidMath
 /* 时间表按基准动效节奏折算：起鼓缓入、中段抽口袋、末段断颈，整体约 .82s。 */
 const T = { hump: 0.2, pull: 0.38, stretch: 0.44, snap: 0.5, settle: 0.522 }
 
+/* 封面根单层料的形状参数；时间表仍共用 T。 */
+const COVER = {
+  humpW: 56,
+  humpH: 34,
+  pullW: 64,
+  pullH: 58,
+  pullRoot: 42,
+  stretchW: 84,
+  stretchH: 80,
+  stretchRoot: 22,
+}
+
 /*
  * 密度按可见尺寸变化，不按时间：越大越实、越小越清（Apple 口径）。
  * 播放条本身近乎透明（条内 RGB 约等于壁纸 +2），靠边线与折射成立，不靠填充。
@@ -107,8 +119,159 @@ function headAt(t, g) {
   return { w, h, room, cx, seedS, seedW, seedH, seedRoom }
 }
 
+/* 封面根：鼓包中轴对准封面中心，左侧根落在封面左上角附近的圆头弧上。
+   0.20–0.38 收腰，0.38–0.50 把脖子抽细成丝；0.50 之后仍走原来的种子/面板。 */
+function coverLiftGeom(t, g) {
+  const head = headAt(t, g)
+  const seedCx = g.bl + head.seedW / 2
+  const coverCx = Number.isFinite(g.coverCx) ? g.coverCx : g.bl + g.R
+  /* 断丝前把中轴从封面中心慢慢挪到种子中心，避免 0.5 瞬间横跳。 */
+  const cx = lerp(coverCx, seedCx, easeInOut(seg(t, T.stretch, T.snap)))
+
+  let w = head.w
+  let h = head.h
+  if (t < T.hump) {
+    const e = easeInOut(seg(t, 0, T.hump))
+    w = COVER.humpW * e
+    h = COVER.humpH * e
+  } else if (t < T.pull) {
+    const k = seg(t, T.hump, T.pull)
+    w = lerp(COVER.humpW, COVER.pullW, k)
+    h = lerp(COVER.humpH, COVER.pullH, k)
+  } else {
+    const kBase = seg(t, T.pull, T.stretch)
+    const kStr = easeIn(seg(t, T.stretch, T.snap))
+    w = lerp(lerp(COVER.pullW, COVER.stretchW, kBase), head.seedW, kStr)
+    h = lerp(lerp(COVER.pullH, COVER.stretchH, kBase), head.seedH, kStr)
+  }
+  const room = head.room
+
+  /* 根部宽度：起鼓时等于头宽（整段顶面一起抬），之后收成脖子。 */
+  let root =
+    t < T.hump
+      ? w
+      : t < T.pull
+        ? lerp(COVER.humpW, COVER.pullRoot, easeInOut(seg(t, T.hump, T.pull)))
+        : t < T.stretch
+          ? lerp(COVER.pullRoot, COVER.stretchRoot, easeInOut(seg(t, T.pull, T.stretch)))
+          : COVER.stretchRoot
+  root = Math.min(root, w * 1.2)
+  const maxRoot = Math.min(2 * (cx - (g.bl + 1)), 2 * (g.bl + g.bw - 1 - cx))
+  root = Math.max(0, Math.min(root, maxRoot))
+
+  const rootL = cx - root / 2
+  const rootR = cx + root / 2
+  const capCx = g.bl + g.R
+  const capY = (x) => {
+    const u = Math.max(-g.R, Math.min(0, x - capCx))
+    return g.bt + g.R - Math.sqrt(Math.max(0, g.R * g.R - u * u))
+  }
+  const rootLy = rootL < capCx ? capY(rootL) : g.bt
+  const rootRy = rootR < capCx ? capY(rootR) : g.bt
+
+  const yb = g.bt - room
+  const top = yb - h
+  const hl = cx - w / 2
+  const hrr = cx + w / 2
+  const bShape = seg(t, T.hump, T.snap)
+  const hr = Math.max(1, Math.min(w, h) * lerp(0.5, 0.34, bShape))
+  const hrx = lerp(w / 2, hr, bShape)
+  const hry = lerp(h, hr, bShape)
+  /* 抽丝段把袋底两角也收圆：底边只剩脖子宽度，读成液滴而不是方牌。 */
+  const hrB = room > 0.5 ? Math.min(Math.min(w, h) * 0.42, Math.max(0, (w - root) / 2 - 2)) : 0
+  /* 颈肩凹口加深；6px 的硬上限会让脖子和袋底折成直角，像棒棒糖。 */
+  const fr = Math.min(16, root * 0.6, Math.max(0, (w - root) / 2 - 2))
+  const nxL = cx - root / 2
+  const nxR = cx + root / 2
+
+  const on = w > 0.05 && h > 0.05 && t < T.snap
+
+  function lobeBody(p) {
+    let d = ''
+    /* 左颈：从封面左上角的根部，升到袋底左缘；再做一个向内的凹圆角。 */
+    const leftRise = rootLy - (yb + fr)
+    d += `C${p(nxL, rootLy - leftRise * 0.55)} ${p(nxL, yb + fr + leftRise * 0.55)} ${p(nxL, yb + fr)}`
+    if (fr > 0.4) {
+      d += `C${p(nxL, yb + fr - K * fr)} ${p(nxL + fr - K * fr, yb)} ${p(nxL + fr, yb)}`
+    } else {
+      d += `L${p(nxL, yb)}`
+    }
+    /* 袋底左半边 → 头左下角 */
+    d += `L${p(hl + hrB, yb)}`
+    if (hrB > 0.4) {
+      d += `C${p(hl + hrB - K * hrB, yb)} ${p(hl, yb - hrB + K * hrB)} ${p(hl, yb - hrB)}`
+    }
+    /* 头左壁 → 顶拱 → 头右壁 */
+    d += `L${p(hl, top + hry)}`
+    d += `C${p(hl, top + hry - K * hry)} ${p(hl + hrx - K * hrx, top)} ${p(hl + hrx, top)}`
+    if (hrr - hrx - (hl + hrx) > 0.4) d += `L${p(hrr - hrx, top)}`
+    d += `C${p(hrr - hrx + K * hrx, top)} ${p(hrr, top + hry - K * hry)} ${p(hrr, top + hry)}`
+    d += `L${p(hrr, yb - hrB)}`
+    if (hrB > 0.4) {
+      d += `C${p(hrr, yb - hrB + K * hrB)} ${p(hrr - hrB + K * hrB, yb)} ${p(hrr - hrB, yb)}`
+    }
+    /* 袋底右半边 → 右颈凹圆角 → 根部 */
+    d += `L${p(nxR - fr, yb)}`
+    if (fr > 0.4) {
+      d += `C${p(nxR - fr + K * fr, yb)} ${p(nxR, yb + fr - K * fr)} ${p(nxR, yb + fr)}`
+    }
+    const rightFall = rootRy - (yb + fr)
+    d += `C${p(nxR, yb + fr + rightFall * 0.55)} ${p(rootR, rootRy - rightFall * 0.55)} ${p(rootR, rootRy)}`
+    return d
+  }
+
+  const pAbs = fmt(ZERO)
+  let rim
+  if (on) {
+    const right = g.bl + g.bw
+    const ybBar = g.bt + g.bh
+    const k = K * g.R
+    rim = `M${pAbs(rootR, rootRy)}`
+    rim += `L${pAbs(right - g.R, g.bt)}`
+    rim += `C${pAbs(right - g.R + k, g.bt)} ${pAbs(right, g.bt + g.R - k)} ${pAbs(right, g.bt + g.R)}`
+    rim += `L${pAbs(right, ybBar - g.R)}`
+    rim += `C${pAbs(right, ybBar - g.R + k)} ${pAbs(right - g.R + k, ybBar)} ${pAbs(right - g.R, ybBar)}`
+    rim += `L${pAbs(g.bl + g.R, ybBar)}`
+    rim += `C${pAbs(g.bl + g.R - k, ybBar)} ${pAbs(g.bl, ybBar - g.R + k)} ${pAbs(g.bl, ybBar - g.R)}`
+    rim += `L${pAbs(g.bl, g.bt + g.R)}`
+    /* 左端圆头的上弧只画到根；根以上交给鼓包，根以下仍是原来的圆头。 */
+    if (rootL <= capCx + 0.01) {
+      rim += `A${g.R} ${g.R} 0 0 1 ${pAbs(rootL, rootLy)}`
+    } else {
+      rim += `A${g.R} ${g.R} 0 0 1 ${pAbs(capCx, g.bt)}`
+      rim += `L${pAbs(rootL, rootLy)}`
+    }
+    rim += lobeBody(pAbs)
+    rim += 'Z'
+  } else {
+    rim = capsuleD(g, pAbs)
+  }
+
+  return {
+    on,
+    rim,
+    /* 单层料自己就是整条 + 鼓包；blob 字段保留给旧调用点，视觉上不再使用 */
+    top,
+    bottom: g.bt + g.bh,
+    blob: 'M0 0 L0 0 Z',
+    sheet: 'M0 0 L0 0 Z',
+    sheetOpacity: 0,
+    sheetFill: 0,
+    dropRim: 0,
+    contentOpacity: 0,
+    contentT: null,
+    contentBlur: 0,
+    shadowSheet: null,
+  }
+}
+
 /* ------------------------------------------------------------------ 时间 → 形状 */
 export function stageGeom(t, g) {
+  /* 0–0.50：封面根单层料接管；0.50 之后完全回到原种子/面板逻辑。 */
+  if (Number.isFinite(g.coverCx) && t < T.snap) {
+    const cover = coverLiftGeom(t, g)
+    if (cover.on || t < T.hump) return cover
+  }
   const head = headAt(t, g)
   const capx = g.bl + g.R
   const Ah = { x: g.bl, y: g.bt + g.R }
@@ -303,6 +466,10 @@ export function stageGeom(t, g) {
     on,
     rim,
     arch,
+    /* 料面渐变要跟着当前轮廓的顶/底走，不能固定锚在条上。
+       断丝后轮廓回到胶囊，渐变顶抬高一倍条高，让条面恢复接近静止态。 */
+    top: t < T.snap ? hy : g.bt - g.bh,
+    bottom: g.bt + g.bh,
     blob: blobLocal,
     box,
     /*
@@ -332,25 +499,21 @@ export function applyStageFrame(els, t, g) {
   const tone = els.tone || '255, 255, 255'
 
   if (els.blob) {
-    const box = s.box
+    /* 单层料：blob 不再是“口袋里那块独立的料”，而是整条 + 鼓包共用的一条
+       rim。它固定铺满视口，靠 clip-path 裁出条与鼓包；条自身背景在转场期
+       让位（见 CSS），所以看到的只有这一层连续玻璃。 */
     if (els.blobWrap) {
-      els.blobWrap.style.left = `${r2(box.x)}px`
-      els.blobWrap.style.top = `${r2(box.y)}px`
-      els.blobWrap.style.width = `${r2(box.w)}px`
-      els.blobWrap.style.height = `${r2(box.h)}px`
-      /* 鼓包的料**只到条的上沿为止**：条身里那半截整块切掉，交给条自己的料去接。不切的话，薄料叠在条的角上会亮出一块月牙，读成"贴在条前面的另一张纸"。 */
-      const cut = s.on ? Math.max(0, Math.round(box.y + box.h - g.bt)) : 0
-      els.blobWrap.style.clipPath = cut > 0 ? `inset(0 0 ${cut}px 0)` : 'none'
+      els.blobWrap.style.left = '0'
+      els.blobWrap.style.top = '0'
+      els.blobWrap.style.width = '100vw'
+      els.blobWrap.style.height = '100vh'
+      els.blobWrap.style.clipPath = 'none'
+      els.blobWrap.style.setProperty('--stage-bt', `${g.bt}px`)
+      els.blobWrap.style.setProperty('--stage-bh', `${g.bh}px`)
+      els.blobWrap.style.setProperty('--stage-top', `${r2(s.top)}px`)
+      els.blobWrap.style.setProperty('--stage-h', `${r2(Math.max(1, s.bottom - s.top))}px`)
     }
-    els.blob.style.clipPath = s.on ? `path("${s.blob}")` : 'inset(0 100% 100% 0)'
-    // 料是 CSS 里的一条透光梯度，这里只给密度参数，别整条 background 覆盖掉
-    els.blob.style.setProperty('--bf', s.on ? String(r2(s.blobFill)) : '0')
-    const bf = s.on ? s.blobFill : 0
-    els.blob.style.setProperty('--b1', String(r2(bf + 0.1)))
-    els.blob.style.setProperty('--b2', String(r2(bf + 0.01)))
-    els.blob.style.setProperty('--b3', String(r2(Math.max(0, bf - 0.02))))
-    els.blob.style.setProperty('--bt', s.on ? `${r2(s.pouchTop)}px` : '0px')
-    els.blob.style.setProperty('--bh', s.on ? `${r2(s.pouchFillH)}px` : '100%')
+    els.blob.style.clipPath = `path("${s.rim}")`
     if (els.blob.style.background) els.blob.style.background = ''
   }
   if (els.rim) els.rim.setAttribute('d', s.rim)

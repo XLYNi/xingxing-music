@@ -6,14 +6,21 @@ const { isPrivateHost } = require('./net/remote-guard.cjs')
 let configured = false
 let pendingResolve = null
 let pendingTimer = null
-let status = { state: 'idle', version: '', checkedAt: 0, message: '' }
+let getWindow = () => null
+let status = { state: 'idle', version: '', checkedAt: 0, message: '', downloadProgress: 0 }
 
 function snapshot() {
   return { ...status, configured, packaged: app.isPackaged }
 }
 
+function broadcast() {
+  const win = getWindow()
+  if (win && !win.isDestroyed()) win.webContents.send('app-update-status', snapshot())
+}
+
 function settle(next) {
   status = { ...status, ...next, checkedAt: Date.now() }
+  broadcast()
   if (pendingResolve) {
     const resolve = pendingResolve
     pendingResolve = null
@@ -28,10 +35,27 @@ function bindEvents() {
     status = { ...status, state: 'checking', message: '' }
   })
   autoUpdater.on('update-available', (info) => {
-    settle({ state: 'available', version: String(info?.version || ''), message: '发现新版本' })
+    settle({ state: 'available', version: String(info?.version || ''), message: '发现新版本', downloadProgress: 0 })
   })
   autoUpdater.on('update-not-available', (info) => {
     settle({ state: 'latest', version: String(info?.version || app.getVersion()), message: '已是最新版本' })
+  })
+  autoUpdater.on('download-progress', (progress) => {
+    status = {
+      ...status,
+      state: 'downloading',
+      downloadProgress: Math.max(0, Math.min(100, Number(progress?.percent) || 0)),
+      message: `正在下载更新 ${Math.round(Number(progress?.percent) || 0)}%`,
+    }
+    broadcast()
+  })
+  autoUpdater.on('update-downloaded', (info) => {
+    settle({
+      state: 'downloaded',
+      version: String(info?.version || status.version || ''),
+      downloadProgress: 100,
+      message: '更新已下载，重启应用即可安装',
+    })
   })
   autoUpdater.on('error', (err) => {
     settle({ state: 'error', message: String(err?.message || err || '检查失败') })
@@ -50,7 +74,8 @@ function validateFeedUrl(raw) {
   return u.href
 }
 
-function setupAutoUpdate() {
+function setupAutoUpdate(windowGetter) {
+  if (typeof windowGetter === 'function') getWindow = windowGetter
   if (!app.isPackaged) {
     status = { ...status, state: 'dev', message: '开发模式不检查应用更新' }
     return false
@@ -99,10 +124,42 @@ function checkForUpdatesNow() {
       settle({ state: 'error', message: '检查更新超时，请稍后重试' })
     }, 20000)
     status = { ...status, state: 'checking', message: '正在检查更新' }
+    broadcast()
     Promise.resolve(autoUpdater.checkForUpdates()).catch((err) => {
       settle({ state: 'error', message: String(err?.message || err || '检查失败') })
     })
   })
 }
 
-module.exports = { setupAutoUpdate, checkForUpdatesNow, getUpdateStatus: snapshot, validateFeedUrl }
+async function downloadUpdateNow() {
+  if (!app.isPackaged) return { ok: false, ...snapshot(), message: '开发模式不能下载更新' }
+  if (!configured) return { ok: false, ...snapshot(), message: '未配置更新源' }
+  if (status.state === 'downloading') return { ok: true, ...snapshot() }
+  if (status.state === 'downloaded') return { ok: true, ...snapshot() }
+  try {
+    status = { ...status, state: 'downloading', downloadProgress: 0, message: '准备下载更新' }
+    broadcast()
+    // 只在用户明确点击下载时调用；不打开 autoDownload，避免后台静默拉包。
+    await autoUpdater.downloadUpdate()
+    return { ok: true, ...snapshot() }
+  } catch (err) {
+    settle({ state: 'error', message: String(err?.message || err || '下载更新失败') })
+    return { ok: false, ...snapshot() }
+  }
+}
+
+function installUpdateNow() {
+  if (status.state !== 'downloaded') return { ok: false, ...snapshot(), message: '更新包尚未下载完成' }
+  // isSilent=false 让安装器显示进度，isForceRunAfter=true 安装完自动拉起应用。
+  setImmediate(() => autoUpdater.quitAndInstall(false, true))
+  return { ok: true, ...snapshot(), message: '正在重启安装更新' }
+}
+
+module.exports = {
+  setupAutoUpdate,
+  checkForUpdatesNow,
+  downloadUpdateNow,
+  installUpdateNow,
+  getUpdateStatus: snapshot,
+  validateFeedUrl,
+}

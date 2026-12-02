@@ -5,19 +5,25 @@ const trustedPaths = require('./trusted-paths.cjs')
 
 const path = require('path')
 const APP_SETTINGS_FILE = dataFile('xx-app-settings.json')
-const APP_SETTINGS_SCHEMA = 3
+const APP_SETTINGS_SCHEMA = 4
 const AUDIO_QUALITY_DEFAULT = { qq: 'standard', netease: 'exhigh', lx: 'standard', qishui: 'standard' }
 const PLAY_MODES = ['order', 'loop', 'single', 'shuffle']
 const FADE_STEPS = [0, 200, 500]
+const CROSSFADE_STEPS = [0, 2000, 4000, 6000]
 const PLAYBACK_DEFAULT = {
   defaultMode: 'order',
   restoreSession: true,
   autoSkipFailed: false,
   fadeInMs: 0,
+  crossfadeMs: 0,
   outputDevice: '',
 }
 const DOWNLOAD_DEFAULT = { dir: '', concurrency: 3 }
-const SYSTEM_DEFAULT = { autoLaunch: false, minimizeToTray: false }
+// 在线音乐缓存：默认开启，2GB 上限；0 不出现，关闭走 enabled 开关。
+// dir 为空表示 userData/cache/audio；自定义目录必须来自主进程目录选择器。
+const CACHE_DEFAULT = { enabled: true, limitGb: 2, dir: '' }
+const CACHE_LIMIT_GB = [1, 2, 5, 10]
+const SYSTEM_DEFAULT = { autoLaunch: false, minimizeToTray: false, globalShortcuts: false }
 // 落雪聚合的平台开关与优先级：顺序决定“全部”搜索时哪家先出现，关闭的平台不再参与聚合搜索、榜单与主题歌单，但已播放/已下载的曲目不受影响。
 const LX_PLATFORM_IDS = ['tx', 'wy', 'kw', 'kg']
 const SOURCES_DEFAULT = {
@@ -129,6 +135,7 @@ function sanitizePlaybackSettings(input) {
   if (typeof src.restoreSession === 'boolean') out.restoreSession = src.restoreSession
   if (typeof src.autoSkipFailed === 'boolean') out.autoSkipFailed = src.autoSkipFailed
   if (FADE_STEPS.includes(src.fadeInMs)) out.fadeInMs = src.fadeInMs
+  if (CROSSFADE_STEPS.includes(src.crossfadeMs)) out.crossfadeMs = src.crossfadeMs
   if (typeof src.outputDevice === 'string') out.outputDevice = src.outputDevice.slice(0, 200)
   return out
 }
@@ -159,6 +166,26 @@ function sanitizeSystemSettings(input) {
   const out = { ...SYSTEM_DEFAULT }
   if (typeof src.autoLaunch === 'boolean') out.autoLaunch = src.autoLaunch
   if (typeof src.minimizeToTray === 'boolean') out.minimizeToTray = src.minimizeToTray
+  if (typeof src.globalShortcuts === 'boolean') out.globalShortcuts = src.globalShortcuts
+  return out
+}
+
+function sanitizeCacheSettings(input, { requireApproved = false } = {}) {
+  const src = input && typeof input === 'object' ? input : {}
+  const out = { ...CACHE_DEFAULT }
+  if (typeof src.enabled === 'boolean') out.enabled = src.enabled
+  if (CACHE_LIMIT_GB.includes(src.limitGb)) out.limitGb = src.limitGb
+  if (typeof src.dir === 'string') {
+    const dir = src.dir.trim().replace(/\0/g, '')
+    // 和下载目录同一条边界：只接受绝对路径，且必须由主进程目录选择器确认。
+    if (
+      dir &&
+      dir.length <= 1024 &&
+      path.isAbsolute(dir) &&
+      (!requireApproved || trustedPaths.isApproved(dir))
+    )
+      out.dir = dir
+  }
   return out
 }
 
@@ -223,7 +250,9 @@ function createSettings({
   onCloseActionChanged,
   onMediaKeysChanged,
   onAutoLaunchChanged,
+  onGlobalShortcutsChanged,
   onDownloadSettingsChanged,
+  onCacheSettingsChanged,
   onLibraryWatchChanged,
 }) {
   let appSettings = {
@@ -236,6 +265,7 @@ function createSettings({
     audioQuality: { ...AUDIO_QUALITY_DEFAULT },
     playback: { ...PLAYBACK_DEFAULT },
     downloads: { ...DOWNLOAD_DEFAULT },
+    cache: { ...CACHE_DEFAULT },
     system: { ...SYSTEM_DEFAULT },
     sources: sanitizeSourceSettings(SOURCES_DEFAULT),
     libraryWatch: sanitizeLibraryWatchSettings(LIBRARY_WATCH_DEFAULT),
@@ -268,6 +298,7 @@ function createSettings({
       'audioQuality',
       'playback',
       'downloads',
+      'cache',
       'system',
       'sources',
       'libraryWatch',
@@ -284,12 +315,14 @@ function createSettings({
     appSettings.audioQuality = sanitizeAudioQuality(appSettings.audioQuality)
     appSettings.playback = sanitizePlaybackSettings(appSettings.playback)
     appSettings.downloads = sanitizeDownloadSettings(appSettings.downloads)
+    appSettings.cache = sanitizeCacheSettings(appSettings.cache)
     appSettings.system = sanitizeSystemSettings(appSettings.system)
     appSettings.sources = sanitizeSourceSettings(appSettings.sources)
     appSettings.libraryWatch = sanitizeLibraryWatchSettings(appSettings.libraryWatch)
     // 重启后把已持久化的目录重新登记为“选择器确认过的目录”
     // 只登记磁盘上已有的合法绝对路径，渲染层仍不能注入新的任意路径。
     if (appSettings.downloads.dir) trustedPaths.approve(appSettings.downloads.dir)
+    if (appSettings.cache.dir) trustedPaths.approve(appSettings.cache.dir)
     for (const folder of appSettings.libraryWatch.folders) trustedPaths.approve(folder)
     appSettings.shortcuts = sanitizeShortcuts(appSettings.shortcuts)
     if (appSettings.reduceMotion !== true) appSettings.reduceMotion = false
@@ -351,6 +384,7 @@ function createSettings({
       reduceMotion: appSettings.reduceMotion,
       playback: appSettings.playback,
       downloads: appSettings.downloads,
+      cache: appSettings.cache,
       system: appSettings.system,
       sources: appSettings.sources,
       libraryWatch: appSettings.libraryWatch,
@@ -392,6 +426,12 @@ function createSettings({
           { requireApproved: true },
         )
       }
+      if (patch.cache && typeof patch.cache === 'object') {
+        appSettings.cache = sanitizeCacheSettings(
+          { ...appSettings.cache, ...patch.cache },
+          { requireApproved: true },
+        )
+      }
       if (patch.system && typeof patch.system === 'object') {
         appSettings.system = sanitizeSystemSettings({ ...appSettings.system, ...patch.system })
       }
@@ -418,13 +458,17 @@ function createSettings({
         }
         writeAppSettings()
         if (patch.mediaKeys !== undefined) onMediaKeysChanged?.(appSettings.mediaKeys)
+        if (patch.system && typeof patch.system.globalShortcuts === 'boolean')
+          onGlobalShortcutsChanged?.(appSettings.system.globalShortcuts)
         if (patch.downloads) onDownloadSettingsChanged?.(appSettings.downloads)
+        if (patch.cache) onCacheSettingsChanged?.(appSettings.cache)
         if (patch.libraryWatch) onLibraryWatchChanged?.(appSettings.libraryWatch.folders)
         return {
           ok: true,
           settings: {
             playback: appSettings.playback,
             downloads: appSettings.downloads,
+            cache: appSettings.cache,
             system: appSettings.system,
             sources: appSettings.sources,
             libraryWatch: appSettings.libraryWatch,
@@ -463,6 +507,7 @@ function createSettings({
         audioQuality: { ...AUDIO_QUALITY_DEFAULT },
         playback: { ...PLAYBACK_DEFAULT },
         downloads: { ...DOWNLOAD_DEFAULT },
+        cache: { ...CACHE_DEFAULT },
         system: { ...SYSTEM_DEFAULT },
         sources: sanitizeSourceSettings(SOURCES_DEFAULT),
         libraryWatch: sanitizeLibraryWatchSettings(LIBRARY_WATCH_DEFAULT),
@@ -491,6 +536,7 @@ function createSettings({
         onMediaKeysChanged?.(appSettings.mediaKeys)
         onAutoLaunchChanged?.(appSettings.system.autoLaunch)
         onDownloadSettingsChanged?.(appSettings.downloads)
+        onCacheSettingsChanged?.(appSettings.cache)
         onLibraryWatchChanged?.(appSettings.libraryWatch.folders)
       } catch (_) {}
       return { ok: true, settings: appSettings }
@@ -526,11 +572,48 @@ function createSettings({
     })
   }
 
+  // 缓存目录只由主进程目录选择器写入；这里先登记为可信路径，再落盘。
+  // 运行中的缓存实例仍指向旧目录，下次启动由 audioCache.setDir + migrateFrom 迁移。
+  function setCacheDir(dir) {
+    const raw = String(dir || '')
+      .trim()
+      .replace(/\0/g, '')
+    if (!raw || !path.isAbsolute(raw)) return { ok: false, msg: '缓存目录无效' }
+    trustedPaths.approve(raw)
+    const prev = appSettings.cache
+    const next = sanitizeCacheSettings({ ...prev, dir: raw }, { requireApproved: true })
+    if (!next.dir) return { ok: false, msg: '缓存目录未通过校验' }
+    if (next.dir === prev.dir) return { ok: true, cache: next }
+    appSettings.cache = next
+    try {
+      writeAppSettings()
+    } catch (err) {
+      appSettings.cache = prev
+      return { ok: false, msg: err?.message || '设置保存失败' }
+    }
+    return { ok: true, cache: next }
+  }
+
+  function resetCacheDir() {
+    const prev = appSettings.cache
+    if (!prev.dir) return { ok: true, cache: prev }
+    appSettings.cache = { ...prev, dir: '' }
+    try {
+      writeAppSettings()
+    } catch (err) {
+      appSettings.cache = prev
+      return { ok: false, msg: err?.message || '设置保存失败' }
+    }
+    return { ok: true, cache: appSettings.cache }
+  }
+
   return {
     register,
     load,
     get: () => appSettings,
     write: writeAppSettings,
+    setCacheDir,
+    resetCacheDir,
     themeBackground,
   }
 }
@@ -541,6 +624,7 @@ module.exports = {
   sanitizeLyricsSettings,
   sanitizePlaybackSettings,
   sanitizeDownloadSettings,
+  sanitizeCacheSettings,
   sanitizeSystemSettings,
   sanitizeSourceSettings,
   sanitizeLibraryWatchSettings,

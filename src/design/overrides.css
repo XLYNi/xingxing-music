@@ -11,14 +11,20 @@
     z-index: var(--z-playerbar, 4);
   }
 
+  /* 舞台态：条自身让位给 .stage-blob 那一层单层料（见 04-popovers-stage.css）。
+     这些声明必须留在最后一层：.playerbar:hover 的径向高光在更晚的层里，
+     仅靠特异性压不住，background/box-shadow 会被重新点亮。 */
   .app:has(> .stage-sheet) > .playerbar {
-    box-shadow:
-      0 18px 44px -14px rgba(44, 30, 70, 0.24),
-      0 4px 12px -3px rgba(44, 30, 70, 0.1);
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    overflow: visible;
   }
-
-  :is([data-theme='dark'], [data-ink='light']) .app:has(> .stage-sheet) > .playerbar {
-    box-shadow: 0 18px 44px -16px rgba(58, 50, 74, 0.22);
+  .app:has(> .stage-sheet) > .playerbar .glass-layer {
+    opacity: 0;
+  }
+  body:has(.stage-sheet) > .glass-rim {
+    opacity: 0;
   }
 
   /* WebGL 失败时，所有液相表面退回静态膜。基础背景分散在更晚的层里，

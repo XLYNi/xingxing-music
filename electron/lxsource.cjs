@@ -24,14 +24,14 @@ const customEngines = require('./lx/custom-engines.cjs')
 
 function register(ipcMain, { getSourceSettings, getMainWindow } = {}) {
   configureSourceSettings(getSourceSettings)
-  ipcMain.handle('lx-search', async (_e, { keyword, platform, count, all } = {}) => {
+  ipcMain.handle('lx-search', async (_e, { keyword, platform, count, all, page } = {}) => {
     try {
       // all=true：聚合歌单用，分页拉全（有多少接多少，重叠词走缓存去重）；否则普通单页搜索。
       const keys = sourceKeys(platform)
       if (!keys.length) return { ok: true, list: [], platforms: [] }
       const list = all
         ? await cachedSearchAll(keyword, platform, count || 250)
-        : await search(keyword, platform, count || 20)
+        : await search(keyword, platform, count || 20, page || 1)
       // 搜索走的是各平台公开接口，和取流引擎解耦；CCNET 初始化失败不应把已经
       // 搜到的结果一起丢掉，平台筛选先按启用的搜索源返回。
       let platforms = keys

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { WALL_FS, VS } from './glass'
-import { getWall, subscribeWall, inkFor } from './customWall'
+import { getWall, subscribeWall } from './customWall'
 import { wallPresetById } from './wallPresets.js'
 
 /* 整窗壁纸层：用户壁纸或内置图铺满，程序化网格渐变兜底。
@@ -26,8 +26,6 @@ export default function Wall({ dark = false }) {
   // 色罩强度：浅色主题往白提、深色主题往黑压。订阅里改的是 store，这里跟着重渲染
   const wallState = getWall()
   const veilRef = useRef(dark ? wallState.veilDark : wallState.veilLight)
-  const inkRef = useRef(inkFor(wallState, dark) === 'light')
-  inkRef.current = inkFor(wallState, dark) === 'light'
   veilRef.current = dark ? wallState.veilDark : wallState.veilLight
 
   useEffect(() => {
@@ -78,7 +76,6 @@ export default function Wall({ dark = false }) {
       wallOn: gl.getUniformLocation(prog, 'u_wallOn'),
       custom: gl.getUniformLocation(prog, 'u_custom'),
       veil: gl.getUniformLocation(prog, 'u_veil'),
-      inkLight: gl.getUniformLocation(prog, 'u_inkLight'),
       imgAspect: gl.getUniformLocation(prog, 'u_imgAspect'),
     }
 
@@ -152,11 +149,10 @@ export default function Wall({ dark = false }) {
     applyWall(srcOf(cur), !!cur.src)
     const unsubWall = subscribeWall((s) => {
       veilRef.current = darkRef.current ? s.veilDark : s.veilLight
-      inkRef.current = inkFor(s, darkRef.current) === 'light'
       applyWall(srcOf(s), !!s.src)
       dirtyRef.current = true
       wake()
-      // veilRef / inkRef 已同步写好、纹理已上传，无需额外触发重渲染。
+      // veilRef 已同步写好、纹理已上传，无需额外触发重渲染。
     })
 
     let dpr = 1
@@ -205,7 +201,6 @@ export default function Wall({ dark = false }) {
       gl.uniform1f(U.wallOn, wallOn)
       gl.uniform1f(U.custom, customOn)
       gl.uniform1f(U.veil, veilRef.current)
-      gl.uniform1f(U.inkLight, inkRef.current ? 1 : 0)
       gl.uniform1f(U.imgAspect, imgAspect)
       gl.uniform2f(U.win, window.innerWidth, window.innerHeight)
       gl.uniform1f(U.dpr, dpr)

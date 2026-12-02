@@ -86,7 +86,7 @@
     --sk-fill: rgba(96, 86, 128, 0.16);
   }
   /* 深色底上紫色灰几乎等于没有，换成等价强度的一层白。 */
-  html:is([data-theme='dark'], [data-ink='light']) .discover-area {
+  html[data-theme='dark'] .discover-area {
     --sk-fill: rgba(255, 255, 255, 0.1);
   }
   .scenario-inner {
@@ -254,50 +254,50 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .set-row {
+  html[data-theme='dark'] .set-row {
     background: var(--ios-content-fill);
     box-shadow: inset 0 0 0 1px var(--ios-content-line);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .account-card {
+  html[data-theme='dark'] .account-card {
     background: var(--ios-content-fill);
     box-shadow: inset 0 0 0 1px var(--ios-content-line);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .entry-card {
+  html[data-theme='dark'] .entry-card {
     color: #e4e2ee;
 
     background: var(--ios-content-fill);
     box-shadow: inset 0 0 0 1px var(--ios-content-line);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .lx-card {
+  html[data-theme='dark'] .lx-card {
     background: var(--ios-content-fill);
     box-shadow: inset 0 0 0 1px var(--ios-content-line);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .scenario-card {
+  html[data-theme='dark'] .scenario-card {
     filter: none;
 
     background: var(--ios-content-fill);
     box-shadow: inset 0 0 0 1px var(--ios-content-line);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .scenario-cover {
+  html[data-theme='dark'] .scenario-cover {
     background: var(--ios-content-fill);
     box-shadow: inset 0 0 0 1px var(--ios-content-line);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .entry-cover {
+  html[data-theme='dark'] .entry-cover {
     background: var(--ios-content-fill);
     box-shadow: inset 0 0 0 1px var(--ios-content-line);
   }
   /* 深色主题的高光反向处理：不继续提亮底色，改为抬一档明度、
      加亮白色细边并加深落影，同样保持零位移。 */
-  html:is([data-theme='dark'], [data-ink='light']) .entry-card:hover,
-  html:is([data-theme='dark'], [data-ink='light']) .scenario-card:hover,
-  html:is([data-theme='dark'], [data-ink='light']) .entry-card:focus-visible,
-  html:is([data-theme='dark'], [data-ink='light']) .scenario-card:focus-visible {
+  html[data-theme='dark'] .entry-card:hover,
+  html[data-theme='dark'] .scenario-card:hover,
+  html[data-theme='dark'] .entry-card:focus-visible,
+  html[data-theme='dark'] .scenario-card:focus-visible {
     filter: none;
     background: rgba(52, 47, 70, 0.8);
     box-shadow:
@@ -313,7 +313,7 @@
     background: rgba(255, 255, 255, 0.2);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .content .track-row.active {
+  html[data-theme='dark'] .content .track-row.active {
     background: rgba(255, 255, 255, 0.08);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   }

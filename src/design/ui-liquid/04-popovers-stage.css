@@ -23,7 +23,7 @@
     backdrop-filter: blur(12px) saturate(112%);
     background: rgba(38, 32, 52, 0.2);
   }
-  :is([data-theme='dark'], [data-ink='light']) .modal-mask {
+  [data-theme='dark'] .modal-mask {
     background: rgba(0, 0, 0, 0.38);
   }
 
@@ -35,7 +35,7 @@
       0 1px 2px rgba(44, 30, 70, 0.1),
       0 6px 16px -10px rgba(44, 30, 70, 0.18);
   }
-  :is([data-theme='dark'], [data-ink='light']) .login-modal {
+  [data-theme='dark'] .login-modal {
     background: rgba(24, 22, 34, 0.56);
     box-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, 0.13),
@@ -44,7 +44,7 @@
       0 6px 16px -10px rgba(0, 0, 0, 0.36);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .modal-mask > div.login-modal {
+  [data-theme='dark'] .modal-mask > div.login-modal {
     background: rgba(24, 22, 34, 0.56);
     box-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, 0.13),
@@ -55,7 +55,7 @@
 
   /* 右键菜单 / 播放器设置弹层没有遮罩兜底，需要靠自身底色压住后面的列表文字 */
 
-  :is([data-theme='dark'], [data-ink='light']) .ctx-menu {
+  [data-theme='dark'] .ctx-menu {
     box-shadow:
       inset 0 0 0 1px var(--lg-line),
       0 1px 2px rgba(58, 50, 74, 0.12),
@@ -68,7 +68,7 @@
    断丝之后才渐渐加厚、长出描边和投影；t=1 正好回到这里的默认值（.62 / .8 / 1），
    收尾把变量清掉也看不出跳。 */
 
-  :is([data-theme='dark'], [data-ink='light']) .player-settings-pop {
+  [data-theme='dark'] .player-settings-pop {
     background: rgba(
       var(--surface),
       max(0, calc(var(--ps-fill, 0.62) + (var(--lg-level, 0.5) - 0.5) * 0.12))
@@ -114,7 +114,7 @@
     background-repeat: no-repeat;
     will-change: clip-path;
   }
-  :is([data-theme='dark'], [data-ink='light']) .ps-blob-body {
+  [data-theme='dark'] .ps-blob-body {
     background-image: linear-gradient(
       to bottom,
       rgba(var(--surface), calc(var(--b1, 0.22) * 0.8)) 0%,
@@ -142,13 +142,13 @@
     stroke-linejoin: round;
     stroke-linecap: round;
   }
-  :is([data-theme='dark'], [data-ink='light']) .ps-rim path {
+  [data-theme='dark'] .ps-rim path {
     stroke: rgba(255, 255, 255, 0.16);
   }
   .ps-rim .ps-drop-rim {
     stroke: rgba(72, 58, 96, 0.22);
   }
-  :is([data-theme='dark'], [data-ink='light']) .ps-rim .ps-drop-rim {
+  [data-theme='dark'] .ps-rim .ps-drop-rim {
     stroke: rgba(255, 255, 255, 0.34);
   }
   /* 转场期间条自己那条 inset 描边让位给上面的 SVG 整圈路径（否则口袋脚下会横着
@@ -158,25 +158,25 @@
       0 18px 44px -14px rgba(44, 30, 70, 0.24),
       0 4px 12px -3px rgba(44, 30, 70, 0.1);
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar.ps-morphing {
+  [data-theme='dark'] .playerbar.ps-morphing {
     box-shadow: 0 18px 44px -16px rgba(58, 50, 74, 0.22);
   }
-  :is([data-theme='dark'], [data-ink='light']) .set-row {
+  [data-theme='dark'] .set-row {
     background: rgba(22, 20, 30, 0.28);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .account-card {
+  [data-theme='dark'] .account-card {
     background: rgba(22, 20, 30, 0.28);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .entry-card {
+  [data-theme='dark'] .entry-card {
     background: rgba(22, 20, 30, 0.28);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .lx-card {
+  [data-theme='dark'] .lx-card {
     background: rgba(22, 20, 30, 0.28);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   }
@@ -199,12 +199,12 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .seg-liquid-face {
+  [data-theme='dark'] .seg-liquid-face {
     background: rgba(255, 255, 255, 0.06);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .content .track-row.active {
+  [data-theme='dark'] .content .track-row.active {
     background: rgba(255, 255, 255, 0.06);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   }
@@ -234,11 +234,11 @@
     opacity: 1;
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .entry-card:hover {
+  [data-theme='dark'] .entry-card:hover {
     background: rgba(255, 255, 255, 0.1);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .entry-card:focus-visible {
+  [data-theme='dark'] .entry-card:focus-visible {
     background: rgba(255, 255, 255, 0.1);
   }
 
@@ -278,17 +278,17 @@
     border: none;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
   }
-  :is([data-theme='dark'], [data-ink='light']) .scenario-cover {
+  [data-theme='dark'] .scenario-cover {
     background: rgba(255, 255, 255, 0.04);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .scenario-cover-ph {
+  [data-theme='dark'] .scenario-cover-ph {
     background: rgba(255, 255, 255, 0.04);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .entry-cover {
+  [data-theme='dark'] .entry-cover {
     background: rgba(255, 255, 255, 0.04);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   }
@@ -315,12 +315,12 @@
     border: none;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
   }
-  :is([data-theme='dark'], [data-ink='light']) .stage-cover-ph {
+  [data-theme='dark'] .stage-cover-ph {
     background: rgba(255, 255, 255, 0.03);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .stage-cover {
+  [data-theme='dark'] .stage-cover {
     background: rgba(255, 255, 255, 0.03);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   }
@@ -360,7 +360,7 @@
       inset -1px -1px 1px rgba(255, 255, 255, 0.14),
       inset 0 -8px 12px -10px rgba(54, 44, 78, 0.2);
   }
-  :is([data-theme='dark'], [data-ink='light']) .nav-pill-face {
+  [data-theme='dark'] .nav-pill-face {
     border-color: rgba(255, 255, 255, 0.22);
 
     background: radial-gradient(
@@ -422,22 +422,22 @@
       inset 0 0 0 1px rgba(58, 50, 74, 0.22),
       0 2px 7px -5px rgba(44, 30, 70, 0.36);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .wall-preset {
+  html[data-theme='dark'] .wall-preset {
     background: rgba(255, 255, 255, 0.08);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
     color: rgba(255, 255, 255, 0.88);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .wall-preset:hover {
+  html[data-theme='dark'] .wall-preset:hover {
     background: rgba(255, 255, 255, 0.13);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .wall-preset:active {
+  html[data-theme='dark'] .wall-preset:active {
     background: rgba(255, 255, 255, 0.19);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .wall-preset.is-active {
+  html[data-theme='dark'] .wall-preset.is-active {
     background: rgba(255, 255, 255, 0.19);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .wall-preset:focus-visible {
+  html[data-theme='dark'] .wall-preset:focus-visible {
     outline-color: rgba(255, 255, 255, 0.6);
   }
   .wall-preset-thumb {
@@ -449,7 +449,7 @@
     box-shadow: inset 0 0 0 1px var(--lg-line-soft);
     flex: 0 0 auto;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .wall-preset-thumb {
+  html[data-theme='dark'] .wall-preset-thumb {
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   }
 
@@ -529,7 +529,7 @@
     background-size: 180px 180px;
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .stage-sheet {
+  [data-theme='dark'] .stage-sheet {
     background-image: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.1) 0%,
@@ -542,43 +542,42 @@
       inset 0 0 0 1px rgba(255, 255, 255, 0.07);
   }
 
-  /* 鼓起来那块料：就是浮层自己的料 —— 同一块玻璃被挤出去。
-   外面这层只负责盒子与柔边（filter 不能跟在同一个元素上，否则会被 clip 一起切掉）；
-   里面那层才是被液体改道的形状。 */
+  /* 单层料：铺满视口，由 JS 把同一条 rim 写进 clip-path，裁出“整条 + 鼓包”。
+     它不是另一块白色 blob —— 条在转场期把自己的背景、阴影与贴边高光让给
+     这一层，所以鼓包和条共用一层玻璃、一条连续的边。 */
   .stage-blob {
     position: fixed;
-    left: 0;
-    top: 0;
-    width: 232px;
-    height: 168px;
-    /* 压在条**下面**：鼓包和条重叠的那块（角上的月牙）由条自己的料盖住，
-     否则叠两层白、条的左端会亮出一块；条之上露出来的那部分才是鼓包 */
+    inset: 0;
+    width: 100%;
+    height: 100%;
     z-index: var(--z-raised-3, 3);
     pointer-events: none;
-    /* 只柔化"料与条的交界"那个密度台阶。不能给大：4px 时料会糊出描边之外，
-     条那圈边就被埋进白里、读不出形状了 */
-    filter: blur(1.2px);
-    will-change: left, top, width, height;
+    filter: drop-shadow(0 18px 44px rgba(44, 30, 70, 0.2)) drop-shadow(0 4px 12px rgba(44, 30, 70, 0.08));
+    will-change: clip-path;
   }
   .stage-blob-body {
     position: absolute;
     inset: 0;
-    /* 料不能是一块平白（条内实测 ≈ 壁纸 +2，平白就成了一块纸片）。
-     给它一点"上亮下沉"的透光梯度：顶上那道是玻璃的高光，靠它立起体积。 */
-    /* 注意：`rgb(255, 255, 255 / .5)` 这种**逗号 + 斜杠**混写在这个 Chromium 里是
-     非法值，整条声明会被丢掉（背景一直是 none —— 这就是鼓包一直"没有料、
-     只剩一圈描边"的真因）。必须用 rgba() 的老写法。 */
-    background-image: linear-gradient(
-      to bottom,
-      rgba(var(--surface), var(--b1, 0.3)) 0%,
-      rgba(var(--surface), var(--b2, 0.1)) 46%,
-      rgba(var(--surface), var(--b3, 0)) 100%
-    );
-    /* 梯度锚在口袋自己的身上（JS 每帧给 --bt / --bh）：顶上那道高光落在口袋顶边 */
-    background-size: 100% var(--bh, 100%);
-    background-position: 0 var(--bt, 0);
+    /* 料面不是只描一圈边：它得是条自己那层玻璃被顶起来。
+       这里用和试验页同一档的白色透光梯度，再加一层真实 backdrop 扩散；
+       整条和鼓包共用同一个 clip-path，所以没有第二块白 blob。 */
+    background-color: transparent;
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.24));
+    background-size: 100% var(--stage-h, 152px);
+    background-position: 0 var(--stage-top, 0px);
     background-repeat: no-repeat;
+    backdrop-filter: blur(22px) saturate(170%) brightness(104%);
+    -webkit-backdrop-filter: blur(22px) saturate(170%) brightness(104%);
     will-change: clip-path;
+  }
+  [data-theme='dark'] .stage-blob {
+    filter: drop-shadow(0 18px 44px rgba(58, 50, 74, 0.22)) drop-shadow(0 4px 12px rgba(0, 0, 0, 0.1));
+  }
+  [data-theme='dark'] .stage-blob-body {
+    background-color: transparent;
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.07));
+    backdrop-filter: blur(20px) saturate(150%) brightness(102%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%) brightness(102%);
   }
 
   /* 影：鼓包与种子各一只；浅色壁纸上"浮起来"全靠这一层 */
@@ -600,7 +599,7 @@
     filter: blur(13px);
     transform: translate(0, 12px);
   }
-  :is([data-theme='dark'], [data-ink='light']) .stage-shadow path {
+  [data-theme='dark'] .stage-shadow path {
     fill: rgba(0, 0, 0, 0.55);
   }
 
@@ -626,7 +625,7 @@
     stroke-linecap: round;
     filter: drop-shadow(0 1px 0 rgba(28, 20, 44, 0.22));
   }
-  :is([data-theme='dark'], [data-ink='light']) .stage-bar-rim path {
+  [data-theme='dark'] .stage-bar-rim path {
     stroke: rgba(255, 255, 255, 0.16);
   }
   /* 鼓出来那段：**不加硬描边**。基准动效里那圈边是软/发亮的，玻璃的形靠"上亮下沉"
@@ -640,24 +639,18 @@
   .stage-bar-rim .stage-drop-rim {
     stroke: rgba(72, 58, 96, 0.22);
   }
-  :is([data-theme='dark'], [data-ink='light']) .stage-bar-rim .stage-arch-rim {
+  [data-theme='dark'] .stage-bar-rim .stage-arch-rim {
     stroke: rgba(255, 255, 255, 0.34);
   }
-  :is([data-theme='dark'], [data-ink='light']) .stage-bar-rim .stage-drop-rim {
+  [data-theme='dark'] .stage-bar-rim .stage-drop-rim {
     stroke: rgba(255, 255, 255, 0.34);
   }
 
-  /* 条自己那圈 inset 描边在转场期间让位给 SVG 那条路径：
-   只在鼓起的那一段消失不行（那样两头接不上），整圈交给同一条路径画，
-   所以"边"从开始到断颈始终是一笔连续的线。外投影照留。 */
-  .app:has(> .stage-sheet) > .playerbar {
-    box-shadow:
-      0 18px 44px -14px rgba(44, 30, 70, 0.24),
-      0 4px 12px -3px rgba(44, 30, 70, 0.1);
-  }
-  :is([data-theme='dark'], [data-ink='light']) .app:has(> .stage-sheet) > .playerbar {
-    box-shadow: 0 18px 44px -16px rgba(58, 50, 74, 0.22);
-  }
+  /* 条自身在转场期让位：背景、外投影、贴边高光交给 .stage-blob 那一层。
+     条只留内容（封面、标题、按钮），所以鼓包不是叠上去的白块，而是同一条
+     边被顶起来。0.50 之后面板铺满，条仍在最上层当控制面。
+     具体覆盖放在最后一层 overrides.css：.playerbar:hover 的径向高光在
+     更晚的层里，本层仅靠选择器特异性压不住。 */
 
   /* 浮层要压在侧栏与内容之上，但播放条仍是唯一控制面，得留在最上层 */
   .app > .playerbar {

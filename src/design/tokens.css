@@ -228,7 +228,7 @@
   }
 
   /* 深色：与现有主题选择器保持一致，语义色整体切换，不做简单反色 */
-  html:is([data-theme='dark'], [data-ink='light']) {
+  html[data-theme='dark'] {
     --surface: 36, 38, 52;
     --text: #ecebf4;
     --muted: #a5a4b6;

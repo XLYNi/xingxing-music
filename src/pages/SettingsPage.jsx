@@ -12,6 +12,7 @@ import QualitySettings from './settings/QualitySettings.jsx'
 import SourceSettings from './settings/SourceSettings.jsx'
 import CustomSourceSettings from './settings/CustomSourceSettings.jsx'
 import DownloadSettings from './settings/DownloadSettings.jsx'
+import CacheSettings from './settings/CacheSettings.jsx'
 import SystemSettings from './settings/SystemSettings.jsx'
 import WallpaperSettings from './settings/WallpaperSettings.jsx'
 import AboutSettings from './settings/AboutSettings.jsx'
@@ -32,6 +33,7 @@ export default function SettingsPage() {
         <SourceSettings />
         <CustomSourceSettings />
         <DownloadSettings />
+        <CacheSettings />
         <SystemSettings appInfo={appInfo} />
         <WallpaperSettings />
         <AboutSettings appInfo={appInfo} appInfoError={appInfoError} />

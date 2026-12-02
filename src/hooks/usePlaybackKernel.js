@@ -6,9 +6,12 @@
  */
 import { useCallback, useRef } from 'react'
 import { baseKey, shuffledIndices } from '../lib/trackUtils.js'
+import { canUseWebAudio } from '../lib/mediaCors.js'
+import { cancelCrossfade, startCrossfadeGhost } from '../lib/crossfade.js'
 import {
   resolveUrl as resolveUrlDefault,
   invalidateResolvedUrl as invalidateResolvedUrlDefault,
+  cacheResolvedAudio as cacheResolvedAudioDefault,
   isPreviewClip,
 } from '../lib/resolveUrl.js'
 import {
@@ -23,6 +26,7 @@ export default function usePlaybackKernel({
   confirm,
   resolveUrl = resolveUrlDefault,
   invalidateResolvedUrl = invalidateResolvedUrlDefault,
+  cacheResolvedAudio = cacheResolvedAudioDefault,
   audioRef,
   playTokenRef,
   failedTrackRef,
@@ -44,6 +48,7 @@ export default function usePlaybackKernel({
   audioQualityRef,
   autoSkipFailedRef,
   fadeInMsRef,
+  crossfadeMsRef,
   nextTrackRef,
   setPlaylist,
   setCurrentIndex,
@@ -52,6 +57,7 @@ export default function usePlaybackKernel({
   setCurrentTime,
   setDuration,
   setPlayErr,
+  setToast,
   setHistory,
   setPlayMode,
   setQueueSelected,
@@ -91,18 +97,6 @@ export default function usePlaybackKernel({
       const prevTime = audio.currentTime
       const prevDuration = Number.isFinite(audio.duration) ? audio.duration : 0
       const prevPaused = audio.paused
-      // EQ 曾接管元素时，若本次要播在线源（跨域会被 Web Audio 静音），先彻底拆线并重建干净元素。teardownEqRef 在下方定义，用 ref 转发避免 TDZ。
-      if (track.source !== 'local' && audioGraphRef.current) {
-        // 先把旧元素停掉，再让它从 DOM 中移除；否则旧源可能在后台继续发声。
-        try {
-          audio.pause()
-        } catch (_) {}
-        teardownEqRef.current?.(false)
-        // teardownEq 内部用 flushSync 递增 audioEpoch，<audio key> 已被重建。
-        // 这里必须重新取当前元素，不能继续对已经被 React 卸载的旧元素设 src/挂监听。
-        audio = audioRef.current
-        if (!audio) return
-      }
       const token = takePlayToken(playTokenRef) // 每次点歌让旧请求令牌过期
       setPlayErr('')
       failedTrackRef.current = null
@@ -119,6 +113,25 @@ export default function usePlaybackKernel({
         if (valid()) return false
         releaseBuffering()
         return true
+      }
+
+      // 切歌时做交叉淡化：手动下一首和自然播完前的自动切歌都适用；
+      // 同一首重载、断点续播、均衡器接管时跳过。
+      // 影子音频只延续旧曲的尾音，不参与 currentIndex / 播放态 / 媒体会话。
+      const crossfadeMs = Number(crossfadeMsRef?.current) || 0
+      const outgoingTrack = playlistRef.current?.[prevIndex]
+      const sameTrack = outgoingTrack && track?.key && baseKey(outgoingTrack.key) === baseKey(track.key)
+      let crossfadeGhost = null
+      cancelCrossfade(audio)
+      if (
+        crossfadeMs > 0 &&
+        autoplay &&
+        !preserveProgress &&
+        !sameTrack &&
+        !audioGraphRef.current &&
+        !audio.paused
+      ) {
+        crossfadeGhost = startCrossfadeGhost(audio)
       }
 
       // 先停掉旧音源，再切标题/索引。否则解析失败回滚时旧歌仍在响，而界面已经显示新歌（"标题切了声音没切"的根因）。
@@ -150,6 +163,25 @@ export default function usePlaybackKernel({
               cached = await resolveUrl(track, requestedQuality, attempt)
             }
             if (stale()) return
+            // 均衡器接管期间，在线源必须带 CORS 才能出声；先由主进程看响应头，
+            // 不支持就拆掉 EQ 再用干净元素播放，绝不让用户听到“静音的成功播放”。
+            if (audioGraphRef.current) {
+              const localMedia = isLocal || /^(local-audio|blob|file|data):/i.test(cached.url)
+              if (localMedia) {
+                audio.removeAttribute('crossorigin')
+              } else {
+                const eqSafe = await canUseWebAudio(cached.url)
+                if (stale()) return
+                if (!eqSafe) {
+                  teardownEqRef.current?.(false)
+                  audio = audioRef.current
+                  if (!audio) return
+                  setToast?.({ text: '当前在线音源不支持均衡器，已自动关闭' })
+                } else {
+                  audio.crossOrigin = 'anonymous'
+                }
+              }
+            }
             audio.src = cached.url
             if (cached.clipStartMs) {
               // 汽水试听段：只有拿到的是“整首音频”时才需要按片段起点跳转。
@@ -237,9 +269,12 @@ export default function usePlaybackKernel({
             bufferingRef.current = false
             setIsBuffering(false)
             setIsPlaying(autoplay)
-            // 切歌淡入：只淡入新曲，不做交叉淡化；音量目标取元素当前音量。
+            if (crossfadeGhost) crossfadeGhost.fadeOut(crossfadeMs)
+            // 切歌淡入：交叉淡化开启时新曲与旧曲同长淡入；否则沿用普通淡入档位。
             try {
-              const fadeMs = Number(fadeInMsRef?.current) || 0
+              const fadeMs = crossfadeGhost
+                ? Math.max(Number(fadeInMsRef?.current) || 0, crossfadeMs)
+                : Number(fadeInMsRef?.current) || 0
               const target = Number(audio.volume)
               if (autoplay && fadeMs > 0 && target > 0) {
                 if (audio.__xxFadeRaf) cancelAnimationFrame(audio.__xxFadeRaf)
@@ -265,6 +300,14 @@ export default function usePlaybackKernel({
               [track, ...h.filter((t) => baseKey(t.key) !== baseKey(track.key))].slice(0, 100),
             )
             succeeded = true
+            // 真正起播后才把完整远程文件交给缓存：试听片段、本地文件和失败的地址都不落盘。
+            // 缓存是后台旁路，Promise 失败不会影响本次播放。
+            if (!isLocal) {
+              cacheResolvedAudio(track, cached.quality || requestedQuality?.[track.source], cached.url, {
+                preview: cached.preview,
+                clipStartMs: cached.clipStartMs,
+              })
+            }
             // 后台预热下一首的取流地址：不阻塞当前起播，等用户点下一首时直接命中缓存。
             // 失败静默忽略，真正播放时仍走完整重试链路。
             if (!isLocal) {
@@ -306,6 +349,9 @@ export default function usePlaybackKernel({
         if (seekClip && (!succeeded || !valid())) audio.removeEventListener('loadedmetadata', seekClip)
       }
       if (stale()) return
+      // 新曲彻底失败时，旧曲影子必须立刻收掉；否则回滚后的主音源会和影子
+      // 同时播放同一首旧歌，出现回声。
+      crossfadeGhost?.cancel?.()
       // 彻底失败：完整回滚到切歌前——音源、进度、索引、缓冲态、播放态、时长
       bufferingRef.current = false
       setIsBuffering(false)
@@ -392,7 +438,10 @@ export default function usePlaybackKernel({
       audioQualityRef,
       audioRef,
       autoSkipFailedRef,
+      cacheResolvedAudio,
       fadeInMsRef,
+      crossfadeMsRef,
+      setToast,
       invalidateResolvedUrl,
       nextTrackRef,
       bufferingRef,
@@ -458,6 +507,7 @@ export default function usePlaybackKernel({
     bufferingTokenRef.current = 0
     setIsBuffering(false)
     if (audioRef.current) {
+      cancelCrossfade(audioRef.current)
       audioRef.current.pause()
       // 用 removeAttribute + load 而不是只写 src=''：避免部分浏览器把空 src
       // 当成一次真实加载失败，触发 onError 的“播放失败”错误态。
@@ -546,6 +596,7 @@ export default function usePlaybackKernel({
   const clearQueue = useCallback(() => {
     ++playTokenRef.current
     if (audioRef.current) {
+      cancelCrossfade(audioRef.current)
       audioRef.current.pause()
       try {
         audioRef.current.removeAttribute('src')
@@ -924,6 +975,7 @@ export default function usePlaybackKernel({
       if (options?.natural && playMode === 'order' && (pos < 0 || pos === list.length - 1)) {
         const audio = audioRef.current
         if (audio) {
+          cancelCrossfade(audio)
           audio.pause()
           try {
             audio.currentTime = 0
@@ -1035,6 +1087,7 @@ export default function usePlaybackKernel({
           if (t) play(t, currentIndexRef.current)
         })
     } else {
+      cancelCrossfade(audio)
       audio.pause()
       setIsPlaying(false)
     }

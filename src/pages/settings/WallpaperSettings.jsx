@@ -1,30 +1,19 @@
 /**
  * 设置 · 壁纸
  *
- * 内置壁纸、自定义图片、动态壁纸与透明度。ink 只决定文字反色，veil 只压暗/提白背景。
+ * 内置壁纸、自定义图片、动态壁纸与透明度。veil 只压暗/提白背景。
  */
-import SegLiquid from '../../ui/SegLiquid.jsx'
 import LiquidSlider from '../../ui/LiquidSlider.jsx'
-import { inkFor, MAX_VEIL } from '../../ui/customWall.js'
+import { MAX_VEIL } from '../../ui/customWall.js'
 import { WALL_PRESETS, wallPresetById } from '../../ui/wallPresets.js'
 import { useUI } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 
 export default function WallpaperSettings() {
-  const {
-    changeWallInk,
-    changeWallVeil,
-    chooseWallPreset,
-    openLiveWall,
-    pickWall,
-    resetWall,
-    theme,
-    wall,
-    wallInputRef,
-  } = useUI()
+  const { changeWallVeil, chooseWallPreset, openLiveWall, pickWall, resetWall, theme, wall, wallInputRef } =
+    useUI()
   const activePreset = wallPresetById(wall.preset)
   const veil = theme === 'dark' ? wall.veilDark : wall.veilLight
-  const inked = theme === 'dark' || inkFor(wall, false) === 'light'
 
   return (
     <SettingsGroup id="wallpaper" title="壁纸">
@@ -119,27 +108,12 @@ export default function WallpaperSettings() {
           )}
         </div>
       </div>
-      {(wall.src || wall.live) && (
-        <div className="set-row">
-          <div className="set-label">
-            <span>文字反色</span>
-            <em>背景太暗时自动翻成浅字；也可以手动钉死</em>
-          </div>
-          <SegLiquid
-            value={wall.ink}
-            onChange={changeWallInk}
-            items={[
-              ['auto', '自动'],
-              ['light', '浅字'],
-              ['dark', '深字'],
-            ]}
-          />
-        </div>
-      )}
       <div className="set-row">
         <div className="set-label">
           <span>壁纸透明度</span>
-          <em>{inked ? '往右压暗，正文更好读；0 是原图本色' : '往右提白，正文更好读；0 是原图本色'}</em>
+          <em>
+            {theme === 'dark' ? '往右压暗，正文更好读；0 是原图本色' : '往右提白，正文更好读；0 是原图本色'}
+          </em>
         </div>
         <div className="set-dim-ctrl">
           <LiquidSlider

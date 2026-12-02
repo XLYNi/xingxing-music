@@ -5,92 +5,92 @@
    * 负责页面结构、列表、卡片、设置与账号等常规界面。液态玻璃材质由
    * ui-liquid 接管；本文件只保留布局与基础表面，不定义折射。
    */
-  html:is([data-theme='dark'], [data-ink='light']) .filter-row button {
+  html[data-theme='dark'] .filter-row button {
     border-color: var(--stroke-ui);
     background: var(--fill-ui);
     color: var(--text);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .ps-opts button {
+  html[data-theme='dark'] .ps-opts button {
     border-color: var(--stroke-ui);
     background: var(--fill-ui);
     color: var(--text);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .login-switch button {
+  html[data-theme='dark'] .login-switch button {
     border-color: var(--stroke-ui);
     background: var(--fill-ui);
     color: var(--text);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .stage-back {
+  html[data-theme='dark'] .stage-back {
     border-color: var(--stroke-ui);
     background: var(--fill-ui);
     color: var(--text);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .lx-load-btn {
+  html[data-theme='dark'] .lx-load-btn {
     border-color: var(--stroke-ui);
     background: var(--fill-ui);
     color: var(--text);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .nav-retry {
+  html[data-theme='dark'] .nav-retry {
     border-color: var(--stroke-ui);
     background: var(--fill-ui);
     color: var(--text);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .filter-row button:hover {
+  html[data-theme='dark'] .filter-row button:hover {
     border-color: var(--stroke-ui-strong);
     background: var(--fill-ui-hover);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .ps-opts button:hover {
+  html[data-theme='dark'] .ps-opts button:hover {
     border-color: var(--stroke-ui-strong);
     background: var(--fill-ui-hover);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .login-switch button:hover {
+  html[data-theme='dark'] .login-switch button:hover {
     border-color: var(--stroke-ui-strong);
     background: var(--fill-ui-hover);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .stage-back:hover {
+  html[data-theme='dark'] .stage-back:hover {
     border-color: var(--stroke-ui-strong);
     background: var(--fill-ui-hover);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .lx-load-btn:hover {
+  html[data-theme='dark'] .lx-load-btn:hover {
     border-color: var(--stroke-ui-strong);
     background: var(--fill-ui-hover);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .track-row:hover {
+  html[data-theme='dark'] .track-row:hover {
     background: rgba(255, 255, 255, 0.06);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .content-head {
+  html[data-theme='dark'] .content-head {
     border-bottom-color: rgba(255, 255, 255, 0.08);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .global-search {
+  html[data-theme='dark'] .global-search {
     background: rgba(255, 255, 255, 0.07);
     border-color: rgba(255, 255, 255, 0.12);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .row-cover {
+  html[data-theme='dark'] .row-cover {
     background: rgba(255, 255, 255, 0.07);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .row-cover-ph {
+  html[data-theme='dark'] .row-cover-ph {
     background: rgba(255, 255, 255, 0.07);
   }
   /* 变体优先于上面的通用深色底 */
 
-  html:is([data-theme='dark'], [data-ink='light']) .soft-btn.ghost {
+  html[data-theme='dark'] .soft-btn.ghost {
     background: transparent;
     border-color: transparent;
     color: var(--muted);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .soft-btn.ghost:hover {
+  html[data-theme='dark'] .soft-btn.ghost:hover {
     background: var(--fill-ui-hover);
     color: var(--text);
   }
@@ -109,7 +109,7 @@
     background: var(--app-bg);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .app .bg-texture {
+  html[data-theme='dark'] .app .bg-texture {
     opacity: 0.55;
   }
 
@@ -449,7 +449,7 @@
     transform: none;
   }
   /* 深色主题：灰填充换成"白 13%"，否则中性灰压在深底上几乎看不见 */
-  html:is([data-theme='dark'], [data-ink='light']) .soft-btn {
+  html[data-theme='dark'] .soft-btn {
     border-color: var(--stroke-ui);
     color: var(--text);
 
@@ -460,11 +460,11 @@
       inset 1px 0 0 rgba(255, 255, 255, 0.05),
       inset -1px 0 0 rgba(255, 255, 255, 0.05);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .soft-btn:hover {
+  html[data-theme='dark'] .soft-btn:hover {
     border-color: var(--stroke-ui-strong);
     background: rgba(255, 255, 255, 0.19);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .soft-btn:active {
+  html[data-theme='dark'] .soft-btn:active {
     background: rgba(255, 255, 255, 0.26);
   }
   .lx-load-btn {
@@ -661,7 +661,7 @@
     transform: translateY(-50%);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .scenario-cover-ph .ic {
+  html[data-theme='dark'] .scenario-cover-ph .ic {
     opacity: 0.8;
   }
 
@@ -820,14 +820,14 @@
   .track-row:hover .row-like {
     opacity: 1;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .row-like {
+  html[data-theme='dark'] .row-like {
     color: rgba(255, 255, 255, 0.62);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .row-like:hover {
+  html[data-theme='dark'] .row-like:hover {
     background: rgba(255, 255, 255, 0.1);
     color: rgba(255, 255, 255, 0.92);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .row-like.is-liked {
+  html[data-theme='dark'] .row-like.is-liked {
     color: #ff8794;
   }
   .row-duration {
@@ -1168,7 +1168,7 @@
       color var(--ios-dur-hover) var(--ios-ease-out),
       border-color var(--ios-dur-hover) var(--ios-ease-out);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .lyric-tool-btn {
+  html[data-theme='dark'] .lyric-tool-btn {
     border-color: rgba(255, 255, 255, 0.14);
     background: rgba(255, 255, 255, 0.06);
   }
@@ -1419,7 +1419,7 @@
   .bar-volume input[type='range'] {
     max-width: 84px;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .modal-mask {
+  html[data-theme='dark'] .modal-mask {
     background: rgba(0, 0, 0, 0.46);
   }
 

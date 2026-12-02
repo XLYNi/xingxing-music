@@ -10,6 +10,7 @@ const {
   sanitizeAudioQuality,
   sanitizePlaybackSettings,
   sanitizeDownloadSettings,
+  sanitizeCacheSettings,
   sanitizeSystemSettings,
   sanitizeSourceSettings,
   sanitizeLibraryWatchSettings,
@@ -22,11 +23,13 @@ test('播放设置：默认值稳定，未知字段不落盘', () => {
     restoreSession: true,
     autoSkipFailed: false,
     fadeInMs: 0,
+    crossfadeMs: 0,
     outputDevice: '',
   })
   const clean = sanitizePlaybackSettings({ defaultMode: 'nope', fadeInMs: 123, extra: 1 })
   assert.equal(clean.defaultMode, 'order')
   assert.equal(clean.fadeInMs, 0)
+  assert.equal(clean.crossfadeMs, 0)
   assert.equal('extra' in clean, false)
 })
 
@@ -35,6 +38,9 @@ test('播放设置：模式、淡入档位与输出设备白名单', () => {
   assert.equal(sanitizePlaybackSettings({ fadeInMs: 200 }).fadeInMs, 200)
   assert.equal(sanitizePlaybackSettings({ fadeInMs: 500 }).fadeInMs, 500)
   assert.equal(sanitizePlaybackSettings({ fadeInMs: 300 }).fadeInMs, 0)
+  assert.equal(sanitizePlaybackSettings({ crossfadeMs: 4000 }).crossfadeMs, 4000)
+  assert.equal(sanitizePlaybackSettings({ crossfadeMs: 3000 }).crossfadeMs, 0)
+  assert.equal(sanitizePlaybackSettings({ crossfadeMs: 6000 }).crossfadeMs, 6000)
   assert.equal(sanitizePlaybackSettings({ outputDevice: 'x'.repeat(300) }).outputDevice.length, 200)
   assert.equal(sanitizePlaybackSettings({ restoreSession: false }).restoreSession, false)
   assert.equal(sanitizePlaybackSettings({ autoSkipFailed: true }).autoSkipFailed, true)
@@ -59,16 +65,45 @@ test('下载设置：只接受绝对目录与 1..3 的整数并发', () => {
   assert.equal(sanitizeDownloadSettings({ concurrency: 2.5 }).concurrency, 3)
 })
 
-test('系统设置：开机自启与最小化到托盘只认布尔', () => {
-  assert.deepEqual(sanitizeSystemSettings(undefined), { autoLaunch: false, minimizeToTray: false })
-  assert.deepEqual(sanitizeSystemSettings({ autoLaunch: true, minimizeToTray: true }), {
-    autoLaunch: true,
-    minimizeToTray: true,
+test('缓存设置：默认开启 2GB，只接受 1/2/5/10GB 与绝对目录', () => {
+  assert.deepEqual(sanitizeCacheSettings(undefined), { enabled: true, limitGb: 2, dir: '' })
+  assert.deepEqual(sanitizeCacheSettings({ enabled: false, limitGb: 5 }), {
+    enabled: false,
+    limitGb: 5,
+    dir: '',
   })
-  assert.deepEqual(sanitizeSystemSettings({ autoLaunch: 'true', minimizeToTray: 1 }), {
+  assert.deepEqual(sanitizeCacheSettings({ enabled: 'yes', limitGb: 3 }), {
+    enabled: true,
+    limitGb: 2,
+    dir: '',
+  })
+  const dir = path.join(os.tmpdir(), 'xx-settings-cache')
+  assert.equal(sanitizeCacheSettings({ dir }).dir, dir)
+  assert.equal(sanitizeCacheSettings({ dir: 'relative/cache' }).dir, '')
+})
+
+test('系统设置：开机自启、最小化到托盘与全局热键只认布尔', () => {
+  assert.deepEqual(sanitizeSystemSettings(undefined), {
     autoLaunch: false,
     minimizeToTray: false,
+    globalShortcuts: false,
   })
+  assert.deepEqual(
+    sanitizeSystemSettings({ autoLaunch: true, minimizeToTray: true, globalShortcuts: true }),
+    {
+      autoLaunch: true,
+      minimizeToTray: true,
+      globalShortcuts: true,
+    },
+  )
+  assert.deepEqual(
+    sanitizeSystemSettings({ autoLaunch: 'true', minimizeToTray: 1, globalShortcuts: 'yes' }),
+    {
+      autoLaunch: false,
+      minimizeToTray: false,
+      globalShortcuts: false,
+    },
+  )
 })
 
 test('音源设置：平台开关只认布尔，顺序去重并补齐四家', () => {

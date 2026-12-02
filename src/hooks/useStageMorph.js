@@ -67,6 +67,8 @@ export default function useStageMorph({ view, setView }) {
     }
     const bar = playerBarRef.current
     const br = bar ? bar.getBoundingClientRect() : null
+    const cover = bar ? bar.querySelector('.bar-cover-btn') : null
+    const cr = cover ? cover.getBoundingClientRect() : null
     const R = (bar && parseFloat(getComputedStyle(bar).borderTopLeftRadius)) || 38
     const bt = br ? br.top : window.innerHeight - 92
     const cx = br ? br.left + R : window.innerWidth / 2
@@ -80,6 +82,7 @@ export default function useStageMorph({ view, setView }) {
       cx,
       iw: window.innerWidth,
       ih: window.innerHeight,
+      coverCx: cr ? cr.left + cr.width / 2 : br ? br.left + 40 : window.innerWidth / 2,
     }
     setStageClosing(false)
     setView('stage')
@@ -140,6 +143,8 @@ export default function useStageMorph({ view, setView }) {
         // 只改 iw/ih 会让胶囊锚点、条宽高、圆角仍是旧视口几何，最大化/还原后整屏轮廓会错位；这里和 toggleStage 一样重新量一遍。
         const bar = playerBarRef.current
         const br = bar ? bar.getBoundingClientRect() : null
+        const cover = bar ? bar.querySelector('.bar-cover-btn') : null
+        const cr = cover ? cover.getBoundingClientRect() : null
         const R = (bar && parseFloat(getComputedStyle(bar).borderTopLeftRadius)) || 38
         const bt = br ? br.top : window.innerHeight - 92
         const cx = br ? br.left + R : window.innerWidth / 2
@@ -152,6 +157,7 @@ export default function useStageMorph({ view, setView }) {
           cx,
           iw: window.innerWidth,
           ih: window.innerHeight,
+          coverCx: cr ? cr.left + cr.width / 2 : br ? br.left + 40 : window.innerWidth / 2,
         })
         sheetRect = sheet.getBoundingClientRect()
         // 视口变化期间若还在转场，rAF 会继续用新 geo；这里只补画稳定帧。

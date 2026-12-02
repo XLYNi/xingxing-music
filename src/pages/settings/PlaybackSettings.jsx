@@ -52,7 +52,7 @@ export default function PlaybackSettings() {
       <div className="set-row set-row-stack">
         <div className="set-label">
           <span>切歌淡入</span>
-          <em>只淡入新曲，不做交叉淡化；对本地与在线音源一致生效</em>
+          <em>开启交叉淡化时由交叉淡化接管；否则只淡入新曲，对本地与在线音源一致生效</em>
         </div>
         <SegLiquid
           value={String(playbackPrefs.fadeInMs || 0)}
@@ -61,6 +61,22 @@ export default function PlaybackSettings() {
             ['0', '关闭'],
             ['200', '0.2 秒'],
             ['500', '0.5 秒'],
+          ]}
+        />
+      </div>
+      <div className="set-row set-row-stack">
+        <div className="set-label">
+          <span>切歌交叉淡化</span>
+          <em>手动切歌和自然播完前提前淡入下一首；顺序播放最后一首、单曲循环、均衡器开启时仍直接切歌</em>
+        </div>
+        <SegLiquid
+          value={String(playbackPrefs.crossfadeMs || 0)}
+          onChange={(v) => changePlaybackPrefs({ crossfadeMs: Number(v) })}
+          items={[
+            ['0', '关闭'],
+            ['2000', '2 秒'],
+            ['4000', '4 秒'],
+            ['6000', '6 秒'],
           ]}
         />
       </div>

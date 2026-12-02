@@ -172,10 +172,11 @@ function sourceKeys(platform) {
   if (platform && SEARCHERS[platform]) return prefs.enabled[platform] ? [platform] : []
   return prefs.order.filter((id) => prefs.enabled[id] && SEARCHERS[id])
 }
-async function search(keyword, platform, count) {
-  // 用户手动搜索：单页即可，按 count 取（count 上限即单页大小）。未指定平台则按设置的优先级并行搜启用平台。
+async function search(keyword, platform, count, page = 1) {
+  // 用户手动搜索：按页取（count 为单页大小）。未指定平台则按设置的优先级并行搜启用平台。
   const keys = sourceKeys(platform)
-  const results = await Promise.all(keys.map((k) => SEARCHERS[k](keyword, 1).catch(() => [])))
+  const at = Math.max(1, Math.floor(Number(page) || 1))
+  const results = await Promise.all(keys.map((k) => SEARCHERS[k](keyword, at).catch(() => [])))
   return results
     .flat()
     .filter(Boolean)

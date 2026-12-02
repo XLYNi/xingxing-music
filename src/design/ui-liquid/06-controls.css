@@ -102,13 +102,13 @@
     appearance: none;
     background: none;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .lq-slider .lq-rail {
+  html[data-theme='dark'] .lq-slider .lq-rail {
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.12));
     box-shadow:
       inset 0 1px 1px rgba(0, 0, 0, 0.38),
       inset 0 -1px 0 rgba(255, 255, 255, 0.14);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .lq-slider .lq-knob {
+  html[data-theme='dark'] .lq-slider .lq-knob {
     background: linear-gradient(160deg, #f6f6fb, rgba(226, 226, 236, 0.92));
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.45),

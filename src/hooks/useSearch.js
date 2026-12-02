@@ -7,8 +7,31 @@
  * - 官方平台只搜已登录的，落雪始终参与；官方全未登录时实际只搜落雪；
  * - 某音源 0 条时提示「已显示其他音源」。
  */
-import { useCallback } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
+
+const SEARCH_PAGE_SIZE = 20
+const SEARCH_MAX_PAGES = 8
+
+// 搜索结果跨页去重用：同一平台同一曲目只在列表里出现一次。
+function resultKey(item) {
+  const source = item?.__source || ''
+  const platform = item?.platform || ''
+  const id = item?.mid || item?.id || item?.songmid || ''
+  return `${source}|${platform}|${id || `${item?.title || ''}@${item?.artist || ''}`}`
+}
+
+function mergeUnique(list) {
+  const seen = new Set()
+  const out = []
+  for (const item of list) {
+    const key = resultKey(item)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  return out
+}
 
 export default function useSearch({
   source,
@@ -26,15 +49,32 @@ export default function useSearch({
   setKeyword,
   setSearchHistory,
 }) {
+  const [searchingMore, setSearchingMore] = useState(false)
+  const [searchHasMore, setSearchHasMore] = useState(false)
+  // 当前搜索模式与页码：用于「加载更多」按同一套音源/平台继续翻页。
+  const searchModeRef = useRef(null)
+  const resultsRef = useRef([])
+  const searchingMoreRef = useRef(false)
+
   // ---------- 搜索 ----------
-  const doSearch = async (kw, src = source, platformOverride) => {
+  const doSearch = async (kw, src = source, platformOverride, page = 1, append = false) => {
     const api = ElectronAPI()
     if (!api) return
-    const token = ++searchTokenRef.current // 过期结果不得覆盖新搜索
-    setSearching(true)
+    const at = Math.max(1, Math.floor(Number(page) || 1))
+    if (at === 1) {
+      searchModeRef.current = { type: 'single', kw, src, platform: platformOverride ?? lxPlatform, page: 1 }
+      setSearchHasMore(false)
+      resultsRef.current = []
+      setSearchResults([])
+    }
+    if (append && searchingMoreRef.current) return
+    const token = at === 1 ? ++searchTokenRef.current : searchTokenRef.current
+    if (at === 1) setSearching(true)
+    else {
+      searchingMoreRef.current = true
+      setSearchingMore(true)
+    }
     setSearchErr('')
-    // 搜索期间旧列表仍可点击播放，先清空避免把上一轮结果当成本轮结果。
-    setSearchResults([])
     let timer = 0
     try {
       let res
@@ -44,32 +84,60 @@ export default function useSearch({
       })
       // 落雪平台筛选接回搜索链路，platformOverride 优先于 state（避免 setState 异步导致用旧平台）
       let call
-      if (src === 'lx') call = () => api.lxSearch(kw, platformOverride ?? lxPlatform, 20)
-      else if (src === 'qishui') call = () => api.qishuiSearch(kw, 20)
-      else if (src === 'netease') call = () => api.neteaseSearch(kw, 20)
-      else call = () => api.qqSearch(kw, 1, 20)
+      const offset = (at - 1) * SEARCH_PAGE_SIZE
+      if (src === 'lx')
+        call = () => api.lxSearch(kw, platformOverride ?? lxPlatform, SEARCH_PAGE_SIZE, false, at)
+      else if (src === 'qishui') call = () => api.qishuiSearch(kw, SEARCH_PAGE_SIZE, offset)
+      else if (src === 'netease') call = () => api.neteaseSearch(kw, SEARCH_PAGE_SIZE, offset)
+      else call = () => api.qqSearch(kw, at, SEARCH_PAGE_SIZE)
       res = await Promise.race([call(), timeout])
       if (token !== searchTokenRef.current) return
       if (res?.__timeout) {
-        setSearchErr('搜索超时，请稍后重试')
-        setSearchResults([])
+        if (append) setSearchNotice('加载更多超时，请稍后重试')
+        else {
+          setSearchErr('搜索超时，请稍后重试')
+          setSearchResults([])
+        }
         return
       }
       if (res?.ok) {
         const list = Array.isArray(res.list) ? res.list : []
-        setSearchResults(list)
-        if (!list.length) setSearchErr('没有找到相关歌曲')
+        const full = list.length >= SEARCH_PAGE_SIZE
+        if (append) {
+          const next = mergeUnique([...resultsRef.current, ...list])
+          const added = next.length - resultsRef.current.length
+          resultsRef.current = next
+          setSearchResults(next)
+          if (searchModeRef.current) searchModeRef.current.page = at
+          setSearchHasMore(full && added > 0 && at < SEARCH_MAX_PAGES)
+          if (!added) setSearchNotice('没有更多结果了')
+        } else {
+          resultsRef.current = list
+          setSearchResults(list)
+          if (searchModeRef.current) searchModeRef.current.page = 1
+          setSearchHasMore(full && at < SEARCH_MAX_PAGES)
+          if (!list.length) setSearchErr('没有找到相关歌曲')
+        }
+      } else if (append) {
+        setSearchNotice(res?.msg || '加载更多失败')
       } else {
         setSearchErr(res?.msg || '搜索失败')
         setSearchResults([])
       }
     } catch (err) {
       if (token !== searchTokenRef.current) return
-      setSearchErr('搜索失败：' + (err.message || err))
-      setSearchResults([])
+      if (append) setSearchNotice('加载更多失败：' + (err.message || err))
+      else {
+        setSearchErr('搜索失败：' + (err.message || err))
+        setSearchResults([])
+      }
     } finally {
       clearTimeout(timer)
-      if (token === searchTokenRef.current) setSearching(false)
+      if (at !== 1) searchingMoreRef.current = false
+      if (token === searchTokenRef.current) {
+        if (at === 1) setSearching(false)
+        else setSearchingMore(false)
+      }
     }
   }
 
@@ -85,28 +153,43 @@ export default function useSearch({
   const clearSearchHistory = () => {
     setSearchHistory([])
   }
-  const handleGlobalSearch = async (e, kwOverride) => {
+  const handleGlobalSearch = async (e, kwOverride, page = 1, append = false) => {
     e?.preventDefault()
     const kw = (kwOverride ?? keyword).trim()
     if (!kw) return
-    pushSearchHistory(kw)
+    const at = Math.max(1, Math.floor(Number(page) || 1))
+    if (at === 1) {
+      pushSearchHistory(kw)
+      setNav('all') // 顶部搜索 = 全源结果页
+      setView('browse')
+      setAllFilter('') // 新搜索重置来源筛选
+      resultsRef.current = []
+      searchModeRef.current = { type: 'global', kw, page: 1 }
+      setSearchHasMore(false)
+      // 切到 all 时不保留上一轮结果，避免旧结果在加载期间被误点。
+      setSearchResults([])
+    }
+    if (append && searchingMoreRef.current) return
     const api = ElectronAPI()
-    setNav('all') // 顶部搜索 = 全源结果页
-    setView('browse')
-    setAllFilter('') // 新搜索重置来源筛选
-    const token = ++searchTokenRef.current // 过期结果不得覆盖新搜索
-    setSearching(true)
+    const token = at === 1 ? ++searchTokenRef.current : searchTokenRef.current // 过期结果不得覆盖新搜索
+    if (at === 1) setSearching(true)
+    else {
+      searchingMoreRef.current = true
+      setSearchingMore(true)
+    }
     setSearchErr('')
     setSearchNotice('')
-    // 切到 all 时不保留上一轮结果，避免旧结果在加载期间被误点。
-    setSearchResults([])
     if (!api) {
       // 无 Electron 环境（浏览器预览）时优雅降级，避免对 undefined 取 .catch。
+      searchingMoreRef.current = false
       setSearchResults([])
       setSearchErr('请在桌面应用中搜索在线音乐')
       setSearching(false)
+      setSearchingMore(false)
       return
     }
+    const baseLength = resultsRef.current.length
+    let fullAny = false
     let watchdog = null
     // 看门狗超时后必须"封盘"：迟到的结果不能把已显示的超时态覆盖掉
     let timedOut = false
@@ -129,7 +212,7 @@ export default function useSearch({
       // 注意：不去重——同一首歌在每个平台的版本都保留，方便按平台选播放源
       const buckets = { qq: [], netease: [], qishui: [] }
       let pending = 0
-      let painted = false
+      let painted = append && baseLength > 0
       const failedSources = []
       // 兜底看门狗：任何一路 IPC 卡死，也不能让"搜索中"永久转圈
       watchdog = setTimeout(() => {
@@ -137,11 +220,16 @@ export default function useSearch({
         timedOut = true
         // 超时后让本轮 token 失效，迟到结果无法覆盖超时态或新搜索。
         searchTokenRef.current++
-        setSearching(false)
+        if (append) {
+          searchingMoreRef.current = false
+          setSearchingMore(false)
+        } else setSearching(false)
         // 超时也要告诉用户“已经上屏的是先回来的部分”，不能因为 pending
         // 永远不归零而连提示都不出现；未回来的结果已被封盘，不会覆盖当前列表。
-        if (!painted) setSearchErr('搜索超时，请稍后重试')
-        else setSearchNotice('部分音源响应超时，已显示先返回的结果')
+        if (!painted) {
+          if (append) setSearchNotice('加载更多超时，请稍后重试')
+          else setSearchErr('搜索超时，请稍后重试')
+        } else setSearchNotice('部分音源响应超时，已显示先返回的结果')
       }, 20000)
       const mergeNow = () => {
         // 每个平台最多取前 20 条（后端单页上限），再按平台轮转交错合并。
@@ -159,13 +247,15 @@ export default function useSearch({
       const flush = () => {
         if (token !== searchTokenRef.current) return
         const merged = mergeNow()
-        setSearchResults(merged)
-        if (merged.length && !painted) {
+        const next = append ? mergeUnique([...resultsRef.current, ...merged]) : merged
+        resultsRef.current = next
+        setSearchResults(next)
+        if (next.length && !painted) {
           painted = true
-          setSearching(false) // 第一批结果一到就撤掉"搜索中"，不等慢音源
+          if (!append) setSearching(false) // 第一批结果一到就撤掉"搜索中"，不等慢音源
           setSearchErr('')
         }
-        return merged
+        return next
       }
       const runSource = (name, call, put) => {
         pending++
@@ -173,15 +263,28 @@ export default function useSearch({
           pending--
           if (timedOut || token !== searchTokenRef.current) return
           const list = res?.ok && Array.isArray(res.list) ? res.list : []
+          if (list.length >= SEARCH_PAGE_SIZE) fullAny = true
           if (list.length) put(list)
           else failedSources.push(name)
           const merged = flush()
           if (pending === 0) {
             clearTimeout(watchdog)
-            // 全部回来：收口提示。某音源 0 条时明说，避免"静默降级"让人以为全网都没有
+            const added = resultsRef.current.length - baseLength
+            setSearchHasMore(fullAny && added > 0 && at < SEARCH_MAX_PAGES)
+            if (searchModeRef.current) searchModeRef.current.page = at
             if (!painted) {
-              setSearching(false)
-              setSearchErr('没有找到相关歌曲')
+              if (append) setSearchNotice('没有更多结果了')
+              else {
+                setSearching(false)
+                setSearchErr('没有找到相关歌曲')
+              }
+            } else if (append) {
+              searchingMoreRef.current = false
+              setSearchingMore(false)
+              if (!added) setSearchNotice('没有更多结果了')
+              else if (failedSources.length)
+                setSearchNotice(`${failedSources.join('、')}暂无更多结果，已显示其他音源`)
+              else setSearchNotice('')
             } else if (failedSources.length) {
               setSearchNotice(`${failedSources.join('、')}暂无结果，已显示其他音源`)
             } else {
@@ -198,21 +301,21 @@ export default function useSearch({
       if (officialLoggedIn('qq')) {
         runSource(
           'QQ 音乐',
-          () => api.qqSearch(kw, 1, 20),
+          () => api.qqSearch(kw, at, SEARCH_PAGE_SIZE),
           (l) => l.forEach((x) => buckets.qq.push({ ...x, __source: 'qq' })),
         )
       }
       if (officialLoggedIn('netease')) {
         runSource(
           '网易云',
-          () => api.neteaseSearch(kw, 20),
+          () => api.neteaseSearch(kw, SEARCH_PAGE_SIZE, (at - 1) * SEARCH_PAGE_SIZE),
           (l) => l.forEach((x) => buckets.netease.push({ ...x, __source: 'netease' })),
         )
       }
       if (officialLoggedIn('qishui')) {
         runSource(
           '汽水',
-          () => api.qishuiSearch(kw, 20),
+          () => api.qishuiSearch(kw, SEARCH_PAGE_SIZE, (at - 1) * SEARCH_PAGE_SIZE),
           (l) => l.forEach((x) => buckets.qishui.push({ ...x, __source: 'qishui' })),
         )
       }
@@ -220,7 +323,7 @@ export default function useSearch({
       for (const p of ['tx', 'wy', 'kw', 'kg']) {
         runSource(
           `落雪·${p.toUpperCase()}`,
-          () => api.lxSearch(kw, p, 20),
+          () => api.lxSearch(kw, p, SEARCH_PAGE_SIZE, false, at),
           (l) =>
             l.forEach((x) => {
               const k = x.platform || p
@@ -233,9 +336,15 @@ export default function useSearch({
     } catch (err) {
       if (timedOut || token !== searchTokenRef.current) return
       clearTimeout(watchdog)
-      setSearchErr('搜索失败：' + (err.message || err))
-      setSearchResults([])
-      setSearching(false)
+      if (append) {
+        searchingMoreRef.current = false
+        setSearchingMore(false)
+        setSearchNotice('加载更多失败：' + (err.message || err))
+      } else {
+        setSearchErr('搜索失败：' + (err.message || err))
+        setSearchResults([])
+        setSearching(false)
+      }
     }
   }
 
@@ -245,5 +354,24 @@ export default function useSearch({
     handleGlobalSearch(null, kw)
   }
 
-  return { doSearch, pushSearchHistory, clearSearchHistory, handleGlobalSearch, runSearchFromHistory }
+  const loadMoreSearch = () => {
+    const mode = searchModeRef.current
+    if (!mode || searchingMore || !searchHasMore) return
+    if (mode.type === 'single') {
+      doSearch(mode.kw, mode.src, mode.platform, (mode.page || 1) + 1, true)
+    } else {
+      handleGlobalSearch(null, mode.kw, (mode.page || 1) + 1, true)
+    }
+  }
+
+  return {
+    doSearch,
+    pushSearchHistory,
+    clearSearchHistory,
+    handleGlobalSearch,
+    runSearchFromHistory,
+    loadMoreSearch,
+    searchingMore,
+    searchHasMore,
+  }
 }

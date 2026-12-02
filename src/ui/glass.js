@@ -112,7 +112,6 @@ uniform sampler2D u_wall;
 uniform float u_wallOn;
 uniform float u_custom;
 uniform float u_veil;
-uniform float u_inkLight;
 uniform float u_imgAspect;
 out vec4 fragColor;
 
@@ -156,7 +155,7 @@ void main() {
   // 自定义背景：保留原色（只留暗角），再按主题方向上一道色罩。
   // 浅色主题往白里提（否则深灰正文直接沉进背景），深色主题往黑里压。
   // 内置壁纸也吃同一道色罩，这样"壁纸透明度"对三张内置图才真的有效。
-  vec3 veilCol = mix(vec3(1.0), vec3(0.05, 0.055, 0.085), max(u_dark, u_inkLight));
+  vec3 veilCol = mix(vec3(1.0), vec3(0.05, 0.055, 0.085), u_dark);
   vec3 veiled = mix(col, veilCol, u_veil);
   col = mix(veiled, mix(wall, veilCol, u_veil), u_custom * u_wallOn);
   fragColor = vec4(col, 1.0);

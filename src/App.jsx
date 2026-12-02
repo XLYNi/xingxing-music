@@ -48,6 +48,7 @@ import {
 import usePlayerSettingsMorph from './hooks/usePlayerSettingsMorph.js'
 import usePlaybackRestore from './hooks/usePlaybackRestore.js'
 import usePlaybackKernel from './hooks/usePlaybackKernel.js'
+import useAutoCrossfade from './hooks/useAutoCrossfade.js'
 import useEqualizer from './hooks/useEqualizer.js'
 import useSearch from './hooks/useSearch.js'
 import useAudioEvents from './hooks/useAudioEvents.js'
@@ -118,6 +119,7 @@ export default function App() {
   // 自动跳过 / 淡入 / 下一首转发：内核里的 play 比 nextTrack 先定义，只能走 ref。
   const autoSkipFailedRef = useRef(false)
   const fadeInMsRef = useRef(0)
+  const crossfadeMsRef = useRef(0)
   const nextTrackRef = useRef(null)
   const restoredRef = useRef(false) // 续播恢复未完成前不落盘，避免空状态覆盖已保存的进度
   const restoreSeekRef = useRef(0) // 恢复出的断点进度，供用户按播放键时从此处续上
@@ -233,6 +235,7 @@ export default function App() {
   } = useAppSettings({
     autoSkipFailedRef,
     fadeInMsRef,
+    crossfadeMsRef,
     restoredRef,
     applyDefaultPlayMode: setPlayMode,
     setToast,
@@ -247,7 +250,6 @@ export default function App() {
     resetWall,
     chooseWallPreset,
     changeWallVeil,
-    changeWallInk,
     liveDialog,
     setLiveDialog,
     liveBusy,
@@ -309,8 +311,11 @@ export default function App() {
     deletePlaylist,
     addTracksToPlaylist,
     removeTrackFromPlaylist,
+    removeTracksFromPlaylist,
     moveTrackInPlaylist,
     toggleTrackInPlaylist,
+    setPlaylistCover,
+    importPlaylist,
   } = usePlaylists({ setToast })
   const [playlistDialog, setPlaylistDialog] = useState(null) // { mode:'create'|'rename', id?, name }
   const [playlistName, setPlaylistName] = useState('')
@@ -339,6 +344,7 @@ export default function App() {
     downloadProgress,
     downloadTasks,
     downloadTrack,
+    downloadTracks,
     cancelDownload,
     downloadsTracks,
   } = useDownloads({
@@ -728,6 +734,7 @@ export default function App() {
     audioQualityRef,
     autoSkipFailedRef,
     fadeInMsRef,
+    crossfadeMsRef,
     nextTrackRef,
     setPlaylist,
     setCurrentIndex,
@@ -736,6 +743,7 @@ export default function App() {
     setCurrentTime: publishTime,
     setDuration,
     setPlayErr,
+    setToast,
     setHistory,
     setPlayMode,
     setQueueSelected,
@@ -744,6 +752,18 @@ export default function App() {
   })
   // 自动跳过失败曲目时，内核需要调用“下一首”，但 nextTrack 在 play 之后才定义。
   nextTrackRef.current = nextTrack
+
+  // 自然播完前进入交叉淡化窗口时提前切歌；单曲循环和顺序播放最后一首不抢结束逻辑。
+  useAutoCrossfade({
+    audioRef,
+    audioGraphRef,
+    audioEpoch,
+    crossfadeMs: playbackPrefs.crossfadeMs,
+    playlist,
+    currentIndex,
+    playMode,
+    nextTrack,
+  })
 
   // 音质设置落盘之外，当前曲目若正好来自同一声源，就按新档位重新取流。
   // 进度与播放/暂停态由内核的 preserveProgress / autoplay 分支保持。
@@ -803,7 +823,15 @@ export default function App() {
   })
 
   // ---------- 搜索（hooks/useSearch.js） ----------
-  const { doSearch, clearSearchHistory, handleGlobalSearch, runSearchFromHistory } = useSearch({
+  const {
+    doSearch,
+    clearSearchHistory,
+    handleGlobalSearch,
+    runSearchFromHistory,
+    loadMoreSearch,
+    searchingMore,
+    searchHasMore,
+  } = useSearch({
     source,
     lxPlatform,
     keyword,
@@ -972,7 +1000,6 @@ export default function App() {
   const { teardownEq, toggleEq, setEqGain } = useEqualizer({
     audioRef,
     audioGraphRef,
-    current,
     setEqBands,
     setEqOn,
     setPlayErr,
@@ -1003,6 +1030,16 @@ export default function App() {
     setShowShortcuts,
     shortcuts: shortcutsPrefs,
   })
+  // 系统级热键由主进程 globalShortcut 触发；只在设置里打开时注册，动作与窗口内快捷键一致。
+  useEffect(() => {
+    const off = ElectronAPI()?.onGlobalShortcut?.((action) => {
+      if (action === 'playPause') togglePlay()
+      else if (action === 'next') nextTrack()
+      else if (action === 'prev') prevTrack()
+      else if (action === 'mute') setMuted((v) => !v)
+    })
+    return () => off?.()
+  }, [togglePlay, nextTrack, prevTrack, setMuted])
 
   // ---------- 系统集成（hooks/useSystemMedia.js） ----------
   useSystemMedia({ audioRef, audioEpoch, isPlaying, current, togglePlay, nextTrack, prevTrack, setIsPlaying })
@@ -1101,9 +1138,23 @@ export default function App() {
   // ---------- 搜索结果派生数据（useMemo） ----------
   // 搜索页每次渲染都会 map 全量结果再 sort；按输入缓存，输入不变就复用，
   // 避免播放进度触发重渲染时重复计算。
+  // 本地曲库参与顶部搜索：关键词非空时按标题/歌手/专辑过滤，排在在线结果前面。
+  // 本地曲目本身带 source: 'local'，来源筛选栏可直接切到「本地曲库」。
+  const localSearchPool = useMemo(() => {
+    const q = String(keyword || '')
+      .trim()
+      .toLowerCase()
+    if (!q) return []
+    return localLibrary
+      .filter((t) => `${t.title || ''} ${t.artist || ''} ${t.album || ''}`.toLowerCase().includes(q))
+      .slice(0, 200)
+  }, [localLibrary, keyword])
   const searchPool = useMemo(
-    () => searchResults.map((item) => toOnlineTrack(item, item.__source)),
-    [searchResults],
+    () => [
+      ...localSearchPool,
+      ...searchResults.map((item) => toOnlineTrack(item, item.__source)).filter(Boolean),
+    ],
+    [localSearchPool, searchResults],
   )
   const searchRows = useMemo(() => {
     // 按来源筛选：'' 全部；'lx' 落雪聚合（全部落雪免费源）；其余只含该平台官方源（不混入落雪版本）
@@ -1246,6 +1297,9 @@ export default function App() {
       addTracksToPlaylist,
       deletePlaylist,
       removeTrackFromPlaylist,
+      removeTracksFromPlaylist,
+      setPlaylistCover,
+      importPlaylist,
       detailList,
       setDetailList,
       setPlaylistName,
@@ -1254,6 +1308,8 @@ export default function App() {
       downloads,
       downloadsLoading,
       downloadTasks,
+      downloadTrack,
+      downloadTracks,
       cancelDownload,
       refreshDownloads,
       downloadsTracks,
@@ -1271,6 +1327,9 @@ export default function App() {
       clearSearchHistory,
       runSearchFromHistory,
       doSearch,
+      loadMoreSearch,
+      searchingMore,
+      searchHasMore,
       setSearching,
       setSearchResults,
       setSearchErr,
@@ -1296,6 +1355,9 @@ export default function App() {
       addTracksToPlaylist,
       deletePlaylist,
       removeTrackFromPlaylist,
+      removeTracksFromPlaylist,
+      setPlaylistCover,
+      importPlaylist,
       detailList,
       setDetailList,
       setPlaylistName,
@@ -1304,6 +1366,8 @@ export default function App() {
       downloads,
       downloadsLoading,
       downloadTasks,
+      downloadTrack,
+      downloadTracks,
       cancelDownload,
       refreshDownloads,
       downloadsTracks,
@@ -1321,6 +1385,9 @@ export default function App() {
       clearSearchHistory,
       runSearchFromHistory,
       doSearch,
+      loadMoreSearch,
+      searchingMore,
+      searchHasMore,
       setSearching,
       setSearchResults,
       setSearchErr,
@@ -1354,7 +1421,6 @@ export default function App() {
       changeFontScale,
       changeLiquidGlass,
       changeTheme,
-      changeWallInk,
       changeWallVeil,
       chooseWallPreset,
       closeAction,
@@ -1408,7 +1474,6 @@ export default function App() {
       changeFontScale,
       changeLiquidGlass,
       changeTheme,
-      changeWallInk,
       changeWallVeil,
       chooseWallPreset,
       closeAction,

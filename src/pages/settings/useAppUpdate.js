@@ -1,14 +1,24 @@
 /**
  * 应用更新检查
  *
- * 只检查、不下载安装：更新包由用户自行获取，这里只回显主进程的检查结果。
+ * 检查、按用户确认下载、下载完成后重启安装；不自动后台拉包。
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 
 export default function useAppUpdate() {
   const [checkingAppUpdate, setCheckingAppUpdate] = useState(false)
   const [appUpdateMsg, setAppUpdateMsg] = useState('')
+  const [updateState, setUpdateState] = useState(null)
+
+  useEffect(() => {
+    const off = ElectronAPI()?.onAppUpdateStatus?.((state) => {
+      if (!state) return
+      setUpdateState(state)
+      if (state.message) setAppUpdateMsg(state.message)
+    })
+    return () => off?.()
+  }, [])
 
   const checkAppUpdate = useCallback(async () => {
     if (checkingAppUpdate) return
@@ -16,6 +26,7 @@ export default function useAppUpdate() {
     setAppUpdateMsg('')
     try {
       const r = await ElectronAPI()?.checkAppUpdate?.()
+      setUpdateState(r || null)
       setAppUpdateMsg(r?.message || (r?.ok ? '检查完成' : '检查失败'))
     } catch (err) {
       setAppUpdateMsg(err?.message || '检查更新失败')
@@ -24,5 +35,23 @@ export default function useAppUpdate() {
     }
   }, [checkingAppUpdate])
 
-  return { checkingAppUpdate, appUpdateMsg, checkAppUpdate }
+  const downloadUpdate = useCallback(async () => {
+    const r = await ElectronAPI()?.downloadAppUpdate?.()
+    setUpdateState(r || null)
+    if (r?.message) setAppUpdateMsg(r.message)
+  }, [])
+
+  const installUpdate = useCallback(async () => {
+    const r = await ElectronAPI()?.installAppUpdate?.()
+    if (r?.message) setAppUpdateMsg(r.message)
+  }, [])
+
+  return {
+    checkingAppUpdate,
+    appUpdateMsg,
+    checkAppUpdate,
+    downloadUpdate,
+    installUpdate,
+    updateState,
+  }
 }

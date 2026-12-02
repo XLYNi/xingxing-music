@@ -110,7 +110,9 @@ export default function PlayerSettingsPopover({
                 </b>
               </label>
             ))}
-            <span className="ps-hint">均衡器仅对本地音乐生效；在线音源跨域无法安全接入。</span>
+            <span className="ps-hint">
+              在线音源会先检测跨域许可；支持时可直接开启，无法跨域的音源会自动关闭均衡器并继续正常播放。
+            </span>
           </div>
         </div>
       </div>

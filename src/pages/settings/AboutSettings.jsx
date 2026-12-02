@@ -4,6 +4,7 @@
  * 应用版本、检查更新、清理历史与恢复默认设置。恢复默认只重置偏好，
  * 不碰歌单、曲库、下载文件和登录态。
  */
+import { useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 import { useUI } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
@@ -11,7 +12,9 @@ import useAppUpdate from './useAppUpdate.js'
 
 export default function AboutSettings({ appInfo, appInfoError }) {
   const { clearPlaybackHistory, clearSearchHistory, setToast } = useUI()
-  const { appUpdateMsg, checkAppUpdate, checkingAppUpdate } = useAppUpdate()
+  const { appUpdateMsg, checkAppUpdate, checkingAppUpdate, downloadUpdate, installUpdate, updateState } =
+    useAppUpdate()
+  const [backupBusy, setBackupBusy] = useState(false)
 
   async function resetAllSettings() {
     const confirmed = window.confirm(
@@ -24,6 +27,44 @@ export default function AboutSettings({ appInfo, appInfoError }) {
       return
     }
     window.location.reload()
+  }
+
+  async function exportBackup() {
+    if (backupBusy) return
+    setBackupBusy(true)
+    try {
+      const r = await ElectronAPI()?.exportBackup?.()
+      if (r?.canceled) return
+      if (r?.ok === false) {
+        setToast({ text: r.msg || '备份失败' })
+        return
+      }
+      setToast({ text: `已备份 ${r.count} 项数据` })
+    } finally {
+      setBackupBusy(false)
+    }
+  }
+
+  async function importBackup() {
+    if (backupBusy) return
+    const confirmed = window.confirm(
+      '从备份恢复数据？\n\n会覆盖当前设置、歌单、本地曲库和播放现场；恢复前会自动备份现有文件。登录态不会写入备份，恢复后可能需要重新登录。',
+    )
+    if (!confirmed) return
+    setBackupBusy(true)
+    try {
+      const r = await ElectronAPI()?.importBackup?.()
+      if (r?.canceled) return
+      if (r?.ok === false) {
+        setToast({ text: r.msg || '恢复失败' })
+        return
+      }
+      const restart = window.confirm('数据已恢复，需要重启应用才能全部生效。现在重启？')
+      if (restart) await ElectronAPI()?.relaunch?.()
+      else setToast({ text: '数据已恢复，重启后生效' })
+    } finally {
+      setBackupBusy(false)
+    }
   }
 
   return (
@@ -56,12 +97,49 @@ export default function AboutSettings({ appInfo, appInfoError }) {
         >
           {checkingAppUpdate ? '检查中…' : '检查更新'}
         </button>
+        {updateState?.state === 'available' ? (
+          <button type="button" className="set-action-btn" onClick={downloadUpdate}>
+            下载更新
+          </button>
+        ) : null}
+        {updateState?.state === 'downloading' ? (
+          <button type="button" className="set-action-btn" disabled>
+            {Math.round(updateState.downloadProgress || 0)}%
+          </button>
+        ) : null}
+        {updateState?.state === 'downloaded' ? (
+          <button type="button" className="set-action-btn is-danger" onClick={installUpdate}>
+            重启安装
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="set-action-btn"
+          onClick={async () => {
+            const r = await ElectronAPI()?.openDataDir?.()
+            if (r && r.ok === false) setToast({ text: r.msg || '打开数据目录失败' })
+          }}
+        >
+          打开数据目录
+        </button>
       </div>
       {appUpdateMsg ? (
         <p className="settings-group-note" role="status" aria-live="polite">
           {appUpdateMsg}
         </p>
       ) : null}
+      <div className="set-row">
+        <div className="set-label">
+          <span>数据备份与恢复</span>
+          <em>备份设置、歌单、本地曲库与播放现场；恢复前自动保留当前文件副本</em>
+        </div>
+        <button type="button" className="set-action-btn" onClick={exportBackup} disabled={backupBusy}>
+          备份
+        </button>
+        <button type="button" className="set-action-btn" onClick={importBackup} disabled={backupBusy}>
+          恢复
+        </button>
+      </div>
       <div className="set-row">
         <div className="set-label">
           <span>清除搜索历史</span>

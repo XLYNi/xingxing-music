@@ -74,6 +74,26 @@ const downloads = {
   onDownloadProgress: (cb) => subscribe('download-progress', cb),
 }
 
+// 音乐缓存：渲染层只传曲目/音质/取流地址，目录和空间计算全在主进程。
+const cache = {
+  getCachedAudio: (track, quality) => ipcRenderer.invoke('audio-cache-get', { track, quality }),
+  putAudioCache: (track, quality, url) => ipcRenderer.invoke('audio-cache-put', { track, quality, url }),
+  invalidateCachedAudio: (track, quality) => ipcRenderer.invoke('audio-cache-invalidate', { track, quality }),
+  getAudioCacheInfo: () => ipcRenderer.invoke('audio-cache-info'),
+  listAudioCache: (limit) => ipcRenderer.invoke('audio-cache-list', { limit }),
+  removeCachedAudio: (key) => ipcRenderer.invoke('audio-cache-remove', { key }),
+  clearAudioCache: () => ipcRenderer.invoke('audio-cache-clear'),
+  openAudioCacheDir: () => ipcRenderer.invoke('audio-cache-open'),
+  chooseAudioCacheDir: () => ipcRenderer.invoke('audio-cache-choose-dir'),
+  resetAudioCacheDir: () => ipcRenderer.invoke('audio-cache-reset-dir'),
+  onAudioCacheChanged: (cb) => subscribe('audio-cache-changed', cb),
+}
+
+// 媒体能力探测：主进程只看响应头，渲染层用它决定 Web Audio 是否安全接管在线源。
+const media = {
+  checkMediaCors: (url) => ipcRenderer.invoke('media-cors-check', { url }),
+}
+
 const sources = {
   qq: {
     qqSearch: (keyword, page, count) => ipcRenderer.invoke('qq-search', { keyword, page, count }),
@@ -92,7 +112,8 @@ const sources = {
     neteaseQrCheck: (sessionId) => ipcRenderer.invoke('netease-qr-check', { sessionId }),
     neteaseLogout: () => ipcRenderer.invoke('netease-logout'),
     neteaseStatus: () => ipcRenderer.invoke('netease-status'),
-    neteaseSearch: (keyword, count) => ipcRenderer.invoke('netease-search', { keyword, count }),
+    neteaseSearch: (keyword, count, offset) =>
+      ipcRenderer.invoke('netease-search', { keyword, count, offset }),
     neteasePlayUrl: (id, quality) => ipcRenderer.invoke('netease-playurl', { id, quality }),
     neteaseLyric: (id) => ipcRenderer.invoke('netease-lyric', { id }),
     neteaseFavorite: (limit) => ipcRenderer.invoke('netease-favorite', { limit }),
@@ -105,7 +126,7 @@ const sources = {
     qishuiQrCheck: (sessionId) => ipcRenderer.invoke('qishui-qr-check', { sessionId }),
     qishuiLogout: () => ipcRenderer.invoke('qishui-logout'),
     qishuiStatus: () => ipcRenderer.invoke('qishui-status'),
-    qishuiSearch: (keyword, count) => ipcRenderer.invoke('qishui-search', { keyword, count }),
+    qishuiSearch: (keyword, count, offset) => ipcRenderer.invoke('qishui-search', { keyword, count, offset }),
     qishuiPlayUrl: (track, quality) => ipcRenderer.invoke('qishui-playurl', { track, quality }),
     qishuiLyric: (track) => ipcRenderer.invoke('qishui-lyric', { track }),
     qishuiLiked: () => ipcRenderer.invoke('qishui-liked'),
@@ -116,8 +137,8 @@ const sources = {
     qishuiDislike: (id) => ipcRenderer.invoke('qishui-dislike', { id }),
   },
   lx: {
-    lxSearch: (keyword, platform, count, all) =>
-      ipcRenderer.invoke('lx-search', { keyword, platform, count, all }),
+    lxSearch: (keyword, platform, count, all, page) =>
+      ipcRenderer.invoke('lx-search', { keyword, platform, count, all, page }),
     lxPlayUrl: (track, quality) => ipcRenderer.invoke('lx-playurl', { track, quality }),
     lxLyric: (track) => ipcRenderer.invoke('lx-lyric', { track }),
     lxToplist: () => ipcRenderer.invoke('lx-toplist'),
@@ -192,6 +213,14 @@ const settings = {
   resetUISettings: () => ipcRenderer.invoke('reset-ui-settings'),
   getAppInfo: () => ipcRenderer.invoke('app-get-info'),
   checkAppUpdate: () => ipcRenderer.invoke('app-check-update'),
+  downloadAppUpdate: () => ipcRenderer.invoke('app-download-update'),
+  installAppUpdate: () => ipcRenderer.invoke('app-install-update'),
+  onAppUpdateStatus: (cb) => subscribe('app-update-status', cb),
+  openDataDir: () => ipcRenderer.invoke('app-open-data-dir'),
+  exportBackup: () => ipcRenderer.invoke('app-export-backup'),
+  importBackup: () => ipcRenderer.invoke('app-import-backup'),
+  relaunch: () => ipcRenderer.invoke('app-relaunch'),
+  onGlobalShortcut: (cb) => subscribe('global-shortcut', cb),
   clearAppCache: () => ipcRenderer.invoke('app-clear-cache'),
 }
 
@@ -207,6 +236,8 @@ const danger = {
 contextBridge.exposeInMainWorld('electronAPI', {
   library,
   downloads,
+  cache,
+  media,
   sources,
   auth,
   playback,

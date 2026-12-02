@@ -188,9 +188,9 @@ for (const e of flat) {
 
 /*
  * 主题层守卫：主题 token 是「同一批自定义属性在浅色块、深色块、tokens 块里各写一遍」，位置一动，深浅两套就互相反超（真踩过：--lg-line 深浅从 .16/.42 直接对调）。凡是选择器碰
- * html / :root / [data-theme] / [data-ink]，或者声明里有自定义属性，一律不合并。
+ * html / :root / [data-theme]，或者声明里有自定义属性，一律不合并。
  */
-const isThemeSel = (sel) => /:root|(^|\s|,)html\b|\[data-theme|\[data-ink|:is\(\[data-theme/.test(sel)
+const isThemeSel = (sel) => /:root|(^|\s|,)html\b|\[data-theme|:is\(\[data-theme/.test(sel)
 const hasCustomProp = (rule) => rule.decls.some((d) => d.prop.startsWith('--'))
 
 const dup = [...groups.entries()].filter(([, v]) => v.length > 1)

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { ElectronAPI } from '../lib/trackUtils.js'
@@ -27,6 +27,59 @@ export default function DownloadsPage() {
     () => downloads.reduce((sum, f) => sum + (Number.isFinite(f.size) ? f.size : 0), 0),
     [downloads],
   )
+  const [selectMode, setSelectMode] = useState(false)
+  const [selected, setSelected] = useState(() => new Set())
+  const allSelected = downloads.length > 0 && selected.size === downloads.length
+  const toggleOne = (path) => {
+    setSelected((cur) => {
+      const next = new Set(cur)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      return next
+    })
+  }
+  const toggleAll = () => {
+    setSelected(allSelected ? new Set() : new Set(downloads.map((f) => f.path)))
+  }
+  const deleteSelected = async () => {
+    const targets = downloads.filter((f) => selected.has(f.path))
+    if (!targets.length) return
+    const bytes = targets.reduce((sum, f) => sum + (Number(f.size) || 0), 0)
+    if (
+      !(await confirm({
+        title: `删除 ${targets.length} 个下载文件？`,
+        message: `将从磁盘删除 ${targets.length} 个文件（${(bytes / 1024 / 1024).toFixed(1)} MB），本地曲库与队列里的同路径记录也会一并移除。`,
+        confirmText: '删除所选',
+        danger: true,
+      }))
+    )
+      return
+    let removed = 0
+    let failed = 0
+    for (const f of targets) {
+      try {
+        const r = await ElectronAPI()?.deleteDownload?.(f.path)
+        if (!r?.ok) {
+          failed += 1
+          continue
+        }
+        removed += 1
+        const liveLib = localLibraryRef?.current || localLibrary || []
+        const idx = liveLib.findIndex(
+          (t) => t.path === f.path || t.key === f.path || t.key === 'local:' + f.path,
+        )
+        if (idx >= 0) removeFromLibrary(idx, true)
+      } catch (_) {
+        failed += 1
+      }
+    }
+    setSelected(new Set())
+    setSelectMode(false)
+    refreshDownloads()
+    setToast({
+      text: failed ? `已删除 ${removed} 个，${failed} 个删除失败` : `已删除 ${removed} 个下载文件`,
+    })
+  }
   return (
     <>
       <ContentHead
@@ -43,6 +96,33 @@ export default function DownloadsPage() {
         <button type="button" className="soft-btn" onClick={refreshDownloads}>
           ↻ 刷新
         </button>
+        {downloads.length > 0 ? (
+          <button
+            type="button"
+            className="soft-btn"
+            onClick={() => {
+              setSelectMode((v) => !v)
+              setSelected(new Set())
+            }}
+          >
+            {selectMode ? '退出批量' : '批量管理'}
+          </button>
+        ) : null}
+        {selectMode ? (
+          <>
+            <button type="button" className="soft-btn" onClick={toggleAll}>
+              {allSelected ? '取消全选' : '全选'}
+            </button>
+            <button
+              type="button"
+              className="soft-btn is-danger"
+              disabled={!selected.size}
+              onClick={deleteSelected}
+            >
+              删除所选（{selected.size}）
+            </button>
+          </>
+        ) : null}
         <PlayAllButtons tracks={dlTracks} onPlayAll={playAll} onShuffleAll={shuffleAll} />
       </ContentHead>
       {activeTasks.length > 0 && (
@@ -112,6 +192,10 @@ export default function DownloadsPage() {
               aria-setsize={extra?.setSize || -1}
               onClick={(e) => {
                 if (e.detail > 1) return
+                if (selectMode) {
+                  toggleOne(f.path)
+                  return
+                }
                 playFromList(dlTracks, i, { replaceQueue: true })
               }}
               role="listitem"
@@ -159,15 +243,26 @@ export default function DownloadsPage() {
                 }
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
-                  playFromList(dlTracks, i, { replaceQueue: true })
+                  if (selectMode) toggleOne(f.path)
+                  else playFromList(dlTracks, i, { replaceQueue: true })
                 }
               }}
               onDoubleClick={(e) => {
-                if (e.target.closest?.('button')) return
+                if (selectMode || e.target.closest?.('button')) return
                 // 只进播放页；第二次 click 已被上面的 detail 守卫拦住，不会二次起播
                 setView('stage')
               }}
             >
+              {selectMode ? (
+                <input
+                  type="checkbox"
+                  className="row-check"
+                  checked={selected.has(f.path)}
+                  onChange={() => toggleOne(f.path)}
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label={`选择 ${f.name}`}
+                />
+              ) : null}
               <span className="row-index">{String(i + 1).padStart(2, '0')}</span>
               <span className="row-cover row-cover-ph">
                 <Icon name="download" size={18} />

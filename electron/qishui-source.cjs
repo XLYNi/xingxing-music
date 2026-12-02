@@ -58,11 +58,18 @@ function authFail(msg) {
   return { ok: false, needLogin: true, msg: msg || '请先登录汽水音乐', list: [] }
 }
 
-async function search(keyword, count) {
+async function search(keyword, count, offset = 0) {
   try {
-    const data = await call('search', { query: String(keyword || ''), limit: Math.min(count || 20, 50) })
+    const start = Math.max(0, Math.floor(Number(offset) || 0))
+    // 汽水搜索接口以 limit/offset 分页；服务端忽略 offset 时上层会按曲目键去重，
+    // 不会把重复结果塞进列表。
+    const data = await call('search', {
+      query: String(keyword || ''),
+      limit: Math.min(count || 20, 50),
+      offset: start,
+    })
     const list = mapList(data?.items)
-    return { ok: true, list, total: list.length }
+    return { ok: true, list, total: Number(data?.total) || list.length, offset: start }
   } catch (err) {
     if (isAuthError(err)) return authFail('汽水搜索需要登录')
     return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
@@ -561,9 +568,9 @@ function warmFirstScreen() {
 }
 
 function register(ipcMain) {
-  ipcMain.handle('qishui-search', async (_e, { keyword, count } = {}) => {
+  ipcMain.handle('qishui-search', async (_e, { keyword, count, offset } = {}) => {
     try {
-      return await search(keyword, count)
+      return await search(keyword, count, offset)
     } catch (err) {
       return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
     }

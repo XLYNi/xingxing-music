@@ -37,6 +37,17 @@ export default function SystemSettings({ appInfo }) {
       </div>
       <div className="set-row">
         <div className="set-label">
+          <span>系统级播放热键</span>
+          <em>Ctrl+Alt+空格 播放/暂停 · Ctrl+Alt+←/→ 上一首/下一首 · Ctrl+Alt+M 静音；窗口在后台也生效</em>
+        </div>
+        <SetSwitch
+          checked={systemPrefs.globalShortcuts === true}
+          onChange={(on) => changeSystemPrefs({ globalShortcuts: on })}
+          label="系统级播放热键"
+        />
+      </div>
+      <div className="set-row">
+        <div className="set-label">
           <span>最小化到托盘</span>
           <em>点最小化时隐藏主窗口，后台继续播放；从托盘图标恢复</em>
         </div>

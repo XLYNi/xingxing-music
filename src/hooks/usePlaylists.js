@@ -19,6 +19,14 @@ const DEFAULT_PLAYLIST_ID = 'default-liked'
 const DEFAULT_PLAYLIST_NAME = '我的喜欢'
 const MAX_PLAYLISTS = 500
 const MAX_PLAYLIST_TRACKS = 20000
+// 封面以 data URL 存进歌单 JSON；超过 1.5MB 的图会让整份歌单读写变慢，
+// 页面侧会先压缩，这里再做一次硬上限兜底。
+const MAX_COVER_LENGTH = 1.5 * 1024 * 1024
+const cleanCover = (value) => {
+  const text = String(value || '')
+  if (!text || text.length > MAX_COVER_LENGTH) return ''
+  return /^(data:image\/|https?:\/\/)/i.test(text) ? text : ''
+}
 const totalTrackCount = (list) =>
   (Array.isArray(list) ? list : []).reduce(
     (sum, p) => sum + (Array.isArray(p?.tracks) ? p.tracks.length : 0),
@@ -35,6 +43,7 @@ const normalizePlaylist = (p) => ({
   ...p,
   isDefault: p.id === DEFAULT_PLAYLIST_ID,
   name: p.id === DEFAULT_PLAYLIST_ID ? DEFAULT_PLAYLIST_NAME : String(p.name || ''),
+  cover: cleanCover(p.cover),
   tracks: p.tracks.filter(isTrackShape),
 })
 const isCanonicalPlaylist = (p) =>
@@ -312,6 +321,67 @@ export default function usePlaylists({ setToast }) {
     [persistPlaylists, setToast],
   )
 
+  const setPlaylistCover = useCallback(
+    (id, cover) => {
+      const pl = myPlaylistsRef.current.find((p) => p.id === id)
+      if (!pl) return false
+      const value = cleanCover(cover)
+      if (String(cover || '').length > MAX_COVER_LENGTH) {
+        setToast?.({ text: '封面图片过大，请换一张小于 1.5MB 的图片' })
+        return false
+      }
+      persistPlaylists((prev) => prev.map((p) => (p.id === id ? { ...p, cover: value } : p)))
+      setToast?.({ text: value ? `已更新「${pl.name}」封面` : `已移除「${pl.name}」封面` })
+      return true
+    },
+    [persistPlaylists, setToast],
+  )
+
+  // 从 JSON 导入歌单：名称冲突自动加序号，曲目按 baseKey 去重，封面只接受图片 data URL / https。
+  const importPlaylist = useCallback(
+    (raw) => {
+      if (!raw || typeof raw !== 'object') {
+        setToast?.({ text: '歌单文件格式不正确' })
+        return null
+      }
+      if (myPlaylistsRef.current.length >= MAX_PLAYLISTS) {
+        setToast?.({ text: `歌单数量已达上限（${MAX_PLAYLISTS}）` })
+        return null
+      }
+      let name =
+        String(raw.name || '导入的歌单')
+          .trim()
+          .slice(0, 60) || '导入的歌单'
+      if (name === DEFAULT_PLAYLIST_NAME) name = '导入的歌单'
+      const names = new Set(myPlaylistsRef.current.map((p) => p.name))
+      let candidate = name
+      for (let n = 2; names.has(candidate); n += 1) candidate = `${name} (${n})`
+      const seen = new Set()
+      const tracks = (Array.isArray(raw.tracks) ? raw.tracks : []).filter((track) => {
+        if (!isTrackShape(track)) return false
+        const key = baseKey(track.key)
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      const p = {
+        id: 'pl-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+        name: candidate,
+        tracks,
+        cover: cleanCover(raw.cover),
+        createdAt: Date.now(),
+      }
+      if (totalTrackCount(myPlaylistsRef.current) + tracks.length > MAX_PLAYLIST_TRACKS) {
+        setToast?.({ text: `歌单曲目总量已达上限（${MAX_PLAYLIST_TRACKS}）` })
+        return null
+      }
+      persistPlaylists((prev) => [...prev, p])
+      setToast?.({ text: `已导入「${candidate}」· ${tracks.length} 首` })
+      return p
+    },
+    [persistPlaylists, setToast],
+  )
+
   // 加歌去重：同一 baseKey 只留一份（用列表 key 前缀前的原始 key 判断）
   const addTracksToPlaylist = useCallback(
     (id, tracks) => {
@@ -402,6 +472,22 @@ export default function usePlaylists({ setToast }) {
     [persistPlaylists],
   )
 
+  // 批量移除：页面层已经做过一次二次确认，这里只做一次原子过滤，
+  // 不能逐首调用 removeTrackFromPlaylist，否则会弹 N 次确认。
+  const removeTracksFromPlaylist = useCallback(
+    (id, indexes) => {
+      const drop = new Set(Array.isArray(indexes) ? indexes : [])
+      if (!id || !drop.size) return 0
+      const pl = myPlaylistsRef.current.find((p) => p.id === id)
+      if (!pl) return 0
+      persistPlaylists((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, tracks: p.tracks.filter((_, i) => !drop.has(i)) } : p)),
+      )
+      return pl.tracks.filter((_, i) => drop.has(i)).length
+    },
+    [persistPlaylists],
+  )
+
   return {
     myPlaylists,
     persistPlaylists,
@@ -410,7 +496,10 @@ export default function usePlaylists({ setToast }) {
     deletePlaylist,
     addTracksToPlaylist,
     removeTrackFromPlaylist,
+    removeTracksFromPlaylist,
     moveTrackInPlaylist,
     toggleTrackInPlaylist,
+    setPlaylistCover,
+    importPlaylist,
   }
 }

@@ -25,6 +25,7 @@ import {
 export default function useAppSettings({
   autoSkipFailedRef,
   fadeInMsRef,
+  crossfadeMsRef,
   restoredRef,
   applyDefaultPlayMode,
   setToast,
@@ -56,7 +57,15 @@ export default function useAppSettings({
   useEffect(() => {
     autoSkipFailedRef.current = playbackPrefs.autoSkipFailed === true
     fadeInMsRef.current = Number(playbackPrefs.fadeInMs) || 0
-  }, [autoSkipFailedRef, fadeInMsRef, playbackPrefs.autoSkipFailed, playbackPrefs.fadeInMs])
+    crossfadeMsRef.current = Number(playbackPrefs.crossfadeMs) || 0
+  }, [
+    autoSkipFailedRef,
+    fadeInMsRef,
+    crossfadeMsRef,
+    playbackPrefs.autoSkipFailed,
+    playbackPrefs.fadeInMs,
+    playbackPrefs.crossfadeMs,
+  ])
 
   useEffect(() => {
     ElectronAPI()

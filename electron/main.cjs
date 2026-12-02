@@ -4,7 +4,7 @@
  * 负责应用生命周期、窗口创建、IPC 注册与安全策略安装；
  * 业务逻辑按领域拆到 login / *-source / store / net 等模块。
  */
-const { app, BrowserWindow, ipcMain, session } = require('electron')
+const { app, BrowserWindow, ipcMain, session, shell, dialog, globalShortcut } = require('electron')
 const path = require('path')
 // 在 require 任何业务模块之前固定最终数据目录，
 // 保证所有模块看到同一个路径。
@@ -22,6 +22,7 @@ try {
   console.warn('[星星Music] 无法解析 userData，持久化将使用系统临时目录:', err && err.message)
 }
 const { dataFile, dataDir } = require('./data-path.cjs')
+const { writeFileAtomicAsync } = require('./lib/atomic-write.cjs')
 const { installCrashLogging, appendCrashLog } = require('./lib/crash-log.cjs')
 const { installIpcResultContract } = require('./lib/ipc-result.cjs')
 const secureStore = require('./secure-store.cjs')
@@ -34,9 +35,16 @@ const qualitySizes = require('./quality-sizes.cjs')
 const qishuiLogin = require('./qishui-login.cjs')
 const qishuiSource = require('./qishui-source.cjs')
 const wallpaper = require('./wallpaper.cjs')
-const { setupAutoUpdate, checkForUpdatesNow, getUpdateStatus } = require('./auto-update.cjs')
+const {
+  setupAutoUpdate,
+  checkForUpdatesNow,
+  downloadUpdateNow,
+  installUpdateNow,
+  getUpdateStatus,
+} = require('./auto-update.cjs')
 
 const { createSettings } = require('./store/settings.cjs')
+const { createAudioCache } = require('./store/audio-cache.cjs')
 const {
   register: registerPersistence,
   flushPlaybackState,
@@ -56,6 +64,7 @@ const {
   registerSchemePrivileges,
   installAppProtocol,
   installLocalAudioProtocol,
+  rememberLocalAudioPath,
 } = require('./net/protocols.cjs')
 const { installRefererOverride, installCsp, installPermissionPolicy } = require('./net/headers.cjs')
 const { createMainWindow } = require('./window/main-window.cjs')
@@ -89,6 +98,7 @@ let appIsQuitting = false
 let mainWindowApi = null
 let lyricsApi = null
 let trayApi = null
+let audioCache = null
 
 // 自定义协议要在 app ready 之前登记特权，否则 protocol.handle 拿到的 URL
 // 不会被当作标准 URL 解析，fetch/媒体元素的 Range 请求也走不通。
@@ -107,6 +117,35 @@ function applyAutoLaunch(enabled) {
   }
 }
 
+// 系统级播放热键只使用带修饰键的组合，避免抢占其它应用的空格/方向键。
+const GLOBAL_SHORTCUTS = {
+  playPause: 'Control+Alt+Space',
+  next: 'Control+Alt+ArrowRight',
+  prev: 'Control+Alt+ArrowLeft',
+  mute: 'Control+Alt+KeyM',
+}
+function applyGlobalShortcuts(enabled) {
+  for (const accelerator of Object.values(GLOBAL_SHORTCUTS)) {
+    try {
+      globalShortcut.unregister(accelerator)
+    } catch (_) {}
+  }
+  if (!enabled) return { ok: true, enabled: false }
+  const failed = []
+  for (const [action, accelerator] of Object.entries(GLOBAL_SHORTCUTS)) {
+    try {
+      const ok = globalShortcut.register(accelerator, () => {
+        const win = mainWindowApi?.get()
+        if (win && !win.isDestroyed()) win.webContents.send('global-shortcut', action)
+      })
+      if (!ok) failed.push(action)
+    } catch (_) {
+      failed.push(action)
+    }
+  }
+  return { ok: failed.length === 0, enabled: true, failed }
+}
+
 const settings = createSettings({
   getMainWindow: () => mainWindowApi?.get() || null,
   getLyricsWindow: () => lyricsApi?.get() || null,
@@ -116,7 +155,9 @@ const settings = createSettings({
     trayApi?.refreshMenu()
   },
   onAutoLaunchChanged: applyAutoLaunch,
+  onGlobalShortcutsChanged: applyGlobalShortcuts,
   onDownloadSettingsChanged: (downloads) => setMaxConcurrentDownloads(downloads?.concurrency),
+  onCacheSettingsChanged: (cache) => audioCache?.applySettings(cache),
   onLibraryWatchChanged: (folders) => libraryWatch.applyFolders(folders),
 })
 
@@ -127,6 +168,16 @@ mainWindowApi = createMainWindow({
   isAppUrl,
   isQuitting: () => appIsQuitting,
   getSettings: settings.get,
+})
+
+// 缓存是播放旁路：必须在窗口加载前注册 IPC，索引恢复放到 ready 后与协议安装一起做。
+audioCache = createAudioCache({
+  getSettings: settings.get,
+  onCached: rememberLocalAudioPath,
+  onChanged: () => {
+    const win = mainWindowApi?.get()
+    if (win && !win.isDestroyed()) win.webContents.send('audio-cache-changed')
+  },
 })
 
 lyricsApi = createLyricsWindowModule({
@@ -157,6 +208,103 @@ const isTrustedIpcSender = (event, channel) =>
   (String(channel || '').startsWith('desktop-lyrics-') && lyricsApi.isLyricsSender(event))
 installIpcResultContract(ipcMain, { isTrustedSender: isTrustedIpcSender })
 
+audioCache.register(ipcMain, {
+  isMainContentSender: mainWindowApi.isMainContentSender,
+  openDir: (dir) => shell.openPath(dir),
+})
+const mediaCorsCache = new Map()
+// 主进程代渲染层探测响应头，必须避免被当成访问内网的跳板：
+// 只允许公网 CDN 域名，localhost / 私有网段 / IPv6 字面量一律拒绝。
+const isPrivateMediaHost = (hostname) => {
+  const host = String(hostname || '')
+    .trim()
+    .toLowerCase()
+  if (!host) return true
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  if (host.startsWith('[')) return true
+  const parts = host.split('.')
+  if (parts.length !== 4 || !parts.every((p) => /^\d{1,3}$/.test(p))) return false
+  const [a, b] = parts.map(Number)
+  if (parts.some((p) => Number(p) > 255)) return true
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  )
+}
+ipcMain.handle('media-cors-check', async (event, { url } = {}) => {
+  if (!mainWindowApi.isMainContentSender(event)) return { ok: false, allow: false }
+  let target
+  try {
+    target = new URL(String(url || ''))
+  } catch (_) {
+    return { ok: false, allow: false }
+  }
+  if (
+    !['http:', 'https:'].includes(target.protocol) ||
+    target.username ||
+    target.password ||
+    isPrivateMediaHost(target.hostname)
+  ) {
+    return { ok: false, allow: false }
+  }
+  const origin = target.origin
+  const cached = mediaCorsCache.get(origin)
+  if (cached && cached.until > Date.now()) return { ok: true, allow: cached.allow }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 4000)
+  try {
+    // 只取 1 字节判断响应头；不把整首音频拉进主进程内存。
+    const res = await fetch(target.href, {
+      method: 'GET',
+      redirect: 'follow',
+      headers: { Range: 'bytes=0-1' },
+      signal: controller.signal,
+    })
+    const acao = String(res.headers.get('access-control-allow-origin') || '').trim()
+    const allow = !!acao
+    try {
+      await res.body?.cancel?.()
+    } catch (_) {}
+    mediaCorsCache.set(origin, { allow, until: Date.now() + 5 * 60 * 1000 })
+    return { ok: true, allow }
+  } catch (_) {
+    mediaCorsCache.set(origin, { allow: false, until: Date.now() + 60 * 1000 })
+    return { ok: false, allow: false }
+  } finally {
+    clearTimeout(timer)
+  }
+})
+ipcMain.handle('audio-cache-choose-dir', async (event) => {
+  if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+  const win = mainWindowApi.get()
+  const current = audioCache.dir
+  const picked = await dialog.showOpenDialog(win, {
+    title: '选择音乐缓存目录',
+    defaultPath: current,
+    properties: ['openDirectory', 'createDirectory'],
+  })
+  if (picked.canceled || !picked.filePaths?.[0]) return { ok: false, canceled: true }
+  const nextDir = path.resolve(picked.filePaths[0])
+  const saved = settings.setCacheDir(nextDir)
+  if (!saved.ok) return saved
+  return {
+    ok: true,
+    dir: saved.cache.dir,
+    restartRequired: path.resolve(current) !== nextDir,
+  }
+})
+ipcMain.handle('audio-cache-reset-dir', async (event) => {
+  if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+  const before = settings.get().cache?.dir || ''
+  const saved = settings.resetCacheDir()
+  if (!saved.ok) return saved
+  return { ok: true, dir: '', restartRequired: !!before }
+})
 settings.register(ipcMain, { isMainContentSender: mainWindowApi.isMainContentSender })
 registerPersistence(ipcMain, { isMainContentSender: mainWindowApi.isMainContentSender })
 registerLibraryFiles(ipcMain, {
@@ -193,6 +341,115 @@ ipcMain.handle('app-get-info', async (event) => {
 ipcMain.handle('app-check-update', async (event) => {
   if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
   return checkForUpdatesNow()
+})
+ipcMain.handle('app-download-update', async (event) => {
+  if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+  return downloadUpdateNow()
+})
+ipcMain.handle('app-install-update', async (event) => {
+  if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+  return installUpdateNow()
+})
+ipcMain.handle('app-open-data-dir', async (event) => {
+  if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+  try {
+    const dir = dataDir()
+    const err = await shell.openPath(dir)
+    return err ? { ok: false, msg: err } : { ok: true, dir }
+  } catch (err) {
+    return { ok: false, msg: err?.message || '打开数据目录失败' }
+  }
+})
+
+// 数据备份只包含可迁移的用户数据，不含 safeStorage 加密的登录凭据。
+const BACKUP_FILES = [
+  ['settings', 'xx-app-settings.json'],
+  ['playlists', 'xx-playlists.json'],
+  ['localLibrary', 'xx-local-library.json'],
+  ['playback', 'xx-playback-state.json'],
+]
+
+ipcMain.handle('app-export-backup', async (event) => {
+  if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+  const win = mainWindowApi.get()
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
+  const picked = await dialog.showSaveDialog(win, {
+    title: '备份星星Music数据',
+    defaultPath: `星星Music-备份-${stamp}.json`,
+    filters: [{ name: 'JSON 备份', extensions: ['json'] }],
+  })
+  if (picked.canceled || !picked.filePath) return { ok: false, canceled: true }
+  try {
+    const fsp = require('fs').promises
+    const files = {}
+    for (const [key, name] of BACKUP_FILES) {
+      try {
+        files[key] = { name, content: await fsp.readFile(dataFile(name), 'utf8') }
+      } catch (_) {
+        // 从未使用过的数据文件可以缺失，恢复时保留当前值。
+      }
+    }
+    const bundle = {
+      format: 'xingxing-music-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      files,
+    }
+    await fsp.writeFile(picked.filePath, JSON.stringify(bundle, null, 2), 'utf8')
+    return { ok: true, filePath: picked.filePath, count: Object.keys(files).length }
+  } catch (err) {
+    return { ok: false, msg: err?.message || '备份失败' }
+  }
+})
+
+ipcMain.handle('app-import-backup', async (event) => {
+  if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+  const win = mainWindowApi.get()
+  const picked = await dialog.showOpenDialog(win, {
+    title: '恢复星星Music数据',
+    properties: ['openFile'],
+    filters: [{ name: 'JSON 备份', extensions: ['json'] }],
+  })
+  if (picked.canceled || !picked.filePaths?.[0]) return { ok: false, canceled: true }
+  let bundle
+  try {
+    bundle = JSON.parse(await require('fs').promises.readFile(picked.filePaths[0], 'utf8'))
+  } catch (err) {
+    return { ok: false, msg: '备份文件无法读取：' + (err?.message || err) }
+  }
+  if (bundle?.format !== 'xingxing-music-backup' || !bundle.files) {
+    return { ok: false, msg: '不是星星Music的备份文件' }
+  }
+  const allowed = new Map(BACKUP_FILES)
+  const restored = []
+  const suffix = `.before-restore-${Date.now()}`
+  try {
+    const fsp = require('fs').promises
+    for (const [key] of BACKUP_FILES) {
+      const entry = bundle.files[key]
+      // 只接受白名单键和字符串内容，避免备份文件把任意路径写进数据目录。
+      if (!entry || typeof entry.content !== 'string' || entry.name !== allowed.get(key)) continue
+      JSON.parse(entry.content) // 先验证是合法 JSON，再落盘
+      const target = dataFile(allowed.get(key))
+      try {
+        await fsp.copyFile(target, target + suffix)
+      } catch (_) {}
+      const ok = await writeFileAtomicAsync(target, entry.content)
+      if (!ok) throw new Error(`写入 ${allowed.get(key)} 失败`)
+      restored.push(key)
+    }
+    if (!restored.length) return { ok: false, msg: '备份里没有可恢复的数据' }
+    return { ok: true, restored, restartRequired: true }
+  } catch (err) {
+    return { ok: false, msg: err?.message || '恢复失败' }
+  }
+})
+
+ipcMain.handle('app-relaunch', async (event) => {
+  if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+  app.relaunch()
+  app.exit(0)
+  return { ok: true }
 })
 ipcMain.handle('app-clear-cache', async (event) => {
   if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
@@ -273,6 +530,12 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
+app.on('will-quit', () => {
+  try {
+    globalShortcut.unregisterAll()
+  } catch (_) {}
+})
+
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) mainWindowApi.createWindow()
 })
@@ -341,8 +604,28 @@ app.whenReady().then(async () => {
   installPermissionPolicy()
   installAppProtocol(distDir)
   installLocalAudioProtocol(isAppUrl)
+  // 自定义缓存目录在设置加载后才能确定；在 init 之前切目录，首次启动会把旧默认目录的索引与音频搬过去。
+  const defaultCacheDir = path.join(dataDir(), 'cache', 'audio')
+  const customCacheDir = settings.get().cache?.dir
+  if (customCacheDir) {
+    try {
+      audioCache.setDir(customCacheDir, { migrateFrom: defaultCacheDir })
+    } catch (err) {
+      console.warn('[audio-cache] 切换缓存目录失败，回退默认目录:', err?.message || err)
+    }
+  }
+  // 恢复缓存索引，并把缓存文件重新登记到 local-audio 白名单；重启后命中缓存不依赖窗口。
+  audioCache.applySettings(settings.get().cache)
+  audioCache.init().catch((err) => {
+    console.warn('[audio-cache] 初始化失败:', err?.message || err)
+  })
   wallpaper.register(() => mainWindowApi.get())
   mainWindowApi.createWindow()
+  try {
+    applyGlobalShortcuts(settings.get().system.globalShortcuts)
+  } catch (err) {
+    console.warn('[global-shortcut] 注册失败:', err?.message || err)
+  }
   // 曲库监听先恢复登记目录；首次扫描在窗口 ready 后由渲染层主动触发一次，避免窗口还没订阅事件就丢第一批文件。
   libraryWatch
     .applyFolders(settings.get().libraryWatch?.folders || [])
@@ -353,5 +636,5 @@ app.whenReady().then(async () => {
   })
   trayApi.createTray()
   trayApi.registerMediaKeys()
-  setupAutoUpdate()
+  setupAutoUpdate(() => mainWindowApi.get())
 })

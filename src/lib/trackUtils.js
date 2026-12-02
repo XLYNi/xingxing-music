@@ -20,12 +20,16 @@ export const ElectronAPI = () => {
   if (flatRaw === raw) return flatApi
   const lib = raw.library || {}
   const dl = raw.downloads || {}
+  const cache = raw.cache || {}
+  const media = raw.media || {}
   const src = raw.sources || {}
   const win = raw.window || {}
   const lyr = raw.lyrics || {}
   flatApi = {
     ...lib,
     ...dl,
+    ...cache,
+    ...media,
     ...(src.qq || {}),
     ...(src.netease || {}),
     ...(src.qishui || {}),
@@ -93,9 +97,15 @@ export const PLATFORM = {
   },
 }
 
-export const SOURCE_NAME = { qq: 'QQ 音乐', netease: '网易云音乐', lx: '落雪聚合', qishui: '汽水音乐' }
-// 搜索结果筛选栏：落雪聚合（全部落雪免费源）+ 纯官方平台（只含该平台官方源，不混入落雪）。
-export const SOURCE_FILTER_ORDER = ['lx', 'qq', 'netease', 'qishui']
+export const SOURCE_NAME = {
+  local: '本地曲库',
+  qq: 'QQ 音乐',
+  netease: '网易云音乐',
+  lx: '落雪聚合',
+  qishui: '汽水音乐',
+}
+// 搜索结果筛选栏：本地曲库 + 落雪聚合（全部落雪免费源）+ 纯官方平台（只含该平台官方源，不混入落雪）。
+export const SOURCE_FILTER_ORDER = ['local', 'lx', 'qq', 'netease', 'qishui']
 export const LX_PLATFORMS = [
   ['', '全部'],
   ['tx', 'QQ'],

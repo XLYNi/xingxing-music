@@ -43,75 +43,75 @@
     outline-offset: 2px;
     border-radius: calc(var(--r-xs) * var(--ui-scale));
   }
-  html:is([data-theme='dark'], [data-ink='light']) .bar-cover-ph {
+  html[data-theme='dark'] .bar-cover-ph {
     background: linear-gradient(135deg, #3a3550, #503a3a);
     color: #cfc7dd;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .stage-disc {
+  html[data-theme='dark'] .stage-disc {
     filter: brightness(0.85);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .global-search input::placeholder {
+  html[data-theme='dark'] .global-search input::placeholder {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .nav-group-label {
+  html[data-theme='dark'] .nav-group-label {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .content-sub {
+  html[data-theme='dark'] .content-sub {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .ps-hint {
+  html[data-theme='dark'] .ps-hint {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .login-switch {
+  html[data-theme='dark'] .login-switch {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .empty-hint p {
+  html[data-theme='dark'] .empty-hint p {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .ctx-menu button {
+  html[data-theme='dark'] .ctx-menu button {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .ps-label {
+  html[data-theme='dark'] .ps-label {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .ps-eq-switch {
+  html[data-theme='dark'] .ps-eq-switch {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .ps-eq-band {
+  html[data-theme='dark'] .ps-eq-band {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .controls button {
+  html[data-theme='dark'] .controls button {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .qr-hint {
+  html[data-theme='dark'] .qr-hint {
     color: #b7b6c6;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .stage-lyrics .lyric-text {
+  html[data-theme='dark'] .stage-lyrics .lyric-text {
     color: #9a99ab;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .stage-lyrics .lyric-trans {
+  html[data-theme='dark'] .stage-lyrics .lyric-trans {
     color: #7f7e92;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .stage-lyrics .lyric-line.active .lyric-text {
+  html[data-theme='dark'] .stage-lyrics .lyric-line.active .lyric-text {
     color: #f0e2d8;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .stage-title {
+  html[data-theme='dark'] .stage-title {
     color: #f0eef7;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .scenario-card .scenario-label {
+  html[data-theme='dark'] .scenario-card .scenario-label {
     color: #e4e2ee;
   }
 
@@ -571,6 +571,32 @@
     flex-direction: column;
     gap: calc(var(--s-2-5) * var(--ui-scale));
     padding: calc(var(--s-4) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale));
+  }
+
+  .account-sync {
+    margin: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
+      calc(var(--s-5) * var(--ui-scale));
+    padding: calc(var(--s-4) * var(--ui-scale));
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.06);
+    border: 1px solid rgba(120, 116, 134, 0.14);
+  }
+  .account-sync-title {
+    font-size: var(--t-md);
+    font-weight: 600;
+    color: var(--text);
+  }
+  .account-sync-desc {
+    margin-top: calc(var(--s-1-5) * var(--ui-scale));
+    font-size: var(--t-cap);
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .account-sync-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    margin-top: calc(var(--s-3) * var(--ui-scale));
   }
 
   .account-info {

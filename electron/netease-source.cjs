@@ -141,8 +141,9 @@ function mapSong(s) {
 }
 
 // ---------- 基础：搜索 / 播放 / 歌词 ----------
-async function search(keyword, count = 30) {
+async function search(keyword, count = 30, offset = 0) {
   const q = String(keyword || '').trim()
+  const start = Math.max(0, Math.floor(Number(offset) || 0))
   if (!q) return { ok: true, total: 0, list: [] }
   // 旧 /weapi/search/get 只回 album.picId、不回 picUrl，搜索结果会整片没有封面
   // 新版 cloudsearch 返回 al/ar/dt（含 al.picUrl），优先走它，失败或空结果再回落旧接口。
@@ -151,13 +152,19 @@ async function search(keyword, count = 30) {
     j = await post('/weapi/cloudsearch/get/web', {
       s: q,
       type: 1,
-      offset: 0,
+      offset: start,
       limit: count || 30,
       total: true,
     })
   } catch { j = null }
   if (!(j?.code === 200 && Array.isArray(j.result?.songs) && j.result.songs.length)) {
-    j = await post('/weapi/search/get', { s: q, type: 1, offset: 0, limit: count || 30, total: true })
+    j = await post('/weapi/search/get', {
+      s: q,
+      type: 1,
+      offset: start,
+      limit: count || 30,
+      total: true,
+    })
   }
   if (j.code !== 200) return { ok: false, msg: j.msg || ('搜索失败 ' + j.code), list: [] }
   const songs = j.result?.songs || []
@@ -550,8 +557,8 @@ async function getRadar() {
 
 // ---------- IPC 注册 ----------
 function register(ipcMain) {
-  ipcMain.handle('netease-search', async (_e, { keyword, count } = {}) => {
-    try { return await search(keyword, count) } catch (err) { return { ok: false, msg: err.message, list: [] } }
+  ipcMain.handle('netease-search', async (_e, { keyword, count, offset } = {}) => {
+    try { return await search(keyword, count, offset) } catch (err) { return { ok: false, msg: err.message, list: [] } }
   })
   ipcMain.handle('netease-playurl', async (_e, { id, quality } = {}) => {
     try { return await getPlayUrl(id, quality) } catch (err) { return { ok: false, msg: err.message } }

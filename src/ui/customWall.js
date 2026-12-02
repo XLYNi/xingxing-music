@@ -16,7 +16,6 @@ const K_LUM = 'xx-wall-lum'
 const K_PRESET = 'xx-wall-preset'
 const K_VEIL_L = 'xx-wall-veil-light'
 const K_VEIL_D = 'xx-wall-veil-dark'
-const K_INK = 'xx-wall-ink'
 const K_LIVE = 'xx-wall-live'
 const MAX_SIDE = 2048
 export const MAX_VEIL = 0.72
@@ -62,7 +61,6 @@ function read() {
   let lum = 0.5
   let veilLight = 0
   let veilDark = 0.5
-  let ink = 'auto' // auto | light | dark：'auto' 按亮度自己判，另两个是手动强制
   let live = null
   try {
     // 历史遗留：早期用 CSS 遮罩压暗时留下的键，现在全部收进着色器了，启动清一次
@@ -98,10 +96,8 @@ function read() {
     if (vl != null) veilLight = clampVeil(vl)
     if (vd != null) veilDark = clampVeil(vd)
     if (vl == null && (src || live)) veilLight = autoVeil(lum)
-    const inkPref = localStorage.getItem(K_INK)
-    if (inkPref === 'light' || inkPref === 'dark') ink = inkPref
   } catch (_) {}
-  return { src, preset, lum, veilLight, veilDark, ink, live }
+  return { src, preset, lum, veilLight, veilDark, live }
 }
 
 export function getWall() {
@@ -130,7 +126,7 @@ export function setWallSrc(src, lum = 0.5) {
   } catch (e) {
     // 配额炸了：整条退回内置，别留半截脏数据
     try {
-      ;[K_SRC, K_LUM, K_VEIL_L, K_VEIL_D, K_INK, K_LIVE].forEach((k) => localStorage.removeItem(k))
+      ;[K_SRC, K_LUM, K_VEIL_L, K_VEIL_D, K_LIVE].forEach((k) => localStorage.removeItem(k))
     } catch (_) {}
     throw e
   }
@@ -144,7 +140,7 @@ export function setWallPreset(id, resetVeil = false) {
   const presetInfo = wallPresetById(id)
   const current = getWall()
   try {
-    ;[K_SRC, K_LUM, K_INK, K_LIVE].forEach((k) => localStorage.removeItem(k))
+    ;[K_SRC, K_LUM, K_LIVE].forEach((k) => localStorage.removeItem(k))
     localStorage.setItem(K_PRESET, presetInfo.id)
     if (resetVeil) {
       localStorage.removeItem(K_VEIL_L)
@@ -157,7 +153,6 @@ export function setWallPreset(id, resetVeil = false) {
     lum: presetInfo.lum ?? 0.5,
     veilLight: resetVeil ? (presetInfo.veilLight ?? 0) : current.veilLight,
     veilDark: resetVeil ? (presetInfo.veilDark ?? 0.5) : current.veilDark,
-    ink: 'auto',
     live: null,
   }
   commit(next)
@@ -178,7 +173,6 @@ export function setWallLive(asset) {
     localStorage.setItem(K_VEIL_L, String(veil))
     localStorage.setItem(K_VEIL_D, '0.5')
     localStorage.removeItem(K_SRC)
-    localStorage.removeItem(K_INK)
   } catch (e) {
     try {
       localStorage.removeItem(K_LIVE)
@@ -192,19 +186,7 @@ export function setWallLive(asset) {
     lum: clean.lum,
     veilLight: veil,
     veilDark: 0.5,
-    ink: 'auto',
   }
-  commit(next)
-  return next
-}
-
-export function setWallInk(mode) {
-  const m = mode === 'light' || mode === 'dark' ? mode : 'auto'
-  try {
-    if (m === 'auto') localStorage.removeItem(K_INK)
-    else localStorage.setItem(K_INK, m)
-  } catch (_) {}
-  const next = { ...getWall(), ink: m }
   commit(next)
   return next
 }
@@ -224,20 +206,6 @@ export function subscribeWall(fn) {
   return () => {
     subs.delete(fn)
   }
-}
-
-/*
- * 正文该用深字还是浅字（"反色"）。判断的不是壁纸本身，而是"字真正压在哪一层"：壁纸 → 色罩 → 面板自身的膜。浅色主题那层膜是 22% 白，所以面板亮度 P = 0.78·Le + 0.22。P 掉到
- * 0.46 以下时深字已经糊了，这时候把整套 token 翻成深色版（浅字 + 暗面板），比硬加雾更省图。
- */
-export function inkFor(state, dark) {
-  if (dark) return 'light'
-  if (state?.ink === 'light' || state?.ink === 'dark') return state.ink
-  const L = Math.min(1, Math.max(0, Number(state?.lum ?? 0.5)))
-  const veil = state?.veilLight ?? 0
-  const le = L * (1 - veil) + veil
-  const panel = le * 0.78 + 0.22
-  return panel < 0.46 ? 'light' : 'dark'
 }
 
 const MAX_DECODE_SIDE = 12000

@@ -7,8 +7,6 @@ import {
   setWallPreset,
   setWallLive,
   fileToWallDataUrl,
-  inkFor,
-  setWallInk,
 } from '../ui/customWall.js'
 import { DEFAULT_WALL_PRESET } from '../ui/wallPresets.js'
 
@@ -39,7 +37,6 @@ export default function useWallpaper({ theme, setToast }) {
     setToast({ text: '壁纸已更换' })
   }
   const changeWallVeil = (v) => setWall(setWallVeil(theme === 'dark', v))
-  const changeWallInk = (m) => setWall(setWallInk(m))
 
   // 动态壁纸弹层：本地视频 / 实况图 / Wallpaper Engine 工程共用一层。
   // 主进程负责复制素材、扫描工程并回 wall-asset / wall-project URL，渲染层只存 URL。
@@ -167,13 +164,6 @@ export default function useWallpaper({ theme, setToast }) {
     setToast({ text: 'Wallpaper Engine 壁纸已应用' })
   }
 
-  // 背景太暗时把整套 token 翻成深色版（浅字 + 暗面板），否则深灰正文会沉进图里
-  useEffect(() => {
-    const root = document.documentElement
-    if (inkFor(wall, theme === 'dark') === 'light') root.setAttribute('data-ink', 'light')
-    else root.removeAttribute('data-ink')
-  }, [wall, theme])
-
   return {
     wall,
     wallInputRef,
@@ -181,7 +171,6 @@ export default function useWallpaper({ theme, setToast }) {
     resetWall,
     chooseWallPreset,
     changeWallVeil,
-    changeWallInk,
     liveDialog,
     setLiveDialog,
     liveBusy,

@@ -57,7 +57,7 @@
   .playerbar .bar-cover-btn:focus-visible {
     outline: none;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .playerbar .bar-cover-btn::before {
+  html[data-theme='dark'] .playerbar .bar-cover-btn::before {
     background: rgba(255, 255, 255, 0.14);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.3),
@@ -181,11 +181,11 @@
   .playerbar .bar-quality.is-open .ic {
     opacity: 0.82;
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-quality {
+  [data-theme='dark'] .playerbar .bar-quality {
     color: rgba(255, 255, 255, 0.62);
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-quality:hover,
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-quality.is-open {
+  [data-theme='dark'] .playerbar .bar-quality:hover,
+  [data-theme='dark'] .playerbar .bar-quality.is-open {
     background: rgba(255, 255, 255, 0.1);
     color: #fff;
   }
@@ -365,13 +365,13 @@
     font-weight: 600;
   }
   /* 深色主题：条底变深，锁定色会掉到 1.6:1，这里换成亮色但比正文仍低一档 */
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-calib {
+  [data-theme='dark'] .playerbar .bar-calib {
     color: rgba(216, 210, 238, 0.8);
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-calib button {
+  [data-theme='dark'] .playerbar .bar-calib button {
     color: rgba(226, 220, 244, 0.84);
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-calib.dirty .val {
+  [data-theme='dark'] .playerbar .bar-calib.dirty .val {
     color: rgba(240, 236, 255, 0.95);
   }
 
@@ -399,50 +399,50 @@
   /* 播放条上的进度与音量使用自绘 LiquidSlider，透明原生 input 只负责键盘与
      无障碍输入。 */
 
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .controls button {
+  [data-theme='dark'] .playerbar .controls button {
     color: rgba(255, 255, 255, 0.66);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-volume button {
+  [data-theme='dark'] .playerbar .bar-volume button {
     color: rgba(255, 255, 255, 0.66);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-icon-btn {
+  [data-theme='dark'] .playerbar .bar-icon-btn {
     color: rgba(255, 255, 255, 0.66);
   }
 
   /* 红心和「词」框在深色条上换亮色；点亮后的红保持可识别，不跟着正文变白。 */
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-like {
+  [data-theme='dark'] .playerbar .bar-like {
     color: rgba(255, 255, 255, 0.66);
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-like:hover {
+  [data-theme='dark'] .playerbar .bar-like:hover {
     background: rgba(255, 255, 255, 0.1);
     color: #fff;
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-like.is-liked {
+  [data-theme='dark'] .playerbar .bar-like.is-liked {
     color: #ff8794;
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-word {
+  [data-theme='dark'] .playerbar .bar-word {
     border-color: rgba(255, 255, 255, 0.26);
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-icon-btn.on .bar-word {
+  [data-theme='dark'] .playerbar .bar-icon-btn.on .bar-word {
     border-color: rgba(255, 255, 255, 0.58);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .controls .play-btn {
+  [data-theme='dark'] .playerbar .controls .play-btn {
     background: rgba(255, 255, 255, 0.92);
     color: #221e30;
   }
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-icon-btn:hover {
+  [data-theme='dark'] .playerbar .bar-icon-btn:hover {
     background: rgba(255, 255, 255, 0.1);
     color: #fff;
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-progress .time {
+  [data-theme='dark'] .playerbar .bar-progress .time {
     color: rgba(255, 255, 255, 0.55);
   }
 
-  :is([data-theme='dark'], [data-ink='light']) .playerbar .bar-artist {
+  [data-theme='dark'] .playerbar .bar-artist {
     color: rgba(255, 255, 255, 0.55);
   }
 
@@ -487,7 +487,7 @@
       inset 0 0 0 0.5px rgba(255, 255, 255, 0.55),
       inset 0 1px 2px rgba(58, 50, 74, 0.07);
   }
-  :is([data-theme='dark'], [data-ink='light']) .seg-liquid {
+  [data-theme='dark'] .seg-liquid {
     background: rgba(255, 255, 255, 0.1);
     box-shadow:
       inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
@@ -536,14 +536,14 @@
   .seg-liquid button:disabled {
     opacity: 0.38;
   }
-  :is([data-theme='dark'], [data-ink='light']) .seg-liquid button {
+  [data-theme='dark'] .seg-liquid button {
     color: rgba(255, 255, 255, 0.58);
   }
-  :is([data-theme='dark'], [data-ink='light']) .seg-liquid button:hover {
+  [data-theme='dark'] .seg-liquid button:hover {
     background: transparent;
     color: rgba(255, 255, 255, 0.92);
   }
-  :is([data-theme='dark'], [data-ink='light']) .seg-liquid button.is-on {
+  [data-theme='dark'] .seg-liquid button.is-on {
     color: rgba(255, 255, 255, 0.95);
   }
 
@@ -564,7 +564,7 @@
     border-color: rgba(52, 44, 66, 0.9);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .row-checkbox.checked {
+  html[data-theme='dark'] .row-checkbox.checked {
     background: rgba(52, 44, 66, 0.9);
     border-color: rgba(52, 44, 66, 0.9);
   }
@@ -586,17 +586,17 @@
     background: rgba(255, 255, 255, 0.58);
     box-shadow: inset 2px 0 0 rgba(60, 52, 76, 0.55);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .track-row.selected {
+  html[data-theme='dark'] .track-row.selected {
     background: rgba(255, 255, 255, 0.1);
     box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.34);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .track-row.selected:hover {
+  html[data-theme='dark'] .track-row.selected:hover {
     background: rgba(255, 255, 255, 0.1);
     box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.34);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .track-row.select-mode.selected:hover {
+  html[data-theme='dark'] .track-row.select-mode.selected:hover {
     background: rgba(255, 255, 255, 0.1);
     box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.34);
   }
@@ -639,7 +639,7 @@
     background: rgba(58, 50, 74, 0.95);
     box-shadow: 0 2px 6px rgba(30, 22, 48, 0.28);
   }
-  html:is([data-theme='dark'], [data-ink='light']) input[type='range'] {
+  html[data-theme='dark'] input[type='range'] {
     background: linear-gradient(
       to right,
       rgba(255, 255, 255, 0.74) var(--fill, 50%),
@@ -657,10 +657,10 @@
     pointer-events: auto;
     color: rgba(60, 52, 76, 0.88);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .track-row.active .row-index {
+  html[data-theme='dark'] .track-row.active .row-index {
     color: rgba(255, 255, 255, 0.86);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .track-row.active .row-play {
+  html[data-theme='dark'] .track-row.active .row-play {
     color: rgba(255, 255, 255, 0.82);
   }
 
@@ -704,13 +704,13 @@
     border-color: rgba(255, 255, 255, 0.95);
     color: var(--text);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .logout-btn {
+  html[data-theme='dark'] .logout-btn {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.18);
     color: rgba(255, 255, 255, 0.66);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .logout-btn:hover {
+  html[data-theme='dark'] .logout-btn:hover {
     background: rgba(255, 255, 255, 0.16);
     border-color: rgba(255, 255, 255, 0.32);
     color: rgba(255, 255, 255, 0.92);
@@ -788,17 +788,17 @@
     animation: none;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .qr-hint .qr-status-dot {
+  html[data-theme='dark'] .qr-hint .qr-status-dot {
     background: rgba(255, 255, 255, 0.46);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .qr-hint.scanned .qr-status-dot {
+  html[data-theme='dark'] .qr-hint.scanned .qr-status-dot {
     background: rgba(255, 255, 255, 0.82);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .qr-hint.expired .qr-status-dot {
+  html[data-theme='dark'] .qr-hint.expired .qr-status-dot {
     background: rgba(255, 255, 255, 0.46);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .qr-hint.error .qr-status-dot {
+  html[data-theme='dark'] .qr-hint.error .qr-status-dot {
     background: rgba(255, 255, 255, 0.46);
   }
 
@@ -829,7 +829,7 @@
       0 8px 20px -13px rgba(26, 18, 44, 0.6);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .qr-overlay button {
+  html[data-theme='dark'] .qr-overlay button {
     height: 28px;
     padding: 0 calc(var(--s-3-5) * var(--ui-scale));
     border: 1px solid rgba(255, 255, 255, 0.17);
@@ -881,13 +881,13 @@
     color: #9c3325;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .soft-btn.danger {
+  html[data-theme='dark'] .soft-btn.danger {
     background: rgba(120, 116, 134, 0.2);
     border: 1px solid rgba(232, 145, 127, 0.34);
     box-shadow: none;
     color: #e8917f;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .soft-btn.danger:hover {
+  html[data-theme='dark'] .soft-btn.danger:hover {
     background: rgba(200, 88, 66, 0.18);
     border-color: rgba(232, 145, 127, 0.48);
     color: #f2a795;
@@ -898,14 +898,14 @@
     border-color: rgba(var(--surface), 0.5);
     background: rgba(255, 255, 255, 0.52);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .track-row.active {
+  html[data-theme='dark'] .track-row.active {
     border-color: rgba(255, 255, 255, 0.14);
     background: rgba(255, 255, 255, 0.09);
   }
   .track-row.active:hover {
     background: rgba(255, 255, 255, 0.62);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .track-row.active:hover {
+  html[data-theme='dark'] .track-row.active:hover {
     background: rgba(255, 255, 255, 0.13);
   }
 
@@ -922,7 +922,7 @@
     background: rgba(255, 255, 255, 0.55);
     color: var(--text);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .ctx-menu button:hover {
+  html[data-theme='dark'] .ctx-menu button:hover {
     background: rgba(255, 255, 255, 0.1);
   }
   .global-search:not(.nav-search):focus-within {
@@ -938,11 +938,11 @@
     border-color: rgba(58, 50, 74, 0.38);
     box-shadow: inset 0 1px 0 rgba(var(--surface), 0.9);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .global-search:not(.nav-search):focus-within {
+  html[data-theme='dark'] .global-search:not(.nav-search):focus-within {
     border-color: rgba(255, 255, 255, 0.3);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .global-search:not(.nav-search).search-active {
+  html[data-theme='dark'] .global-search:not(.nav-search).search-active {
     border-color: rgba(255, 255, 255, 0.3);
   }
 
@@ -959,7 +959,7 @@
     border-color: rgba(58, 50, 74, 0.2);
     border-top-color: rgba(58, 50, 74, 0.62);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .gs-submit:disabled::after {
+  html[data-theme='dark'] .gs-submit:disabled::after {
     border-color: rgba(255, 255, 255, 0.18);
     border-top-color: rgba(255, 255, 255, 0.7);
   }
@@ -974,7 +974,7 @@
     background: rgba(255, 255, 255, 0.55);
     color: var(--text);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .row-remove:hover {
+  html[data-theme='dark'] .row-remove:hover {
     background: rgba(255, 255, 255, 0.1);
   }
   .ctx-menu button.danger {
@@ -998,7 +998,7 @@
     border-radius: 50%;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .playerbar .controls .play-btn {
+  html[data-theme='dark'] .playerbar .controls .play-btn {
     background: transparent;
     border: 0;
     color: var(--text);
@@ -1011,7 +1011,7 @@
     transform: none;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .playerbar .controls .play-btn:hover {
+  html[data-theme='dark'] .playerbar .controls .play-btn:hover {
     color: var(--text);
     transform: none;
 
@@ -1023,7 +1023,7 @@
     transform: none;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .playerbar .controls .play-btn:active {
+  html[data-theme='dark'] .playerbar .controls .play-btn:active {
     background: rgba(120, 116, 134, 0.22);
 
     transform: none;
@@ -1044,7 +1044,7 @@
     height: 26px;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .playerbar .controls .play-btn svg {
+  html[data-theme='dark'] .playerbar .controls .play-btn svg {
     color: inherit;
     fill: currentColor;
     stroke: currentColor;
@@ -1052,7 +1052,7 @@
     height: 26px;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .playerbar .controls .play-btn .ic {
+  html[data-theme='dark'] .playerbar .controls .play-btn .ic {
     color: inherit;
     fill: currentColor;
     stroke: currentColor;
@@ -1138,7 +1138,7 @@
     color: inherit;
     stroke: currentColor;
   }
-  html:is([data-theme='dark'], [data-ink='light']) .soft-btn.primary {
+  html[data-theme='dark'] .soft-btn.primary {
     border: 1px solid transparent;
     font-weight: 600;
     filter: none;
@@ -1150,7 +1150,7 @@
       0 6px 16px -12px rgba(58, 50, 74, 0.16);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .login-btn {
+  html[data-theme='dark'] .login-btn {
     border-radius: calc(var(--r-sm) * var(--ui-scale));
 
     border: 1px solid transparent;
@@ -1163,12 +1163,12 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.6),
       0 6px 16px -12px rgba(58, 50, 74, 0.16);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .soft-btn.primary:hover {
+  html[data-theme='dark'] .soft-btn.primary:hover {
     background: rgba(255, 255, 255, 1);
     color: #221d2d;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .login-btn:hover {
+  html[data-theme='dark'] .login-btn:hover {
     border-color: rgba(255, 255, 255, 0.24);
     filter: none;
 
@@ -1213,14 +1213,14 @@
     border-radius: calc(var(--r-sm) * var(--ui-scale));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .note-box {
+  html[data-theme='dark'] .note-box {
     color: rgba(255, 255, 255, 0.6);
     background: rgba(255, 255, 255, 0.07);
     border-color: rgba(255, 255, 255, 0.13);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .tip-box {
+  html[data-theme='dark'] .tip-box {
     color: rgba(255, 255, 255, 0.6);
     background: rgba(255, 255, 255, 0.07);
     border-color: rgba(255, 255, 255, 0.13);
@@ -1237,18 +1237,18 @@
     background: rgba(200, 88, 66, 0.1);
     border-color: rgba(200, 88, 66, 0.22);
   }
-  html:is([data-theme='dark'], [data-ink='light']) .note-box.error {
+  html[data-theme='dark'] .note-box.error {
     color: #e8a99a;
     background: rgba(200, 88, 66, 0.16);
     border-color: rgba(200, 88, 66, 0.3);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .tip-box.error {
+  html[data-theme='dark'] .tip-box.error {
     color: #e8a99a;
     background: rgba(200, 88, 66, 0.16);
     border-color: rgba(200, 88, 66, 0.3);
   }
-  :is([data-theme='dark'], [data-ink='light']) {
+  [data-theme='dark'] {
     --lg-line: rgba(255, 255, 255, 0.16);
     --lg-line-soft: rgba(255, 255, 255, 0.1);
     --lg-face: rgba(255, 255, 255, 0.07);

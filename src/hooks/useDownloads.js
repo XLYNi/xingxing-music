@@ -4,6 +4,36 @@ import { ElectronAPI, baseKey } from '../lib/trackUtils.js'
 import { toLocalTrack } from '../lib/trackParse.js'
 import { playlistRef, setPlaybackPlaylist } from '../lib/playbackStore.js'
 
+// 未完成下载只保存“重新取流需要的最小字段”。体积大的歌词/展示字段不落 localStorage，
+// 避免 100 首排队任务把 5MB 配额吃满。重启后等本地曲库加载完再自动续跑。
+const PENDING_DOWNLOADS_KEY = 'xx-pending-downloads-v1'
+const slimPendingTrack = (track) => ({
+  key: track.key,
+  source: track.source,
+  mid: track.mid,
+  platform: track.platform,
+  musicInfo: track.musicInfo,
+  title: track.title,
+  artist: track.artist,
+  album: track.album,
+  duration: track.duration,
+  image: track.image,
+})
+const readPendingDownloads = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PENDING_DOWNLOADS_KEY) || '[]')
+    if (!Array.isArray(raw)) return []
+    return raw.filter((t) => t && typeof t.key === 'string' && t.source && t.source !== 'local').slice(0, 100)
+  } catch (_) {
+    return []
+  }
+}
+const writePendingDownloads = (list) => {
+  try {
+    localStorage.setItem(PENDING_DOWNLOADS_KEY, JSON.stringify(list.slice(0, 100)))
+  } catch (_) {}
+}
+
 export default function useDownloads({
   audioQuality,
   localLibraryRef,
@@ -20,6 +50,25 @@ export default function useDownloads({
   // 下载任务面板的数据源（排队 / 下载中 / 取消中），与曲目 key 对齐。
   const [downloadTasks, setDownloadTasks] = useState(() => new Map())
   const downloadingRef = useRef(new Set()) // 正在下载的曲目 key，防同一首并发两路写盘
+  const pendingRef = useRef(readPendingDownloads()) // 未完成下载，供重启后续跑
+  const resumeRef = useRef(false)
+
+  const rememberPending = useCallback((track) => {
+    const key = String(track?.key || track?.mid || track?.title || '')
+    if (!key) return
+    const next = pendingRef.current.filter((t) => String(t.key) !== key)
+    next.push(slimPendingTrack(track))
+    pendingRef.current = next.slice(-100)
+    writePendingDownloads(pendingRef.current)
+  }, [])
+  const forgetPending = useCallback((key) => {
+    const id = String(key || '')
+    if (!id) return
+    const next = pendingRef.current.filter((t) => String(t.key) !== id)
+    if (next.length === pendingRef.current.length) return
+    pendingRef.current = next
+    writePendingDownloads(next)
+  }, [])
 
   const refreshDownloads = useCallback(() => {
     const p = ElectronAPI()?.listDownloads?.()
@@ -68,26 +117,28 @@ export default function useDownloads({
   }, [])
 
   const downloadTrack = useCallback(
-    async (track) => {
+    async (track, opts = {}) => {
+      const quiet = opts.quiet === true
       if (!track || track.source === 'local') return
       // 本地曲库还没读完时下载，nextLib 会基于不完整列表落盘
       // 与导入/删除共用同一条“加载完成前不写盘”的规则。
       if (!localLibraryLoadedRef.current) {
-        setToast({ text: '本地曲库正在加载，请稍后再下载' })
+        if (!quiet) setToast({ text: '本地曲库正在加载，请稍后再下载' })
         return
       }
       const key = track.key || track.mid || track.title
       if (downloadingRef.current.has(key)) {
-        setToast({ text: '这首正在下载中' })
+        if (!quiet) setToast({ text: '这首正在下载中' })
         return
       }
       downloadingRef.current.add(key)
       const api = ElectronAPI()
       if (!api?.downloadTrack) {
         downloadingRef.current.delete(key)
-        setPlayErr('当前环境不支持下载')
+        if (!quiet) setPlayErr('当前环境不支持下载')
         return
       }
+      rememberPending(track)
       setDownloading((cur) => new Set(cur).add(key))
       setDownloadProgress((cur) => new Map(cur).set(key, 0))
       setDownloadTasks((cur) =>
@@ -102,7 +153,7 @@ export default function useDownloads({
       try {
         const res = await api.downloadTrack(track, audioQuality?.[track.source])
         if (res?.cancelled) {
-          setToast({ text: '已取消下载' })
+          if (!quiet) setToast({ text: '已取消下载' })
           return
         }
         if (!res?.ok) throw new Error(res?.msg || '下载失败')
@@ -134,15 +185,18 @@ export default function useDownloads({
         }
         // 明确告知保存位置并提供打开入口，避免点完菜单后没有任何反馈。
         // 汽水当前可能只拿到试听文件，明确标注“试听片段”，不把它说成完整下载。
-        setToast({
-          text: (res.preview ? '已下载试听片段：' : '已下载：') + res.name,
-          action: { label: '打开所在文件夹', onClick: () => ElectronAPI()?.revealInFolder?.(res.path) },
-        })
+        if (!quiet) {
+          setToast({
+            text: (res.preview ? '已下载试听片段：' : '已下载：') + res.name,
+            action: { label: '打开所在文件夹', onClick: () => ElectronAPI()?.revealInFolder?.(res.path) },
+          })
+        }
         await refreshDownloads()
       } catch (e) {
-        setPlayErr('下载失败：' + (e.message || e))
+        if (!quiet) setPlayErr('下载失败：' + (e.message || e))
       } finally {
         downloadingRef.current.delete(key)
+        forgetPending(key)
         // 多任务：只删这一首，其余仍在下载的任务保持"下载中"标签
         setDownloading((cur) => {
           if (!cur.has(key)) return cur
@@ -173,7 +227,59 @@ export default function useDownloads({
       shuffleBagRef,
       setToast,
       setPlayErr,
+      rememberPending,
+      forgetPending,
     ],
+  )
+
+  // 重启恢复：等本地曲库加载完再续跑，避免 nextLib 基于空列表落盘。
+  // 只在本次进程第一次就绪时触发；队列里的任务会各自 rememberPending，完成后自动摘除。
+  useEffect(() => {
+    if (resumeRef.current) return undefined
+    const tick = () => {
+      if (resumeRef.current || !localLibraryLoadedRef.current) return false
+      resumeRef.current = true
+      const pending = readPendingDownloads()
+      pendingRef.current = pending
+      if (pending.length) {
+        setToast({ text: `正在恢复 ${pending.length} 个未完成的下载` })
+        setTimeout(() => {
+          for (const track of pending) downloadTrack(track, { quiet: true })
+        }, 600)
+      }
+      return true
+    }
+    if (tick()) return undefined
+    const timer = setInterval(() => {
+      if (tick()) clearInterval(timer)
+    }, 500)
+    return () => clearInterval(timer)
+  }, [downloadTrack, localLibraryLoadedRef, setToast])
+
+  // 批量下载：列表页「下载全部」共用。一次只提示总数，逐首静默入队，
+  // 进度继续由下载任务面板展示，避免 50 首歌弹 50 个 toast。
+  const downloadTracks = useCallback(
+    (tracks) => {
+      const list = Array.isArray(tracks) ? tracks : []
+      const seen = new Set()
+      const fresh = list
+        .filter((track) => {
+          if (!track || track.source === 'local') return false
+          const key = track.key || track.mid || track.title
+          if (!key || seen.has(key) || downloadingRef.current.has(key)) return false
+          seen.add(key)
+          return true
+        })
+        .slice(0, 100)
+      if (!fresh.length) {
+        setToast({ text: '没有可下载的在线歌曲' })
+        return 0
+      }
+      for (const track of fresh) downloadTrack(track, { quiet: true })
+      setToast({ text: `已加入 ${fresh.length} 首下载队列，可在下载管理查看进度` })
+      return fresh.length
+    },
+    [downloadTrack, setToast],
   )
 
   // 取消排队中/下载中的任务。主进程会 abort 请求并清掉 .part，这里先把按钮切成“取消中”，等 download-track 的返回把它从任务表移除。
@@ -218,5 +324,6 @@ export default function useDownloads({
     downloading,
     downloadProgress,
     downloadTrack,
+    downloadTracks,
   }
 }

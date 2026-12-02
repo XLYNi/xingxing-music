@@ -68,9 +68,10 @@ export const EntryCard = memo(function EntryCard({
   )
 })
 
-export function ContentHead({ title, sub, children }) {
+export function ContentHead({ title, sub, children, cover }) {
   return (
     <div className="content-head">
+      {cover ? <img className="content-head-cover" src={cover} alt="" /> : null}
       <div>
         <h2>{title}</h2>
         <span className="content-sub">{sub}</span>

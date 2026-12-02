@@ -28,6 +28,9 @@ export default function SearchPage() {
     searchSort,
     searchSources,
     searching,
+    searchingMore,
+    searchHasMore,
+    loadMoreSearch,
     setAllFilter,
     setSearchSort,
   } = useLibrary()
@@ -79,38 +82,47 @@ export default function SearchPage() {
           </button>
         </div>
       )}
-      {searchErr && <div className="tip-box error">{searchErr}</div>}
+      {searchErr && !tracks.length && <div className="tip-box error">{searchErr}</div>}
       {!searchErr && searchNotice && <div className="tip-box">{searchNotice}</div>}
       {tracks.length === 0 && !searchErr ? (
         <Empty
           icon="⌕"
           text={searching ? '搜索中…' : '在顶部输入歌名搜索'}
-          hint="落雪始终搜索；QQ / 网易云 / 汽水登录后才会加入"
+          hint="落雪始终搜索；QQ / 网易云 / 汽水登录后才会加入；本地曲库会一起匹配"
         />
       ) : (
-        <VirtualTrackList
-          tracks={tracks}
-          renderRow={(track, i, extra) => (
-            <TrackRow
-              key={trackUid(track, i)}
-              track={track}
-              index={i}
-              active={!!current && baseKey(current.key) === baseKey(track.key)}
-              isPlaying={isPlaying}
-              onPlay={onTrackPlay}
-              listId="all"
-              onContextMenu={onTrackContext}
-              onDoubleClick={onTrackDouble}
-              drag
-              onDragStart={onDragStartStable}
-              onDragEnd={onDragEndStable}
-              tabIndex={extra?.tabIndex}
-              onNavigate={extra?.onNavigate}
-              rowRef={extra?.rowRef}
-              setSize={extra?.setSize}
-            />
-          )}
-        />
+        <>
+          <VirtualTrackList
+            tracks={tracks}
+            renderRow={(track, i, extra) => (
+              <TrackRow
+                key={trackUid(track, i)}
+                track={track}
+                index={i}
+                active={!!current && baseKey(current.key) === baseKey(track.key)}
+                isPlaying={isPlaying}
+                onPlay={onTrackPlay}
+                listId="all"
+                onContextMenu={onTrackContext}
+                onDoubleClick={onTrackDouble}
+                drag
+                onDragStart={onDragStartStable}
+                onDragEnd={onDragEndStable}
+                tabIndex={extra?.tabIndex}
+                onNavigate={extra?.onNavigate}
+                rowRef={extra?.rowRef}
+                setSize={extra?.setSize}
+              />
+            )}
+          />
+          {searchHasMore ? (
+            <div className="load-more-row">
+              <button type="button" className="soft-btn" disabled={searchingMore} onClick={loadMoreSearch}>
+                {searchingMore ? '加载中…' : '加载更多'}
+              </button>
+            </div>
+          ) : null}
+        </>
       )}
     </>
   )

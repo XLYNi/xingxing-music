@@ -8,6 +8,7 @@
  * - 单曲循环的 play 可能被音频焦点抢占而 reject，必须 catch。
  */
 import { useEffect, useRef } from 'react'
+import { syncCrossfadeMuted } from '../lib/crossfade.js'
 
 export default function useAudioEvents({
   audioRef,
@@ -157,6 +158,7 @@ export default function useAudioEvents({
   }, [volume, audioEpoch, audioRef])
   useEffect(() => {
     if (audioRef.current) audioRef.current.muted = muted
+    syncCrossfadeMuted(audioRef.current, muted)
   }, [muted, audioEpoch, audioRef])
   // 倍速：直接作用于 audio 元素，切换音源不丢失
   useEffect(() => {

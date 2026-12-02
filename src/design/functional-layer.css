@@ -75,14 +75,14 @@
       linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(236, 240, 250, 0.14));
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .side-nav {
+  html[data-theme='dark'] .side-nav {
     background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01));
     box-shadow:
       0 0 0 0.5px rgba(255, 255, 255, 0.1),
       0 1px 2px rgba(0, 0, 0, 0.22);
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .side-nav.is-face-lit {
+  html[data-theme='dark'] .side-nav.is-face-lit {
     background-image:
       radial-gradient(
         360px 280px ellipse at var(--side-hx, 50%) var(--side-hy, 0%),
@@ -192,11 +192,11 @@
       linear-gradient(180deg, rgba(60, 52, 84, 0.06), rgba(60, 52, 84, 0.025));
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .playerbar {
+  html[data-theme='dark'] .playerbar {
     background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .playerbar:hover {
+  html[data-theme='dark'] .playerbar:hover {
     background-image:
       radial-gradient(
         520px 130px ellipse at var(--bar-hx, 50%) var(--bar-hy, 50%),
@@ -275,7 +275,7 @@
     opacity: 1;
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .drag-ghost-in {
+  html[data-theme='dark'] .drag-ghost-in {
     background: rgba(26, 24, 36, 0.96);
     box-shadow:
       0 18px 36px -10px rgba(0, 0, 0, 0.62),
@@ -344,7 +344,7 @@
     background-color: rgba(60, 52, 84, calc(0.02 + 0.08 * var(--lg-level, 0.5)));
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .side-nav {
+  html[data-theme='dark'] .side-nav {
     background-color: rgba(22, 20, 30, calc(0.18 + 0.16 * var(--lg-level, 0.5)));
   }
 
@@ -352,7 +352,7 @@
     background-color: rgba(255, 255, 255, calc(0.06 + 0.16 * var(--lg-level, 0.5)));
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .playerbar {
+  html[data-theme='dark'] .playerbar {
     background-color: rgba(22, 20, 30, calc(0.16 + 0.16 * var(--lg-level, 0.5)));
   }
 
@@ -360,7 +360,7 @@
     background-color: rgba(255, 255, 255, calc(0.78 + 0.12 * var(--lg-level, 0.5)));
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .ctx-menu {
+  html[data-theme='dark'] .ctx-menu {
     background-color: rgba(24, 22, 32, calc(0.74 + 0.12 * var(--lg-level, 0.5)));
   }
 
@@ -368,7 +368,7 @@
     background-color: rgba(255, 255, 255, calc(0.18 + 0.16 * var(--lg-level, 0.5)));
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .login-modal {
+  html[data-theme='dark'] .login-modal {
     background-color: rgba(24, 22, 34, calc(0.48 + 0.16 * var(--lg-level, 0.5)));
   }
 
@@ -376,7 +376,7 @@
     background-color: rgba(255, 255, 255, calc(0.02 + 0.12 * var(--lg-level, 0.5)));
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .seg-liquid-face {
+  html[data-theme='dark'] .seg-liquid-face {
     background-color: rgba(255, 255, 255, calc(0 + 0.12 * var(--lg-level, 0.5)));
   }
 
@@ -384,7 +384,7 @@
     background-color: rgba(255, 255, 255, calc(0.02 + 0.08 * var(--lg-level, 0.5)));
   }
 
-  html:is([data-theme='dark'], [data-ink='light']) .nav-pill-face {
+  html[data-theme='dark'] .nav-pill-face {
     background-color: rgba(255, 255, 255, calc(0 + 0.12 * var(--lg-level, 0.5)));
   }
 }

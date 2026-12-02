@@ -13,11 +13,18 @@ export const DEFAULT_PLAYBACK_PREFS = {
   restoreSession: true,
   autoSkipFailed: false,
   fadeInMs: 0,
+  crossfadeMs: 0,
   outputDevice: '',
 }
 
 export const DEFAULT_DOWNLOAD_PREFS = { dir: '', concurrency: 3 }
-export const DEFAULT_SYSTEM_PREFS = { autoLaunch: false, minimizeToTray: false }
+export const CACHE_LIMIT_GB = [1, 2, 5, 10]
+export const DEFAULT_CACHE_PREFS = { enabled: true, limitGb: 2, dir: '' }
+export const DEFAULT_SYSTEM_PREFS = {
+  autoLaunch: false,
+  minimizeToTray: false,
+  globalShortcuts: false,
+}
 
 export const SOURCE_PLATFORM_IDS = ['tx', 'wy', 'kw', 'kg']
 
@@ -52,4 +59,14 @@ export function normalizeLibraryWatch(input) {
     ? src.folders.filter((f) => typeof f === 'string' && f.trim()).slice(0, 8)
     : []
   return { folders }
+}
+
+export function normalizeCachePrefs(input) {
+  const src = input && typeof input === 'object' ? input : {}
+  const limitGb = CACHE_LIMIT_GB.includes(src.limitGb) ? src.limitGb : DEFAULT_CACHE_PREFS.limitGb
+  return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CACHE_PREFS.enabled,
+    limitGb,
+    dir: typeof src.dir === 'string' ? src.dir : '',
+  }
 }
