@@ -1,6 +1,8 @@
 /* 运行态审计：遍历各页并收集 console.error / warning / 未捕获异常。只做只读巡检，不改应用状态（不播放、不删任何东西）。 */
-const list = await (await fetch('http://127.0.0.1:9222/json/list')).json()
-const page = list.find((t) => t.type === 'page' && String(t.url).includes('5173'))
+const CDP = process.env.XINGXING_CDP || 'http://127.0.0.1:9222'
+const PAGE_MATCH = process.env.XINGXING_PAGE || '5173'
+const list = await (await fetch(`${CDP}/json/list`)).json()
+const page = list.find((t) => t.type === 'page' && String(t.url).includes(PAGE_MATCH))
 const ws = new WebSocket(page.webSocketDebuggerUrl)
 let seq = 0
 const pending = new Map()

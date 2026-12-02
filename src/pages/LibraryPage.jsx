@@ -5,11 +5,10 @@ import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
-import { usePlayer, useLibrary } from '../ui/AppContexts.jsx'
+import { usePlayerState, usePlayerActions, useLibrary } from '../ui/AppContexts.jsx'
 export default function LibraryPage() {
+  const { current, isPlaying } = usePlayerState()
   const {
-    current,
-    isPlaying,
     onTrackContext,
     onTrackDouble,
     onTrackPlay,
@@ -17,7 +16,7 @@ export default function LibraryPage() {
     shuffleAll,
     onDragStartStable,
     onDragEndStable,
-  } = usePlayer()
+  } = usePlayerActions()
   const { localLibrary, dedupeLibrary, importTracks, removeFromLibrary } = useLibrary()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('default')
@@ -67,7 +66,7 @@ export default function LibraryPage() {
       isPlaying={isPlaying}
       onPlay={onTrackPlay}
       listId="local"
-      onRemove={removeFromLibrary}
+      onRemove={() => removeFromLibrary(track.key)}
       removeLabel="从曲库移除"
       onContextMenu={onTrackContext}
       onDoubleClick={onTrackDouble}

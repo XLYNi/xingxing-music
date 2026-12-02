@@ -14,6 +14,7 @@ test('桌面歌词设置：默认值', () => {
     locked: false,
     pin: true,
     opacity: 1,
+    offset: 0,
     configured: false,
   })
 })

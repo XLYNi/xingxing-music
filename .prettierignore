@@ -2,7 +2,10 @@ node_modules/
 dist/
 release/
 _probe/
-electron/lx/CCNET.js
+electron/lx/
+electron/lx/xinghai-music-sourcev3.2.22.js
+electron/lx/host-allowlist.cjs
+electron/lx/kugou.cjs
 electron/qrc-codec.cjs
 package-lock.json
 *.log

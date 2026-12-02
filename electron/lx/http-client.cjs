@@ -7,6 +7,7 @@
 const http = require('http')
 const https = require('https')
 const { isPrivateHost, safeLookup } = require('../net/remote-guard.cjs')
+const { abortError } = require('../lib/search-session.cjs')
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
@@ -154,41 +155,73 @@ function drainRequestQueue() {
 }
 function requestAsync(url, options = {}) {
   const opts = Object.assign({ timeout: DEFAULT_REQUEST_TIMEOUT_MS }, options)
+  const signal = opts.signal
   return new Promise((resolve, reject) => {
-    const start = () => {
-      activeRequests += 1
-      let settled = false
-      const done = (err, resp, body) => {
-        if (settled) return
-        settled = true
-        activeRequests = Math.max(0, activeRequests - 1)
-        try {
-          if (err) reject(err)
-          else resolve({ resp, body })
-        } finally {
-          drainRequestQueue()
-        }
-      }
+    let settled = false
+    let started = false
+    let destroy = null
+    let entry = null
+    let waitTimer = null
+    const cleanup = () => signal?.removeEventListener('abort', onAbort)
+    const finish = (err, resp, body) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      if (started) activeRequests = Math.max(0, activeRequests - 1)
       try {
-        request(url, opts, done)
+        if (err) reject(err)
+        else resolve({ resp, body })
+      } finally {
+        if (started) drainRequestQueue()
+      }
+    }
+    const onAbort = () => {
+      if (entry) {
+        const at = requestWaiters.indexOf(entry)
+        if (at >= 0) requestWaiters.splice(at, 1)
+        entry = null
+      }
+      clearTimeout(waitTimer)
+      try {
+        destroy?.()
+      } catch (_) {}
+      finish(abortError())
+    }
+    if (signal?.aborted) {
+      reject(abortError())
+      return
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const start = () => {
+      if (settled) return
+      started = true
+      activeRequests += 1
+      const { signal: _signal, ...requestOptions } = opts
+      try {
+        // request() 返回 destroy 句柄，取消时直接断开 socket。
+        destroy = request(url, requestOptions, finish)
       } catch (err) {
-        done(err)
+        finish(err)
       }
     }
     if (activeRequests < MAX_ACTIVE_REQUESTS) start()
     else if (requestWaiters.length >= MAX_QUEUED_REQUESTS) {
       // 上游批量请求异常时不能无限堆积；超过队列上限直接失败，让调用方退避重试。
-      reject(new Error('音源请求排队已满，请稍后重试'))
+      finish(new Error('音源请求排队已满，请稍后重试'))
     } else {
       // 单请求 15s 不代表排队也能无限等；排队超过 30s 直接失败，避免页面卡在加载态。
-      const entry = () => {
+      entry = () => {
+        entry = null
         clearTimeout(waitTimer)
         start()
       }
-      const waitTimer = setTimeout(() => {
-        const at = requestWaiters.indexOf(entry)
-        if (at >= 0) requestWaiters.splice(at, 1)
-        reject(new Error('音源请求排队超时，请稍后重试'))
+      waitTimer = setTimeout(() => {
+        if (entry) {
+          const at = requestWaiters.indexOf(entry)
+          if (at >= 0) requestWaiters.splice(at, 1)
+          entry = null
+        }
+        finish(new Error('音源请求排队超时，请稍后重试'))
       }, QUEUE_WAIT_TIMEOUT_MS)
       requestWaiters.push(entry)
     }

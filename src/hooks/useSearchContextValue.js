@@ -1,0 +1,80 @@
+/*
+ * SearchContext 的值构造：搜索输入、结果、分页与历史。
+ *
+ * 搜索是输入级高频状态；独立成层后，连续输入只重渲染搜索页与
+ * 搜索框，不再带着本地库、歌单和下载页一起更新。
+ */
+import { useMemo } from 'react'
+
+export default function useSearchContextValue({
+  allFilter,
+  clearSearchHistory,
+  doSearch,
+  keyword,
+  loadMoreSearch,
+  runSearchFromHistory,
+  searchErr,
+  searchHasMore,
+  searchHistory,
+  searchNotice,
+  searchResults,
+  searchRows,
+  searchSort,
+  searchSources,
+  searching,
+  searchingMore,
+  setAllFilter,
+  setSearchErr,
+  setSearchResults,
+  setSearchSort,
+  setSearching,
+}) {
+  return useMemo(
+    () => ({
+      allFilter,
+      clearSearchHistory,
+      doSearch,
+      keyword,
+      loadMoreSearch,
+      runSearchFromHistory,
+      searchErr,
+      searchHasMore,
+      searchHistory,
+      searchNotice,
+      searchResults,
+      searchRows,
+      searchSort,
+      searchSources,
+      searching,
+      searchingMore,
+      setAllFilter,
+      setSearchErr,
+      setSearchResults,
+      setSearchSort,
+      setSearching,
+    }),
+    [
+      allFilter,
+      clearSearchHistory,
+      doSearch,
+      keyword,
+      loadMoreSearch,
+      runSearchFromHistory,
+      searchErr,
+      searchHasMore,
+      searchHistory,
+      searchNotice,
+      searchResults,
+      searchRows,
+      searchSort,
+      searchSources,
+      searching,
+      searchingMore,
+      setAllFilter,
+      setSearchErr,
+      setSearchResults,
+      setSearchSort,
+      setSearching,
+    ],
+  )
+}

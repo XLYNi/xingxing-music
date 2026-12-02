@@ -1,25 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import Icon from '../ui/Icon.jsx'
 import PlayAllButtons from '../components/PlayAllButtons.jsx'
-import { usePlayer, useLibrary, useUI } from '../ui/AppContexts.jsx'
+import {
+  usePlayerActions,
+  useLibrary,
+  useDownload,
+  useNavigation,
+  useAppActions,
+} from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 export default function DownloadsPage() {
-  const { playAll, playFromList, shuffleAll } = usePlayer()
-  const {
-    downloads,
-    downloadsLoading,
-    downloadTasks,
-    cancelDownload,
-    downloadsTracks,
-    localLibrary,
-    localLibraryRef,
-    refreshDownloads,
-    removeFromLibrary,
-  } = useLibrary()
-  const { selectNav, setToast, setView } = useUI()
+  const { playAll, playFromList, shuffleAll } = usePlayerActions()
+  const { downloads, downloadsLoading, downloadTasks, cancelDownload, downloadsTracks, refreshDownloads } =
+    useDownload()
+  const { removeLocalTracksByKeys } = useLibrary()
+  const { selectNav, setView } = useNavigation()
+  const { setToast } = useAppActions()
   const confirm = useConfirm()
   const dlTracks = downloadsTracks
   const activeTasks = useMemo(() => [...(downloadTasks?.values?.() || [])], [downloadTasks])
@@ -29,7 +28,17 @@ export default function DownloadsPage() {
   )
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState(() => new Set())
-  const allSelected = downloads.length > 0 && selected.size === downloads.length
+  // 只按当前仍存在的下载文件判断全选：selected 里可能残留已删除/刷新的 path。
+  const allSelected = downloads.length > 0 && downloads.every((f) => selected.has(f.path))
+  // 下载刷新可能带走已删除文件；选择集只保留仍存在的 path，计数与批量删除保持同源。
+  useEffect(() => {
+    const alive = new Set(downloads.map((f) => f.path))
+    setSelected((cur) => {
+      if (!cur.size) return cur
+      const next = new Set([...cur].filter((p) => alive.has(p)))
+      return next.size === cur.size ? cur : next
+    })
+  }, [downloads])
   const toggleOne = (path) => {
     setSelected((cur) => {
       const next = new Set(cur)
@@ -56,6 +65,7 @@ export default function DownloadsPage() {
       return
     let removed = 0
     let failed = 0
+    const removedPaths = []
     for (const f of targets) {
       try {
         const r = await ElectronAPI()?.deleteDownload?.(f.path)
@@ -64,15 +74,14 @@ export default function DownloadsPage() {
           continue
         }
         removed += 1
-        const liveLib = localLibraryRef?.current || localLibrary || []
-        const idx = liveLib.findIndex(
-          (t) => t.path === f.path || t.key === f.path || t.key === 'local:' + f.path,
-        )
-        if (idx >= 0) removeFromLibrary(idx, true)
+        removedPaths.push(f.path)
       } catch (_) {
         failed += 1
       }
     }
+    // 所有文件删完后一次批量清曲库与队列；循环里逐条调用会拿着同一个旧闭包，
+    // 第二次开始索引漂移，删错别的歌。
+    if (removedPaths.length) removeLocalTracksByKeys(removedPaths.map((p) => 'local:' + p))
     setSelected(new Set())
     setSelectMode(false)
     refreshDownloads()
@@ -293,7 +302,6 @@ export default function DownloadsPage() {
                 aria-label="删除文件"
                 onClick={async (e) => {
                   e.stopPropagation()
-                  if (e.detail > 1) return
                   if (
                     !(await confirm({
                       title: '删除下载文件？',
@@ -306,14 +314,9 @@ export default function DownloadsPage() {
                   try {
                     const r = await ElectronAPI()?.deleteDownload?.(f.path)
                     if (r?.ok) {
-                      // 文件已删除：同步摘掉本地曲库与队列中的同路径曲目，
-                      // 否则正在播放该文件时会留下一条无法打开的记录。
-                      // 确认/删除期间曲库可能已变，按路径在最新 ref 里重新定位。
-                      const liveLib = localLibraryRef?.current || localLibrary || []
-                      const idx = liveLib.findIndex(
-                        (t) => t.path === f.path || t.key === f.path || t.key === 'local:' + f.path,
-                      )
-                      if (idx >= 0) removeFromLibrary(idx, true)
+                      // 文件已删除：按路径一次清掉曲库与队列里的同路径记录。
+                      // 确认/删除期间曲库可能已变，批量入口内部按最新 ref 处理。
+                      removeLocalTracksByKeys(['local:' + f.path])
                       setToast({ text: '已删除下载文件' })
                       refreshDownloads()
                     } else setToast({ text: r?.msg || '删除失败，文件可能被占用' })

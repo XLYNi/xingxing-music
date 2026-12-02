@@ -21,10 +21,11 @@ contextBridge.exposeInMainWorld('lyricsAPI', {
     return () => ipcRenderer.removeListener('desktop-lyrics-hover', handler)
   },
   // 锁定/菜单状态要报给主进程做点击穿透命中，不能只留在页面里
-  setInteractionState: (state) => ipcRenderer.send('desktop-lyrics-interaction', {
-    locked: !!(state && state.locked),
-    menuOpen: !!(state && state.menuOpen),
-  }),
+  setInteractionState: (state) =>
+    ipcRenderer.send('desktop-lyrics-interaction', {
+      locked: !!(state && state.locked),
+      menuOpen: !!(state && state.menuOpen),
+    }),
   setPin: (on) => ipcRenderer.send('desktop-lyrics-pin', { on: !!on }),
   // 顶部拖动带：按下/松手只通知主进程，窗口位置由主进程跟随系统光标移动
   dragStart: () => ipcRenderer.send('desktop-lyrics-drag-start'),

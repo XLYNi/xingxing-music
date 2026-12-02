@@ -11,6 +11,7 @@ const { dataFile } = require('./data-path.cjs')
 const secureStore = require('./secure-store.cjs')
 const { loadQqMusicApi } = require('./lib/qqmusic-package.cjs')
 const { withSourceRetry } = require('./lib/source-retry.cjs')
+const { withSearchRequest, abortError } = require('./lib/search-session.cjs')
 
 const COOKIE_PATH = dataFile('qq-cookie.txt')
 
@@ -19,8 +20,10 @@ const COOKIE_PATH = dataFile('qq-cookie.txt')
 let apiPromise = null
 function getApi() {
   if (!apiPromise) {
-    apiPromise = loadQqMusicApi()
-      .catch((err) => { apiPromise = null; throw err })
+    apiPromise = loadQqMusicApi().catch((err) => {
+      apiPromise = null
+      throw err
+    })
   }
   return apiPromise
 }
@@ -33,7 +36,7 @@ function mapSong(s) {
   return {
     mid,
     title: info.name || info.title || '',
-    artist: Array.isArray(singer) ? singer.map((x) => x.name).join(' / ') : (singer?.name || ''),
+    artist: Array.isArray(singer) ? singer.map((x) => x.name).join(' / ') : singer?.name || '',
     album: info.album?.name || '',
     duration: info.interval || 0,
     image: info.album?.mid
@@ -70,15 +73,29 @@ function gtk() {
 
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 
-function requestOnce(url, { method = 'GET', headers = {}, body } = {}) {
+function requestOnce(url, { method = 'GET', headers = {}, body, signal } = {}) {
   return new Promise((resolve, reject) => {
     let settled = false
+    let req = null
+    const cleanup = () => signal?.removeEventListener('abort', onAbort)
     const finish = (fn, value) => {
       if (settled) return
       settled = true
+      cleanup()
       fn(value)
     }
-    const req = https.request(
+    const onAbort = () => {
+      try {
+        req?.destroy()
+      } catch {}
+      finish(reject, abortError())
+    }
+    if (signal?.aborted) {
+      finish(reject, abortError())
+      return
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    req = https.request(
       url,
       {
         method,
@@ -121,7 +138,10 @@ function requestOnce(url, { method = 'GET', headers = {}, body } = {}) {
             finish(reject, err)
           }
         })
-      }
+        // headers 之后连接出错/被中断时也要 reject，不能等满 12s 超时。
+        res.on('error', (err) => finish(reject, err))
+        res.on('aborted', () => finish(reject, new Error('QQ 音源响应中断')))
+      },
     )
     req.on('error', (err) => finish(reject, err))
     req.setTimeout(12000, () => {
@@ -186,7 +206,9 @@ function requestTextOnce(url) {
         res.on('end', () => {
           if (!settled) finish(resolve, Buffer.concat(chunks).toString('utf8'))
         })
-      }
+        res.on('error', (err) => finish(reject, err))
+        res.on('aborted', () => finish(reject, new Error('QQ 音源响应中断')))
+      },
     )
     req.on('error', (err) => finish(reject, err))
     req.setTimeout(12000, () => {
@@ -227,8 +249,9 @@ function requestCgi(api, module, method, param, options = {}, label = 'qq-cgi') 
       baseDelay: 350,
       maxDelay: 1200,
       label,
-      onRetry: (err, attempt) => console.warn('[qqmusic] CGI 失败，自动重试', label, attempt, err?.message || err),
-    }
+      onRetry: (err, attempt) =>
+        console.warn('[qqmusic] CGI 失败，自动重试', label, attempt, err?.message || err),
+    },
   )
 }
 
@@ -250,18 +273,19 @@ function callPackage(api, method, args = [], label = 'qq-package') {
       baseDelay: 350,
       maxDelay: 1200,
       label,
-      onRetry: (err, attempt) => console.warn('[qqmusic] 包接口失败，自动重试', label, attempt, err?.message || err),
-    }
+      onRetry: (err, attempt) =>
+        console.warn('[qqmusic] 包接口失败，自动重试', label, attempt, err?.message || err),
+    },
   )
 }
 
 // 搜索歌曲：返回 [{ mid, title, artist, album, duration, image }]
-async function search(keyword, page = 1, count = 20) {
+async function search(keyword, page = 1, count = 20, signal) {
   const url =
     'https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=' +
     encodeURIComponent(keyword) +
     `&format=json&n=${count}&p=${page}`
-  const json = await request(url)
+  const json = await request(url, { signal })
   const list = json?.data?.song?.list || []
   return list.map((s) => ({
     mid: s.songmid,
@@ -295,7 +319,11 @@ const QQ_QUALITY_FALLBACK = {
 // 服务端即使请求高档位也可能只给低档，不能只看请求参数就宣称“无损”。
 function detectQQLevel(url) {
   let path = ''
-  try { path = new URL(url).pathname.toUpperCase() } catch { path = String(url || '').toUpperCase() }
+  try {
+    path = new URL(url).pathname.toUpperCase()
+  } catch {
+    path = String(url || '').toUpperCase()
+  }
   if (path.includes('/F000')) return 'lossless'
   if (path.includes('/M800')) return 'high'
   if (path.includes('/M500') || path.includes('/C400')) return 'standard'
@@ -306,9 +334,7 @@ function detectQQLevel(url) {
 async function getPlayUrl(mid, quality = 'standard') {
   // 未知音质不再静默降级成 standard，避免设置页/调用方把错误档位当成已生效。
   if (!QQ_QUALITY_FALLBACK[quality]) return { ok: false, msg: '不支持的 QQ 音质档位：' + quality }
-  const guid = String(
-    Math.floor(1000000000 + Math.random() * 9000000000)
-  )
+  const guid = String(Math.floor(1000000000 + Math.random() * 9000000000))
   // 登录态用真实 uin / g_tk，未登录回退游客值（保持原有可播放性）
   const cookie = getCookie()
   const uin = cookie ? cookieUin() : '0'
@@ -366,10 +392,7 @@ async function getPlayUrl(mid, quality = 'standard') {
     const headers = {}
     if (cookie) headers.Cookie = cookie
     try {
-      const json = await request(
-        'https://u.y.qq.com/cgi-bin/musicu.fcg?' + qs.toString(),
-        { headers }
-      )
+      const json = await request('https://u.y.qq.com/cgi-bin/musicu.fcg?' + qs.toString(), { headers })
       const info = json?.req_0?.data?.midurlinfo?.[0]
       const purl = info?.purl || ''
       const sips = json?.req_0?.data?.sip || []
@@ -390,13 +413,14 @@ async function getPlayUrl(mid, quality = 'standard') {
     if (url) return { ok: true, url, quality: detectQQLevel(url) || level }
   }
 
-  const denied = /fnameHitCache|110\.176|RS02|purl|无版权|not.*available/i.test(lastMsg || '')
+  // 只匹配明确的权限/版权失败信号；不能把响应里出现 purl 这类普通字段当成拒因。
+  const denied = /fnameHitCache|110\.176|RS02|无版权|not.*available|no.*copyright/i.test(lastMsg || '')
   return {
     ok: false,
     needVip: denied,
     msg: denied
       ? '该歌曲当前账号无播放权限（可能需要 QQ 音乐会员，或受版权/地区限制）'
-      : (lastMsg || '无法获取播放地址（可能需要登录或该歌曲无版权）'),
+      : lastMsg || '无法获取播放地址（可能需要登录或该歌曲无版权）',
   }
 }
 
@@ -405,7 +429,7 @@ async function getLyric(mid) {
   const json = await request(
     'https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=' +
       encodeURIComponent(mid) +
-      '&format=json&nobase64=0'
+      '&format=json&nobase64=0',
   )
   const decode = (s) => {
     if (!s) return ''
@@ -420,7 +444,9 @@ async function getLyric(mid) {
 
 // ---------- QQ QRC 逐字歌词：搜索歌曲 → lyric_download.fcg → 解密 → 转 yrc ----------
 function qrcKey(text) {
-  return String(text || '').toLowerCase().replace(/\s+/g, '')
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\s+/g, '')
 }
 function decodeXml(s) {
   return String(s || '')
@@ -458,12 +484,12 @@ function qrcXmlToYrc(xml) {
       const start = rawStart >= lineStart ? rawStart : lineStart + rawStart
       chars.push({ text, start, dur: Number(m[2]) })
     }
-    const text = chars.map((c) => c.text).join('').trim()
+    const text = chars
+      .map((c) => c.text)
+      .join('')
+      .trim()
     if (!text) continue
-    out.push(
-      `[${lineStart},${lineDur}]` +
-        chars.map((c) => `(${c.start},${c.dur},0)${c.text}`).join('')
-    )
+    out.push(`[${lineStart},${lineDur}]` + chars.map((c) => `(${c.start},${c.dur},0)${c.text}`).join(''))
   }
   return out.join('\n')
 }
@@ -479,7 +505,9 @@ function decryptQrcAsync(hex, timeoutMs = 8000) {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      try { worker.terminate() } catch (_) {}
+      try {
+        void worker.terminate()
+      } catch (_) {}
       fn(value)
     }
     const timer = setTimeout(() => done(reject, new Error('QRC 解密超时')), timeoutMs)
@@ -503,7 +531,7 @@ async function fetchQrcBySongId(songid) {
   if (!songid) return ''
   const raw = await requestText(
     'https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg?version=15&miniversion=99&lrctype=4&musicid=' +
-      encodeURIComponent(songid)
+      encodeURIComponent(songid),
   )
   const s = raw.indexOf('<![CDATA[')
   const e = raw.indexOf(']]>', s)
@@ -551,12 +579,22 @@ async function getQrcForTrack({ title, artist, duration } = {}) {
     try {
       const yrc = await fetchQrcBySongId(x.songid)
       if (yrc) {
-        const hit = { ok: true, yrc, title: x.title, artist: x.artist, duration: x.duration, songid: x.songid, at: Date.now() }
+        const hit = {
+          ok: true,
+          yrc,
+          title: x.title,
+          artist: x.artist,
+          duration: x.duration,
+          songid: x.songid,
+          at: Date.now(),
+        }
         qrcLookupCache.set(cacheKey, hit)
         while (qrcLookupCache.size > QRC_CACHE_MAX) qrcLookupCache.delete(qrcLookupCache.keys().next().value)
         return hit
       }
-    } catch (_) { /* 换下一个候选 */ }
+    } catch (_) {
+      /* 换下一个候选 */
+    }
   }
   return { ok: false, msg: 'QQ 没有可用的 QRC' }
 }
@@ -565,7 +603,9 @@ async function getQrcForTrack({ title, artist, duration } = {}) {
 const QQ_AUTH_CODES = new Set([1000, 1001, 1040, -100, -1000])
 function isQqAuthFailure(body = {}) {
   const code = Number(body?.code)
-  return QQ_AUTH_CODES.has(code) || /未登录|登录已?失效|请?登录|cookie|uin|auth/i.test(String(body?.msg || ''))
+  return (
+    QQ_AUTH_CODES.has(code) || /未登录|登录已?失效|请?登录|cookie|uin|auth/i.test(String(body?.msg || ''))
+  )
 }
 
 // 我的收藏（我喜欢）：QQ 音乐 App 同款官方 CGI（music.srfDissInfo.DissInfo/CgiGetDiss, dirid=201）
@@ -586,7 +626,7 @@ async function getFavorite(limit = 0, start = 0) {
       api,
       'playlist_track_all',
       [{ id: fav.tid, limit: 1000, offset: from, cookie }],
-      'qq-playlist-all'
+      'qq-playlist-all',
     )
     const all = res?.body?.songs || []
     const list = limit > 0 ? all.slice(0, limit) : all
@@ -613,7 +653,7 @@ async function getFavorite(limit = 0, start = 0) {
         orderlist: true,
       },
       { platform: 'h5', sign: false, cookie, timeout: 10000 },
-      `qq-favorite-${songBegin}`
+      `qq-favorite-${songBegin}`,
     )
 
   const all = []
@@ -661,10 +701,12 @@ async function getFavorite(limit = 0, start = 0) {
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
   const list = limit > 0 ? all.slice(0, limit) : all
+  const totalKnown = total > 0
   return {
     ok: true,
     name,
-    total: total || from + all.length,
+    total: totalKnown ? total : list.length,
+    totalKnown,
     list,
     start: from,
     ...(partial ? { partial: true, msg: '部分收藏加载失败，已展示已取到的歌曲' } : {}),
@@ -674,7 +716,15 @@ async function getFavorite(limit = 0, start = 0) {
 // 分批并发拉取分页（小并发 + 短间隔：比纯串行快 3~4 倍，又不触发限流）
 // fetchOne(page) 返回 Promise；extract(r) 返回该页曲目数组；返回去重后的曲目数组。
 // N-ENDLESS：startPage 让无限流从上次续拉处继续翻页；excludeMids 排除已入队的旧歌，保证续拉拿到的是新的一批，不重复循环同一批。
-async function fetchPagesBatched(totalPages, fetchOne, extract, batchSize, gap, startPage = 0, excludeMids = []) {
+async function fetchPagesBatched(
+  totalPages,
+  fetchOne,
+  extract,
+  batchSize,
+  gap,
+  startPage = 0,
+  excludeMids = [],
+) {
   const seen = new Set((Array.isArray(excludeMids) ? excludeMids : []).map(String))
   const list = []
   let failures = 0
@@ -682,11 +732,14 @@ async function fetchPagesBatched(totalPages, fetchOne, extract, batchSize, gap, 
     const jobs = []
     for (let p = base; p < Math.min(base + batchSize, totalPages); p++) {
       jobs.push(
-        Promise.resolve().then(() => fetchOne(startPage + p)).then(extract).catch((err) => {
-          failures += 1
-          console.warn('[qqmusic] 分页失败:', startPage + p, err && err.message)
-          return []
-        })
+        Promise.resolve()
+          .then(() => fetchOne(startPage + p))
+          .then(extract)
+          .catch((err) => {
+            failures += 1
+            console.warn('[qqmusic] 分页失败:', startPage + p, err && err.message)
+            return []
+          }),
       )
     }
     const results = await Promise.all(jobs)
@@ -724,14 +777,24 @@ async function getGuess(pages = 0, limit = 0, startPage = 0, excludeMids = []) {
         'GetRadarSong',
         { Page: page },
         opt,
-        `qq-radar-${page}`
+        `qq-radar-${page}`,
       ),
-    (r) => ((r?.body?.VecSongs || []).map((x) => x && x.Track).filter(Boolean)),
-    3, 150, startPage, excludeMids
+    (r) => (r?.body?.VecSongs || []).map((x) => x && x.Track).filter(Boolean),
+    3,
+    150,
+    startPage,
+    excludeMids,
   )
   const list = songs.map(mapSong)
   const out = limit > 0 ? list.slice(0, limit) : list
-  return { ok: true, total: out.length, list: out, source: 'radar', startPage, nextPage: startPage + totalPages }
+  return {
+    ok: true,
+    total: out.length,
+    list: out,
+    source: 'radar',
+    startPage,
+    nextPage: startPage + totalPages,
+  }
 }
 
 // 猜你想听（电台版）：QQ 音乐官方「猜你喜欢」电台（id=99，get_radio_track）
@@ -753,14 +816,25 @@ async function getRadioTrack(pages = 0, limit = 0, startPage = 0, excludeMids = 
         'get_radio_track',
         { id: 99, page },
         opt,
-        `qq-radio-${page}`
+        `qq-radio-${page}`,
       ),
     (r) => (r?.body?.tracks || []).filter(Boolean),
-    2, 120, startPage, excludeMids
+    2,
+    120,
+    startPage,
+    excludeMids,
   )
   const list = songs.map(mapSong)
   const out = limit > 0 ? list.slice(0, limit) : list
-  return { ok: true, total: out.length, list: out, source: 'radio', name: '猜你喜欢', startPage, nextPage: startPage + totalPages }
+  return {
+    ok: true,
+    total: out.length,
+    list: out,
+    source: 'radio',
+    name: '猜你喜欢',
+    startPage,
+    nextPage: startPage + totalPages,
+  }
 }
 
 // QQ 音乐官方巅峰榜·热歌榜（topid=26，App 同款官方 CGI）
@@ -777,10 +851,15 @@ async function getHot(limit = 0) {
       method,
       param,
       { platform: 'h5', sign: false, cookie: cookie || undefined, timeout: 10000 },
-      label
+      label,
     )
   // 1) 榜单详情：begin/num 分页，topid=26 共 300 首
-  const detail = await req('music.musicToplist.Toplist', 'GetDetail', { topid: 26, begin: 0, num: 300 }, 'qq-hot-detail')
+  const detail = await req(
+    'music.musicToplist.Toplist',
+    'GetDetail',
+    { topid: 26, begin: 0, num: 300 },
+    'qq-hot-detail',
+  )
   const d = detail?.body?.data || detail?.body?.GetDetail?.data || detail?.body?.req_0?.data || {}
   const songs = d.song || []
   const title = d.title || '巅峰榜·热歌'
@@ -798,7 +877,7 @@ async function getHot(limit = 0) {
         'music.trackInfo.UniformRuleCtrl',
         'CgiGetTrackInfo',
         { ids: chunk, types: chunk.map(() => 0) },
-        `qq-hot-tracks-${i}`
+        `qq-hot-tracks-${i}`,
       )
     } catch (err) {
       failedBatches += 1
@@ -825,11 +904,16 @@ async function getHot(limit = 0) {
 }
 
 function register(ipcMain) {
-  ipcMain.handle('qq-search', async (_e, { keyword, page, count } = {}) => {
+  ipcMain.handle('qq-search', async (_e, { keyword, page, count, sessionId } = {}) => {
     try {
-      return { ok: true, list: await search(keyword, page || 1, count || 20) }
+      return {
+        ok: true,
+        list: await withSearchRequest(sessionId, 'qq', (signal) =>
+          search(keyword, page || 1, count || 20, signal),
+        ),
+      }
     } catch (err) {
-      return { ok: false, msg: err.message }
+      return { ok: false, aborted: err.name === 'AbortError', msg: err.message, list: [] }
     }
   })
   ipcMain.handle('qq-playurl', async (_e, { mid, quality } = {}) => {
@@ -883,4 +967,14 @@ function register(ipcMain) {
   })
 }
 
-module.exports = { register, search, getPlayUrl, getLyric, getQrcForTrack, getFavorite, getGuess, getRadioTrack, getHot }
+module.exports = {
+  register,
+  search,
+  getPlayUrl,
+  getLyric,
+  getQrcForTrack,
+  getFavorite,
+  getGuess,
+  getRadioTrack,
+  getHot,
+}

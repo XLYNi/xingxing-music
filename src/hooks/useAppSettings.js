@@ -53,6 +53,7 @@ export default function useAppSettings({
   const [reduceMotion, setReduceMotion] = useState(false)
   const [settingsReady, setSettingsReady] = useState(false)
   const glassSaveTimerRef = useRef(0)
+  const glassSaveLevelRef = useRef(null)
 
   useEffect(() => {
     autoSkipFailedRef.current = playbackPrefs.autoSkipFailed === true
@@ -75,7 +76,16 @@ export default function useAppSettings({
       })
       .catch(() => {})
     const off = ElectronAPI()?.onCloseActionChanged?.((a) => setCloseActionState(a))
-    return off
+    // 托盘也能改媒体键开关：没有订阅时设置页会一直显示旧值。
+    const offMedia = ElectronAPI()?.onMediaKeysChanged?.((v) => setMediaKeys(v === true))
+    return () => {
+      try {
+        off?.()
+      } catch (_) {}
+      try {
+        offMedia?.()
+      } catch (_) {}
+    }
   }, [])
 
   useEffect(() => {
@@ -130,13 +140,6 @@ export default function useAppSettings({
       .catch(() => setSettingsReady(true))
   }, [applyDefaultPlayMode, restoredRef])
 
-  useEffect(
-    () => () => {
-      if (glassSaveTimerRef.current) clearTimeout(glassSaveTimerRef.current)
-    },
-    [],
-  )
-
   const changeCloseAction = useCallback(
     async (a) => {
       const prev = closeAction
@@ -185,9 +188,11 @@ export default function useAppSettings({
     (v) => {
       const level = Math.min(1, Math.max(0, Number(v) || 0))
       setLiquidGlass(level)
+      glassSaveLevelRef.current = level
       document.documentElement.style.setProperty('--lg-level', String(level))
       if (glassSaveTimerRef.current) clearTimeout(glassSaveTimerRef.current)
       glassSaveTimerRef.current = setTimeout(() => {
+        glassSaveTimerRef.current = 0
         Promise.resolve(ElectronAPI()?.setUISettings?.({ liquidGlass: level }))
           .then((r) => {
             if (r && r.ok === false) setToast({ text: r.msg || '液态玻璃档位保存失败' })
@@ -197,6 +202,28 @@ export default function useAppSettings({
     },
     [setToast],
   )
+
+  // 防抖窗口内关闭窗口/切后台时必须补写最后档位；否则拖完立即退出会丢设置。
+  useEffect(() => {
+    const flush = () => {
+      if (!glassSaveTimerRef.current) return
+      clearTimeout(glassSaveTimerRef.current)
+      glassSaveTimerRef.current = 0
+      const level = glassSaveLevelRef.current
+      if (level == null) return
+      Promise.resolve(ElectronAPI()?.setUISettings?.({ liquidGlass: level })).catch(() => {})
+    }
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onHide)
+      flush()
+    }
+  }, [])
 
   const changeAudioQuality = useCallback(
     (source, value) => {

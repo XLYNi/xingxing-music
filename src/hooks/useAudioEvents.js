@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { syncCrossfadeMuted } from '../lib/crossfade.js'
+import { cancelAudioFade } from '../lib/audioFade.js'
 
 export default function useAudioEvents({
   audioRef,
@@ -30,7 +31,15 @@ export default function useAudioEvents({
   setIsBuffering,
   setPlayErr,
   setToast,
+  failedTrackRef,
+  currentTrack,
+  currentIndex,
 }) {
+  // 中途错误要把“当前曲目 + 进度”记给重试按钮；用 ref 避免每次切歌重挂音频监听。
+  const currentRef = useRef({ track: null, index: -1 })
+  useEffect(() => {
+    currentRef.current = { track: currentTrack || null, index: currentIndex ?? -1 }
+  }, [currentTrack, currentIndex])
   // ended 监听不能随 nextTrack 身份重挂；当前回调/模式放 ref，监听保持稳定。
   const endRef = useRef({ repeat, playMode, nextTrack })
   useEffect(() => {
@@ -58,10 +67,16 @@ export default function useAudioEvents({
       const latest = endRef.current
       if (latest.repeat) {
         audio.currentTime = 0
+        // 新一轮重播先清掉上一轮的错误，否则成功重播后界面仍挂着红字。
+        setPlayErr?.('')
         // 单曲循环重播失败不能静默：否则 UI 还停在“播放中”，用户以为卡死。
         audio.play().catch((e) => {
           setIsPlaying(false)
           setIsBuffering?.(false)
+          const at = currentRef.current
+          if (failedTrackRef && at.track) {
+            failedTrackRef.current = { track: at.track, index: at.index, time: 0 }
+          }
           setPlayErr?.('播放失败：' + (e?.message || '单曲循环重播失败'))
         })
       } else latest.nextTrack?.({ natural: true })
@@ -101,6 +116,10 @@ export default function useAudioEvents({
       if (bufferingRef?.current) return
       setIsBuffering?.(false)
       setIsPlaying(false)
+      const at = currentRef.current
+      if (failedTrackRef && at.track) {
+        failedTrackRef.current = { track: at.track, index: at.index, time: audio.currentTime || 0 }
+      }
       const code = audio.error?.code
       const msg =
         code === 1
@@ -151,10 +170,14 @@ export default function useAudioEvents({
     setIsPlaying,
     setIsBuffering,
     setPlayErr,
+    failedTrackRef,
   ])
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume
+    if (audioRef.current) {
+      cancelAudioFade(audioRef.current)
+      audioRef.current.volume = volume
+    }
   }, [volume, audioEpoch, audioRef])
   useEffect(() => {
     if (audioRef.current) audioRef.current.muted = muted

@@ -6,12 +6,14 @@
  */
 import { useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useSearch, useHistory, useAppActions } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import useAppUpdate from './useAppUpdate.js'
 
 export default function AboutSettings({ appInfo, appInfoError }) {
-  const { clearPlaybackHistory, clearSearchHistory, setToast } = useUI()
+  const { clearSearchHistory } = useSearch()
+  const { clearPlaybackHistory } = useHistory()
+  const { setToast } = useAppActions()
   const { appUpdateMsg, checkAppUpdate, checkingAppUpdate, downloadUpdate, installUpdate, updateState } =
     useAppUpdate()
   const [backupBusy, setBackupBusy] = useState(false)
@@ -126,6 +128,12 @@ export default function AboutSettings({ appInfo, appInfoError }) {
       {appUpdateMsg ? (
         <p className="settings-group-note" role="status" aria-live="polite">
           {appUpdateMsg}
+        </p>
+      ) : null}
+      {updateState?.feedHost ? (
+        <p className="settings-group-note">
+          更新源：<code className="set-path-inline">{updateState.feedHost}</code>
+          。当前更新包未做代码签名校验，安装前请确认来源可信。
         </p>
       ) : null}
       <div className="set-row">

@@ -105,6 +105,10 @@ export default function usePlaylists({ setToast }) {
   const saveTimerRef = useRef(0)
   const pendingSaveRef = useRef(null)
   const lastSentRef = useRef(null)
+  // 写盘失败后的指数退避重试：失败内容不能只靠“下一次编辑”才重试，
+  // 否则用户不再编辑时，退出应用就丢。
+  const saveRetryRef = useRef({ timer: 0, attempt: 0 })
+  const flushSaveRef = useRef(null)
 
   useEffect(() => {
     const api = ElectronAPI()
@@ -217,12 +221,49 @@ export default function usePlaylists({ setToast }) {
       if (!value || value === lastSentRef.current) return
       pendingSaveRef.current = null
       lastSentRef.current = value
-      // 写失败时清掉 lastSent，下一次编辑还能重试同一份内容。
-      writePlaylists(value, sync).then((ok) => {
-        if (!ok) lastSentRef.current = null
-      })
+      // 写失败时清掉 lastSent，保留待写内容并安排退避重试。
+      void writePlaylists(value, sync)
+        .then((ok) => {
+          if (ok) {
+            saveRetryRef.current.attempt = 0
+            if (saveRetryRef.current.timer) {
+              clearTimeout(saveRetryRef.current.timer)
+              saveRetryRef.current.timer = 0
+            }
+            return
+          }
+          lastSentRef.current = null
+          if (!pendingSaveRef.current) pendingSaveRef.current = value
+          if (saveRetryRef.current.timer) return
+          const attempt = (saveRetryRef.current.attempt || 0) + 1
+          saveRetryRef.current.attempt = attempt
+          const delay = Math.min(30000, 1000 * 2 ** Math.min(attempt, 5))
+          saveRetryRef.current.timer = setTimeout(() => {
+            saveRetryRef.current.timer = 0
+            flushSaveRef.current?.()
+          }, delay)
+        })
+        .catch((err) => {
+          // writePlaylists 自身已把失败转成 false；这里只兜住 then 回调里的意外异常，
+          // 保留待写内容并让下一次 flush 继续重试。
+          lastSentRef.current = null
+          if (!pendingSaveRef.current) pendingSaveRef.current = value
+          console.warn('[playlists] 保存回调异常:', err)
+        })
     },
     [writePlaylists],
+  )
+
+  useEffect(() => {
+    flushSaveRef.current = flushSave
+  }, [flushSave])
+
+  useEffect(
+    () => () => {
+      if (saveRetryRef.current.timer) clearTimeout(saveRetryRef.current.timer)
+      saveRetryRef.current.timer = 0
+    },
+    [],
   )
 
   const persistPlaylists = useCallback(
@@ -433,10 +474,15 @@ export default function usePlaylists({ setToast }) {
   )
 
   const removeTrackFromPlaylist = useCallback(
-    async (id, index) => {
+    async (id, target) => {
       const pl = myPlaylistsRef.current.find((p) => p.id === id)
+      if (!pl) return false
+      // 兼容旧的 index 调用，也接受稳定 key；确认框打开前先把身份固定下来。
+      const index =
+        typeof target === 'number' ? target : pl.tracks.findIndex((t) => baseKey(t.key) === baseKey(target))
       const track = pl?.tracks?.[index]
       if (!pl || !track) return false
+      const key = baseKey(track.key)
       if (
         !(await confirm({
           title: '从歌单移除？',
@@ -446,12 +492,18 @@ export default function usePlaylists({ setToast }) {
         }))
       )
         return false
+      // 确认框是异步的，期间列表可能被拖拽/增删；按 key 重新定位，不能沿用旧下标。
+      const latest = myPlaylistsRef.current.find((p) => p.id === id)
+      if (!latest?.tracks?.some((t) => baseKey(t.key) === key)) {
+        setToast?.({ text: '歌曲已不在歌单中，本次移除已取消' })
+        return false
+      }
       persistPlaylists((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, tracks: p.tracks.filter((_, i) => i !== index) } : p)),
+        prev.map((p) => (p.id === id ? { ...p, tracks: p.tracks.filter((t) => baseKey(t.key) !== key) } : p)),
       )
       return true
     },
-    [persistPlaylists, confirm],
+    [persistPlaylists, confirm, setToast],
   )
 
   // 拖拽排序：把 from 位置的曲目移到 to 位置
@@ -475,15 +527,26 @@ export default function usePlaylists({ setToast }) {
   // 批量移除：页面层已经做过一次二次确认，这里只做一次原子过滤，
   // 不能逐首调用 removeTrackFromPlaylist，否则会弹 N 次确认。
   const removeTracksFromPlaylist = useCallback(
-    (id, indexes) => {
-      const drop = new Set(Array.isArray(indexes) ? indexes : [])
-      if (!id || !drop.size) return 0
+    (id, targets) => {
+      if (!id || !Array.isArray(targets) || !targets.length) return 0
       const pl = myPlaylistsRef.current.find((p) => p.id === id)
       if (!pl) return 0
+      // 调用方可能传 key，也可能传旧下标；统一在这里转成 key 集合，
+      // 之后按 key 过滤，不再依赖会漂移的下标。
+      const drop = new Set()
+      for (const target of targets) {
+        const idx = typeof target === 'number' ? target : -1
+        const track = idx >= 0 ? pl.tracks[idx] : pl.tracks.find((t) => baseKey(t.key) === baseKey(target))
+        if (track?.key) drop.add(baseKey(track.key))
+      }
+      if (!drop.size) return 0
+      const removed = pl.tracks.filter((t) => drop.has(baseKey(t.key))).length
       persistPlaylists((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, tracks: p.tracks.filter((_, i) => !drop.has(i)) } : p)),
+        prev.map((p) =>
+          p.id === id ? { ...p, tracks: p.tracks.filter((t) => !drop.has(baseKey(t.key))) } : p,
+        ),
       )
-      return pl.tracks.filter((_, i) => drop.has(i)).length
+      return removed
     },
     [persistPlaylists],
   )

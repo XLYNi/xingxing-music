@@ -6,6 +6,24 @@ import { ElectronAPI } from '../lib/trackUtils.js'
  * 落雪榜单首屏请求、按来源独立的请求锁与指数退避重试、退出登录后的清卡。
  * App 只持有 discover 数据与页面状态。
  */
+
+// 统一发现页响应形状：ok:true 却没有 list、list 里混入无标识对象时，
+// 不能把空数组当“成功空态”写进卡片，否则页面既不显示内容也不报错。
+function normalizeFeedResult(res) {
+  if (!res || typeof res !== 'object') return { ok: false, msg: '加载失败', list: [] }
+  if (res.ok !== true) return res
+  if (!Array.isArray(res.list)) {
+    return { ...res, ok: false, msg: res.msg || '接口返回格式异常', list: [] }
+  }
+  const list = res.list
+    .filter((t) => t && typeof t === 'object')
+    .map((t) => {
+      const id = t.key || t.mid || t.id || t.songmid
+      return id ? (t.key ? t : { ...t, key: String(id) }) : null
+    })
+    .filter(Boolean)
+  return { ...res, list }
+}
 export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, setLxToplists }) {
   // 发现页失败自动重试：按卡片/源独立计数，最多 3 次指数退避；切页时清零。
   const [discoverRetryTick, setDiscoverRetryTick] = useState(0)
@@ -70,18 +88,26 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
     (key, base, run) => {
       run()
         .then((res) => {
+          res = normalizeFeedResult(res)
           if (!res?.ok || !Array.isArray(res.list) || !res.list.length) return
           setDiscover((d) => {
             const cur = d[key]
             if (!cur || cur !== base) return d
-            const seen = new Set(cur.list.map((t) => String(t.key || t.mid || t.id || '')))
-            const add = res.list.filter((t) => !seen.has(String(t.key || t.mid || t.id || '')))
+            const list = cur.list.filter(Boolean)
+            const seen = new Set(list.map((t) => String(t.key || t.mid || t.id || '')))
+            const add = res.list
+              .filter(Boolean)
+              .filter((t) => !seen.has(String(t.key || t.mid || t.id || '')))
             if (!add.length) return d
-            const list = cur.list.concat(add)
+            const merged = list.concat(add)
             // total 保留首屏那次返回的真实总数（收藏 374 首），补页把它改小会显示成 100。
             return {
               ...d,
-              [key]: { ...cur, list, total: Math.max(Number(cur.total) || 0, list.length) },
+              [key]: {
+                ...cur,
+                list: merged,
+                total: Math.max(Number(cur.total) || 0, merged.length),
+              },
             }
           })
         })
@@ -99,6 +125,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
     if (!api?.qqGuess) return
     // 用请求锁保证每个接口只发一次，依赖数组不带 discover 自身字段，避免"失败 → 回填新对象 → 依赖变化 → 再次请求"的无限循环。
     const put = (key, res) => {
+      res = normalizeFeedResult(res)
       if (epoch !== scopeRefs.current.qq.epoch) {
         // 旧作用域的响应不能回填，但必须释放它占的请求锁；否则重新进入页面后
         // effect 会看到锁仍为 true，一直不再发请求。
@@ -201,7 +228,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
     const api = ElectronAPI()
     if (!api?.lxToplist || lxExploreReqRef.current) return
     lxExploreReqRef.current = true
-    ;(async () => {
+    void (async () => {
       let official = []
       try {
         const res = await api.lxToplist()
@@ -238,6 +265,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
     if (!api?.neteaseHeartbeat) return
     // 数据回填只在同一请求作用域内生效：登出/切页后旧响应不能把卡片改回已登录数据。
     const put = (key, res) => {
+      res = normalizeFeedResult(res)
       // 状态字段名和请求锁名不一致，释放锁必须映射回 favorite/heartbeat/roaming/radar。
       const lockKey =
         key === 'neteaseFavorite'
@@ -372,6 +400,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
       req.recent = false
     }
     const put = (key, res) => {
+      res = normalizeFeedResult(res)
       // 状态字段名（qishuiFeed/qishuiScene）和请求锁名（feed/scene）不是同一套，释放锁时必须映射回去，否则旧响应只会在 req 上新增 qishuiFeed=false，真正的
       // feed/scene 锁仍是 true，页面就会永久停在“推荐加载中…”。
       const lockKey =

@@ -58,6 +58,7 @@ const library = {
   wallpaperPickDynamic: () => ipcRenderer.invoke('wallpaper-pick-dynamic'),
   wallpaperScanWe: (opts) => ipcRenderer.invoke('wallpaper-scan-we', { opts }),
   wallpaperPickWeFolder: () => ipcRenderer.invoke('wallpaper-pick-we-folder'),
+  wallpaperPruneAssets: (activeIds) => ipcRenderer.invoke('wallpaper-prune-assets', { activeIds }),
   chooseLibraryWatchFolder: () => ipcRenderer.invoke('library-watch-choose'),
   retryLibraryWatch: (force) => ipcRenderer.invoke('library-watch-retry', { force }),
   onLibraryWatchFiles: (cb) => subscribe('library-watch-files', cb),
@@ -94,9 +95,15 @@ const media = {
   checkMediaCors: (url) => ipcRenderer.invoke('media-cors-check', { url }),
 }
 
+const search = {
+  // 只发不等结果：取消是控制信号，失败也不该阻塞渲染层。
+  cancel: (sessionId) => ipcRenderer.send('search-cancel', { sessionId }),
+}
+
 const sources = {
   qq: {
-    qqSearch: (keyword, page, count) => ipcRenderer.invoke('qq-search', { keyword, page, count }),
+    qqSearch: (keyword, page, count, sessionId) =>
+      ipcRenderer.invoke('qq-search', { keyword, page, count, sessionId }),
     qqPlayUrl: (mid, quality) => ipcRenderer.invoke('qq-playurl', { mid, quality }),
     qqLyric: (mid) => ipcRenderer.invoke('qq-lyric', { mid }),
     qqQrc: (opts) => ipcRenderer.invoke('qq-qrc', { opts }),
@@ -112,8 +119,8 @@ const sources = {
     neteaseQrCheck: (sessionId) => ipcRenderer.invoke('netease-qr-check', { sessionId }),
     neteaseLogout: () => ipcRenderer.invoke('netease-logout'),
     neteaseStatus: () => ipcRenderer.invoke('netease-status'),
-    neteaseSearch: (keyword, count, offset) =>
-      ipcRenderer.invoke('netease-search', { keyword, count, offset }),
+    neteaseSearch: (keyword, count, offset, sessionId) =>
+      ipcRenderer.invoke('netease-search', { keyword, count, offset, sessionId }),
     neteasePlayUrl: (id, quality) => ipcRenderer.invoke('netease-playurl', { id, quality }),
     neteaseLyric: (id) => ipcRenderer.invoke('netease-lyric', { id }),
     neteaseFavorite: (limit) => ipcRenderer.invoke('netease-favorite', { limit }),
@@ -126,7 +133,8 @@ const sources = {
     qishuiQrCheck: (sessionId) => ipcRenderer.invoke('qishui-qr-check', { sessionId }),
     qishuiLogout: () => ipcRenderer.invoke('qishui-logout'),
     qishuiStatus: () => ipcRenderer.invoke('qishui-status'),
-    qishuiSearch: (keyword, count, offset) => ipcRenderer.invoke('qishui-search', { keyword, count, offset }),
+    qishuiSearch: (keyword, count, offset, sessionId) =>
+      ipcRenderer.invoke('qishui-search', { keyword, count, offset, sessionId }),
     qishuiPlayUrl: (track, quality) => ipcRenderer.invoke('qishui-playurl', { track, quality }),
     qishuiLyric: (track) => ipcRenderer.invoke('qishui-lyric', { track }),
     qishuiLiked: () => ipcRenderer.invoke('qishui-liked'),
@@ -137,8 +145,8 @@ const sources = {
     qishuiDislike: (id) => ipcRenderer.invoke('qishui-dislike', { id }),
   },
   lx: {
-    lxSearch: (keyword, platform, count, all, page) =>
-      ipcRenderer.invoke('lx-search', { keyword, platform, count, all, page }),
+    lxSearch: (keyword, platform, count, all, page, sessionId) =>
+      ipcRenderer.invoke('lx-search', { keyword, platform, count, all, page, sessionId }),
     lxPlayUrl: (track, quality) => ipcRenderer.invoke('lx-playurl', { track, quality }),
     lxLyric: (track) => ipcRenderer.invoke('lx-lyric', { track }),
     lxToplist: () => ipcRenderer.invoke('lx-toplist'),
@@ -208,10 +216,12 @@ const settings = {
   getCloseAction: () => ipcRenderer.invoke('get-close-action'),
   setCloseAction: (action) => ipcRenderer.invoke('set-close-action', { action }),
   onCloseActionChanged: (cb) => subscribe('close-action-changed', cb),
+  onMediaKeysChanged: (cb) => subscribe('media-keys-changed', cb),
   getUISettings: () => ipcRenderer.invoke('get-ui-settings'),
   setUISettings: (patch) => ipcRenderer.invoke('set-ui-settings', { patch }),
   resetUISettings: () => ipcRenderer.invoke('reset-ui-settings'),
   getAppInfo: () => ipcRenderer.invoke('app-get-info'),
+  getAppUpdateStatus: () => ipcRenderer.invoke('app-get-update-status'),
   checkAppUpdate: () => ipcRenderer.invoke('app-check-update'),
   downloadAppUpdate: () => ipcRenderer.invoke('app-download-update'),
   installAppUpdate: () => ipcRenderer.invoke('app-install-update'),
@@ -228,7 +238,7 @@ const settings = {
 const danger = {
   deleteDownload: (filePath) => ipcRenderer.invoke('downloads-delete', { filePath }),
   savePlaylists: (payload) => ipcRenderer.invoke('playlists-save', { data: payload }),
-  savePlaylistsNow: (payload) => ipcRenderer.sendSync('playlists-save-now', { data: payload }),
+  savePlaylistsNow: (payload) => ipcRenderer.invoke('playlists-save-now', { data: payload }),
   saveLocalLibrary: (payload) => ipcRenderer.invoke('local-library-save', { data: payload }),
   savePlaybackStateNow: (state) => ipcRenderer.sendSync('playback-state-save-now', { state }),
 }
@@ -239,6 +249,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cache,
   media,
   sources,
+  search,
   auth,
   playback,
   lyrics,

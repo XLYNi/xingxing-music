@@ -5,11 +5,24 @@
  */
 const https = require('https')
 const http = require('http')
+const { resolveSafeRemoteUrl, pinnedLookup } = require('./safe-remote-url.cjs')
 
 const DEFAULT_TIMEOUT = 4000
 const MAX_REDIRECTS = 3
 
-function once(url, method, headers, timeout, redirects) {
+async function once(url, method, headers, timeout, redirects, allowPrivate = false) {
+  let safe
+  try {
+    if (allowPrivate) {
+      const parsed = new URL(url)
+      if (!['http:', 'https:'].includes(parsed.protocol)) return { bytes: 0 }
+      safe = { url: parsed, address: '', family: 0 }
+    } else {
+      safe = await resolveSafeRemoteUrl(url)
+    }
+  } catch {
+    return { bytes: 0 }
+  }
   return new Promise((resolve) => {
     let settled = false
     const done = (value) => {
@@ -17,17 +30,13 @@ function once(url, method, headers, timeout, redirects) {
       settled = true
       resolve(value)
     }
-    let target = null
-    try {
-      target = new URL(url)
-    } catch {
-      done({ bytes: 0 })
-      return
-    }
+    const target = safe.url
     const mod = target.protocol === 'http:' ? http : https
+    const requestOptions = { method, headers }
+    if (safe.address) requestOptions.lookup = pinnedLookup(safe.address, safe.family)
     let req = null
     try {
-      req = mod.request(target, { method, headers }, (res) => {
+      req = mod.request(target, requestOptions, (res) => {
         const status = Number(res.statusCode) || 0
         if (status >= 300 && status < 400 && res.headers.location && redirects > 0) {
           let next = ''
@@ -45,7 +54,7 @@ function once(url, method, headers, timeout, redirects) {
             done({ bytes: 0 })
             return
           }
-          once(next, method, headers, timeout, redirects - 1).then(done)
+          void once(next, method, headers, timeout, redirects - 1, allowPrivate).then(done)
           return
         }
         const rangeTotal = String(res.headers['content-range'] || '').match(/\/\s*(\d+)\s*$/)
@@ -68,11 +77,18 @@ function once(url, method, headers, timeout, redirects) {
   })
 }
 
-async function probeFileSize(url, { timeout = DEFAULT_TIMEOUT, headers = {} } = {}) {
+async function probeFileSize(url, { timeout = DEFAULT_TIMEOUT, headers = {}, allowPrivate = false } = {}) {
   if (!url) return 0
-  const head = await once(url, 'HEAD', headers, timeout, MAX_REDIRECTS)
+  const head = await once(url, 'HEAD', headers, timeout, MAX_REDIRECTS, allowPrivate)
   if (head.bytes > 0) return head.bytes
-  const ranged = await once(url, 'GET', { ...headers, Range: 'bytes=0-0' }, timeout, MAX_REDIRECTS)
+  const ranged = await once(
+    url,
+    'GET',
+    { ...headers, Range: 'bytes=0-0' },
+    timeout,
+    MAX_REDIRECTS,
+    allowPrivate,
+  )
   return ranged.bytes > 0 ? ranged.bytes : 0
 }
 

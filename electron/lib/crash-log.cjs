@@ -7,7 +7,7 @@ const CRASH_LOG_MAX = 2 * 1024 * 1024
 function rotateCrashLogIfNeeded(file) {
   try {
     if (fs.statSync(file).size < CRASH_LOG_MAX) return
-    fs.renameSync(file, file + '.1')   // 上一份 .1 直接覆盖
+    fs.renameSync(file, file + '.1') // 上一份 .1 直接覆盖
   } catch (_) {}
 }
 
@@ -22,7 +22,7 @@ function appendCrashLog(kind, detail) {
 function installCrashLogging() {
   // / S：兜底捕获未处理的 Promise 拒绝，避免第三方音源脚本异常导致进程告警/崩溃
   process.on('unhandledRejection', (err) => {
-    const detail = err && (err.stack || err.message) || err
+    const detail = (err && (err.stack || err.message)) || err
     appendCrashLog('unhandledRejection', detail)
     console.error('[星星Music] 未处理的 Promise 拒绝:', detail)
   })

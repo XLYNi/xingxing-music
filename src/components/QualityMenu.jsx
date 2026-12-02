@@ -71,12 +71,19 @@ export default function QualityMenu({
         anchorRef.current?.focus?.()
         return
       }
+      const items = [...(menuRef.current?.querySelectorAll('[role="menuitemradio"]') || [])]
+      // Tab 在菜单内循环，不能跑出浮层落到背后的播放条上。
+      if (e.key === 'Tab' && items.length) {
+        e.preventDefault()
+        const at = items.indexOf(document.activeElement)
+        const dir = e.shiftKey ? -1 : 1
+        items[(at < 0 ? 0 : at + dir + items.length) % items.length]?.focus?.()
+        return
+      }
       // role=menu/menuitemradio 必须能用方向键走，不能只有 Tab 与 Escape。
       const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
       const edge = e.key === 'Home' ? 'first' : e.key === 'End' ? 'last' : ''
       if (!step && !edge) return
-      const items = [...(menuRef.current?.querySelectorAll('[role="menuitemradio"]') || [])]
-      if (!items.length) return
       e.preventDefault()
       const at = items.indexOf(document.activeElement)
       const next =

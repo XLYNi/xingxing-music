@@ -6,7 +6,7 @@
 import SegLiquid from '../../ui/SegLiquid.jsx'
 import LiquidSlider from '../../ui/LiquidSlider.jsx'
 import { FONT_STEPS } from '../../lib/prefs.ts'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useAppearance } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import SetSwitch from './SetSwitch.jsx'
 import { glassLabel } from './constants.js'
@@ -23,7 +23,7 @@ export default function GeneralSettings() {
     liquidGlass,
     reduceMotion,
     theme,
-  } = useUI()
+  } = useAppearance()
 
   return (
     <SettingsGroup id="general" title="通用">

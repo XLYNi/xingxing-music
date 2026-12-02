@@ -3,25 +3,19 @@ import Icon from '../ui/Icon.jsx'
 import { createDiscSpin } from '../ui/discSpin.js'
 
 import { onImgError } from '../lib/trackUtils.js'
-import { usePlayer } from '../ui/AppContexts.jsx'
+import { useLyricsIndex, usePlayerState, usePlayerActions } from '../ui/AppContexts.jsx'
 export default function StagePage() {
+  const { currentLyricIndex } = useLyricsIndex()
+  const { audioRef, current, isPlaying, lyricOffset, lyricOverride, lyricRef, lyrics, meta } =
+    usePlayerState()
   const {
-    audioRef,
     closeStage,
-    current,
-    currentLyricIndex,
-    isPlaying,
-    lyricOffset,
-    lyricOverride,
-    lyricRef,
-    lyrics,
-    meta,
     setCurrentTime,
     setLyricCandidates,
     setLyricMsg,
     setLyricSearchKw,
     setShowLyricDialog,
-  } = usePlayer()
+  } = usePlayerActions()
   /* 唱片自转交给惯性模块：播放 = 上弦、暂停 = 泄力。类名 .spinning 的 CSS animation 一旦还在，就会盖掉 JS 写的 transform，所以这里不再加它。 */
   const discRef = useRef(null)
   const spinRef = useRef(null)

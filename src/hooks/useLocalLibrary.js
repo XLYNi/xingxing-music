@@ -26,6 +26,7 @@ function readCachedLibrary() {
 
 export default function useLocalLibrary({ setToast }) {
   const [localLibrary, setLocalLibrary] = useState(readCachedLibrary)
+  const [libraryReady, setLibraryReady] = useState(false)
   const localLibraryRef = useRef(localLibrary)
   const localLibraryLoadedRef = useRef(false)
   const localLibraryDirtyRef = useRef(false)
@@ -39,17 +40,19 @@ export default function useLocalLibrary({ setToast }) {
       // 这里在唯一写入口兜底，导入、删除、去重都走同一条规则。
       if (api?.loadLocalLibrary && !localLibraryLoadedRef.current) {
         setToast?.({ text: '本地曲库正在加载，请稍后再操作' })
-        return
+        return false
+      }
+      // 读盘失败时进入只读：必须在改内存之前拦截，否则界面显示“已导入/已删除”，
+      // 磁盘却没变，重启就丢。
+      if (localLibraryLoadFailedRef.current) {
+        setToast?.({ text: '本地曲库文件损坏，已阻止修改；请从备份恢复后重启应用' })
+        return false
       }
       localLibraryRef.current = list
       localLibraryDirtyRef.current = true
       setLocalLibrary(list)
       if (api?.saveLocalLibrary) {
         // 主进程返回 {ok,msg}；写失败必须提示，不能界面显示已导入、重启全丢。
-        if (localLibraryLoadFailedRef.current) {
-          setToast?.({ text: '本地曲库文件损坏，已阻止覆盖写盘；请从备份恢复后重启应用' })
-          return
-        }
         Promise.resolve(api.saveLocalLibrary(list))
           .then((r) => {
             if (r && r.ok === false) setToast?.({ text: r.msg || '本地曲库保存失败' })
@@ -57,7 +60,7 @@ export default function useLocalLibrary({ setToast }) {
             else if (localLibraryRef.current === list) localLibraryDirtyRef.current = false
           })
           .catch((e) => setToast?.({ text: '本地曲库保存失败：' + (e?.message || e) }))
-        return
+        return true
       }
       // 浏览器预览/旧环境兜底：仍写 localStorage，但明确告知配额风险
       try {
@@ -66,6 +69,7 @@ export default function useLocalLibrary({ setToast }) {
       } catch (_) {
         setToast?.({ text: '本地曲库过大，浏览器存储已满，重启后可能丢失部分记录' })
       }
+      return true
     },
     [setToast],
   )
@@ -74,6 +78,7 @@ export default function useLocalLibrary({ setToast }) {
     const api = ElectronAPI()
     if (!api?.loadLocalLibrary) {
       localLibraryLoadedRef.current = true
+      setLibraryReady(true)
       return
     }
     let cancelled = false
@@ -105,11 +110,13 @@ export default function useLocalLibrary({ setToast }) {
           setToast?.({ text: res.msg || '本地曲库读取失败，已阻止覆盖写盘' })
         }
         localLibraryLoadedRef.current = true
+        setLibraryReady(true)
       })
       .catch((e) => {
         if (cancelled) return
         localLibraryLoadFailedRef.current = true
         localLibraryLoadedRef.current = true
+        setLibraryReady(true)
         setToast?.({ text: '本地曲库读取失败，已阻止覆盖写盘：' + (e?.message || e) })
       })
     return () => {
@@ -122,13 +129,12 @@ export default function useLocalLibrary({ setToast }) {
     const api = ElectronAPI()
     if (!api?.onLibraryWatchFiles) return undefined
     let alive = true
-    let timer = 0
     const unsubFiles = api.onLibraryWatchFiles((payload) => {
       if (!alive || !localLibraryLoadedRef.current) return
       const files = Array.isArray(payload?.files) ? payload.files : []
-      if (!files.length) return
+      const removed = Array.isArray(payload?.removed) ? payload.removed.filter(Boolean) : []
+      if (!files.length && !removed.length) return
       const tracks = files.map(toLocalTrack).filter((t) => t && t.key)
-      if (!tracks.length) return
       const merged = new Map(localLibraryRef.current.map((t) => [t.key, t]))
       let added = 0
       for (const track of tracks) {
@@ -138,28 +144,43 @@ export default function useLocalLibrary({ setToast }) {
         }
         merged.set(track.key, { ...(old || {}), ...track })
       }
-      if (!added) return
-      persistLocalLibrary([...merged.values()])
-      setToast?.({ text: `监听目录已并入 ${added} 首` })
+      // 磁盘对账：主进程完整扫描后报告已不存在的路径，按 local:<path> 移除，
+      // 文件改名/移动不会再留下旧记录。
+      let removedCount = 0
+      for (const p of removed) {
+        if (merged.delete('local:' + p)) removedCount += 1
+      }
+      if (!added && !removedCount) return
+      const saved = persistLocalLibrary([...merged.values()])
+      if (saved === false) return
+      if (added || removedCount) {
+        const parts = []
+        if (added) parts.push(`并入 ${added} 首`)
+        if (removedCount) parts.push(`移除 ${removedCount} 首失效记录`)
+        setToast?.({ text: `监听目录已${parts.join('，')}` })
+      }
     })
     const unsubStatus = api.onLibraryWatchStatus?.((info) => {
       if (!alive || !info?.error) return
       setToast?.({ text: info.error })
     })
     // 先订阅再让主进程全量扫一次：窗口后启动时不会丢掉第一批文件。
-    timer = setTimeout(() => {
-      if (!alive || !localLibraryLoadedRef.current) return
-      Promise.resolve(api.retryLibraryWatch?.(true)).catch(() => {})
-    }, 1200)
+    // 首次同步必须等曲库读盘完成，不能用固定 1.2s 定时器赌加载时间；
+    // 由下方 libraryReady 触发的 effect 补发扫描。
     return () => {
       alive = false
-      if (timer) clearTimeout(timer)
       try {
         unsubFiles?.()
         unsubStatus?.()
       } catch (_) {}
     }
   }, [persistLocalLibrary, setToast])
+
+  // 曲库读盘完成后补一次全量扫描：订阅早于加载建立，加载期间的变化也由这次扫描兜住。
+  useEffect(() => {
+    if (!libraryReady) return
+    Promise.resolve(ElectronAPI()?.retryLibraryWatch?.(true)).catch(() => {})
+  }, [libraryReady])
 
   // 兜底同步：若将来有人绕过 persistLocalLibrary 直接 setLocalLibrary，ref 也不会落后
   useEffect(() => {

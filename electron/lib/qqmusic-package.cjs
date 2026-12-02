@@ -28,7 +28,10 @@ function loadQqMusicApi() {
     }
     apiPromise = import(pathToFileURL(entry).href)
       // 加载失败不缓存 rejected Promise，后续还能重试。
-      .catch((err) => { apiPromise = null; throw err })
+      .catch((err) => {
+        apiPromise = null
+        throw err
+      })
   }
   return apiPromise
 }

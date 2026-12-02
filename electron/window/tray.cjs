@@ -2,11 +2,23 @@
 const { app, Menu, Tray, nativeImage, globalShortcut } = require('electron')
 const path = require('path')
 
-function createTrayModule({ assetsDir, getMainWindow, createWindow, getSettings, writeSettings, flushPlaybackState, saveWindowState, setQuitting, isMainContentSender }) {
+function createTrayModule({
+  assetsDir,
+  getMainWindow,
+  createWindow,
+  getSettings,
+  updateTraySettings,
+  writeSettings,
+  flushPlaybackState,
+  saveWindowState,
+  setQuitting,
+  isMainContentSender,
+}) {
   const TRAY_ICON = nativeImage.createFromPath(path.join(assetsDir, 'tray@2x.png'))
   let tray = null
-  let trayPlaying = false     // 托盘菜单播放/暂停文案同步
-  let lastTrayTip = ''        // 最近一次设置的托盘提示（Electron Tray 没有 getToolTip）
+  let trayPlaying = false // 托盘菜单播放/暂停文案同步
+  let lastTrayTip = '' // 最近一次设置的托盘提示（Electron Tray 没有 getToolTip）
+  let lastMenuTemplate = []
   const registeredMediaKeys = new Set()
   const thumbIconCache = new Map()
 
@@ -18,7 +30,10 @@ function createTrayModule({ assetsDir, getMainWindow, createWindow, getSettings,
 
   function thumbIcon(name) {
     let icon = thumbIconCache.get(name)
-    if (!icon) { icon = nativeImage.createFromPath(path.join(assetsDir, name + '.png')); thumbIconCache.set(name, icon) }
+    if (!icon) {
+      icon = nativeImage.createFromPath(path.join(assetsDir, name + '.png'))
+      thumbIconCache.set(name, icon)
+    }
     return icon
   }
 
@@ -29,17 +44,25 @@ function createTrayModule({ assetsDir, getMainWindow, createWindow, getSettings,
     try {
       win.setThumbarButtons([
         { tooltip: '上一首', icon: icon('prev'), click: () => sendMediaCommand('prev') },
-        { tooltip: trayPlaying ? '暂停' : '播放', icon: icon(trayPlaying ? 'pause' : 'play'), click: () => sendMediaCommand('toggle') },
+        {
+          tooltip: trayPlaying ? '暂停' : '播放',
+          icon: icon(trayPlaying ? 'pause' : 'play'),
+          click: () => sendMediaCommand('toggle'),
+        },
         { tooltip: '下一首', icon: icon('next'), click: () => sendMediaCommand('next') },
       ])
-    } catch (err) { console.error('[星星Music] 缩略图按钮设置失败:', err && err.message) }
+    } catch (err) {
+      console.error('[星星Music] 缩略图按钮设置失败:', err && err.message)
+    }
   }
 
   // 全局媒体键：键盘播放/暂停、上一首、下一首。注册失败（被占用）时静默跳过。
   function unregisterMediaKeys() {
     // 只注销自己注册的媒体键，绝不 unregisterAll 清掉同进程其它模块的快捷键。
     for (const key of registeredMediaKeys) {
-      try { globalShortcut.unregister(key) } catch (_) {}
+      try {
+        globalShortcut.unregister(key)
+      } catch (_) {}
     }
     registeredMediaKeys.clear()
   }
@@ -57,14 +80,52 @@ function createTrayModule({ assetsDir, getMainWindow, createWindow, getSettings,
     ]
     for (const [accelerator, action] of bindings) {
       try {
-        if (globalShortcut.register(accelerator, () => sendMediaCommand(action))) registeredMediaKeys.add(accelerator)
+        if (globalShortcut.register(accelerator, () => sendMediaCommand(action)))
+          registeredMediaKeys.add(accelerator)
         else console.warn('[星星Music] 媒体键被占用:', accelerator)
       } catch (_) {}
     }
   }
 
   function persistSettings() {
-    try { writeSettings() } catch (err) { console.error('[星星Music] 托盘设置写入失败:', err && err.message) }
+    try {
+      writeSettings()
+    } catch (err) {
+      console.error('[星星Music] 托盘设置写入失败:', err && err.message)
+    }
+  }
+
+  // 托盘不能直接改 settings 对象：统一交给设置模块校验、落盘、执行副作用并广播，
+  // 否则设置页会读到旧值，媒体键也不会重新注册。
+  function applyTrayPatch(patch) {
+    const fallback = () => {
+      const settings = getSettings()
+      if (patch.mediaKeys !== undefined) settings.mediaKeys = patch.mediaKeys
+      if (patch.closeAction !== undefined) settings.closeAction = patch.closeAction
+      persistSettings()
+      registerMediaKeys()
+      const win = getMainWindow()
+      if (win && !win.isDestroyed()) {
+        if (patch.mediaKeys !== undefined) win.webContents.send('media-keys-changed', settings.mediaKeys)
+        if (patch.closeAction !== undefined)
+          win.webContents.send('close-action-changed', settings.closeAction)
+      }
+      refreshMenu()
+    }
+    if (typeof updateTraySettings !== 'function') {
+      fallback()
+      return
+    }
+    Promise.resolve(updateTraySettings(patch))
+      .then((res) => {
+        // 写盘/副作用失败时恢复菜单勾选，不能显示“已开启”而实际没生效。
+        refreshMenu()
+        if (res && res.ok === false) console.error('[星星Music] 托盘设置保存失败:', res.msg)
+      })
+      .catch((err) => {
+        refreshMenu()
+        console.error('[星星Music] 托盘设置保存失败:', err && err.message)
+      })
   }
 
   function refreshMenu() {
@@ -73,43 +134,57 @@ function createTrayModule({ assetsDir, getMainWindow, createWindow, getSettings,
     const tpl = [
       { label: '星星Music', enabled: false },
       { type: 'separator' },
-      { label: '显示 / 隐藏窗口', click: () => {
-        const win = getMainWindow()
-        if (!win || win.isDestroyed()) { createWindow(); return }
-        if (win.isVisible()) win.hide()
-        else { win.show(); win.focus() }
-      } },
+      {
+        label: '显示 / 隐藏窗口',
+        click: () => {
+          const win = getMainWindow()
+          if (!win || win.isDestroyed()) {
+            createWindow()
+            return
+          }
+          if (win.isVisible()) win.hide()
+          else {
+            win.show()
+            win.focus()
+          }
+        },
+      },
       { type: 'separator' },
       { label: '上一首', click: () => sendMediaCommand('prev') },
       { label: trayPlaying ? '暂停' : '播放', click: () => sendMediaCommand('toggle') },
       { label: '下一首', click: () => sendMediaCommand('next') },
       { type: 'separator' },
-      { label: (settings.mediaKeys === true ? '✓ ' : '') + '接管系统媒体键', click: () => {
-        settings.mediaKeys = settings.mediaKeys !== true
-        persistSettings()
-        registerMediaKeys()
-        refreshMenu()
-      } },
+      {
+        label: (settings.mediaKeys === true ? '✓ ' : '') + '接管系统媒体键',
+        click: () => {
+          applyTrayPatch({ mediaKeys: settings.mediaKeys !== true })
+        },
+      },
       { type: 'separator' },
       // 两个互斥单选，别用一个"点一下切换"的标签：标签写「直接退出」时点下去却是收进托盘
-      { label: '关窗收进托盘', type: 'radio', checked: settings.closeAction === 'tray', click: () => {
-        settings.closeAction = 'tray'
-        persistSettings()
-        refreshMenu()
-        const win = getMainWindow()
-        if (win && !win.isDestroyed()) win.webContents.send('close-action-changed', 'tray')
-      } },
-      { label: '关窗直接退出', type: 'radio', checked: settings.closeAction !== 'tray', click: () => {
-        settings.closeAction = 'quit'
-        persistSettings()
-        refreshMenu()
-        const win = getMainWindow()
-        if (win && !win.isDestroyed()) win.webContents.send('close-action-changed', 'quit')
-      } },
+      {
+        label: '关窗收进托盘',
+        type: 'radio',
+        checked: settings.closeAction === 'tray',
+        click: () => {
+          applyTrayPatch({ closeAction: 'tray' })
+        },
+      },
+      {
+        label: '关窗直接退出',
+        type: 'radio',
+        checked: settings.closeAction !== 'tray',
+        click: () => {
+          applyTrayPatch({ closeAction: 'quit' })
+        },
+      },
       { type: 'separator' },
       { label: '退出', click: () => quitApp() },
     ]
-    try { tray.setContextMenu(Menu.buildFromTemplate(tpl)) } catch (_) {}
+    try {
+      lastMenuTemplate = tpl
+      tray.setContextMenu(Menu.buildFromTemplate(tpl))
+    } catch (_) {}
   }
 
   function quitApp() {
@@ -135,13 +210,20 @@ function createTrayModule({ assetsDir, getMainWindow, createWindow, getSettings,
     }
     tray.setToolTip('星星Music')
     refreshMenu()
-    refreshThumbar()   // 初始态也显示缩略图按钮，不必等第一次播放
+    refreshThumbar() // 初始态也显示缩略图按钮，不必等第一次播放
     // 单击托盘图标：显示/隐藏主窗口
     tray.on('click', () => {
       const win = getMainWindow()
-      if (!win || win.isDestroyed()) { createWindow(); return }
-      if (win.isVisible()) { win.hide() }
-      else { win.show(); win.focus() }
+      if (!win || win.isDestroyed()) {
+        createWindow()
+        return
+      }
+      if (win.isVisible()) {
+        win.hide()
+      } else {
+        win.show()
+        win.focus()
+      }
     })
   }
 
@@ -166,6 +248,22 @@ function createTrayModule({ assetsDir, getMainWindow, createWindow, getSettings,
     })
   }
 
+  function isReady() {
+    return !!tray && !tray.isDestroyed()
+  }
+
+  // 冒烟只读入口：不把原生 Menu/Tray 对象暴露给渲染层，只给标签与受控点击。
+  function getMenuLabels() {
+    return lastMenuTemplate.map((item) => item.label).filter(Boolean)
+  }
+
+  function clickMenuLabel(label) {
+    const item = lastMenuTemplate.find((entry) => entry.label === label)
+    if (!item || typeof item.click !== 'function') return false
+    item.click()
+    return true
+  }
+
   function destroy() {
     unregisterMediaKeys()
     if (tray && !tray.isDestroyed()) tray.destroy()
@@ -180,6 +278,9 @@ function createTrayModule({ assetsDir, getMainWindow, createWindow, getSettings,
     registerMediaKeys,
     unregisterMediaKeys,
     quitApp,
+    isReady,
+    getMenuLabels,
+    clickMenuLabel,
     destroy,
   }
 }

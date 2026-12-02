@@ -19,7 +19,16 @@ import { resolveDetailSource, visibleDetailList } from '../lib/sourceDetail.js'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { usePlayer, useLibrary, useUI } from '../ui/AppContexts.jsx'
+import {
+  usePlayerState,
+  usePlayerActions,
+  useLibrary,
+  useSearch,
+  useExplore,
+  useNavigation,
+  useAccount,
+  useAppActions,
+} from '../ui/AppContexts.jsx'
 // total 缺失/非数字时统一显示占位，不能拼出“共 undefined 首”。
 const totalOf = (v) => (Number.isFinite(Number(v?.total)) ? v.total : '—')
 // 汽水车机 /playlist/detail/ 对红心歌单只回可播曲目，但歌单元数据仍有 track_cnt。
@@ -39,10 +48,9 @@ function sourceHomeScroller() {
   return content?.querySelector('.lx-home') || content?.querySelector('.discover-area') || null
 }
 export default function SourcePage() {
+  const { current, isPlaying } = usePlayerState()
   const {
     contextListsRef,
-    current,
-    isPlaying,
     nextTrack,
     onTrackContext,
     onTrackDouble,
@@ -53,12 +61,20 @@ export default function SourcePage() {
     togglePlay,
     onDragStartStable,
     onDragEndStable,
-  } = usePlayer()
+  } = usePlayerActions()
+  const { detailList, setDetailList } = useLibrary()
   const {
-    detailList,
-    discover,
     doSearch,
     keyword,
+    searchErr,
+    searchResults,
+    searching,
+    setSearchErr,
+    setSearchResults,
+    setSearching,
+  } = useSearch()
+  const {
+    discover,
     loadLxHot,
     loadLxThemes,
     lxHot,
@@ -67,16 +83,11 @@ export default function SourcePage() {
     lxThemes,
     lxThemesLoading,
     lxToplists,
-    searchErr,
-    searchResults,
-    searching,
-    setDetailList,
     setLxPlatform,
-    setSearchErr,
-    setSearchResults,
-    setSearching,
-  } = useLibrary()
-  const { nav, startLogin, statuses, setToast } = useUI()
+  } = useExplore()
+  const { nav } = useNavigation()
+  const { startLogin, statuses } = useAccount()
+  const { setToast } = useAppActions()
 
   // 登录态还是一次都没回来（启动头几百毫秒）：账号态卡片走骨架，不能先把「扫码登录后可查看」画出来、再翻成「共 374 首」。
   // ready === undefined 视作「已就绪」，兼容没有这个字段的旧状态对象。
@@ -99,9 +110,9 @@ export default function SourcePage() {
       api
         .qishuiDislike(track.mid || track.id)
         .then((res) => {
-          setToast?.(res?.ok ? '已减少此类推荐' : res?.msg || '操作失败')
+          setToast?.({ text: res?.ok ? '已减少此类推荐' : res?.msg || '操作失败' })
         })
-        .catch(() => setToast?.('操作失败，请重试'))
+        .catch(() => setToast?.({ text: '操作失败，请重试' }))
     },
     [setToast],
   )
@@ -136,7 +147,7 @@ export default function SourcePage() {
         const vt = document.startViewTransition(() => {
           flushSync(() => setDetailList(next))
         })
-        vt.finished.finally(finish)
+        vt.finished.catch(() => {}).finally(finish)
       } catch {
         finish()
         setDetailList(next)
@@ -220,12 +231,19 @@ export default function SourcePage() {
       (isNeFav && !statuses.netease?.loggedIn) ||
       (isQsLiked && !statuses.qishui?.loggedIn) ||
       (isQsRecent && !statuses.qishui?.loggedIn)
-    const loadFailed =
-      !needsLogin &&
-      ((isFav && !discover.favorite?.ok) ||
-        (isNeFav && !discover.neteaseFavorite?.ok) ||
-        (isQsLiked && !discover.qishuiLiked?.ok) ||
-        (isQsRecent && !discover.qishuiRecent?.ok))
+    const detailState = isFav
+      ? discover.favorite
+      : isNeFav
+        ? discover.neteaseFavorite
+        : isQsLiked
+          ? discover.qishuiLiked
+          : isQsRecent
+            ? discover.qishuiRecent
+            : null
+    const accountStateDetail = isFav || isNeFav || isQsLiked || isQsRecent
+    // null 表示还没回来（骨架），只有明确 ok:false 才是失败。
+    const detailPending = !needsLogin && accountStateDetail && detailState == null
+    const loadFailed = !needsLogin && detailState?.ok === false
     // 登出后不能再拿旧列表继续渲染；登录态失效优先于缓存内容。
     const list = visibleDetailList(source, needsLogin)
     return (
@@ -239,18 +257,20 @@ export default function SourcePage() {
         </ContentHead>
         {list.length === 0 ? (
           <Empty
-            icon="♪"
-            text="暂无歌曲"
+            icon={detailPending ? '↻' : '♪'}
+            text={detailPending ? '正在加载…' : '暂无歌曲'}
             hint={
               needsLogin
                 ? '扫码登录后可查看'
-                : loadFailed
-                  ? '数据加载失败，请稍后重试'
-                  : isQsLiked
-                    ? '你还没有喜欢的歌曲，去汽水音乐点红心吧~'
-                    : isQsRecent
-                      ? '还没有播放记录，先听几首歌吧~'
-                      : '数据加载失败，请稍后重试'
+                : detailPending
+                  ? '歌单马上就好'
+                  : loadFailed
+                    ? '数据加载失败，请稍后重试'
+                    : isQsLiked
+                      ? '你还没有喜欢的歌曲，去汽水音乐点红心吧~'
+                      : isQsRecent
+                        ? '还没有播放记录，先听几首歌吧~'
+                        : '数据加载失败，请稍后重试'
             }
             // 未登录导致的空态给一键登录入口
             action={
@@ -310,7 +330,8 @@ export default function SourcePage() {
             value={lxPlatform}
             onChange={(v) => {
               setLxPlatform(v)
-              setDetailList(null)
+              // 平台切换等同关闭详情：走统一入口，保留滚动恢复与转场。
+              changeDetail(null)
               const kw = keyword.trim()
               if (kw) {
                 // 有搜索词：按新平台重搜

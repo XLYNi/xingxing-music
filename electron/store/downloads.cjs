@@ -3,6 +3,7 @@
  * 跟随重定向下载到 userData/downloads，返回本地路径交给渲染层以本地曲目入列。
  */
 const { shell, dialog } = require('electron')
+const crypto = require('crypto')
 const path = require('path')
 const { dataDir } = require('../data-path.cjs')
 const fsp = require('fs').promises
@@ -330,7 +331,16 @@ function register(ipcMain, { isMainContentSender, getSettings, getMainWindow }) 
   ipcMain.handle('download-track', async (event, { track, quality } = {}) => {
     if (!allowed(event)) return { ok: false, msg: '拒绝未授权的下载调用' }
     setMaxConcurrentDownloads(getSettings?.()?.downloads?.concurrency)
-    const id = String(track?.key || track?.mid || track?.title || 'download')
+    const jobKey = [
+      track?.source || '',
+      track?.mid || track?.id || '',
+      quality || '',
+      track?.key || '',
+      track?.title || '',
+      currentDir(),
+    ].join('\u0000')
+    // 不能只用 title 兜底：不同来源/不同音质可能同名，任务会互相覆盖或取消错。
+    const id = crypto.createHash('sha1').update(jobKey).digest('hex').slice(0, 20)
     if (downloadJobs.has(id)) return { ok: false, msg: '这首正在下载中' }
     const sender = event.sender
     const job = createDownloadJob(id)

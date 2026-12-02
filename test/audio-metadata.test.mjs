@@ -57,7 +57,11 @@ test('decodeChineseBuffer：GBK 字节不被误判为 UTF-8', () => {
 })
 
 test('splitArtists / cleanTitle / buildPinyinIndex', () => {
-  assert.deepEqual(splitArtists('周杰伦 feat. 袁咏琳 & 杨瑞代'), ['周杰伦', '袁咏琳', '杨瑞代'])
+  // `&`、`/` 属于艺人名本身，不再拆分；只认 feat./ft.、分号与顿号。
+  assert.deepEqual(splitArtists('周杰伦 feat. 袁咏琳 & 杨瑞代'), ['周杰伦', '袁咏琳 & 杨瑞代'])
+  assert.deepEqual(splitArtists('AC/DC'), ['AC/DC'])
+  assert.deepEqual(splitArtists('Simon & Garfunkel'), ['Simon & Garfunkel'])
+  assert.deepEqual(splitArtists('周杰伦、袁咏琳'), ['周杰伦', '袁咏琳'])
   assert.deepEqual(splitArtists('Taylor Swift'), ['Taylor Swift'])
   assert.equal(cleanTitle('&nbsp;♪晴天))'), '晴天)')
   const py = buildPinyinIndex('周杰伦 晴天')

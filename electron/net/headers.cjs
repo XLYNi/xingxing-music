@@ -4,20 +4,12 @@
  */
 const { session } = require('electron')
 const { buildCsp } = require('./csp.cjs')
+const { QISHUI_CDN_SUFFIXES } = require('./cdn-domains.cjs')
 
 // 365yg.com / douyinpic.com 等字节 CDN 会校验 Referer：只放行 douyin 系来源，从应用页面（http://localhost:5173 或 file://）发起的
 // audio/图片请求会因
 // Referer 不匹配被 403，表现为 "Failed to load because no supported source was found"。
-const QISHUI_CDN_SUFFIXES = [
-  '365yg.com',
-  'douyinpic.com',
-  'byteimg.com',
-  'bytedance.com',
-  'ixigua.com',
-  'snssdk.com',
-  'zijieapi.com',
-  'amemv.com',
-]
+// 域名清单统一在 cdn-domains.cjs，CSP 与本文件共用。
 
 // 必须按 hostname 后缀匹配：正则.test(整条 URL) 会让 365yg.com.evil.example 也命中，把 Referer 白送出去（也会误改无关第三方请求）。
 function isQishuiCdn(url) {
@@ -42,9 +34,7 @@ const MEDIA_REFERER_RULES = [
 function mediaRefererFor(url) {
   try {
     const h = new URL(url).hostname.toLowerCase()
-    const rule = MEDIA_REFERER_RULES.find((r) =>
-      r.suffixes.some((s) => h === s || h.endsWith('.' + s)),
-    )
+    const rule = MEDIA_REFERER_RULES.find((r) => r.suffixes.some((s) => h === s || h.endsWith('.' + s)))
     return rule ? rule.referer : ''
   } catch {
     return ''

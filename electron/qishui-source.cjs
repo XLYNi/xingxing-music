@@ -10,6 +10,7 @@
  */
 const { call, isLoggedIn, isAuthError, errCode, currentUser } = require('./qishui-client.cjs')
 const { runLimited } = require('./lib/source-retry.cjs')
+const { withSearchRequest, abortError } = require('./lib/search-session.cjs')
 
 // 抖音图片服务：urls[0] + uri + ~tplv-<prefix>-crop-center:500:500.jpg
 function coverFromUrlCover(u) {
@@ -58,19 +59,24 @@ function authFail(msg) {
   return { ok: false, needLogin: true, msg: msg || '请先登录汽水音乐', list: [] }
 }
 
-async function search(keyword, count, offset = 0) {
+async function search(keyword, count, offset = 0, signal) {
   try {
     const start = Math.max(0, Math.floor(Number(offset) || 0))
     // 汽水搜索接口以 limit/offset 分页；服务端忽略 offset 时上层会按曲目键去重，
     // 不会把重复结果塞进列表。
-    const data = await call('search', {
-      query: String(keyword || ''),
-      limit: Math.min(count || 20, 50),
-      offset: start,
-    })
+    const data = await call(
+      'search',
+      {
+        query: String(keyword || ''),
+        limit: Math.min(count || 20, 50),
+        offset: start,
+      },
+      { signal },
+    )
     const list = mapList(data?.items)
     return { ok: true, list, total: Number(data?.total) || list.length, offset: start }
   } catch (err) {
+    if (signal?.aborted) throw abortError()
     if (isAuthError(err)) return authFail('汽水搜索需要登录')
     return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
   }
@@ -360,8 +366,9 @@ function excludeHeard(list, playedMids) {
 // 推荐流：车机自有队列状态（内部维护 count/场景），first 控制是否重置。
 // 车机接口单次往返就要 1~1.5s，进页才发请求必然等满一趟；启动后预取首屏，缓存"用一次即失效"——这一批被页面消费掉就作废，下一批重新拉，不会把旧批次当新批次。
 const FIRST_SCREEN_TTL = 5 * 60 * 1000
-let firstFeed = null
-let firstFeedInflight = null
+// 账号态数据按 uid 分桶：切号/登出后不能把上一个账号的推荐流或场景流当成本账号的。
+const firstFeed = new Map()
+const firstFeedInflight = new Map()
 const firstScene = new Map()
 const firstSceneInflight = new Map()
 let firstRecent = null
@@ -369,6 +376,10 @@ let firstRecentInflight = null
 
 function freshFirst(cell, ttl = FIRST_SCREEN_TTL) {
   return cell && Date.now() - cell.at < ttl ? cell : null
+}
+
+function accountKey() {
+  return currentUid() || 'anonymous'
 }
 
 async function requestFeed(playedMids, isFirst) {
@@ -387,21 +398,22 @@ async function getFeed(playedMids = [], isFirst = true) {
   warmModes()
   const shareable = isFirst !== false && !(Array.isArray(playedMids) && playedMids.length)
   if (!shareable) return requestFeed(playedMids, isFirst)
-  const hit = freshFirst(firstFeed)
+  const key = accountKey()
+  const hit = freshFirst(firstFeed.get(key))
   if (hit) {
-    firstFeed = null
+    firstFeed.delete(key)
     return hit.value
   }
-  if (firstFeedInflight) return firstFeedInflight
+  if (firstFeedInflight.has(key)) return firstFeedInflight.get(key)
   const task = requestFeed(playedMids, isFirst).then((v) => {
-    if (v?.ok && v.list?.length) firstFeed = { at: Date.now(), value: v }
+    if (v?.ok && v.list?.length) firstFeed.set(key, { at: Date.now(), value: v })
     return v
   })
-  firstFeedInflight = task
+  firstFeedInflight.set(key, task)
   try {
     return await task
   } finally {
-    if (firstFeedInflight === task) firstFeedInflight = null
+    if (firstFeedInflight.get(key) === task) firstFeedInflight.delete(key)
   }
 }
 
@@ -469,7 +481,7 @@ async function requestSceneFeed(playedMids, isFirst, sceneModeId) {
 
 // 场景卡同一套首屏缓存：冷启动时它就是「feed_modes + feed」两趟串行，2.9s 就耗在这里。
 async function getSceneFeed(playedMids = [], isFirst = true, sceneModeId = 1) {
-  const key = String(sceneModeId || 1)
+  const key = `${accountKey()}:${String(sceneModeId || 1)}`
   const shareable = isFirst !== false && !(Array.isArray(playedMids) && playedMids.length)
   if (!shareable) return requestSceneFeed(playedMids, isFirst, sceneModeId)
   const hit = freshFirst(firstScene.get(key))
@@ -551,28 +563,33 @@ async function setDislike(id) {
 let warmStarted = false
 function warmFirstScreen() {
   if (warmStarted) return
+  // 未登录不预热账号态推荐：既没有个性化结果，也会在登录后留下匿名缓存。
+  if (!isLoggedIn()) return
   warmStarted = true
   loadModes().catch(() => {}) // 场景卡的前置依赖，先起跑
   setTimeout(() => {
     getFeed().catch(() => {})
     getSceneFeed().catch(() => {})
     getRecentCached().catch(() => {})
-    if (isLoggedIn()) {
-      getLiked()
-        .then((v) => {
-          if (v?.ok) firstLiked = { at: Date.now(), uid: currentUid(), value: v }
-        })
-        .catch(() => {})
-    }
+    getLiked()
+      .then((v) => {
+        if (v?.ok) firstLiked = { at: Date.now(), uid: currentUid(), value: v }
+      })
+      .catch(() => {})
   }, 600)
 }
 
 function register(ipcMain) {
-  ipcMain.handle('qishui-search', async (_e, { keyword, count, offset } = {}) => {
+  ipcMain.handle('qishui-search', async (_e, { keyword, count, offset, sessionId } = {}) => {
     try {
-      return await search(keyword, count, offset)
+      return await withSearchRequest(sessionId, 'qishui', (signal) => search(keyword, count, offset, signal))
     } catch (err) {
-      return { ok: false, msg: String(errCode(err) || err?.message || err), list: [] }
+      return {
+        ok: false,
+        aborted: err.name === 'AbortError',
+        msg: String(errCode(err) || err?.message || err),
+        list: [],
+      }
     }
   })
   ipcMain.handle('qishui-playurl', async (_e, { track, quality } = {}) => {

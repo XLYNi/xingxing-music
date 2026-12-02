@@ -2,12 +2,17 @@ import { ContentHead, Empty } from '../components/EntryCard.jsx'
 import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
-import { usePlayer, useLibrary, useUI } from '../ui/AppContexts.jsx'
+import {
+  usePlayerState,
+  usePlayerActions,
+  useHistory,
+  useNavigation,
+  useAppActions,
+} from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 export default function HistoryPage() {
+  const { current, isPlaying } = usePlayerState()
   const {
-    current,
-    isPlaying,
     onTrackContext,
     onTrackDouble,
     onTrackPlay,
@@ -15,9 +20,10 @@ export default function HistoryPage() {
     shuffleAll,
     onDragStartStable,
     onDragEndStable,
-  } = usePlayer()
-  const { history, setHistory } = useLibrary()
-  const { selectNav } = useUI()
+  } = usePlayerActions()
+  const { history, setHistory } = useHistory()
+  const { focusSearch } = useNavigation()
+  const { setToast } = useAppActions()
   const confirm = useConfirm()
   return (
     <>
@@ -34,8 +40,10 @@ export default function HistoryPage() {
                   confirmText: '清空',
                   danger: true,
                 })
-              )
+              ) {
                 setHistory([])
+                setToast({ text: '已清空播放历史' })
+              }
             }}
           >
             清空历史
@@ -49,7 +57,7 @@ export default function HistoryPage() {
           text="还没有播放记录"
           hint="播放过的歌曲会出现在这里"
           action={
-            <button type="button" className="soft-btn primary" onClick={() => selectNav('lx')}>
+            <button type="button" className="soft-btn primary" onClick={focusSearch}>
               ⌕ 去搜索歌曲
             </button>
           }

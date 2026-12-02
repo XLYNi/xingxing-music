@@ -1,0 +1,161 @@
+/*
+ * 队列纯操作：只做不可变的列表增删/移动与下标重映射，不碰 React、audio 或 IPC。
+ *
+ * 播放内核、App 编排和队列页共用这一层，保证“重复 key 的实例下标”语义一致：
+ * - 队列允许同一首歌出现多次，删除/选择永远按实例下标，不按 key 批量误伤；
+ * - 入队/插队按 baseKey 去重，但保留调用方传入的对象引用；
+ * - 当前索引的重定位仍由调用方决定（当前曲被删要停播，而不是简单挪到邻项）。
+ */
+
+import { baseKey } from './trackUtils.js'
+
+const keyOf = (track) => baseKey(track?.key)
+
+export function uniqueTracks(input) {
+  const list = Array.isArray(input) ? input : []
+  const seen = new Set()
+  const out = []
+  for (const track of list) {
+    if (!track?.key) continue
+    const key = keyOf(track)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(track)
+  }
+  return out
+}
+
+// 追加去重：输入自身重复与队列已存在都要过滤，返回新增项供调用方更新洗牌袋。
+export function appendUniqueTracks(list, tracks) {
+  const current = Array.isArray(list) ? list : []
+  const existing = new Set(current.map(keyOf))
+  const fresh = []
+  for (const track of uniqueTracks(tracks)) {
+    const key = keyOf(track)
+    if (existing.has(key)) continue
+    existing.add(key)
+    fresh.push(track)
+  }
+  return { list: [...current, ...fresh], fresh }
+}
+
+// 插到指定位置；已在队列时不重复插入，也不移动原位置（跨列表拖拽的既有语义）。
+export function insertUniqueAt(list, track, at) {
+  const current = Array.isArray(list) ? list : []
+  const key = keyOf(track)
+  if (!key) return { list: current, inserted: false, exists: false, at: -1 }
+  if (current.some((item) => keyOf(item) === key)) {
+    return { list: current, inserted: false, exists: true, at: -1 }
+  }
+  const fallback = current.length
+  const raw = Number.isInteger(at) ? at : fallback
+  const index = Math.max(0, Math.min(raw, current.length))
+  const next = [...current]
+  next.splice(index, 0, track)
+  return { list: next, inserted: true, exists: false, at: index }
+}
+
+export function removeIndex(list, index) {
+  const current = Array.isArray(list) ? list : []
+  if (!Number.isInteger(index) || index < 0 || index >= current.length) {
+    return { list: current, removed: null, changed: false }
+  }
+  return {
+    list: current.filter((_, i) => i !== index),
+    removed: current[index],
+    changed: true,
+  }
+}
+
+export function removeIndexes(list, indexes) {
+  const current = Array.isArray(list) ? list : []
+  const del = new Set(
+    (Array.isArray(indexes) ? indexes : [])
+      .map((index) => Number(index))
+      .filter((index) => Number.isInteger(index) && index >= 0 && index < current.length),
+  )
+  if (!del.size) return { list: current, removed: [], changed: false }
+  return {
+    list: current.filter((_, i) => !del.has(i)),
+    removed: current.filter((_, i) => del.has(i)),
+    changed: true,
+  }
+}
+
+export function moveItem(list, from, to) {
+  const current = Array.isArray(list) ? list : []
+  if (
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    from === to ||
+    from < 0 ||
+    to < 0 ||
+    from >= current.length ||
+    to >= current.length
+  ) {
+    return { list: current, moved: false }
+  }
+  const next = [...current]
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item)
+  return { list: next, moved: true }
+}
+
+// 删除若干实例下标后，把选择集里更大的下标整体前移；无效下标直接丢弃。
+// 返回原 Set 表示没有变化，方便 React setState 直接复用旧引用。
+export function adjustSelectedIndexes(selected, removedIndexes) {
+  if (!(selected instanceof Set) || !selected.size) return selected
+  const rawList = Array.isArray(removedIndexes) ? removedIndexes : []
+  const removed = [
+    ...new Set(
+      rawList.map((index) => Number(index)).filter((index) => Number.isInteger(index) && index >= 0),
+    ),
+  ].sort((a, b) => a - b)
+  if (!removed.length) return selected
+  const next = new Set()
+  let changed = false
+  for (const raw of selected) {
+    const index = Number(raw)
+    if (!Number.isInteger(index) || index < 0) {
+      changed = true
+      continue
+    }
+    if (removed.includes(index)) {
+      changed = true
+      continue
+    }
+    let before = 0
+    for (const at of removed) {
+      if (at < index) before += 1
+      else break
+    }
+    const shifted = index - before
+    if (shifted !== index) changed = true
+    next.add(shifted)
+  }
+  return changed ? next : selected
+}
+
+// 「下一首播放」：已在队列则移到当前项之后；不在则插到当前项之后（无当前项则队首）。
+// 返回新的当前索引：被移动项在当前项之前时，原当前项会前移一位。
+export function queuePlayNext(list, track, currentIndex) {
+  const current = Array.isArray(list) ? list : []
+  const key = keyOf(track)
+  if (!key) return { list: current, currentIndex, changed: false }
+  const cur = Number.isInteger(currentIndex) ? currentIndex : -1
+  const dup = current.findIndex((item) => keyOf(item) === key)
+  let next
+  let nextCurrent = cur
+  if (dup >= 0) {
+    next = current.filter((_, i) => i !== dup)
+    let insertAt = cur >= 0 ? (dup < cur ? cur : cur + 1) : next.length
+    if (dup === cur) insertAt = cur
+    next.splice(Math.min(insertAt, next.length), 0, track)
+    if (cur >= 0 && dup < cur) nextCurrent = cur - 1
+  } else {
+    next = [...current]
+    const at = cur >= 0 ? cur + 1 : 0
+    next.splice(at, 0, track)
+  }
+  return { list: next, currentIndex: nextCurrent, changed: true }
+}

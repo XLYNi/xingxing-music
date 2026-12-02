@@ -3,13 +3,14 @@
  *
  * 落雪聚合的平台顺序与启停。顺序决定“全部”搜索的合并次序；至少保留一个平台。
  */
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useSettings, useAppActions } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import SetSwitch from './SetSwitch.jsx'
 import { LX_SOURCE_LABELS } from './constants.js'
 
 export default function SourceSettings() {
-  const { changeSourcePrefs, setToast, sourcePrefs } = useUI()
+  const { changeSourcePrefs, sourcePrefs } = useSettings()
+  const { setToast } = useAppActions()
   const enabledCount = Object.values(sourcePrefs.enabled).filter(Boolean).length
 
   function moveSource(index, delta) {

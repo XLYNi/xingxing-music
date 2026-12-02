@@ -8,23 +8,25 @@
   "type": "module",
   "packageManager": "npm@11.19.1",
   "engines": {
-    "node": ">=24"
+    "node": ">=24 <25"
   },
   "scripts": {
     "dev": "vite",
-    "lint": "eslint --max-warnings=0 src electron scripts vite.config.js tools test",
+    "lint": "eslint --max-warnings=0 --report-unused-disable-directives src electron scripts vite.config.js vitest.config.js tools test",
     "build": "vite build",
-    "test": "node scripts/css-check.cjs && node scripts/css-architecture-check.cjs && node scripts/root-copies-check.cjs && npm run lint && node --test test/*.test.mjs",
-    "test:runtime": "node scripts/runtime-regression.mjs",
+    "test": "node scripts/css-check.cjs && node scripts/css-architecture-check.cjs && node scripts/root-copies-check.cjs && node tools/probe/css-dead-classes.mjs --gate && npm run lint && node --test test/*.test.mjs && npm run test:ui",
+    "test:ui": "vitest run",
+    "test:runtime": "node scripts/runtime-electron.cjs",
+    "smoke": "node scripts/smoke-electron.cjs",
     "verify:lx": "node scripts/verify-lx.cjs",
     "check": "npm run test && npm run format:check && npm run typecheck && npm run build",
     "electron": "electron .",
     "start": "concurrently -k \"npm:dev\" \"node scripts/electron-wait.cjs\"",
     "dist": "node scripts/lx-license-check.cjs && npm run build && electron-builder --win",
     "dist:dir": "node scripts/lx-license-check.cjs && npm run build && electron-builder --dir",
-    "format": "prettier --write src scripts test tools vite.config.js eslint.config.js package.json README.md .github",
-    "format:check": "prettier --check src scripts test tools vite.config.js eslint.config.js package.json README.md .github",
-    "typecheck": "tsc -p tsconfig.json",
+    "format": "prettier --write src electron scripts test tools vite.config.js vitest.config.js eslint.config.js package.json README.md .github",
+    "format:check": "prettier --check src electron scripts test tools vite.config.js vitest.config.js eslint.config.js package.json README.md .github",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.check.json",
     "audit:prod": "npm audit --omit=dev --registry=https://registry.npmjs.org"
   },
   "dependencies": {
@@ -40,6 +42,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
+    "@testing-library/jest-dom": "^6.10.0",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
@@ -53,12 +57,14 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^15.15.0",
+    "jsdom": "^26.1.0",
     "postcss": "^8.5.33",
     "prettier": "^3.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.8",
+    "vitest": "^3.2.7",
     "wait-on": "^7.2.0"
   },
   "main": "electron/main.cjs",

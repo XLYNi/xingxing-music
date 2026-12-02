@@ -36,7 +36,7 @@ test('持久化 IPC：歌单/本地库/播放快照走异步写并能被 flush �
     assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'xx-playlists.json'), 'utf8'))[0].id, 'pl-1')
 
     const renamed = [{ id: 'pl-1', name: '改名后', tracks: [], createdAt: 1 }]
-    assert.equal(ipc.emit('playlists-save-now', { data: renamed }).ok, true)
+    assert.equal((await ipc.invoke('playlists-save-now', { data: renamed })).ok, true)
     assert.equal(
       JSON.parse(fs.readFileSync(path.join(dataDir, 'xx-playlists.json'), 'utf8'))[0].name,
       '改名后',

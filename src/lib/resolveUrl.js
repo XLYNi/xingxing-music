@@ -171,7 +171,8 @@ async function resolveUrlInner(track, audioQuality, attempt = 0) {
   }
   // 本地文件走自定义协议流式读取。
   // 整条路径 encodeURIComponent，文件名含 %/#/?/空格 等字符才不会被误当 URL 转义
-  // 主进程 local-audio 协议解码后还原原始路径（含 UNC \\server\share）。
+  // 主进程 local-audio 协议解码后还原原始路径。仅接受盘符绝对路径；
+  // UNC（\\server\share）会被协议层拒绝，避免把网络共享当本地文件读取。
   if (track.path) return { url: 'local-audio:///' + encodeURIComponent(String(track.path)) }
   throw new Error('缺少文件路径')
 }

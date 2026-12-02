@@ -6,7 +6,11 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 let app = null
-try { app = require('electron').app } catch (_) { /* 纯 node 环境（构建/测试）下无 app */ }
+try {
+  app = require('electron').app
+} catch (_) {
+  /* 纯 node 环境（构建/测试）下无 app */
+}
 
 const ROOT = path.join(__dirname, '..')
 const EXPLICIT_DIR = String(process.env.XINGXING_DATA_DIR || '').trim()
@@ -17,7 +21,9 @@ function dataDir() {
     try {
       const base = app.getPath('userData')
       return app.isPackaged ? base : path.join(base, 'dev-data')
-    } catch (_) { /* 忽略 */ }
+    } catch (_) {
+      /* 忽略 */
+    }
   }
   // 纯 Node 构建/测试没有 Electron userData，写到系统临时目录
   // 绝不回退项目根，否则明文凭据/缓存会再次污染仓库。
@@ -34,12 +40,16 @@ function migrateLegacy(dir, name) {
     if (!fs.existsSync(target) && fs.existsSync(legacy)) {
       fs.mkdirSync(dir, { recursive: true })
       fs.copyFileSync(legacy, target)
-      try { fs.chmodSync(target, 0o600) } catch (_) {}
+      try {
+        fs.chmodSync(target, 0o600)
+      } catch (_) {}
       try {
         fs.unlinkSync(legacy)
       } catch (e) {
         if (SENSITIVE) {
-          try { fs.unlinkSync(target) } catch (_) {}
+          try {
+            fs.unlinkSync(target)
+          } catch (_) {}
           throw new Error('无法移除仓库内的明文凭据文件，请手动删除：' + legacy)
         }
         throw e
@@ -68,7 +78,11 @@ function dataFile(name) {
   const dir = dataDir()
   // 模块加载期会连续调 dataFile 十几次，mkdir 与 legacy 探测只需要做一次。
   if (ensuredDir !== dir) {
-    try { fs.mkdirSync(dir, { recursive: true }) } catch (_) { /* 忽略 */ }
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+    } catch (_) {
+      /* 忽略 */
+    }
     ensuredDir = dir
   }
   const migrationKey = dir + '\u0000' + name

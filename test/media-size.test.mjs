@@ -26,7 +26,7 @@ test('HEAD 带回 Content-Length 时直接取字节数', async (t) => {
     res.end()
   })
   t.after(() => server.close())
-  assert.equal(await probeFileSize(base + '/ok'), 1234567)
+  assert.equal(await probeFileSize(base + '/ok', { allowPrivate: true }), 1234567)
 })
 
 test('CDN 不认 HEAD 时退回 Range 读 Content-Range 总长', async (t) => {
@@ -45,7 +45,7 @@ test('CDN 不认 HEAD 时退回 Range 读 Content-Range 总长', async (t) => {
     res.end()
   })
   t.after(() => server.close())
-  assert.equal(await probeFileSize(base + '/norange'), 7654321)
+  assert.equal(await probeFileSize(base + '/norange', { allowPrivate: true }), 7654321)
 })
 
 test('不认 Range 但给整段 Content-Length 时也能取到', async (t) => {
@@ -59,7 +59,7 @@ test('不认 Range 但给整段 Content-Length 时也能取到', async (t) => {
     res.end()
   })
   t.after(() => server.close())
-  assert.equal(await probeFileSize(base + '/plain'), 4096)
+  assert.equal(await probeFileSize(base + '/plain', { allowPrivate: true }), 4096)
 })
 
 test('跟随重定向后再读大小', async (t) => {
@@ -73,7 +73,7 @@ test('跟随重定向后再读大小', async (t) => {
     res.end()
   })
   t.after(() => server.close())
-  assert.equal(await probeFileSize(base + '/jump'), 2048)
+  assert.equal(await probeFileSize(base + '/jump', { allowPrivate: true }), 2048)
 })
 
 test('拿不到体积时返回 0，不猜', async (t) => {
@@ -82,7 +82,7 @@ test('拿不到体积时返回 0，不猜', async (t) => {
     res.end()
   })
   t.after(() => server.close())
-  assert.equal(await probeFileSize(base + '/missing'), 0)
+  assert.equal(await probeFileSize(base + '/missing', { allowPrivate: true }), 0)
   assert.equal(await probeFileSize(''), 0)
   assert.equal(await probeFileSize('not a url'), 0)
 })

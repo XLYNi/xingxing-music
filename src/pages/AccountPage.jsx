@@ -1,24 +1,56 @@
 // 账号页（原 renderContent 末尾的兜底分支）
 import { useState } from 'react'
 import { ContentHead } from '../components/EntryCard.jsx'
-import { useLibrary, useUI } from '../ui/AppContexts.jsx'
+import AccountCard from '../components/AccountCard.jsx'
+import { useLibrary, useAppActions, useAccount } from '../ui/AppContexts.jsx'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { toOnlineTrack } from '../lib/trackParse.js'
 
 const SYNC_PLATFORMS = [
-  { id: 'qq', label: 'QQ 音乐', method: 'qqFavorite', args: [500, 0] },
-  { id: 'netease', label: '网易云音乐', method: 'neteaseFavorite', args: [500] },
+  { id: 'qq', label: 'QQ 音乐', method: 'qqFavorite', args: [500, 0], page: true },
+  { id: 'netease', label: '网易云音乐', method: 'neteaseFavorite', args: [20000] },
   { id: 'qishui', label: '汽水音乐', method: 'qishuiLiked', args: [] },
 ]
+// 单个平台一次最多同步的曲目：与网易云主进程的 20000 上限保持一致。
+const MAX_SYNC_TRACKS = 20000
+const SYNC_PAGE_SIZE = 500
 
 export default function AccountPage() {
-  const { AccountCard, statuses, startLogin, doLogout, setToast } = useUI()
+  const { statuses, startLogin, doLogout } = useAccount()
+  const { setToast } = useAppActions()
   const { importPlaylist } = useLibrary()
   const [syncing, setSyncing] = useState('')
   // 退出失败（含平台返回 ok:false）必须给可见反馈，不能点了没反应。
   const logout = async (platform) => {
-    const res = await doLogout(platform)
-    if (res?.ok === false) setToast({ text: res.msg || '退出登录失败，请重试' })
+    try {
+      const res = await doLogout(platform)
+      if (res?.ok === false) setToast({ text: res.msg || '退出登录失败，请重试' })
+    } catch (e) {
+      setToast({ text: '退出登录失败：' + (e?.message || e) })
+    }
+  }
+  // QQ 收藏支持 start/limit：逐页取到 total 或 20000 首上限，避免固定 500 条静默截断。
+  const fetchQqFavorite = async (fn) => {
+    const all = []
+    const seen = new Set()
+    let total = 0
+    let start = 0
+    while (all.length < MAX_SYNC_TRACKS) {
+      const res = await fn(SYNC_PAGE_SIZE, start)
+      if (!res?.ok) return res || { ok: false }
+      total = Number(res.total) || total
+      const page = Array.isArray(res.list) ? res.list : []
+      for (const track of page) {
+        const id = String(track?.mid || track?.id || '')
+        if (id && seen.has(id)) continue
+        if (id) seen.add(id)
+        all.push(track)
+      }
+      if (page.length < SYNC_PAGE_SIZE) break
+      if (total && all.length >= total) break
+      start += SYNC_PAGE_SIZE
+    }
+    return { ok: true, list: all.slice(0, MAX_SYNC_TRACKS), total: total || all.length }
   }
   const syncFavorite = async (platform) => {
     if (syncing) return
@@ -30,7 +62,7 @@ export default function AccountPage() {
     }
     setSyncing(platform.id)
     try {
-      const res = await fn(...platform.args)
+      const res = platform.page ? await fetchQqFavorite(fn) : await fn(...platform.args)
       if (!res?.ok) {
         setToast({ text: res?.msg || (res?.needLogin ? '请先登录该平台' : '同步失败，请稍后重试') })
         return
@@ -41,6 +73,15 @@ export default function AccountPage() {
       if (!tracks.length) {
         setToast({ text: `${platform.label}「我喜欢」里没有可同步的歌曲` })
         return
+      }
+      const total = Math.max(Number(res.total) || 0, tracks.length)
+      if (total > tracks.length) {
+        setToast({
+          text: `已同步 ${tracks.length}/${total} 首；单次上限 ${MAX_SYNC_TRACKS} 首，其余可稍后分批同步`,
+          duration: 6000,
+        })
+      } else {
+        setToast({ text: `已同步 ${tracks.length} 首到新歌单` })
       }
       importPlaylist({
         version: 1,

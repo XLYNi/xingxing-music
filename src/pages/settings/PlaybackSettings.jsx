@@ -5,13 +5,13 @@
  */
 import SegLiquid from '../../ui/SegLiquid.jsx'
 import { PLAY_MODES } from '../../lib/trackUtils.js'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useSettings } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import SetSwitch from './SetSwitch.jsx'
 import useOutputDevices from './useOutputDevices.js'
 
 export default function PlaybackSettings() {
-  const { changePlaybackPrefs, playbackPrefs } = useUI()
+  const { changePlaybackPrefs, playbackPrefs } = useSettings()
   const { outputDevices, outputError, refreshOutputDevices } = useOutputDevices()
 
   return (

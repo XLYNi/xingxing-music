@@ -6,12 +6,12 @@
 import LiquidSlider from '../../ui/LiquidSlider.jsx'
 import { MAX_VEIL } from '../../ui/customWall.js'
 import { WALL_PRESETS, wallPresetById } from '../../ui/wallPresets.js'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useAppearance } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 
 export default function WallpaperSettings() {
   const { changeWallVeil, chooseWallPreset, openLiveWall, pickWall, resetWall, theme, wall, wallInputRef } =
-    useUI()
+    useAppearance()
   const activePreset = wallPresetById(wall.preset)
   const veil = theme === 'dark' ? wall.veilDark : wall.veilLight
 

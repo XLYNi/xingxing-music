@@ -43,10 +43,12 @@ function cleanTitle(value) {
 
 function splitArtists(raw) {
   if (!raw) return []
+  // 只按明确分隔符拆：`;`、`；`、`、` 和 feat./ft.。
+  // `/`（AC/DC）和 `&`（Simon & Garfunkel）属于名字本身，不能拆。
   const normalized = String(raw)
     .replace(/(?:^|\s)feat\.?\s*/gi, ';')
     .replace(/\bft\.?(?=\s|$)/gi, ';')
-    .replace(/[／;；&、/]/g, ';')
+    .replace(/[；;、]/g, ';')
   return normalized
     .split(';')
     .map((s) => s.trim())
@@ -92,6 +94,7 @@ function buildPinyinIndex(text) {
 function classify(text) {
   let cjk = 0
   let latin = 0
+  let script = 0
   let suspicious = 0
   let bad = 0
   for (let i = 0; i < text.length; i += 1) {
@@ -104,19 +107,26 @@ function classify(text) {
       (code >= 0xff00 && code <= 0xffef)
     )
       cjk += 1
+    else if (
+      (code >= 0x3040 && code <= 0x30ff) || // 日文假名
+      (code >= 0xac00 && code <= 0xd7af) || // 韩文
+      (code >= 0x0400 && code <= 0x04ff) || // 西里尔
+      (code >= 0x0600 && code <= 0x06ff) // 阿拉伯
+    )
+      script += 1
     else if (code >= 0x00c0 && code <= 0x024f) latin += 1
     else suspicious += 1
   }
-  return { cjk, latin, suspicious, bad }
+  return { cjk, latin, script, suspicious, bad }
 }
 
 function looksLikeValidText(text) {
   if (!text) return true
   const s = classify(text)
   if (s.bad > 0) return false
-  // 纯 ASCII、纯 CJK、或带重音的拉丁文（Beyoncé / Björk）都优先按 UTF-8 接受
+  // 纯 ASCII、纯 CJK、日/韩/俄等单一文字、或带重音的拉丁文都优先按 UTF-8 接受
   if (s.suspicious === 0) return true
-  return s.cjk > 0 && s.cjk / (s.cjk + s.suspicious) > 0.8
+  return s.cjk + s.script > 0 && (s.cjk + s.script) / (s.cjk + s.script + s.suspicious) > 0.8
 }
 
 function looksLikeChinese(text) {
@@ -125,42 +135,55 @@ function looksLikeChinese(text) {
   return s.cjk > 0 && s.bad === 0
 }
 
-/** 从文件头探测中文编码并解码。先严格 UTF-8，再优先 GB18030，最后才用 jschardet 兜底；不盲信探测器对短中文串的误判。 */
+/** 探测文本编码并解码。严格 UTF-8 优先；Big5/Shift-JIS/CP949 等按探测器置信度优先，
+ * 再看 GB18030，最后用候选编码评分兜底，避免把非中文标签一律当 GB 乱码。 */
 function decodeChineseBuffer(buf, fallback = 'utf8') {
   if (!buf.length) return ''
   if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
     return buf.subarray(3).toString('utf8')
   }
 
-  let gbDecoded = null
   try {
     const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(buf)
     if (looksLikeValidText(utf8)) return utf8
-    if (iconv.encodingExists('gb18030')) {
-      gbDecoded = iconv.decode(buf, 'gb18030')
-      if (looksLikeChinese(gbDecoded)) return gbDecoded
-    }
   } catch (_) {
-    // 不是合法 UTF-8，继续走 GB18030 / 探测器
+    // 不是合法 UTF-8，继续探测
   }
 
-  if (!gbDecoded && iconv.encodingExists('gb18030')) {
-    try {
-      gbDecoded = iconv.decode(buf, 'gb18030')
-      if (looksLikeChinese(gbDecoded)) return gbDecoded
-    } catch (_) {
-      // 继续
-    }
-  }
-
-  const detected = jschardet.detect(buf)
-  let enc = String((detected && detected.encoding) || fallback).toLowerCase()
+  const detected = jschardet.detect(buf) || {}
+  let enc = String(detected.encoding || fallback).toLowerCase()
   if (enc === 'gbk' || enc === 'gb2312' || enc === 'gb_18030') enc = 'gb18030'
-  try {
-    if (iconv.encodingExists(enc)) return iconv.decode(buf, enc)
-  } catch (_) {
-    // 回退 UTF-8
+  const confidence = Number(detected.confidence) || 0
+  // 非 GB 的东亚编码由探测器优先：Big5 文本按 GB 解也会得到“汉字”，但内容是错的。
+  if (confidence >= 0.5 && enc && enc !== 'gb18030' && enc !== 'utf-8' && iconv.encodingExists(enc)) {
+    try {
+      const text = iconv.decode(buf, enc)
+      if (looksLikeValidText(text)) return text
+    } catch (_) {}
   }
+  if (iconv.encodingExists('gb18030')) {
+    try {
+      const text = iconv.decode(buf, 'gb18030')
+      if (looksLikeChinese(text)) return text
+    } catch (_) {}
+  }
+  // 候选逐一评分：坏字符权重最高，可疑字符次之，命中的 CJK/日韩俄字符加分。
+  const candidates = [...new Set([enc, 'big5', 'shift_jis', 'euc-kr', 'windows-1251', 'gb18030'])]
+  let best = ''
+  let bestScore = -Infinity
+  for (const candidate of candidates) {
+    if (!candidate || candidate === 'utf-8' || !iconv.encodingExists(candidate)) continue
+    try {
+      const text = iconv.decode(buf, candidate)
+      const s = classify(text)
+      const score = s.bad * 1000 + s.suspicious * 5 - (s.cjk + s.script) * 0.2
+      if (score > bestScore) {
+        best = text
+        bestScore = score
+      }
+    } catch (_) {}
+  }
+  if (best && looksLikeValidText(best)) return best
   return buf.toString('utf8')
 }
 

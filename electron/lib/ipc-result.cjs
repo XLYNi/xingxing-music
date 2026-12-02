@@ -21,20 +21,21 @@ const installed = new WeakSet()
 function installIpcResultContract(ipcMain, { isTrustedSender } = {}) {
   if (!ipcMain || installed.has(ipcMain)) return
   const rawHandle = ipcMain.handle.bind(ipcMain)
-  ipcMain.handle = (channel, listener) => rawHandle(channel, async (event, ...args) => {
-    // 注册层统一拒绝非本应用窗口/子 frame 的 invoke
-    // 各业务模块自己的 sender 校验继续保留，形成第二道防线。
-    if (isTrustedSender && !isTrustedSender(event, channel)) {
-      console.warn(`[星星Music] IPC ${channel} 拒绝未授权 sender`)
-      return { ok: false, msg: '拒绝未授权的 IPC 调用' }
-    }
-    try {
-      return await listener(event, ...args)
-    } catch (err) {
-      console.error(`[星星Music] IPC ${channel} 失败:`, normalizeError(err))
-      return { ok: false, msg: normalizeError(err) }
-    }
-  })
+  ipcMain.handle = (channel, listener) =>
+    rawHandle(channel, async (event, ...args) => {
+      // 注册层统一拒绝非本应用窗口/子 frame 的 invoke
+      // 各业务模块自己的 sender 校验继续保留，形成第二道防线。
+      if (isTrustedSender && !isTrustedSender(event, channel)) {
+        console.warn(`[星星Music] IPC ${channel} 拒绝未授权 sender`)
+        return { ok: false, msg: '拒绝未授权的 IPC 调用' }
+      }
+      try {
+        return await listener(event, ...args)
+      } catch (err) {
+        console.error(`[星星Music] IPC ${channel} 失败:`, normalizeError(err))
+        return { ok: false, msg: normalizeError(err) }
+      }
+    })
   installed.add(ipcMain)
 }
 

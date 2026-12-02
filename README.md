@@ -5,7 +5,7 @@
 
 ## 开发
 
-开发与 CI 统一以 Node.js 24 LTS 为基线；本机验证版本为 Node 24.22.1 / npm 11.19.1，`engines` 与实际运行时保持一致。
+开发与 CI 的基线是 Node.js 24 LTS（`engines: >=24 <25`）。`.nvmrc` / `.node-version` 已锁定 24，可用 `nvm use` 切换；本次质量门在本机 Node.js 22.23.2 / npm 10.9.8 上跑通，`npm install` 会给出 EBADENGINE 警告；CI 使用 Node 24，最终结果以 CI 为准。
 
 ```bash
 npm install
@@ -29,18 +29,22 @@ node_modules/electron/dist/electron.exe . --remote-debugging-port=9222
 
 ```bash
 npm run lint         # src/electron/scripts/vite/tools/test；.ts 已接 TypeScript ESLint 解析器，CCNET.js 忽略
-npm run test         # CSS 静态检查 + lint + node:test 单元测试
-npm run typecheck    # 严格检查 src/lib 的 .ts；.js 只纳入 allowJs 解析、不做类型检查（.jsx/.cjs 不在范围）
+npm run test         # CSS 静态检查 + lint + node:test + Vitest 组件测试
+npm run test:ui      # 仅 Vitest（jsdom + Testing Library）
+npm run typecheck    # 严格检查 src/lib/.ts；JS/JSX/CJS 走 tsconfig.check 只做解析级检查
 npm run format:check # Prettier
 npm run verify:lx    # 校验 CCNET 内置副本与已存在的运行副本、星海脚本的 SHA-256
-npm run test:runtime # 需 5173+9222：先刷新页面，再巡检 11 页 console（不纳入 npm test）
+npm run test:runtime # 自启 5173 + Electron 9222：刷新页面后巡检 11 页 console；已有 9222 时复用
+npm run smoke        # Vite + 真实 Electron：启动/音频/托盘 + 曲库双击点歌 + 关窗收托盘 + 托盘显隐
 npm run dist         # 先过 LX 再分发许可闸门，再 build + electron-builder；确认授权后设对应 ACK 环境变量
 npm run check        # test + format:check + typecheck + build
 ```
 
 > 根目录再出现同名旧 CSS/JS 副本会被 `npm run test` 拦截；`dist`/`dist:dir` 在检测到 `CCNET.js` 时默认拒绝打包，避免把来源未核实的第三方内核直接分发出去。
+>
+> CI（windows-latest）跑 `test`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`；独立打包 job 仍受 CCNET/星海授权闸门约束，未在授权确认前启用。
 
-> 已知质量门禁边界：`.tsx` 没有接入 TypeScript ESLint 解析器，`electron/lx/CCNET.js`（第三方生成文件）不参与 lint；TypeScript 严格覆盖 `audioQuality.ts`/`prefs.ts`/`timeStore.ts`，`allowJs` 只把 `src/lib` 与 `src/hooks` 的 `.js` 纳入解析、不做类型检查，`.jsx`/`.cjs` 仍不在类型检查范围。通过 lint/typecheck 不等于全仓类型安全，详见 `TYPECHECK.md`。
+> 已知质量门禁边界：`src/hooks/**` 与 `electron/**` 已启用类型感知的 `no-floating-promises` / `no-misused-promises`；其余文件仍是 recommended 规则。`.tsx` 没有接入 TypeScript ESLint 解析器，`electron/lx/CCNET.js`（第三方生成文件）不参与 lint；TypeScript 严格覆盖 `audioQuality.ts`/`prefs.ts`/`timeStore.ts`，`.js/.jsx/.cjs` 由 `tsconfig.check.json` 只做语法/模块解析级检查，`checkJs` 未开启。通过 lint/typecheck 不等于全仓类型安全，详见 `TYPECHECK.md`。
 
 > 汽水试听策略：当前接受上游只返回 30/60 秒 `preview` 文件，按试听段从 0 播放，不跨源补整首；开通 VIP 后上游若返回完整文件，现有链路会自然播放整首，不需要改代码。下载链路会保留 `preview` 标记，避免把试听文件误当完整版。
 >
@@ -54,7 +58,7 @@ npm run check        # test + format:check + typecheck + build
 
 > 当前环境的 npm 镜像（npmmirror）没有实现 audit 接口，`npm audit` 会返回 404/`NOT_IMPLEMENTED`；这不是依赖有漏洞，需换官方 registry 或改用 `npm audit --registry=https://registry.npmjs.org` 单独跑。
 
-运行时探针在 `tools/probe/`（需要 5173 与 9222 同时在跑）：
+运行时探针在 `tools/probe/`（`npm run test:runtime` 会自动准备 5173 与 9222；单独跑探针时才需手工保持两个进程）：
 
 | 脚本                       | 用途                                    |
 | -------------------------- | --------------------------------------- |
@@ -117,6 +121,7 @@ npm run dist
 ```
 
 - 未配置代码签名证书时会跳过签名（Windows SmartScreen 会提示未知发布者）；正式分发前应配置证书。
+- 自动更新使用 HTTPS generic feed，当前不做应用内代码签名校验；设置页“数据与关于”会显示更新源主机，并提示安装前确认来源可信。`XINGXING_UPDATE_URL` 只接受公网 HTTPS、443 端口、无账号密码的地址。
 - NSIS 卸载默认**保留** `%APPDATA%\星星Music`（歌单、本地曲库索引、登录态、播放现场），
   避免升级/重装时误删用户数据；需要彻底清理时由用户手动删除该目录。
 
@@ -124,6 +129,12 @@ npm run dist
 
 - 渲染层 `dist` 留在 `app.asar` 内，不再进入 `asarUnpack`；`app://` 通过 Electron 的 asar-aware `fs` 流式读取，因此 `enableEmbeddedAsarIntegrityValidation` 的完整性校验覆盖渲染层。未配置代码签名时，攻击者仍可直接替换未签名的可执行文件。
 - `enableNodeOptionsEnvironmentVariable` 保留为 `true`：Electron 会过滤 `execArgv` 里的 `--permission`，第三方引擎子进程只能通过 `NODE_OPTIONS` 获得 Node 权限模型。这是有意为之，不是配置错误。子进程的 `NODE_OPTIONS` 由 `engine-runtime.cjs` 的 `buildEngineNodeOptions()` 重新构造，**不继承外部环境变量**，避免 `--require`/`--import` 注入；对应测试为 `test/lx-engine-runtime.test.mjs`。
+
+## 已知架构债务
+
+- `src/App.jsx` 与 `src/hooks/usePlaybackKernel.js` 仍是大组合根（约 1.68k / 0.43k 行），A-2/A-3 的完整领域拆分未完成；外壳已拆到 `src/ui/AppFrame.jsx`、`src/hooks/useAppChrome.js`，页面路由与错误边界已收口到 `src/ui/AppContent.jsx`，侧栏分组装配已收口到 `src/ui/AppSidebar.jsx`，常驻播放层已收口到 `src/ui/PlaybackArea.jsx`，应用级浮层与音频出口已收口到 `src/ui/AppOverlays.jsx`，十二份 Context 值已分别收口到 `src/hooks/usePlayerStateContextValue.js`、`usePlayerActionsContextValue.js`、`useLibraryContextValue.js`、`useDownloadContextValue.js`、`useHistoryContextValue.js`、`useSearchContextValue.js`、`useExploreContextValue.js`、`useNavigationContextValue.js`、`useSettingsContextValue.js`、`useAppearanceContextValue.js`、`useAccountContextValue.js`、`useAppActionsValue.js`，`PlayerBar` 改为 `track/transport/playbackMode/volumeControl/lyrics/settings/barRef` 七组 props，队列删除/清空/排序/拖拽/入队已收口到 `src/hooks/useQueueMutations.js`，点歌/重试/切音质/播放全部/来源列表起播已收口到 `src/hooks/usePlaybackRequests.js`，下一首/上一首的下标与随机袋规则已收口到 `src/hooks/useTrackNavigation.js`，播放/暂停切换与续播失败重取已收口到 `src/hooks/usePlaybackToggle.js`；队列与洗牌袋的纯逻辑已抽到 `src/lib/queueOps.js`、`src/lib/shuffleBag.js`，取流重试状态机已抽到 `src/lib/streamResolver.js`，媒体就绪/试听段/断点定位已抽到 `src/lib/audioLoad.js`，淡入与取消已收口到 `src/lib/audioFade.js`，播放前 EQ/CORS 准备已收口到 `src/lib/audioOutput.js`，起播失败后的完整回滚已收口到 `src/lib/playbackRollback.js`，均有单测；当前通过 `AppContexts`、`ErrorBoundary`、`PlaybackArea` 等边界降低影响面。
+- 搜索取消（D-3）：渲染层每轮搜索带 `sessionId`，改词/清空/看门狗超时会通过 `search-cancel` 取消整轮 IPC；QQ、网易云、落雪把 `AbortSignal` 传到 HTTP 请求并断开 socket，汽水通过注入自定义 `fetch` 合并取消信号，四源搜索都会在实际网络层中止。聚合探索（`all=true`）不参与单轮搜索取消。
+- `tsc` 的 `checkJs` 仍关闭，JS/JSX/CJS 只做语法/解析级检查（见 `TYPECHECK.md`）。
 
 ## 目录
 
@@ -138,8 +149,8 @@ src/
   App.jsx          应用编排（播放内核、页面装配、弹层）
   components/      PlayerBar、ModalMask、TrackRow 等通用件
   pages/           11 个侧栏页面 + 播放页
-  hooks/           播放/搜索/歌词/焦点陷阱等
-  ui/              玻璃、滑杆、导航液态件
+  hooks/           播放/搜索/歌词/焦点陷阱/外壳交互等
+  ui/              AppFrame、PlaybackArea、玻璃、滑杆、导航液态件
   design/          设计 token、内容层/功能层样式
 tools/probe/       运行时 CDP 探针
 scripts/           构建辅助（等待端口、CSS 检查）

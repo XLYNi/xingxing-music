@@ -4,42 +4,35 @@ import Icon from '../ui/Icon.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
-import { usePlayer, useUI } from '../ui/AppContexts.jsx'
+import { usePlayerState, usePlayerActions, useAppActions } from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 export default function QueuePage() {
+  const { current, isPlaying, playlist, queueSelectMode, queueSelected } = usePlayerState()
   const {
     clearQueue,
     confirmRemoveFromQueue,
-    current,
-    isPlaying,
     onDragEndStable,
     onDragStartStable,
     onDropQueue,
     onTrackContext,
     onTrackDouble,
     onTrackPlay,
-    playlist,
-    queueSelectMode,
-    queueSelected,
     removeSelectedFromQueue,
     setQueueSelectMode,
     setQueueSelected,
     toggleQueueSelect,
-  } = usePlayer()
-  const { setAddToPlaylistFor } = useUI()
+  } = usePlayerActions()
+  const { setAddToPlaylistFor } = useAppActions()
   const confirm = useConfirm()
-  // 全选按“可选 key 集合”判断，不能拿数组长度比较——
-  // 队列可能有重复 key/空 key，Set 去重后数量不等于 playlist.length。
-  const selectableKeys = new Set(playlist.map((t) => t.key).filter(Boolean))
-  const allSelected = selectableKeys.size > 0 && queueSelected.size === selectableKeys.size
-  const toggleAt = useCallback((i) => toggleQueueSelect(playlist[i]?.key), [playlist, toggleQueueSelect])
-  // 队列增删/排序后，把已不存在的 key 从批量选择里摘掉，避免“删除所选”计数与
-  // 实际列表脱节；选择被清空时自动退出批量管理。
+  // 批量选择用“实例下标”而不是曲目 key：同一首歌可以在队列里出现多次，
+  // 用 key 会把重复项一起选中/删除。管理模式下禁止拖拽，下标在本次选择期间稳定。
+  const allSelected = playlist.length > 0 && queueSelected.size === playlist.length
+  const toggleAt = useCallback((i) => toggleQueueSelect(i), [toggleQueueSelect])
+  // 队列增删后，把越界的实例下标从批量选择里摘掉；队列清空时退出批量管理。
   useEffect(() => {
     setQueueSelected((prev) => {
       if (!prev.size) return prev
-      const alive = new Set(playlist.map((t) => t.key))
-      const next = new Set([...prev].filter((k) => alive.has(k)))
+      const next = new Set([...prev].filter((i) => Number.isInteger(i) && i >= 0 && i < playlist.length))
       return next.size === prev.size ? prev : next
     })
     if (!playlist.length) setQueueSelectMode(false)
@@ -67,7 +60,9 @@ export default function QueuePage() {
                 <button
                   type="button"
                   className="soft-btn"
-                  onClick={() => setQueueSelected(allSelected ? new Set() : new Set(selectableKeys))}
+                  onClick={() =>
+                    setQueueSelected(allSelected ? new Set() : new Set(playlist.map((_, i) => i)))
+                  }
                 >
                   {allSelected ? '取消全选' : '全选'}
                 </button>
@@ -95,7 +90,7 @@ export default function QueuePage() {
                   className="soft-btn"
                   disabled={!queueSelected.size}
                   onClick={() => {
-                    setAddToPlaylistFor(playlist.filter((t) => queueSelected.has(t.key)))
+                    setAddToPlaylistFor(playlist.filter((_, i) => queueSelected.has(i)))
                     setQueueSelected(new Set())
                     setQueueSelectMode(false)
                   }}
@@ -143,7 +138,7 @@ export default function QueuePage() {
               listId="queue"
               onRemove={queueSelectMode ? undefined : confirmRemoveFromQueue}
               selectMode={queueSelectMode}
-              selected={queueSelected.has(track.key)}
+              selected={queueSelected.has(i)}
               onToggleSelect={toggleAt}
               drag={!queueSelectMode}
               onDragStart={onDragStartStable}

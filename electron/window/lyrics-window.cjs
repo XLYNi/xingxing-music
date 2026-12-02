@@ -6,8 +6,9 @@ const { BrowserWindow, screen } = require('electron')
 const { pathToFileURL } = require('url')
 const { dataFile } = require('../data-path.cjs')
 const { writeFileAtomic, writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
+const { createLyricsDragState, stepLyricsDrag } = require('../lib/lyrics-drag.cjs')
 
-const LYRICS_CLICK_BAND_H = 44      // 顶部控制条高度；锁定态的解锁胶囊落在这条带里
+const LYRICS_CLICK_BAND_H = 44 // 顶部控制条高度；锁定态的解锁胶囊落在这条带里
 /* 窗口不再常驻 800×190 的固定画布：渲染层按当前歌词实测文字尺寸后回报，这里只负责夹到工作区。初始值只用于第一帧和“还没量到内容”的兜底。 */
 const LYRICS_W = 640
 const LYRICS_H = 132
@@ -27,11 +28,11 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
   let lyricsLocked = false // 歌词位置是否锁定（锁定后只留中央解锁胶囊）
   let lyricsMenuOpen = false // 设置菜单是否展开（展开时整窗可点，保证点外能关闭）
   let lyricsDragState = null // 顶部拖动带正在拖动时的起始窗口/鼠标位置
-/*
- * 窗口横向锚点（窗口中心，DIP）：换句/缩放改尺寸时围绕它左右收放。用固定锚点而不是每次从当前 bounds 反推中心 —— 后者每改一次尺寸都会把
- * 舍入误差（1.5× DPI 下取整不是整数）累计进去，连滚几档滚轮窗口就会往一侧跑。
- */
-let lyricsAnchorX = null
+  /*
+   * 窗口横向锚点（窗口中心，DIP）：换句/缩放改尺寸时围绕它左右收放。用固定锚点而不是每次从当前 bounds 反推中心 —— 后者每改一次尺寸都会把
+   * 舍入误差（1.5× DPI 下取整不是整数）累计进去，连滚几档滚轮窗口就会往一侧跑。
+   */
+  let lyricsAnchorX = null
   let lyricsDragTimer = null
   let lyricsPosTimer = null
 
@@ -59,16 +60,25 @@ let lyricsAnchorX = null
    */
   function saveLyricsPos(immediate) {
     if (immediate) {
-      if (lyricsPosTimer) { clearTimeout(lyricsPosTimer); lyricsPosTimer = null }
+      if (lyricsPosTimer) {
+        clearTimeout(lyricsPosTimer)
+        lyricsPosTimer = null
+      }
       writeLyricsPos(true)
       return
     }
     if (lyricsPosTimer) return
-    lyricsPosTimer = setTimeout(() => { lyricsPosTimer = null; writeLyricsPos(false) }, 200)
+    lyricsPosTimer = setTimeout(() => {
+      lyricsPosTimer = null
+      writeLyricsPos(false)
+    }, 200)
   }
 
   function endLyricsDrag() {
-    if (lyricsDragTimer) { clearInterval(lyricsDragTimer); lyricsDragTimer = null }
+    if (lyricsDragTimer) {
+      clearInterval(lyricsDragTimer)
+      lyricsDragTimer = null
+    }
     const wasDragging = !!lyricsDragState
     const keepW = lyricsDragState?.width
     const keepH = lyricsDragState?.height
@@ -77,7 +87,9 @@ let lyricsAnchorX = null
     if (wasDragging && lyricsWindow && !lyricsWindow.isDestroyed() && keepW && keepH) {
       const b = lyricsWindow.getBounds()
       if (b.width !== keepW || b.height !== keepH) {
-        try { lyricsWindow.setBounds({ x: b.x, y: b.y, width: keepW, height: keepH }) } catch (_) {}
+        try {
+          lyricsWindow.setBounds({ x: b.x, y: b.y, width: keepW, height: keepH })
+        } catch (_) {}
       }
       // 锚点按"改回尺寸之后"的中心算：拖动中被撑大过的话，用旧边界算会把中心
       // 多算半个差值，松手后第一次换句窗口就横跳一下。
@@ -96,20 +108,7 @@ let lyricsAnchorX = null
     const pt = screen.getCursorScreenPoint()
     // 工作区只在按下时算一次：每帧查显示器在跨屏拖动时既抖又慢。
     const wa = screen.getDisplayNearestPoint(pt).workArea
-    lyricsDragState = {
-      x: b.x,
-      y: b.y,
-      width: b.width,
-      height: b.height,
-      cursorX: pt.x,
-      cursorY: pt.y,
-      minX: wa.x,
-      maxX: Math.max(wa.x, wa.x + wa.width - b.width),
-      minY: wa.y,
-      maxY: Math.max(wa.y, wa.y + wa.height - b.height),
-      lastX: b.x,
-      lastY: b.y,
-    }
+    lyricsDragState = createLyricsDragState({ bounds: b, cursor: pt, workArea: wa })
     lyricsHovered = true
     lyricsInteractive = true
     lyricsWindow.setIgnoreMouseEvents(false, { forward: true })
@@ -118,27 +117,18 @@ let lyricsAnchorX = null
       if (!lyricsWindow || lyricsWindow.isDestroyed() || !lyricsDragState) return endLyricsDrag()
       const s = lyricsDragState
       const p = screen.getCursorScreenPoint()
-      const wantX = s.x + p.x - s.cursorX
-      const wantY = s.y + p.y - s.cursorY
-      const x = Math.round(Math.min(Math.max(wantX, s.minX), s.maxX))
-      const y = Math.round(Math.min(Math.max(wantY, s.minY), s.maxY))
-      // 顶到工作区边缘就重新锚定：光标还能继续走、窗口走不动，不重锚的话
-      // 手指退回来要先补完这段越界距离窗口才动，手感就是"越拖越远、抓不住了"。
-      if (x !== Math.round(wantX)) {
-        s.x = x
-        s.cursorX = p.x
-      }
-      if (y !== Math.round(wantY)) {
-        s.y = y
-        s.cursorY = p.y
-      }
-      if (x === s.lastX && y === s.lastY) return
-      s.lastX = x
-      s.lastY = y
+      const next = stepLyricsDrag(s, p)
+      lyricsDragState = next.state
+      if (!next.moved) return
       // 尺寸一起带上：只调 setPosition 时，1.5 倍 DPI 上窗口会在拖动中一段段变宽
       // （实测 6 段来回 +48px），松手再被 fit 缩回。带上按下时的尺寸，系统没有
       // resize 可做，窗口大小在整段拖动里保持不变。
-      lyricsWindow.setBounds({ x, y, width: s.w, height: s.h })
+      lyricsWindow.setBounds({
+        x: next.x,
+        y: next.y,
+        width: next.state.width,
+        height: next.state.height,
+      })
     }, 8)
   }
 
@@ -197,7 +187,10 @@ let lyricsAnchorX = null
   }
 
   function stopLyricsHoverWatch() {
-    if (lyricsHoverTimer) { clearTimeout(lyricsHoverTimer); lyricsHoverTimer = null }
+    if (lyricsHoverTimer) {
+      clearTimeout(lyricsHoverTimer)
+      lyricsHoverTimer = null
+    }
     lyricsInteractive = false
     lyricsHovered = false
   }
@@ -242,7 +235,9 @@ let lyricsAnchorX = null
     })
     lyricsLocked = false
     lyricsMenuOpen = false
-    lyricsWindow.loadFile(lyricsHtmlPath)
+    void lyricsWindow.loadFile(lyricsHtmlPath).catch((err) => {
+      console.warn('[lyrics-window] 加载桌面歌词页失败:', err?.message || err)
+    })
     // 首次贴合的横向锚点 = 建窗位置的中心；之后只在拖动结束时更新。
     lyricsAnchorX = pos.x + LYRICS_W / 2
     // 整体缩放由渲染层的 --s 控制（Ctrl+滚轮自己接管并 preventDefault），这里把 Chromium 自带的视觉缩放钉死，避免两层缩放叠加把布局算乱。
@@ -280,7 +275,7 @@ let lyricsAnchorX = null
     lyricsWindow.on('moved', () => {
       if (lyricsDragState) return
       saveLyricsPos()
-    })   // 合并写（200ms）
+    }) // 合并写（200ms）
     lyricsWindow.on('close', () => saveLyricsPos(true)) // 关窗前窗口还活着，强制落一次
     lyricsWindow.on('closed', () => {
       stopLyricsHoverWatch()
@@ -305,7 +300,10 @@ let lyricsAnchorX = null
     const closing = lyricsWindow
     lyricsWindow = null
     // 先让 invoke 的回执发出去，下一拍再 destroy；否则歌词窗自己点关闭时，页面在 await 返回前就被销毁，promise 永远不落地。
-    if (closing && !closing.isDestroyed()) setTimeout(() => { if (!closing.isDestroyed()) closing.destroy() }, 120)
+    if (closing && !closing.isDestroyed())
+      setTimeout(() => {
+        if (!closing.isDestroyed()) closing.destroy()
+      }, 120)
     const mainWindow = getMainWindow()
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop-lyrics-hidden')
   }
@@ -313,7 +311,12 @@ let lyricsAnchorX = null
   function register(ipcMain) {
     ipcMain.handle('desktop-lyrics-open', (event) => {
       if (!isMainContentSender(event)) return false
-      try { createLyricsWindow(); return true } catch { return false }
+      try {
+        createLyricsWindow()
+        return true
+      } catch {
+        return false
+      }
     })
     ipcMain.handle('desktop-lyrics-close', (event) => {
       if (!isMainContentSender(event) && !isLyricsSender(event)) return false

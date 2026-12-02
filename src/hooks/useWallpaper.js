@@ -15,6 +15,19 @@ import { DEFAULT_WALL_PRESET } from '../ui/wallPresets.js'
 export default function useWallpaper({ theme, setToast }) {
   // 自定义整窗背景：图片压成 dataURL 存 localStorage，壁纸层与设置页共用一套状态
   const [wall, setWall] = useState(() => getWall())
+  // 切换壁纸后回收旧的本地动态壁纸目录；只保留当前 live URL 引用的 asset id。
+  const liveUrl = wall?.live?.url || ''
+  const livePoster = wall?.live?.poster || ''
+  useEffect(() => {
+    const api = ElectronAPI?.()
+    if (typeof api?.wallpaperPruneAssets !== 'function') return
+    const ids = []
+    for (const url of [liveUrl, livePoster]) {
+      const m = /^wall-asset:\/\/([a-f0-9]{16})\//.exec(String(url || ''))
+      if (m) ids.push(m[1])
+    }
+    api.wallpaperPruneAssets([...new Set(ids)]).catch(() => {})
+  }, [liveUrl, livePoster])
   const wallInputRef = useRef(null)
   const pickWall = async (e) => {
     const file = e.target.files?.[0]

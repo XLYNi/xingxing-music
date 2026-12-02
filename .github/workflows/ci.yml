@@ -21,3 +21,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run audit:prod
       - run: npm run build
+      - run: npm run smoke
+      - run: npm run test:runtime

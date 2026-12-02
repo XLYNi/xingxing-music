@@ -4,11 +4,10 @@ import { SOURCE_NAME, baseKey, trackUid } from '../lib/trackUtils.js'
 import SegLiquid from '../ui/SegLiquid.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
-import { usePlayer, useLibrary } from '../ui/AppContexts.jsx'
+import { usePlayerState, usePlayerActions, useSearch } from '../ui/AppContexts.jsx'
 export default function SearchPage() {
+  const { current, isPlaying } = usePlayerState()
   const {
-    current,
-    isPlaying,
     onTrackContext,
     onTrackDouble,
     onTrackPlay,
@@ -16,7 +15,7 @@ export default function SearchPage() {
     shuffleAll,
     onDragStartStable,
     onDragEndStable,
-  } = usePlayer()
+  } = usePlayerActions()
   const {
     allFilter,
     clearSearchHistory,
@@ -33,7 +32,7 @@ export default function SearchPage() {
     loadMoreSearch,
     setAllFilter,
     setSearchSort,
-  } = useLibrary()
+  } = useSearch()
   // 全量映射/筛选/排序已在 renderContent 外 memo（searchPool / searchRows / searchSources）
   const tracks = searchRows
   const total = tracks.length

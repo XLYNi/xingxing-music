@@ -2,6 +2,7 @@
  * 列表行。App 会因播放进度每秒重渲染，行必须 memo，否则 hover 状态会闪。
  * 比较器只关心渲染实际用到的字段。
  */
+/* eslint-disable jsx-a11y/role-supports-aria-props -- listitem 规范无 aria-selected，但多选态需要读屏可见 */
 import { memo } from 'react'
 import Icon from '../ui/Icon.jsx'
 import { beginDragGhost, hideNativeDragImage } from '../ui/dragGhost.js'
@@ -32,6 +33,7 @@ const TrackRow = memo(
     onNavigate,
     rowRef,
     setSize,
+    onRowFocus,
   }) {
     const { liked, toggle: toggleLike } = useTrackLike(track)
     return (
@@ -54,6 +56,7 @@ const TrackRow = memo(
         tabIndex={tabIndex != null ? tabIndex : index === 0 ? 0 : -1}
         aria-label={`${selectMode ? (selected ? '已选择，取消选择' : '未选择，选择') : '播放'} ${track.title || ''}`}
         aria-current={active ? 'true' : undefined}
+        aria-selected={selectMode ? !!selected : undefined}
         onFocus={(e) => {
           const row = e.currentTarget
           // 只在真正的列表容器里做 roving，避免把 Empty / loading 之类兄弟节点当成行
@@ -64,6 +67,7 @@ const TrackRow = memo(
             }
           }
           row.tabIndex = 0
+          onRowFocus?.(index)
         }}
         onKeyDown={(e) => {
           /* 行里还有删除按钮：键盘事件会冒泡过来，只处理行自己收的键 */

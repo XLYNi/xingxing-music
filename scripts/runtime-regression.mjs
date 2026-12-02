@@ -1,6 +1,8 @@
 /*
- * 运行时回归入口：先刷新渲染层，再跑只读的 11 页 console 巡检。依赖已经运行的 Vite(5173) 与 Electron CDP(9222)；不放进 `npm test`，因为纯 Node CI
- * 环境没有 Electron，避免把“检查环境缺失”误报成产品失败。
+ * 运行时回归入口：先刷新渲染层，再跑只读的 11 页 console 巡检。
+ * `npm run test:runtime` 会经 scripts/runtime-electron.cjs 自启 Vite 与 Electron；
+ * 直接运行本文件时才需要手工准备 5173 与 9222。不放进 `npm test`，因为纯 Node
+ * 单测环境没有 Electron，避免把“检查环境缺失”误报成产品失败。
  */
 import { spawnSync } from 'node:child_process'
 

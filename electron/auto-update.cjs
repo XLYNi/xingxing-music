@@ -4,13 +4,16 @@ const { autoUpdater } = require('electron-updater')
 const { isPrivateHost } = require('./net/remote-guard.cjs')
 
 let configured = false
+let feedHost = ''
 let pendingResolve = null
 let pendingTimer = null
+let checkDeadline = 0
 let getWindow = () => null
 let status = { state: 'idle', version: '', checkedAt: 0, message: '', downloadProgress: 0 }
 
 function snapshot() {
-  return { ...status, configured, packaged: app.isPackaged }
+  // feedHost 只暴露主机名，不把完整 feed 路径/查询串带到渲染层。
+  return { ...status, configured, packaged: app.isPackaged, feedHost }
 }
 
 function broadcast() {
@@ -31,13 +34,22 @@ function settle(next) {
 }
 
 function bindEvents() {
+  // 超时后旧检查仍可能迟到事件；已在 error 且没有等待中的 check 时忽略。
+  const staleCheck = () => !pendingResolve && status.state === 'error' && Date.now() > checkDeadline
   autoUpdater.on('checking-for-update', () => {
     status = { ...status, state: 'checking', message: '' }
   })
   autoUpdater.on('update-available', (info) => {
-    settle({ state: 'available', version: String(info?.version || ''), message: '发现新版本', downloadProgress: 0 })
+    if (staleCheck()) return
+    settle({
+      state: 'available',
+      version: String(info?.version || ''),
+      message: '发现新版本',
+      downloadProgress: 0,
+    })
   })
   autoUpdater.on('update-not-available', (info) => {
+    if (staleCheck()) return
     settle({ state: 'latest', version: String(info?.version || app.getVersion()), message: '已是最新版本' })
   })
   autoUpdater.on('download-progress', (progress) => {
@@ -58,13 +70,18 @@ function bindEvents() {
     })
   })
   autoUpdater.on('error', (err) => {
+    if (staleCheck()) return
     settle({ state: 'error', message: String(err?.message || err || '检查失败') })
   })
 }
 
 function validateFeedUrl(raw) {
   let u
-  try { u = new URL(String(raw || '').trim()) } catch (_) { return null }
+  try {
+    u = new URL(String(raw || '').trim())
+  } catch (_) {
+    return null
+  }
   // 更新源必须是有 TLS 的公网地址；不允许 http、内网/本机、带账号密码的 URL。
   // 未签名的 generic feed 一旦被劫持就等于远程执行，这里先把“可被中间人替换”的入口关掉。
   if (u.protocol !== 'https:') return null
@@ -90,9 +107,11 @@ function setupAutoUpdate(windowGetter) {
     bindEvents()
     configured = true
     autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl })
+    feedHost = new URL(feedUrl).host
     // 只检查、不自动下载/安装。generic provider 没有平台签名校验，自动安装等于信任任意 feed；后续若接入签名发布流程，再显式打开这两项。
     autoUpdater.autoDownload = false
     autoUpdater.autoInstallOnAppQuit = false
+    checkDeadline = Date.now() + 20000
     autoUpdater.checkForUpdatesAndNotify().catch((err) => {
       status = { ...status, state: 'error', message: String(err?.message || err) }
       console.warn('[auto-update] 检查失败', err?.message || err)
@@ -120,6 +139,7 @@ function checkForUpdatesNow() {
   if (pendingResolve) return Promise.resolve({ ok: true, ...snapshot(), message: '正在检查更新' })
   return new Promise((resolve) => {
     pendingResolve = resolve
+    checkDeadline = Date.now() + 20000
     pendingTimer = setTimeout(() => {
       settle({ state: 'error', message: '检查更新超时，请稍后重试' })
     }, 20000)

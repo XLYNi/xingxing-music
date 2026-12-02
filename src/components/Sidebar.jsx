@@ -42,6 +42,7 @@ export default function Sidebar({
   keyword,
   setKeyword,
   handleGlobalSearch,
+  clearGlobalSearch,
   searching,
   searchInputRef,
   nav,
@@ -57,6 +58,8 @@ export default function Sidebar({
   toast,
   playErr,
   retryPlay,
+  downloadErr,
+  retryDownload,
 }) {
   // 拖拽被取消/拖出窗口时，nav 上的 drop-on 不会自动消失，统一在全局 dragend 清掉。
   useEffect(() => {
@@ -82,6 +85,7 @@ export default function Sidebar({
         value={keyword}
         setKeyword={setKeyword}
         onSearch={handleGlobalSearch}
+        onClear={clearGlobalSearch}
         searching={searching}
         inputRef={searchInputRef}
         active={nav === 'all' && view === 'browse'}
@@ -191,10 +195,11 @@ export default function Sidebar({
           })}
         </div>
       ))}
-      {/* 状态区只在有 toast / 播放错误时出现；快捷键说明留在「快捷键」页，不再常驻占高 */}
-      {(toast || playErr) && (
+      {/* 状态区只在有 toast / 播放或下载错误时出现；快捷键说明留在「快捷键」页，不再常驻占高 */}
+      {(toast || playErr || downloadErr) && (
         <div className="nav-foot">
-          {toast ? (
+          {/* toast 与错误各自独立，提示成功时不能把仍在失败的播放/下载状态吞掉。 */}
+          {toast && (
             <span className="nav-toast" role="status" aria-live="polite">
               {toast.text}
               {toast.action && (
@@ -203,11 +208,20 @@ export default function Sidebar({
                 </button>
               )}
             </span>
-          ) : (
+          )}
+          {playErr && (
             <span className="nav-err" role="alert">
               {playErr}
               <button type="button" className="nav-retry" onClick={retryPlay}>
                 重试
+              </button>
+            </span>
+          )}
+          {downloadErr && (
+            <span className="nav-err" role="alert">
+              {downloadErr}
+              <button type="button" className="nav-retry" onClick={retryDownload}>
+                重试下载
               </button>
             </span>
           )}

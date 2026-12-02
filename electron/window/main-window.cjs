@@ -77,7 +77,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
     // 窗口关闭时清掉待执行定时器，避免销毁后还跑一次状态读取。
     windowStateSaveTimer = setTimeout(() => {
       windowStateSaveTimer = null
-      saveWindowState()
+      void saveWindowState()
     }, 500)
   }
 
@@ -137,13 +137,13 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
       mainWindow.on('resize', scheduleSaveWindowState)
       mainWindow.on('move', scheduleSaveWindowState)
       mainWindow.on('maximize', () => {
-        saveWindowState()
+        void saveWindowState()
         try {
           mainWindow.webContents.send('window-maximized', true)
         } catch (_) {}
       })
       mainWindow.on('unmaximize', () => {
-        saveWindowState()
+        void saveWindowState()
         try {
           mainWindow.webContents.send('window-maximized', false)
         } catch (_) {}
@@ -152,7 +152,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
       // dev 下开发服务器没启动会白屏且无提示，这里给出明确的错误页与指引
       mainWindow.webContents.on('did-fail-load', (_e, errorCode, errorDesc, validatedURL) => {
         if (isDev && validatedURL.includes('127.0.0.1:5173')) {
-          mainWindow.loadURL(
+          void mainWindow.loadURL(
             'data:text/html;charset=utf-8,' +
               encodeURIComponent(
                 '<body style="font-family:Microsoft YaHei,sans-serif;background:#f7f7f5;color:#333;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center">' +
@@ -167,10 +167,10 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
         }
       })
       if (isDev) {
-        mainWindow.loadURL('http://127.0.0.1:5173')
+        void mainWindow.loadURL('http://127.0.0.1:5173')
       } else {
         // 生产走 app:// 标准协议：file:// 的 null origin 会拦截 Vite 的 ES module 与 CSS。
-        mainWindow.loadURL(distIndex)
+        void mainWindow.loadURL(distIndex)
       }
 
       // 拦截外部导航与弹窗，只允许本地页面跳转到系统浏览器
@@ -191,7 +191,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
         if (isQuitting()) return // 托盘"退出"走正常销毁
         if (getSettings().closeAction === 'tray') {
           e.preventDefault()
-          saveWindowState()
+          void saveWindowState()
           mainWindow.hide()
         }
       })
@@ -228,7 +228,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
       if (!isMainContentSender(event)) return
       // 最小化到托盘：保留后台播放，和关窗收进托盘是两套独立开关。
       if (getSettings().system?.minimizeToTray === true) {
-        saveWindowState()
+        void saveWindowState()
         mainWindow.hide()
       } else {
         mainWindow.minimize()

@@ -5,12 +5,12 @@
  * 立即重载，其他来源在下次播放时生效。
  */
 import SegLiquid from '../../ui/SegLiquid.jsx'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useSettings } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import { QUALITY_ITEMS } from './constants.js'
 
 export default function QualitySettings() {
-  const { audioQuality, changeAudioQuality } = useUI()
+  const { audioQuality, changeAudioQuality } = useSettings()
 
   return (
     <SettingsGroup

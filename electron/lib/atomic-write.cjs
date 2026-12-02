@@ -17,14 +17,20 @@ function writeFileAtomic(file, text) {
     fd = fs.openSync(tmp, 'wx', 0o600)
     fs.writeFileSync(fd, text, 'utf8')
     // 先确保数据落到磁盘，再 rename；否则崩溃时可能 rename 成功但内容还在页缓存。
-    try { fs.fsyncSync(fd) } catch (_) {}
+    try {
+      fs.fsyncSync(fd)
+    } catch (_) {}
     fs.closeSync(fd)
     fd = null
     fs.renameSync(tmp, file)
     return true
   } catch (err) {
-    try { if (fd != null) fs.closeSync(fd) } catch (_) {}
-    try { fs.unlinkSync(tmp) } catch (_) {}
+    try {
+      if (fd != null) fs.closeSync(fd)
+    } catch (_) {}
+    try {
+      fs.unlinkSync(tmp)
+    } catch (_) {}
     console.error('[星星Music] 状态文件写入失败:', file, err && err.message)
     return false
   }
@@ -38,19 +44,27 @@ async function writeFileAtomicAsync(file, text, { canCommit } = {}) {
   try {
     fh = await fsp.open(tmp, 'wx', 0o600)
     await fh.writeFile(text, 'utf8')
-    try { await fh.sync() } catch (_) {}
+    try {
+      await fh.sync()
+    } catch (_) {}
     await fh.close()
     fh = null
     // 允许调用方在 rename 前放弃：旧快照写完后若已有更新的同步保存落盘，就不能再把旧内容 rename 到目标文件上。
     if (canCommit && !canCommit()) {
-      try { await fsp.unlink(tmp) } catch (_) {}
+      try {
+        await fsp.unlink(tmp)
+      } catch (_) {}
       return true
     }
     await fsp.rename(tmp, file)
     return true
   } catch (err) {
-    try { if (fh) await fh.close() } catch (_) {}
-    try { await fsp.unlink(tmp) } catch (_) {}
+    try {
+      if (fh) await fh.close()
+    } catch (_) {}
+    try {
+      await fsp.unlink(tmp)
+    } catch (_) {}
     console.error('[星星Music] 状态文件异步写入失败:', file, err && err.message)
     return false
   }

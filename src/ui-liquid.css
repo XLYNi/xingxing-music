@@ -307,7 +307,7 @@
   }
 
   .side-nav .nav-search:focus-within .gs-icon {
-    stroke: #8a8a98;
+    stroke: var(--icon-muted);
   }
 
   /* 内容区直接铺在壁纸上，页头不再需要“卡内边距”。`.body` 的 16px 留白
@@ -558,7 +558,7 @@
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: #34c759;
+    background: var(--switch-on);
     transition: width 0.25s ease;
   }
   .cache-list {
@@ -672,7 +672,7 @@
     cursor: pointer;
   }
   .library-group-name:hover {
-    color: var(--accent, #0a84ff);
+    color: var(--accent);
   }
   .library-group-count {
     flex: none;
@@ -694,7 +694,7 @@
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: #34c759;
+    accent-color: var(--switch-on);
     cursor: pointer;
   }
   .content-head-cover {
@@ -835,10 +835,10 @@
     background: rgba(120, 116, 134, 0.14);
   }
   .set-keycap.is-recording {
-    color: var(--accent, #0a84ff);
+    color: var(--accent);
     box-shadow:
-      inset 0 0 0 1px var(--accent, #0a84ff),
-      0 0 0 3px color-mix(in srgb, var(--accent, #0a84ff) 16%, transparent);
+      inset 0 0 0 1px var(--accent),
+      0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
   html[data-theme='dark'] .set-shortcut-row {
     background: rgba(255, 255, 255, 0.07);
@@ -903,7 +903,7 @@
   .set-switch.is-on {
     /* iOS 系统绿的开关语义：两套主题下都保持同一个“已开启”的识别色，
        不和界面主题的紫灰强调色混用，否则深色下白底白钮会消失。 */
-    background: #34c759;
+    background: var(--switch-on);
   }
   .set-switch.is-on .set-switch-knob {
     transform: translateX(18px);
@@ -913,8 +913,8 @@
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
-    .set-switch,
-    .set-switch .set-switch-knob {
+    html:not([data-reduce-motion='false']) .set-switch,
+    html:not([data-reduce-motion='false']) .set-switch .set-switch-knob {
       transition: none;
     }
   }

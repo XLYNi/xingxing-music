@@ -290,6 +290,8 @@
   .quality-menu {
     position: fixed;
     z-index: var(--z-ctx-menu, 901);
+    overflow: auto;
+    overscroll-behavior: contain;
     corner-shape: squircle;
     padding: calc(var(--s-1-25) * var(--ui-scale));
     border: 1px solid transparent;

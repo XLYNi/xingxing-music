@@ -65,6 +65,41 @@ export default [
     },
   },
 
+  // 高风险异步 hooks：启用类型感知的 Promise 规则（需要 tsconfig.json 的 program）
+  {
+    files: ['src/hooks/**/*.js'],
+    languageOptions: {
+      parser: tsParser,
+      parserOptions: {
+        project: './tsconfig.json',
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    plugins: { '@typescript-eslint': tsPlugin },
+    rules: {
+      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: true }],
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: false }],
+    },
+  },
+
+  // 主进程 / preload：类型感知的 Promise 规则。tsconfig.check 只做解析级，
+  // 因此这里主要拦“忘记 await / 把 Promise 传给 void 回调”这类真实异步缺陷。
+  {
+    files: ['electron/**/*.cjs'],
+    languageOptions: {
+      parser: tsParser,
+      parserOptions: {
+        project: './tsconfig.check.json',
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    plugins: { '@typescript-eslint': tsPlugin },
+    rules: {
+      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: true }],
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: false }],
+    },
+  },
+
   // 主进程 / preload：CommonJS + Node 环境
   {
     files: ['electron/**/*.cjs'],
@@ -121,6 +156,21 @@ export default [
       ecmaVersion: 'latest',
       sourceType: 'module',
       globals: { ...globals.node },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-unused-vars': 'off',
+    },
+  },
+  // 组件测试与 Vitest 配置：JSX + 浏览器 DOM + Node 配置对象
+  {
+    files: ['test/ui/**/*.{js,jsx}', 'vitest.config.js'],
+    ...js.configs.recommended,
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: { ...globals.browser, ...globals.node },
+      parserOptions: { ecmaFeatures: { jsx: true } },
     },
     rules: {
       ...js.configs.recommended.rules,

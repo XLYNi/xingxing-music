@@ -7,9 +7,7 @@ const { rememberLocalAudioPaths } = require('../net/protocols.cjs')
 const { enrichAudioFiles, decodeChineseBuffer } = require('../audioMetadata.cjs')
 
 // 文件选择器与文件夹扫描共用同一套扩展名，避免“手动能选、扫描看不到”。
-const AUDIO_EXTENSIONS = [
-  'mp3', 'wav', 'flac', 'm4a', 'm4b', 'aac', 'ogg', 'wma', 'opus', 'aiff', 'aif',
-]
+const AUDIO_EXTENSIONS = ['mp3', 'wav', 'flac', 'm4a', 'm4b', 'aac', 'ogg', 'wma', 'opus', 'aiff', 'aif']
 
 function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir }) {
   const allowed = (event) => isMainContentSender(event)
@@ -24,7 +22,11 @@ function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir 
     if (!allowed(event)) return { ok: false }
     if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { ok: false }
     let real
-    try { real = await fsp.realpath(filePath) } catch (_) { return { ok: false } }
+    try {
+      real = await fsp.realpath(filePath)
+    } catch (_) {
+      return { ok: false }
+    }
     const downloads = currentDownloadsDir()
     const root = process.platform === 'win32' ? downloads.toLowerCase() : downloads
     const parent = process.platform === 'win32' ? path.dirname(real).toLowerCase() : path.dirname(real)
@@ -32,8 +34,15 @@ function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir 
     try {
       const st = await fsp.stat(real)
       if (!st.isFile()) return { ok: false }
-    } catch (_) { return { ok: false } }
-    try { shell.showItemInFolder(real); return { ok: true } } catch (_) { return { ok: false } }
+    } catch (_) {
+      return { ok: false }
+    }
+    try {
+      shell.showItemInFolder(real)
+      return { ok: true }
+    } catch (_) {
+      return { ok: false }
+    }
   })
 
   // 选择并读取本地 .lrc / .txt 歌词文件（utf8，容错 BOM）
@@ -52,7 +61,7 @@ function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir 
       const buf = await fsp.readFile(file)
       // LRC 不一定是 UTF-8；沿用音频标签的 UTF-8/GB18030 探测，避免 GBK 歌词乱码。
       let raw = decodeChineseBuffer(buf)
-      if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1) // 去 BOM
+      if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1) // 去 BOM
       return { ok: true, content: raw, name: path.basename(file) }
     } catch (err) {
       return { ok: false, msg: err?.message || '读取歌词失败' }
@@ -105,7 +114,7 @@ function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir 
     // 异步递归 + 深度上限 + realpath 去重防目录联接成环，避免大曲库同步阻塞主进程
     const found = []
     const MAX_DEPTH = 12
-    const MAX_FILES = 20000          // 大曲库/盘符根目录都能把遍历拖死，给硬上限
+    const MAX_FILES = 20000 // 大曲库/盘符根目录都能把遍历拖死，给硬上限
     const DEADLINE = Date.now() + 8000
     // 只有真的撞到上限才标 truncated；恰好扫到 20000 首且已遍历完不算截断。
     let truncated = false
@@ -122,15 +131,35 @@ function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir 
       win.webContents.send('audio-scan-progress', info)
     }
     const walk = async (dir, depth) => {
-      if (depth > MAX_DEPTH) { truncated = true; truncatedReason = 'depth'; return }
-      if (Date.now() > DEADLINE) { truncated = true; truncatedReason = 'deadline'; return }
-      if (found.length >= MAX_FILES) { truncated = true; truncatedReason = 'maxFiles'; return }
+      if (depth > MAX_DEPTH) {
+        truncated = true
+        truncatedReason = 'depth'
+        return
+      }
+      if (Date.now() > DEADLINE) {
+        truncated = true
+        truncatedReason = 'deadline'
+        return
+      }
+      if (found.length >= MAX_FILES) {
+        truncated = true
+        truncatedReason = 'maxFiles'
+        return
+      }
       let real
-      try { real = await fsp.realpath(dir) } catch { return }
+      try {
+        real = await fsp.realpath(dir)
+      } catch {
+        return
+      }
       if (visited.has(real)) return
       visited.add(real)
       let entries = []
-      try { entries = await fsp.readdir(dir, { withFileTypes: true }) } catch { return }
+      try {
+        entries = await fsp.readdir(dir, { withFileTypes: true })
+      } catch {
+        return
+      }
       for (const entry of entries) {
         if (found.length >= MAX_FILES || Date.now() > DEADLINE) {
           truncated = true
@@ -154,9 +183,13 @@ function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir 
     }
     // 元数据解析放在主进程：music-metadata 支持 ID3/FLAC/Vorbis 等标签，并补 GBK/GB18030 中文编码兜底；渲染层只负责把字段并进本地曲目。
     report({ count: found.length, total: found.length, parsed: 0, parsing: true, done: false })
-    const files = await enrichAudioFiles(found, ({ parsed, total }) => {
-      report({ count: total, total, parsed, parsing: true, done: false })
-    }, { maxMs: 30000 })
+    const files = await enrichAudioFiles(
+      found,
+      ({ parsed, total }) => {
+        report({ count: total, total, parsed, parsing: true, done: false })
+      },
+      { maxMs: 30000 },
+    )
     report({ count: files.length, done: true })
     return { files, truncated, reason: truncatedReason, metadataTruncated: !!files.metadataTruncated }
   })

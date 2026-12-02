@@ -17,12 +17,12 @@ const SEARCH_PAGE_SIZE = { tx: 50, wy: 50, kw: 30, kg: 30 }
 // 5 页 ≈ QQ 250 / 酷狗 150 / 酷我 150 首每热词，多热词聚合去重后已足够丰富。
 const LX_SEARCH_MAX_PAGES = 5
 
-async function searchTx(keyword, page = 1) {
+async function searchTx(keyword, page = 1, signal) {
   const url =
     'https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=' +
     encodeURIComponent(keyword) +
     `&format=json&n=${SEARCH_PAGE_SIZE.tx}&p=${page}`
-  const { body } = await requestAsync(url)
+  const { body } = await requestAsync(url, { signal })
   const list = body?.data?.song?.list || []
   return list.map((s) => {
     // albummid 为空时不能拼 URL，否则会生成 T002R300x300M000.jpg 这种必然 404 的地址。
@@ -49,13 +49,13 @@ async function searchTx(keyword, page = 1) {
   })
 }
 
-async function searchWy(keyword, page = 1) {
+async function searchWy(keyword, page = 1, signal) {
   const size = SEARCH_PAGE_SIZE.wy
   const url =
     'https://music.163.com/api/search/get/web?s=' +
     encodeURIComponent(keyword) +
     `&type=1&offset=${(page - 1) * size}&limit=${size}`
-  const { body } = await requestAsync(url, { headers: { Referer: 'https://music.163.com/' } })
+  const { body } = await requestAsync(url, { headers: { Referer: 'https://music.163.com/' }, signal })
   const songs = body?.result?.songs || []
   return songs.map((s) => ({
     mid: String(s.id),
@@ -90,12 +90,12 @@ const unescapeUnicode = (v) =>
         .replace(/&gt;/gi, '>')
     : v
 
-async function searchKw(keyword, page = 1) {
+async function searchKw(keyword, page = 1, signal) {
   const url =
     'https://search.kuwo.cn/r.s?all=' +
     encodeURIComponent(keyword) +
     `&ft=music&itemset=web_2013&client=kt&pn=${page - 1}&rn=${SEARCH_PAGE_SIZE.kw}&rformat=json&encoding=utf8`
-  const { body } = await requestAsync(url)
+  const { body } = await requestAsync(url, { signal })
   // 酷我返回单引号字面量，转成合法 JSON
   let json = body
   if (typeof body === 'string') {
@@ -135,13 +135,13 @@ async function searchKw(keyword, page = 1) {
   }))
 }
 
-async function searchKg(keyword, page = 1) {
+async function searchKg(keyword, page = 1, signal) {
   // mobilecdn.kugou.com 的证书经常和 CDN 节点不匹配（TLS 校验直接失败），与榜单同一个 mobileservice 域名稳定可用；返回结构一致，还带 union_cover。
   const url =
     'https://mobileservice.kugou.com/api/v3/search/song?keyword=' +
     encodeURIComponent(keyword) +
     `&page=${page}&pagesize=${SEARCH_PAGE_SIZE.kg}&format=json`
-  const { body } = await requestAsync(url)
+  const { body } = await requestAsync(url, { signal })
   const list = body?.data?.info || []
   return list.map((s) => {
     const cover = String(s.trans_param?.union_cover || s.album_sizable_cover || '').replace('{size}', '300')
@@ -172,11 +172,19 @@ function sourceKeys(platform) {
   if (platform && SEARCHERS[platform]) return prefs.enabled[platform] ? [platform] : []
   return prefs.order.filter((id) => prefs.enabled[id] && SEARCHERS[id])
 }
-async function search(keyword, platform, count, page = 1) {
+async function search(keyword, platform, count, page = 1, signal) {
   // 用户手动搜索：按页取（count 为单页大小）。未指定平台则按设置的优先级并行搜启用平台。
   const keys = sourceKeys(platform)
   const at = Math.max(1, Math.floor(Number(page) || 1))
-  const results = await Promise.all(keys.map((k) => SEARCHERS[k](keyword, at).catch(() => [])))
+  const results = await Promise.all(
+    keys.map((k) =>
+      SEARCHERS[k](keyword, at, signal).catch((err) => {
+        // 取消不是单个平台失败，不能吞掉后继续等其他平台。
+        if (err?.name === 'AbortError') throw err
+        return []
+      }),
+    ),
+  )
   return results
     .flat()
     .filter(Boolean)

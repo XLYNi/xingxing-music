@@ -8,8 +8,11 @@ function createAppUrlGuard({ isDev, distIndex, appUrl }) {
     try {
       if (isDev) {
         const u = new URL(raw)
-        const hostOk = u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1') && u.port === '5173'
-        return hostOk && (u.pathname === '/' || u.pathname === '/index.html')
+        const hostOk =
+          u.protocol === 'http:' &&
+          (u.hostname === 'localhost' || u.hostname === '127.0.0.1') &&
+          u.port === '5173'
+        return hostOk && (u.pathname === '/' || u.pathname === '/index.html') && !u.search && !u.hash
       }
       const u = new URL(raw)
       if (appUrl) {
@@ -21,7 +24,7 @@ function createAppUrlGuard({ isDev, distIndex, appUrl }) {
           !u.hash
         )
       }
-      if (u.protocol !== 'file:') return false
+      if (u.protocol !== 'file:' || u.search || u.hash) return false
       return path.resolve(fileURLToPath(u)) === index
     } catch {
       return false

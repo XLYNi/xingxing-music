@@ -6,12 +6,13 @@
  */
 import SegLiquid from '../../ui/SegLiquid.jsx'
 import LiquidSlider from '../../ui/LiquidSlider.jsx'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useSettings } from '../../ui/AppContexts.jsx'
+import { LYRIC_OFFSET_LIMIT, clampLyricOffset } from '../../lib/lyricsOffset.js'
 import SettingsGroup from './SettingsGroup.jsx'
 
 export default function LyricsSettings() {
   const { changeLyricsPrefs, desktopLyrics, lyricOffset, lyricsPrefs, setLyricOffset, toggleDesktopLyrics } =
-    useUI()
+    useSettings()
 
   return (
     <SettingsGroup
@@ -169,12 +170,12 @@ export default function LyricsSettings() {
           <LiquidSlider
             className="set-dim-slider"
             value={Math.round(lyricOffset * 10)}
-            min={-50}
-            max={50}
+            min={-LYRIC_OFFSET_LIMIT * 10}
+            max={LYRIC_OFFSET_LIMIT * 10}
             step={1}
             ariaLabel="歌词时间轴偏移"
             ariaValueText={`${lyricOffset.toFixed(1)} 秒`}
-            onChange={(v) => setLyricOffset(Math.max(-5, Math.min(5, v / 10)))}
+            onChange={(v) => setLyricOffset(clampLyricOffset(v / 10))}
           />
           <span className="set-dim-num">{lyricOffset.toFixed(1)}s</span>
         </div>

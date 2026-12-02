@@ -7,6 +7,7 @@ const QRCode = require('qrcode')
 const { dataFile } = require('./data-path.cjs')
 const secureStore = require('./secure-store.cjs')
 const { withSourceRetry } = require('./lib/source-retry.cjs')
+const { abortError } = require('./lib/search-session.cjs')
 
 const COOKIE_PATH = dataFile('netease-cookie.txt')
 
@@ -68,15 +69,29 @@ function weapi(object) {
 // ---------- 网络 ----------
 const MAX_BODY_BYTES = 2 * 1024 * 1024
 
-function post(pathname, payload, cookie) {
+function post(pathname, payload, cookie, signal) {
   const body = weapi(payload)
   return new Promise((resolve, reject) => {
     let settled = false
+    let req = null
+    const cleanup = () => signal?.removeEventListener('abort', onAbort)
     const finish = (fn, value) => {
       if (settled) return
       settled = true
+      cleanup()
       fn(value)
     }
+    const onAbort = () => {
+      try {
+        req?.destroy()
+      } catch {}
+      finish(reject, abortError())
+    }
+    if (signal?.aborted) {
+      finish(reject, abortError())
+      return
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
     const headers = {
       'User-Agent': UA,
       Referer: 'https://music.163.com/',
@@ -85,7 +100,7 @@ function post(pathname, payload, cookie) {
       'Content-Length': Buffer.byteLength(body),
       Cookie: cookie || 'os=pc; appver=2.10.13',
     }
-    const req = https.request(
+    req = https.request(
       { hostname: 'music.163.com', port: 443, path: pathname, method: 'POST', headers },
       (res) => {
         if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -99,7 +114,9 @@ function post(pathname, payload, cookie) {
           const chunk = Buffer.from(c)
           size += chunk.length
           if (size > MAX_BODY_BYTES) {
-            try { res.destroy() } catch (_) {}
+            try {
+              res.destroy()
+            } catch (_) {}
             finish(reject, new Error('网易云响应体过大'))
             return
           }
@@ -115,7 +132,7 @@ function post(pathname, payload, cookie) {
           }
           finish(resolve, { json, setCookie: res.headers['set-cookie'] || [] })
         })
-      }
+      },
     )
     req.on('error', (err) => finish(reject, err))
     req.setTimeout(12000, () => {
@@ -142,7 +159,9 @@ function hasCookie() {
 
 function clearCookie() {
   // 返回持久化结果：退出必须等磁盘清干净才能报成功。
-  try { return secureStore.write(COOKIE_PATH, '') } catch (err) {
+  try {
+    return secureStore.write(COOKIE_PATH, '')
+  } catch (err) {
     return { ok: false, error: err && err.message ? err.message : String(err) }
   }
 }
@@ -173,11 +192,15 @@ async function mergeFromSetCookie(setCookieArr) {
   const current = getCookie()
   const m = /__csrf=([^;]+)/.exec(current)
   if (m && m[1] === picked.__csrf) return false
-  const next = m ? current.replace(/__csrf=[^;]+/, `__csrf=${picked.__csrf}`) : `${current}${current ? '; ' : ''}__csrf=${picked.__csrf}`
+  const next = m
+    ? current.replace(/__csrf=[^;]+/, `__csrf=${picked.__csrf}`)
+    : `${current}${current ? '; ' : ''}__csrf=${picked.__csrf}`
   try {
     const written = await secureStore.write(COOKIE_PATH, next)
     return written?.ok !== false
-  } catch { return false }
+  } catch {
+    return false
+  }
 }
 
 // ---------- 登录流程 ----------
@@ -233,9 +256,12 @@ async function qrCheck(sessionId) {
     return { ok: false, code, msg }
   }
   // 801 等待扫码 / 802 待确认
-  const msg = code === 802
-    ? (json.nickname ? `已扫码，请在手机上确认（${json.nickname}）` : '已扫码，请在手机上确认')
-    : '等待扫码'
+  const msg =
+    code === 802
+      ? json.nickname
+        ? `已扫码，请在手机上确认（${json.nickname}）`
+        : '已扫码，请在手机上确认'
+      : '等待扫码'
   return { ok: false, code, msg }
 }
 
@@ -252,8 +278,9 @@ async function status() {
         baseDelay: 300,
         maxDelay: 900,
         label: 'netease-status',
-        onRetry: (err, attempt) => console.warn('[netease] 登录态查询失败，自动重试', attempt, err?.message || err),
-      }
+        onRetry: (err, attempt) =>
+          console.warn('[netease] 登录态查询失败，自动重试', attempt, err?.message || err),
+      },
     )
     if (json.code === -1 && /响应解析失败/i.test(String(json.msg || ''))) {
       throw new Error('网易云登录态响应不是合法 JSON')
@@ -315,4 +342,15 @@ function register(ipcMain) {
 }
 
 // 导出底层 weapi 请求能力，供网易云音源模块（搜索/播放/歌词/推荐）复用同一套登录态
-module.exports = { register, qrCreate, qrCheck, status, hasCookie, getCookie, clearCookie, post, weapi, mergeFromSetCookie }
+module.exports = {
+  register,
+  qrCreate,
+  qrCheck,
+  status,
+  hasCookie,
+  getCookie,
+  clearCookie,
+  post,
+  weapi,
+  mergeFromSetCookie,
+}

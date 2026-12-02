@@ -10,7 +10,20 @@ const fsp = require('fs').promises
 const { Readable } = require('stream')
 const { dataFile } = require('../data-path.cjs')
 
-const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.flac', '.wav', '.ogg', '.aac', '.opus', '.wma', '.mp4', '.m4b', '.aiff', '.aif'])
+const AUDIO_EXTS = new Set([
+  '.mp3',
+  '.m4a',
+  '.flac',
+  '.wav',
+  '.ogg',
+  '.aac',
+  '.opus',
+  '.wma',
+  '.mp4',
+  '.m4b',
+  '.aiff',
+  '.aif',
+])
 const STATIC_MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -69,7 +82,9 @@ async function loadLibraryAllowlist() {
         if (t && typeof t.path === 'string') rememberLocalAudioPath(t.path)
       }
     }
-  } catch (_) { /* 首次安装/空库，保持空集合 */ }
+  } catch (_) {
+    /* 首次安装/空库，保持空集合 */
+  }
 }
 
 async function isAllowedAudioPath(file) {
@@ -97,23 +112,26 @@ function registerSchemePrivileges() {
    * 自定义协议要在 app ready 之前登记特权，否则 protocol.handle 拿到的 URL
    * 不会被当作标准 URL 解析，fetch/媒体元素的 Range 请求也走不通。
    */
-  protocol.registerSchemesAsPrivileged([{
-    scheme: 'app',
-    /*
-     * 生产页面用 app://bundle/index.html，而不是 file://。Vite 产物是 ES module，
-     * file:// 的 null origin 会被 CORS 拒绝；标准 secure scheme 让模块脚本、相对资源
-     * 与 CSP 的 'self' 都按同源处理。bundle 是固定 host，路径由 installAppProtocol 校验。
-     */
-    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
-  }, {
-    scheme: 'local-audio',
-    /*
-     * 不能设 standard:true：渲染层把整条 Windows 路径 encodeURIComponent 后拼在
-     * local-audio:/// 后面（%5C 是反斜杠），标准 URL 解析器会判成非法 URL，实测 new URL 直接抛 Invalid URL、audio 变 error 4。保持不透明 scheme，
-     * 媒体元素照旧能播，Range 仍由 protocol.handle 自己回。
-     */
-    privileges: { secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
-  }])
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: 'app',
+      /*
+       * 生产页面用 app://bundle/index.html，而不是 file://。Vite 产物是 ES module，
+       * file:// 的 null origin 会被 CORS 拒绝；标准 secure scheme 让模块脚本、相对资源
+       * 与 CSP 的 'self' 都按同源处理。bundle 是固定 host，路径由 installAppProtocol 校验。
+       */
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+    },
+    {
+      scheme: 'local-audio',
+      /*
+       * 不能设 standard:true：渲染层把整条 Windows 路径 encodeURIComponent 后拼在
+       * local-audio:/// 后面（%5C 是反斜杠），标准 URL 解析器会判成非法 URL，实测 new URL 直接抛 Invalid URL、audio 变 error 4。保持不透明 scheme，
+       * 媒体元素照旧能播，Range 仍由 protocol.handle 自己回。
+       */
+      privileges: { secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+    },
+  ])
 }
 
 /* app://bundle/* 只读 dist 静态站点；路径必须落在 dist 根内，拒绝 .. 穿越。 */
@@ -149,9 +167,18 @@ function installAppProtocol(distDir) {
 
 function installLocalAudioProtocol(isAppUrl) {
   const MIME = {
-    '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.m4b': 'audio/mp4', '.mp4': 'audio/mp4',
-    '.flac': 'audio/flac', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.opus': 'audio/ogg',
-    '.aac': 'audio/aac', '.wma': 'audio/x-ms-wma', '.aiff': 'audio/aiff', '.aif': 'audio/aiff',
+    '.mp3': 'audio/mpeg',
+    '.m4a': 'audio/mp4',
+    '.m4b': 'audio/mp4',
+    '.mp4': 'audio/mp4',
+    '.flac': 'audio/flac',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.opus': 'audio/ogg',
+    '.aac': 'audio/aac',
+    '.wma': 'audio/x-ms-wma',
+    '.aiff': 'audio/aiff',
+    '.aif': 'audio/aiff',
   }
   protocol.handle('local-audio', async (request) => {
     // 约定：渲染层用 encodeURIComponent 编码整条原始 Windows 路径后拼到 local-audio:/// 后。
@@ -190,7 +217,8 @@ function installLocalAudioProtocol(isAppUrl) {
     if (m && (m[1] || m[2])) {
       let start = m[1] ? Number(m[1]) : null
       let end = m[2] ? Number(m[2]) : null
-      if (start == null) {                     // bytes=-N：末尾 N 字节
+      if (start == null) {
+        // bytes=-N：末尾 N 字节
         const n = Math.min(end || 0, stat.size)
         start = Math.max(0, stat.size - n)
         end = stat.size - 1
@@ -198,17 +226,27 @@ function installLocalAudioProtocol(isAppUrl) {
         end = stat.size - 1
       }
       if (start >= stat.size || start > end) {
-        return new Response(null, { status: 416, headers: { ...base, 'Content-Range': `bytes */${stat.size}` } })
+        return new Response(null, {
+          status: 416,
+          headers: { ...base, 'Content-Range': `bytes */${stat.size}` },
+        })
       }
       const stream = fs.createReadStream(file, { start, end })
       return new Response(Readable.toWeb(stream), {
         status: 206,
-        headers: { ...base, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': String(end - start + 1) },
+        headers: {
+          ...base,
+          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+          'Content-Length': String(end - start + 1),
+        },
       })
     }
     // 多段 Range / 非法 Range 不再伪装成 200 整文件，明确回 416。
     if (range && /^bytes=/i.test(range.trim())) {
-      return new Response(null, { status: 416, headers: { ...base, 'Content-Range': `bytes */${stat.size}` } })
+      return new Response(null, {
+        status: 416,
+        headers: { ...base, 'Content-Range': `bytes */${stat.size}` },
+      })
     }
     return new Response(Readable.toWeb(fs.createReadStream(file)), {
       status: 200,

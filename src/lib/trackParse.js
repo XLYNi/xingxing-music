@@ -3,9 +3,12 @@ import { parseName } from './trackUtils.js'
 
 export function parseLrc(lrc) {
   if (!lrc) return []
-  // 支持 [mm:ss]、[mm:ss.xx]、[mm:ss:xx]（部分平台用冒号分隔百分秒）、
-  // [hh:mm:ss.xx]（超过 1 小时的曲目）以及一行多个时间标签。
-  const tagRegex = /\[(?:(\d{1,2}):)?(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g
+  // 时间标签只保留两种无歧义格式：
+  //   [mm:ss]、[mm:ss.xx]、[mm:ss:xx]（冒号后是实现约定的百分秒，不是小时）
+  //   [hh:mm:ss.xx]（四段且最后一段用小数点，用于超过 1 小时的曲目）
+  // 三段的 [00:12:34] 按 LRC 常见写法解析为 12.34 秒；只有带小时标记的
+  // 四段 [01:02:03.500] 才按 1 小时 2 分 3.5 秒处理。
+  const tagRegex = /\[(\d{1,2}):(\d{2}):(\d{2})\.(\d{1,3})\]|\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g
   const result = []
   for (const line of lrc.split(/\r?\n/)) {
     const tags = [...line.matchAll(tagRegex)]
@@ -13,12 +16,20 @@ export function parseLrc(lrc) {
     const text = line.replace(tagRegex, '').trim()
     if (!text) continue
     for (const m of tags) {
-      const hour = m[1] ? parseInt(m[1], 10) : 0
-      const min = parseInt(m[2], 10)
-      const sec = parseInt(m[3], 10)
+      let hour, min, sec, frac
+      if (m[1] !== undefined) {
+        hour = parseInt(m[1], 10)
+        min = parseInt(m[2], 10)
+        sec = parseInt(m[3], 10)
+        frac = m[4] ? parseInt(m[4].padEnd(3, '0').slice(0, 3), 10) / 1000 : 0
+      } else {
+        hour = 0
+        min = parseInt(m[5], 10)
+        sec = parseInt(m[6], 10)
+        frac = m[7] ? parseInt(m[7].padEnd(3, '0').slice(0, 3), 10) / 1000 : 0
+      }
       // 秒必须落在 0–59，[00:99.00] 这类坏标签直接丢弃，不能当成 99 秒。
       if (!Number.isFinite(min) || !Number.isFinite(sec) || sec > 59) continue
-      const frac = m[4] ? parseInt(m[4].padEnd(3, '0').slice(0, 3), 10) / 1000 : 0
       result.push({ time: hour * 3600 + min * 60 + sec + frac, text })
     }
   }

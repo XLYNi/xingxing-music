@@ -5,7 +5,7 @@
  * 打开开关后才在独立子进程里加载，并作为 CCNET 失败后的补充取流源。
  */
 import { useConfirm } from '../../ui/ConfirmDialog.jsx'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useAppActions } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import SetSwitch from './SetSwitch.jsx'
 import useCustomEngines from './useCustomEngines.js'
@@ -25,7 +25,7 @@ function platformText(platforms) {
 }
 
 export default function CustomSourceSettings() {
-  const { setToast } = useUI()
+  const { setToast } = useAppActions()
   const confirm = useConfirm()
   const { busyId, engines, error, importEngine, importing, loading, remove, setEnabled } = useCustomEngines()
 

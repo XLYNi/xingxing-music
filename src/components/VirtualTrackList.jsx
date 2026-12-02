@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 
 /*
@@ -6,7 +6,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
  * - 小列表走全量渲染，DOM 结构与间距不变；
  * - 超过阈值才启用窗口化，避免改变 100 首以内列表的视觉与拖拽行为；
  * - 用前后占位撑起滚动高度，行仍是 .track-list 的直接子元素，
- *   因此 `:scope > [role="group"]` roving 查询与 CSS 相邻行间距都不受影响。
+ *   因此 `:scope > [role="listitem"]` roving 查询与 CSS 相邻行间距都不受影响。
  */
 const VIRTUAL_THRESHOLD = 120
 const ROW_SIZE = 52 // 48px 行高 + 4px 相邻行间距，与 ui-liquid.css 保持一致
@@ -53,11 +53,12 @@ function VirtualList({ tracks, className, renderRow }) {
   )
 
   const items = virtualizer.getVirtualItems()
-  // 保留用户当前焦点行的 roving tabIndex：重算窗口时不能把焦点抢回第一行。
-  const focusedIndex = Number(
-    parentRef.current?.querySelector('.track-row:focus')?.getAttribute('data-track-index'),
-  )
-  const rovingIndex = Number.isFinite(focusedIndex) && focusedIndex >= 0 ? focusedIndex : -1
+  // 记录用户当前焦点行：重算窗口时不能把焦点抢回第一行，也不在 render 阶段读 DOM。
+  const [focusedIndex, setFocusedIndex] = useState(-1)
+  useEffect(() => {
+    setFocusedIndex(-1)
+  }, [tracks])
+  const rovingIndex = focusedIndex
   const firstIndex = items[0]?.index ?? 0
   const start = items[0]?.start ?? 0
   const end = items[items.length - 1]?.end ?? 0
@@ -75,6 +76,7 @@ function VirtualList({ tracks, className, renderRow }) {
         renderRow(tracks[item.index], item.index, {
           tabIndex: item.index === (rovingIndex >= 0 ? rovingIndex : firstIndex) ? 0 : -1,
           onNavigate: navigate,
+          onRowFocus: setFocusedIndex,
           rowRef: virtualizer.measureElement,
           setSize: tracks.length,
         }),

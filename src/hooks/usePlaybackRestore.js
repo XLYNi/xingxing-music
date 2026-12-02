@@ -24,7 +24,6 @@ export default function usePlaybackRestore({
   muted,
   playMode,
   playbackRate,
-  lyricOffset,
   playlist,
   currentIndex,
   isPlaying,
@@ -38,7 +37,6 @@ export default function usePlaybackRestore({
   setMuted,
   setPlayMode,
   setPlaybackRate,
-  setLyricOffset,
   setCurrentTime,
 }) {
   const lastSavedRef = useRef('')
@@ -50,7 +48,7 @@ export default function usePlaybackRestore({
    * 也会跟着每次重建并强写一遍，拖音量滑杆就变成每帧整份落盘。
    */
   const liveRef = useRef({})
-  liveRef.current = { volume, muted, playMode, playbackRate, lyricOffset }
+  liveRef.current = { volume, muted, playMode, playbackRate }
 
   // ---------- 落盘 ----------
   const persistPlayback = useCallback(
@@ -154,10 +152,13 @@ export default function usePlaybackRestore({
                 : -1
             setCurrentIndex(idx)
             // Infinity/NaN/负数都不能进 currentTime，否则进度条与 seek 会永久异常。
+            // 当前曲索引无效时不能保留断点：否则 togglePlay 会从第一首起播却套上
+            // 上一首歌的进度，出现一打开就跳到中段的情况。
             const rawTime = Number(s.currentTime)
-            const t = Number.isFinite(rawTime) ? Math.max(0, rawTime) : 0
+            const t = idx >= 0 && Number.isFinite(rawTime) ? Math.max(0, rawTime) : 0
             restoreSeekRef.current = t
             if (t > 0) setCurrentTime(t)
+            else setCurrentTime(0)
             if (s.playContext && typeof s.playContext === 'object') {
               const ctxList = Array.isArray(s.playContext.list)
                 ? s.playContext.list.filter((x) => x && typeof x.key === 'string' && x.key)
@@ -188,8 +189,6 @@ export default function usePlaybackRestore({
           else if (!shouldRestore && PLAY_MODES[defaultPlayMode]) setPlayMode(defaultPlayMode)
           if (typeof s.playbackRate === 'number' && Number.isFinite(s.playbackRate))
             setPlaybackRate(Math.min(2, Math.max(0.5, s.playbackRate)))
-          if (typeof s.lyricOffset === 'number' && Number.isFinite(s.lyricOffset))
-            setLyricOffset(Math.min(30, Math.max(-30, s.lyricOffset)))
         } catch (_) {
           /* 坏数据直接忽略，按全新会话处理 */
         }
@@ -234,11 +233,11 @@ export default function usePlaybackRestore({
     }
   }, [audioRef, persistPlayback, audioEpoch])
 
-  // 音量/静音/模式/倍速/歌词偏移变化后防抖写盘；拖滑杆时不会每帧落盘
+  // 音量/静音/模式/倍速变化后防抖写盘；歌词偏移已改为独立设置项，不再进播放快照。
   useEffect(() => {
     const timer = setTimeout(() => persistPlayback(undefined, true), 300)
     return () => clearTimeout(timer)
-  }, [persistPlayback, volume, muted, playMode, playbackRate, lyricOffset])
+  }, [persistPlayback, volume, muted, playMode, playbackRate])
 
   // 暂停/继续也立即写（暂停瞬间的进度比 15s 节流更准）
   useEffect(() => {

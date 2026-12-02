@@ -44,6 +44,12 @@ function parseYrc(yrc) {
       .map((c) => c.text)
       .join('')
       .trim()
+    // 统一字符时间基准：QRC/YRC 正常给的是绝对音频时间；少数转码工具会写成
+    // 行内相对时间（首字 0）。首字明显早于行起点时按相对时间补齐，内部只保留
+    // 一种“绝对时间”解释，后续 relative 映射才不会整行偏移。
+    if (chars.length && chars[0].start < time - 0.25) {
+      for (const c of chars) c.start += time
+    }
     if (text) out.push({ time, end, text, chars })
   }
   return out
@@ -65,11 +71,16 @@ function attachYrc(lines, yrc, opts = {}) {
   const timing = (line, startLine, endLine, chars) => {
     if (!relative) return { ...line, time: startLine.time, end: endLine.end, chars }
     const shift = Number(line.time) - Number(startLine.time)
+    const mapped = chars.map((c) => ({ ...c, start: Math.max(Number(line.time), c.start + shift) }))
+    // 同一行逐字时间必须单调，否则卡拉 OK 填色会来回跳。
+    for (let i = 1; i < mapped.length; i++) {
+      if (mapped[i].start < mapped[i - 1].start) mapped[i].start = mapped[i - 1].start
+    }
     return {
       ...line,
       time: line.time,
       end: Number(line.time) + (Number(endLine.end) - Number(startLine.time)),
-      chars: chars.map((c) => ({ ...c, start: c.start + shift })),
+      chars: mapped,
     }
   }
   const byTime = new Map(timed.map((l) => [l.time.toFixed(2), l]))
@@ -391,6 +402,9 @@ export default function useLyrics({
     const tk = ++lyricTokenRef.current
     // 选候选后，正在跑的候选搜索也应作废，避免它晚回来覆盖“正在获取歌词…”提示。
     lyricDialogTokenRef.current++
+    // 搜索请求已被作废，它的 finally 因 token 不匹配不会再复位；
+    // 这里必须自己收掉 loading，否则弹层会永久停在“搜索中”。
+    setLyricSearching(false)
     const targetKey = target.key
     let p = null
     if (cand.__source === 'qq' && cand.mid) p = api?.qqLyric?.(cand.mid)
@@ -429,7 +443,8 @@ export default function useLyrics({
       setShowLyricDialog(false)
     } catch (_) {
       if (tk !== lyricTokenRef.current) return
-      setLyricMsg('歌词获取失败')
+      // 旧歌词不会被清掉；明确告诉用户当前看到的仍是上一版，避免误以为已切换。
+      setLyricMsg(lyricOverride?.key === targetKey ? '歌词获取失败，仍在显示上一版歌词' : '歌词获取失败')
     }
   }
 

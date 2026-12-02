@@ -54,7 +54,11 @@ test('未使用的 GPL 依赖不回到依赖声明，音源依赖全部锁定精
 test('CI 复用完整 test 脚本，并锁定 Node 24 运行时', () => {
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
   const requiredNodeMajor = 24
-  assert.equal(pkg.engines?.node, `>=${requiredNodeMajor}`, 'package.json engines 应锁定 Node 24')
+  assert.equal(
+    pkg.engines?.node,
+    `>=${requiredNodeMajor} <${requiredNodeMajor + 1}`,
+    'package.json engines 应锁定 Node 24 大版本',
+  )
   assert.match(
     ci,
     new RegExp(`node-version:\\s*${requiredNodeMajor}\\b`),

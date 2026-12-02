@@ -45,7 +45,7 @@ function schedule(s) {
 }
 
 export const prefersReducedMotion = () =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')?.matches === true
 
 /* ζ → damping。想按"过冲多少"来调，就用这个反算，别去猜 damping 数字。 */
 export const dampingFor = (stiffness, zeta) => 2 * zeta * Math.sqrt(stiffness)

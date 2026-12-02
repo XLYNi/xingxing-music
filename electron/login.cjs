@@ -13,7 +13,10 @@ function getApi() {
   if (!apiPromise) {
     apiPromise = loadQqMusicApi()
       // 加载失败不能把 rejected Promise 永久缓存，否则之后每次都直接失败，连重试机会都没有
-      .catch((err) => { apiPromise = null; throw err })
+      .catch((err) => {
+        apiPromise = null
+        throw err
+      })
   }
   return apiPromise
 }
@@ -28,7 +31,9 @@ function saveCookie(cookieStr) {
 
 function clearCookie() {
   // 返回持久化结果：调用方必须等磁盘清干净才能报退出成功。
-  try { return secureStore.write(COOKIE_PATH, '') } catch (err) {
+  try {
+    return secureStore.write(COOKIE_PATH, '')
+  } catch (err) {
     return { ok: false, error: err && err.message ? err.message : String(err) }
   }
 }
@@ -82,7 +87,14 @@ function register(ipcMain) {
     if (sessionId !== session.id) return { ok: false, code: 409, msg: '二维码会话已更新，请以当前弹窗为准' }
     try {
       const api = await getApi()
-      const query = { type: session.type, qrsig: session.qrsig, ptqrtoken: session.ptqrtoken, uuid: session.uuid, qrcodeID: session.qrcodeID, guid: session.guid }
+      const query = {
+        type: session.type,
+        qrsig: session.qrsig,
+        ptqrtoken: session.ptqrtoken,
+        uuid: session.uuid,
+        qrcodeID: session.qrcodeID,
+        guid: session.guid,
+      }
       const res = await api.login_qr_check(query)
       const body = res.body || {}
       const code = body.code
@@ -99,7 +111,7 @@ function register(ipcMain) {
         return { ok: true, code: 200, uin: body.uin || '', msg: '登录成功' }
       }
       if (code === 800 || code === 803 || code === 500) {
-        const msg = code === 800 ? '二维码已过期' : code === 803 ? '已取消登录' : (body.message || '登录失败')
+        const msg = code === 800 ? '二维码已过期' : code === 803 ? '已取消登录' : body.message || '登录失败'
         session = null
         return { ok: false, code, msg }
       }
@@ -117,7 +129,11 @@ function register(ipcMain) {
     if (!cleared?.ok) {
       // 磁盘清理失败不能只清内存就报成功，否则重启后旧 Cookie 又“登录”回来。
       // 尽量把内存缓存恢复成旧值并返回失败，让界面保留登录态并提示重试。
-      if (prev) { try { await secureStore.write(COOKIE_PATH, prev) } catch (_) {} }
+      if (prev) {
+        try {
+          await secureStore.write(COOKIE_PATH, prev)
+        } catch (_) {}
+      }
       return { ok: false, msg: '退出失败：凭据未能从磁盘清除：' + (cleared?.error || '未知错误') }
     }
     session = null
@@ -128,9 +144,7 @@ function register(ipcMain) {
 
   // 查询登录态（含 uin）
   ipcMain.handle('login-status', async () => {
-    const cookieStr = hasCookie()
-      ? secureStore.read(COOKIE_PATH).trim()
-      : ''
+    const cookieStr = hasCookie() ? secureStore.read(COOKIE_PATH).trim() : ''
     if (!cookieStr) return { ok: false, loggedIn: false }
     // 从 cookie 里提取 uin 供界面显示
     const m = /(?:^|;\s*)uin=(\d+)/.exec(cookieStr)

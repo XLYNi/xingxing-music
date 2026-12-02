@@ -1,6 +1,7 @@
 /* 把 App.jsx 里的下载状态机收进独立 hook。负责下载列表、进度/任务表、下载入库、取消；播放队列与本地曲库通过显式参数注入，避免 App 继续膨胀成所有领域状态的集散地。 */
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { ElectronAPI, baseKey } from '../lib/trackUtils.js'
+import { resetShuffleBag } from '../lib/shuffleBag.js'
 import { toLocalTrack } from '../lib/trackParse.js'
 import { playlistRef, setPlaybackPlaylist } from '../lib/playbackStore.js'
 
@@ -23,14 +24,14 @@ const readPendingDownloads = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(PENDING_DOWNLOADS_KEY) || '[]')
     if (!Array.isArray(raw)) return []
-    return raw.filter((t) => t && typeof t.key === 'string' && t.source && t.source !== 'local').slice(0, 100)
+    return raw.filter((t) => t && typeof t.key === 'string' && t.source && t.source !== 'local').slice(0, 500)
   } catch (_) {
     return []
   }
 }
 const writePendingDownloads = (list) => {
   try {
-    localStorage.setItem(PENDING_DOWNLOADS_KEY, JSON.stringify(list.slice(0, 100)))
+    localStorage.setItem(PENDING_DOWNLOADS_KEY, JSON.stringify(list.slice(0, 500)))
   } catch (_) {}
 }
 
@@ -41,10 +42,12 @@ export default function useDownloads({
   persistLocalLibrary,
   shuffleBagRef,
   setToast,
-  setPlayErr,
+  appendToQueueRef,
 }) {
   const [downloads, setDownloads] = useState([])
   const [downloadsLoading, setDownloadsLoading] = useState(false)
+  const [downloadErr, setDownloadErr] = useState('')
+  const failedDownloadRef = useRef(null)
   const [downloading, setDownloading] = useState(() => new Set())
   const [downloadProgress, setDownloadProgress] = useState(() => new Map())
   // 下载任务面板的数据源（排队 / 下载中 / 取消中），与曲目 key 对齐。
@@ -58,7 +61,7 @@ export default function useDownloads({
     if (!key) return
     const next = pendingRef.current.filter((t) => String(t.key) !== key)
     next.push(slimPendingTrack(track))
-    pendingRef.current = next.slice(-100)
+    pendingRef.current = next.slice(-500)
     writePendingDownloads(pendingRef.current)
   }, [])
   const forgetPending = useCallback((key) => {
@@ -135,9 +138,13 @@ export default function useDownloads({
       const api = ElectronAPI()
       if (!api?.downloadTrack) {
         downloadingRef.current.delete(key)
-        if (!quiet) setPlayErr('当前环境不支持下载')
+        if (!quiet) {
+          failedDownloadRef.current = track
+          setDownloadErr('当前环境不支持下载')
+        }
         return
       }
+      if (!quiet) setDownloadErr('')
       rememberPending(track)
       setDownloading((cur) => new Set(cur).add(key))
       setDownloadProgress((cur) => new Map(cur).set(key, 0))
@@ -150,13 +157,18 @@ export default function useDownloads({
           state: 'queued',
         }),
       )
+      let settled = false
       try {
         const res = await api.downloadTrack(track, audioQuality?.[track.source])
         if (res?.cancelled) {
+          settled = true
           if (!quiet) setToast({ text: '已取消下载' })
           return
         }
         if (!res?.ok) throw new Error(res?.msg || '下载失败')
+        settled = true
+        setDownloadErr('')
+        failedDownloadRef.current = null
         // 使用主进程返回的真实文件名与扩展名（QQ / 汽水多为 m4a），避免硬编码 .mp3。
         // 保留在线曲目的标题/歌手/封面元数据。
         const local = {
@@ -173,15 +185,19 @@ export default function useDownloads({
         const libNow = localLibraryRef.current
         const nextLib = libNow.some((t) => t.key === local.key) ? libNow : [local, ...libNow]
         persistLocalLibrary(nextLib)
-        // 只入队、不自动播放——下载不应打断用户正在听的歌
-        const existing = new Set(playlistRef.current.map((t) => baseKey(t.key)))
-        if (!existing.has(baseKey(local.key))) {
-          const next = [...playlistRef.current, local]
-          setPlaybackPlaylist(next)
-          // 队列内容变了，随机袋下标必须失效，否则下一首可能指到旧位置
-          shuffleBagRef.current.key = ''
-          shuffleBagRef.current.order = []
-          shuffleBagRef.current.pos = -1
+        // 只入队、不自动播放——下载不应打断用户正在听的歌。
+        // 优先走播放内核的 enqueueTracks，让队列上下文与随机袋由唯一入口维护；
+        // 内核尚未挂载时才退回 store 直写。
+        if (appendToQueueRef?.current) {
+          appendToQueueRef.current([local])
+        } else {
+          const existing = new Set(playlistRef.current.map((t) => baseKey(t.key)))
+          if (!existing.has(baseKey(local.key))) {
+            const next = [...playlistRef.current, local]
+            setPlaybackPlaylist(next)
+            // 队列内容变了，随机袋下标/历史必须整体失效，否则下一首可能指到旧位置
+            resetShuffleBag(shuffleBagRef.current)
+          }
         }
         // 明确告知保存位置并提供打开入口，避免点完菜单后没有任何反馈。
         // 汽水当前可能只拿到试听文件，明确标注“试听片段”，不把它说成完整下载。
@@ -193,10 +209,13 @@ export default function useDownloads({
         }
         await refreshDownloads()
       } catch (e) {
-        if (!quiet) setPlayErr('下载失败：' + (e.message || e))
+        if (!quiet) {
+          failedDownloadRef.current = track
+          setDownloadErr('下载失败：' + (e.message || e))
+        }
       } finally {
         downloadingRef.current.delete(key)
-        forgetPending(key)
+        if (settled) forgetPending(key)
         // 多任务：只删这一首，其余仍在下载的任务保持"下载中"标签
         setDownloading((cur) => {
           if (!cur.has(key)) return cur
@@ -225,8 +244,8 @@ export default function useDownloads({
       localLibraryLoadedRef,
       audioQuality,
       shuffleBagRef,
+      appendToQueueRef,
       setToast,
-      setPlayErr,
       rememberPending,
       forgetPending,
     ],
@@ -244,7 +263,7 @@ export default function useDownloads({
       if (pending.length) {
         setToast({ text: `正在恢复 ${pending.length} 个未完成的下载` })
         setTimeout(() => {
-          for (const track of pending) downloadTrack(track, { quiet: true })
+          for (const track of pending) void downloadTrack(track, { quiet: true })
         }, 600)
       }
       return true
@@ -256,26 +275,34 @@ export default function useDownloads({
     return () => clearInterval(timer)
   }, [downloadTrack, localLibraryLoadedRef, setToast])
 
+  const retryDownload = useCallback(() => {
+    const track = failedDownloadRef.current
+    if (!track) {
+      setToast({ text: '当前没有可重试的下载' })
+      return
+    }
+    setDownloadErr('')
+    void downloadTrack(track)
+  }, [downloadTrack, setToast])
+
   // 批量下载：列表页「下载全部」共用。一次只提示总数，逐首静默入队，
   // 进度继续由下载任务面板展示，避免 50 首歌弹 50 个 toast。
   const downloadTracks = useCallback(
     (tracks) => {
       const list = Array.isArray(tracks) ? tracks : []
       const seen = new Set()
-      const fresh = list
-        .filter((track) => {
-          if (!track || track.source === 'local') return false
-          const key = track.key || track.mid || track.title
-          if (!key || seen.has(key) || downloadingRef.current.has(key)) return false
-          seen.add(key)
-          return true
-        })
-        .slice(0, 100)
+      const fresh = list.filter((track) => {
+        if (!track || track.source === 'local') return false
+        const key = track.key || track.mid || track.title
+        if (!key || seen.has(key) || downloadingRef.current.has(key)) return false
+        seen.add(key)
+        return true
+      })
       if (!fresh.length) {
         setToast({ text: '没有可下载的在线歌曲' })
         return 0
       }
-      for (const track of fresh) downloadTrack(track, { quiet: true })
+      for (const track of fresh) void downloadTrack(track, { quiet: true })
       setToast({ text: `已加入 ${fresh.length} 首下载队列，可在下载管理查看进度` })
       return fresh.length
     },
@@ -325,5 +352,7 @@ export default function useDownloads({
     downloadProgress,
     downloadTrack,
     downloadTracks,
+    downloadErr,
+    retryDownload,
   }
 }

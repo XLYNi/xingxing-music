@@ -109,7 +109,13 @@ function validateLocalLibrary(data) {
   if (data.length > 20000) throw new Error('本地曲库条目超过上限（20000）')
   for (const t of data) {
     if (!t || typeof t !== 'object') throw new Error('本地曲库含无效条目')
-    if (t.source !== 'local' || typeof t.key !== 'string' || !t.key || typeof t.path !== 'string' || !t.path) {
+    if (
+      t.source !== 'local' ||
+      typeof t.key !== 'string' ||
+      !t.key ||
+      typeof t.path !== 'string' ||
+      !t.path
+    ) {
       throw new Error('本地曲库条目缺少 source/key/path')
     }
     // 持久化的本地曲库只接受 Windows 绝对盘符路径；相对路径/UNC/超长路径
@@ -128,7 +134,14 @@ function validatePlaylists(data) {
   let totalTracks = 0
   const clean = []
   for (const p of data) {
-    if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !p.id || typeof p.name !== 'string' || !p.name.trim()) {
+    if (
+      !p ||
+      typeof p !== 'object' ||
+      typeof p.id !== 'string' ||
+      !p.id ||
+      typeof p.name !== 'string' ||
+      !p.name.trim()
+    ) {
       throw new Error('歌单条目缺少 id/name')
     }
     // 先规范化再查重；否则两个超长且前缀相同的 id 落盘后会被截成同一个。
@@ -225,16 +238,28 @@ function register(ipcMain, { isMainContentSender }) {
       // 实际快照字段是 playlist，不是 queue；损坏的 playlist 必须在入口拒绝，否则恢复层会把一列坏数据当成“没有队列”静默丢掉。
       if (data.playlist != null && !Array.isArray(data.playlist)) return null
       if (data.queue != null && !Array.isArray(data.queue)) return null
-      if (data.currentIndex != null && (!Number.isInteger(data.currentIndex) || data.currentIndex < -1)) return null
-      if (data.currentTime != null && (!Number.isFinite(Number(data.currentTime)) || Number(data.currentTime) < 0)) return null
+      if (data.currentIndex != null && (!Number.isInteger(data.currentIndex) || data.currentIndex < -1))
+        return null
+      if (
+        data.currentTime != null &&
+        (!Number.isFinite(Number(data.currentTime)) || Number(data.currentTime) < 0)
+      )
+        return null
       return data
-    } catch (_) { return null }
+    } catch (_) {
+      return null
+    }
   })
   ipcMain.handle('playback-state-save', async (event, { state } = {}) => {
     if (!allowed(event)) return deny()
-    if (!state || typeof state !== 'object' || Array.isArray(state)) return { ok: false, msg: '播放状态格式错误' }
+    if (!state || typeof state !== 'object' || Array.isArray(state))
+      return { ok: false, msg: '播放状态格式错误' }
     let text
-    try { text = JSON.stringify(state) } catch { return { ok: false, msg: '播放状态无法序列化' } }
+    try {
+      text = JSON.stringify(state)
+    } catch {
+      return { ok: false, msg: '播放状态无法序列化' }
+    }
     if (byteLength(text) > 8 * MB) return { ok: false, msg: '播放状态超过 8MB 上限' }
     // 不再用 800ms 延迟写后立即 resolve：渲染层必须等到真正 fsync+rename 的结果，否则磁盘满/权限失败时会显示“已保存”。
     // 8MB 快照改异步原子写，避免每 15s/调音量时同步写阻塞主进程
@@ -271,7 +296,9 @@ function register(ipcMain, { isMainContentSender }) {
     // 版本号递增，让尚未 rename 的旧异步快照主动放弃。
     // 显式标记 persisted:false，调用方不能把这次返回值当成“已经落盘”。
     rememberPlaybackState(state, text)
-    setTimeout(() => { flushPlaybackState().catch(() => {}) }, 50)
+    setTimeout(() => {
+      flushPlaybackState().catch(() => {})
+    }, 50)
     event.returnValue = { ok: true, deferred: true, persisted: false }
   })
 
@@ -279,12 +306,15 @@ function register(ipcMain, { isMainContentSender }) {
     if (!allowed(event)) return { ok: false, data: null, msg: '拒绝未授权的持久化调用' }
     try {
       const st = await fsp.stat(LOCAL_LIBRARY_FILE)
-      if (!st.isFile() || st.size > 20 * MB) return { ok: false, data: null, msg: '本地曲库文件过大或不是普通文件' }
+      if (!st.isFile() || st.size > 20 * MB)
+        return { ok: false, data: null, msg: '本地曲库文件过大或不是普通文件' }
       const raw = await fsp.readFile(LOCAL_LIBRARY_FILE, 'utf8')
       return { ok: true, data: validateLocalLibrary(JSON.parse(raw)) }
     } catch (e) {
       if (e && e.code === 'ENOENT') return { ok: true, data: null }
-      try { await fsp.copyFile(LOCAL_LIBRARY_FILE, LOCAL_LIBRARY_FILE + '.corrupt-' + Date.now()) } catch (_) {}
+      try {
+        await fsp.copyFile(LOCAL_LIBRARY_FILE, LOCAL_LIBRARY_FILE + '.corrupt-' + Date.now())
+      } catch (_) {}
       return { ok: false, data: null, msg: '本地曲库损坏或格式非法，已备份原文件：' + (e?.message || e) }
     }
   })
@@ -322,7 +352,9 @@ function register(ipcMain, { isMainContentSender }) {
       return { ok: true, data: validatePlaylists(data) }
     } catch (e) {
       // 解析/校验失败绝不能当成"空歌单"静默继续：先留一份损坏原件，再向渲染层报错，渲染层据此不覆盖磁盘，用户仍可从备份里抢救。
-      try { await fsp.copyFile(PLAYLISTS_FILE, PLAYLISTS_FILE + '.corrupt-' + Date.now()) } catch (_) {}
+      try {
+        await fsp.copyFile(PLAYLISTS_FILE, PLAYLISTS_FILE + '.corrupt-' + Date.now())
+      } catch (_) {}
       return { ok: false, data: [], msg: '歌单文件损坏或格式非法，已备份原文件：' + (e?.message || e) }
     }
   })
@@ -330,8 +362,13 @@ function register(ipcMain, { isMainContentSender }) {
     if (!allowed(event)) return deny()
     return persistPlaylists(data)
   })
-  // beforeunload 的同步兜底：防抖窗口里的最后一份歌单必须落盘，异步 invoke 在关窗时不可靠。
-  ipcMain.on('playlists-save-now', (event, payload) => {
+  // 退出前兜底改为异步 invoke，不再 sendSync 阻塞渲染线程。
+  ipcMain.handle('playlists-save-now', async (event, { data } = {}) => {
+    if (!allowed(event)) return deny()
+    return persistPlaylists(data)
+  })
+  // 保留旧的同步通道给旧版渲染层（升级期间页面可能还在跑旧 preload）。
+  ipcMain.on('playlists-save-now-sync', (event, payload) => {
     if (!isMainContentSender(event)) {
       event.returnValue = { ok: false }
       return
@@ -340,4 +377,11 @@ function register(ipcMain, { isMainContentSender }) {
   })
 }
 
-module.exports = { register, flushPlaybackState, flushLocalLibrary, flushPlaylists, validateLocalLibrary, validatePlaylists }
+module.exports = {
+  register,
+  flushPlaybackState,
+  flushLocalLibrary,
+  flushPlaylists,
+  validateLocalLibrary,
+  validatePlaylists,
+}

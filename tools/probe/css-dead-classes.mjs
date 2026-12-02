@@ -27,6 +27,7 @@ const SCAN_ROOTS = ['src', 'electron', 'public', 'index.html']
 const CODE_EXT = /\.(jsx?|mjs|ts|html)$/
 
 const WRITE = process.argv.includes('--write')
+const GATE = process.argv.includes('--gate')
 const keepArg = process.argv.find((a) => a.startsWith('--keep='))
 const KEEP = new Set(
   keepArg
@@ -177,4 +178,5 @@ console.log('')
 console.log(`CSS 类名 ${cssClasses.size} 个，代码侧零提及且非动态族的死类名 ${deadClasses.length} 个`)
 if (deadClasses.length) console.log('  ' + deadClasses.join(' '))
 console.log(WRITE ? `已删 ${planned} 条规则` : `(dry run，未改文件) 待删 ${planned} 条规则`)
+if (GATE && (deadClasses.length || planned)) process.exitCode = 1
 console.log('删完务必检查花括号配平 + 跑七态全属性指纹，别用像素基线（reload 噪声比被测差异大）')

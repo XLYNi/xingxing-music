@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["vite/client", "node"]
+  },
+  "include": [
+    "src/**/*.js",
+    "src/**/*.jsx",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "electron/**/*.cjs",
+    "scripts/**/*.cjs",
+    "vite.config.js",
+    "eslint.config.js"
+  ],
+  "exclude": ["dist", "node_modules", "electron/lx/CCNET.js"]
+}

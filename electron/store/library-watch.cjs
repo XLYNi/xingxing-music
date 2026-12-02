@@ -52,12 +52,21 @@ async function scanFolder(root) {
   const found = []
   const visited = new Set()
   const deadline = Date.now() + SCAN_BUDGET_MS
+  let complete = true
   const walk = async (dir, depth) => {
-    if (depth > MAX_DEPTH || Date.now() > deadline || found.length >= MAX_FILES) return
+    if (depth > MAX_DEPTH) {
+      complete = false
+      return
+    }
+    if (Date.now() > deadline || found.length >= MAX_FILES) {
+      complete = false
+      return
+    }
     let real
     try {
       real = await fsp.realpath(dir)
     } catch (_) {
+      // 扫描期间被删除/无权限：这是真实缺失，不算“扫描被截断”。
       return
     }
     if (visited.has(real)) return
@@ -69,7 +78,10 @@ async function scanFolder(root) {
       return
     }
     for (const entry of entries) {
-      if (Date.now() > deadline || found.length >= MAX_FILES) return
+      if (Date.now() > deadline || found.length >= MAX_FILES) {
+        complete = false
+        return
+      }
       const full = path.join(dir, entry.name)
       if (entry.isDirectory()) {
         await walk(full, depth + 1)
@@ -86,7 +98,14 @@ async function scanFolder(root) {
     }
   }
   await walk(root, 0)
-  return found
+  return { found, complete }
+}
+
+function isInside(folder, filePath) {
+  const norm = process.platform === 'win32' ? (s) => s.toLowerCase() : (s) => s
+  const f = norm(folder)
+  const p = norm(filePath)
+  return p === f || p.startsWith(f.endsWith(path.sep) ? f : f + path.sep)
 }
 
 async function runScan(reason, force) {
@@ -97,9 +116,14 @@ async function runScan(reason, force) {
   scanning = true
   try {
     const changed = []
+    const seenPaths = new Set()
+    let complete = true
     for (const root of folders) {
-      const files = await scanFolder(root)
+      const scan = await scanFolder(root)
+      const files = scan.found
+      if (!scan.complete) complete = false
       for (const file of files) {
+        seenPaths.add(file.path)
         const prev = known.get(file.path)
         if (force || !prev || prev.mtimeMs !== file.mtimeMs || prev.size !== file.size) {
           changed.push(file)
@@ -107,9 +131,19 @@ async function runScan(reason, force) {
         known.set(file.path, { mtimeMs: file.mtimeMs, size: file.size })
       }
     }
+    // 扫描完整时做磁盘对账：文件被删除/改名/移出监听目录后，known 与曲库
+    // 都不能继续留着旧路径，否则会出现“同一首歌两个记录”。
+    const removed = []
+    if (complete) {
+      for (const knownPath of known.keys()) {
+        if (!seenPaths.has(knownPath)) removed.push(knownPath)
+      }
+      for (const p of removed) known.delete(p)
+    }
     if (!changed.length) {
+      if (removed.length) send('library-watch-files', { files: [], removed, reason })
       send('library-watch-status', { done: true, changed: 0, reason })
-      return { ok: true, changed: 0 }
+      return { ok: true, changed: 0, removed: removed.length }
     }
     rememberLocalAudioPaths(changed.map((file) => file.path))
     send('library-watch-status', {
@@ -133,8 +167,8 @@ async function runScan(reason, force) {
       },
       { maxMs: 30000 },
     )
-    send('library-watch-files', { files, reason })
-    send('library-watch-status', { done: true, changed: files.length, reason })
+    send('library-watch-files', { files, removed, reason })
+    send('library-watch-status', { done: true, changed: files.length, removed: removed.length, reason })
     return { ok: true, changed: files.length }
   } catch (err) {
     send('library-watch-status', { done: true, error: err?.message || String(err), reason })
@@ -152,7 +186,7 @@ function scheduleScan(reason) {
   if (scanTimer) clearTimeout(scanTimer)
   scanTimer = setTimeout(() => {
     scanTimer = null
-    runScan(reason, false)
+    void runScan(reason, false)
   }, DEBOUNCE_MS)
 }
 
@@ -190,6 +224,11 @@ function watchFolder(folder) {
   }
 }
 
+function pathKey(folder) {
+  const s = path.normalize(String(folder || ''))
+  return process.platform === 'win32' ? s.toLowerCase() : s
+}
+
 async function applyFolders(next) {
   const clean = []
   const seen = new Set()
@@ -197,15 +236,19 @@ async function applyFolders(next) {
     if (typeof raw !== 'string') continue
     const folder = path.normalize(raw.trim())
     if (!folder || !path.isAbsolute(folder)) continue
-    const key = process.platform === 'win32' ? folder.toLowerCase() : folder
+    const key = pathKey(folder)
     if (seen.has(key)) continue
     seen.add(key)
     clean.push(folder)
   }
+  const cleanKeys = new Set(clean.map((folder) => pathKey(folder)))
   for (const folder of [...watchers.keys()]) {
-    if (!clean.includes(folder)) closeWatcher(folder)
+    if (!cleanKeys.has(pathKey(folder))) closeWatcher(folder)
   }
   folders = clean
+  // 取消监听某个目录后，它的 known 记录必须丢弃；否则重新加入同名目录时
+  // 旧 mtime 会让已变化的文件被当成“未变化”而漏扫。
+  known = new Map([...known].filter(([filePath]) => folders.some((folder) => isInside(folder, filePath))))
   for (const folder of folders) watchFolder(folder)
   send('library-watch-status', { done: true, folders, reason: 'folders' })
   if (folders.length) return runScan('folders', true)
@@ -226,7 +269,8 @@ function register(ipcMain, { getMainWindow: getWindow, isMainContentSender, getF
     if (result.canceled || !result.filePaths?.length) return { ok: false, canceled: true }
     const folder = path.normalize(result.filePaths[0])
     const current = getFolders?.() || []
-    if (current.some((item) => item === folder)) return { ok: false, msg: '这个文件夹已在监听列表中' }
+    if (current.some((item) => pathKey(item) === pathKey(folder)))
+      return { ok: false, msg: '这个文件夹已在监听列表中' }
     // 目录选择器确认后才登记；设置层只接受这里登记的监听根。
     trustedPaths.approve(folder)
     return { ok: true, folder }

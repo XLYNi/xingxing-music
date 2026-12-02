@@ -30,6 +30,8 @@ function httpStatusOf(err) {
 
 function isRetryableSourceError(err) {
   if (!err) return false
+  // 用户主动取消不是传输故障，绝不能重试。
+  if (err.name === 'AbortError' || err.code === 'ABORT_ERR') return false
   if (err.retryable === false || err.noRetry === true) return false
   if (err.retryable === true) return true
   const status = httpStatusOf(err)

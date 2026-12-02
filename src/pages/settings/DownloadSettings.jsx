@@ -6,11 +6,12 @@
 import { useState } from 'react'
 import SegLiquid from '../../ui/SegLiquid.jsx'
 import { ElectronAPI } from '../../lib/trackUtils.js'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useSettings, useAppActions } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 
 export default function DownloadSettings() {
-  const { changeDownloadPrefs, changeLibraryWatch, downloadPrefs, libraryWatch, setToast } = useUI()
+  const { changeDownloadPrefs, changeLibraryWatch, downloadPrefs, libraryWatch } = useSettings()
+  const { setToast } = useAppActions()
   const [pickingDir, setPickingDir] = useState(false)
   const [clearingCache, setClearingCache] = useState(false)
 

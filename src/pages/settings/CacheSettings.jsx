@@ -4,11 +4,11 @@
  * 缓存是播放旁路：在线曲目确认起播后才后台落盘，下次优先读本地。
  * 这里只管偏好、占用统计与清理，不参与播放状态机。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import SegLiquid from '../../ui/SegLiquid.jsx'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 import { CACHE_LIMIT_GB, DEFAULT_CACHE_PREFS, normalizeCachePrefs } from '../../lib/settingsNormalize.js'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useAppActions } from '../../ui/AppContexts.jsx'
 import { useConfirm } from '../../ui/ConfirmDialog.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import SetSwitch from './SetSwitch.jsx'
@@ -25,26 +25,41 @@ function formatBytes(bytes) {
 }
 
 export default function CacheSettings() {
-  const { setToast } = useUI()
+  const { setToast } = useAppActions()
   const confirm = useConfirm()
   const api = ElectronAPI()
   const [prefs, setPrefs] = useState(DEFAULT_CACHE_PREFS)
   const [info, setInfo] = useState(null)
   const [items, setItems] = useState([])
   const [busy, setBusy] = useState('')
+  const refreshSeqRef = useRef(0)
 
   const refreshInfo = useCallback(async () => {
-    const r = await ElectronAPI()?.getAudioCacheInfo?.()
-    if (r?.ok) setInfo(r)
+    try {
+      const r = await ElectronAPI()?.getAudioCacheInfo?.()
+      return r?.ok ? r : null
+    } catch (_) {
+      return null
+    }
   }, [])
 
   const refreshList = useCallback(async () => {
-    const r = await ElectronAPI()?.listAudioCache?.(200)
-    if (r?.ok) setItems(Array.isArray(r.items) ? r.items : [])
+    try {
+      const r = await ElectronAPI()?.listAudioCache?.(200)
+      return r?.ok && Array.isArray(r.items) ? r.items : null
+    } catch (_) {
+      return null
+    }
   }, [])
 
+  // 轮询与事件可能同时触发刷新：只接受最新一轮结果，并在这里统一吃掉 IPC 异常，
+  // 避免 unhandled rejection。
   const refreshAll = useCallback(async () => {
-    await Promise.all([refreshInfo(), refreshList()])
+    const seq = ++refreshSeqRef.current
+    const [nextInfo, nextItems] = await Promise.all([refreshInfo(), refreshList()])
+    if (seq !== refreshSeqRef.current) return
+    if (nextInfo) setInfo(nextInfo)
+    if (nextItems) setItems(nextItems)
   }, [refreshInfo, refreshList])
 
   useEffect(() => {
@@ -69,8 +84,17 @@ export default function CacheSettings() {
   // 空闲后自动停止，不在设置页常驻定时器。
   useEffect(() => {
     if (!info?.active && !info?.queued) return undefined
-    const timer = setInterval(refreshAll, 900)
-    return () => clearInterval(timer)
+    let cancelled = false
+    let timer = 0
+    const tick = async () => {
+      await refreshAll()
+      if (!cancelled) timer = setTimeout(tick, 900)
+    }
+    timer = setTimeout(tick, 900)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [info?.active, info?.queued, refreshAll])
 
   async function savePrefs(patch) {

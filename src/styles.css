@@ -51,51 +51,51 @@
     filter: brightness(0.85);
   }
   html[data-theme='dark'] .global-search input::placeholder {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .nav-group-label {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .content-sub {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .ps-hint {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .login-switch {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .empty-hint p {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .ctx-menu button {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .ps-label {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .ps-eq-switch {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .ps-eq-band {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .controls button {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .qr-hint {
-    color: #b7b6c6;
+    color: var(--text-muted-soft);
   }
 
   html[data-theme='dark'] .stage-lyrics .lyric-text {
@@ -165,7 +165,7 @@
     width: 16px;
     height: 16px;
     fill: none;
-    stroke: #8a8a98;
+    stroke: var(--icon-muted);
     stroke-width: 1.7;
     stroke-linecap: round;
     transition: stroke var(--ios-dur-hover) var(--ios-ease-out);
@@ -175,14 +175,14 @@
   }
 
   .global-search input::placeholder {
-    color: #9a9aa8;
+    color: var(--placeholder);
   }
 
   .gs-clear svg {
     width: 9px;
     height: 9px;
     fill: none;
-    stroke: #9a9aa8;
+    stroke: var(--placeholder);
     stroke-width: 1.6;
     stroke-linecap: round;
   }
@@ -439,6 +439,16 @@
     min-width: 0;
     position: relative;
     z-index: var(--z-raised, 1);
+    /* 文本区本身是主操作按钮：去掉原生按钮底色/边框，保留整块可点。 */
+    appearance: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
 
   /* tone 不再提供悬停阴影与标签底色；8 个场景共用 content-layer 的同一套卡面。 */
@@ -623,7 +633,7 @@
     flex-shrink: 0;
   }
   .login-dot.on {
-    background: #5cc07a;
+    background: var(--success);
     box-shadow: 0 0 0 3px rgba(92, 192, 122, 0.18);
   }
   .login-dot.unknown {
@@ -683,11 +693,11 @@
   }
 
   .stage-source.lx {
-    background: linear-gradient(135deg, #7fc0ad, #4a8f7a);
+    background: linear-gradient(135deg, #7fc0ad, var(--brand-lx));
     box-shadow: 0 3px 10px rgba(74, 143, 122, 0.35);
   }
   .stage-source.qishui {
-    background: linear-gradient(135deg, #75b3e6, #2f7ec4);
+    background: linear-gradient(135deg, #75b3e6, var(--brand-qishui));
     box-shadow: 0 3px 10px rgba(47, 126, 196, 0.35);
   }
   .stage-source.local {
@@ -802,7 +812,7 @@
   }
   .stage-lyrics-empty p {
     font-size: var(--t-md);
-    color: #8a8a98;
+    color: var(--icon-muted);
   }
   .stage-lyrics-empty small {
     font-size: var(--t-cap);
@@ -996,7 +1006,7 @@
   }
 
   .qr-overlay.success {
-    color: #5cc07a;
+    color: var(--success);
     font-size: var(--t-lg);
     font-weight: 600;
   }
@@ -1026,11 +1036,11 @@
     }
   }
 
-  /* 尊重系统"减少动画"偏好，关闭所有循环动画与过渡 */
+  /* 尊重系统“减少动画”偏好；用户在设置里显式关闭时（data-reduce-motion=false）以用户为准。 */
   @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
+    html:not([data-reduce-motion='false']) *,
+    html:not([data-reduce-motion='false']) *::before,
+    html:not([data-reduce-motion='false']) *::after {
       animation-duration: 0.001ms;
       animation-iteration-count: 1;
       transition-duration: 0.001ms;

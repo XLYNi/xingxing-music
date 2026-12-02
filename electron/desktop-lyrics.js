@@ -630,8 +630,7 @@ function fitWindow() {
   const curW = window.outerWidth || 0
   const curH = window.outerHeight || 0
   // 菜单展开时不改宽：菜单是贴右边缘的实色面板，换句时窗口横向收放会把它拖着走，收起菜单再回到贴合宽度。拖动中同理，尺寸等松手后再对齐。
-  const w =
-    menuOpen || dragging ? Math.max(curW, MENU_MIN_W) : Math.max(needW, MENU_MIN_W)
+  const w = menuOpen || dragging ? Math.max(curW, MENU_MIN_W) : Math.max(needW, MENU_MIN_W)
   // 2px 迟滞：文字高度的小数舍入不该每句都触发一次 resize。
   const nextW = Math.abs(w - curW) < 2 ? curW : Math.min(w, capW)
   // 顺序很重要：先按目标宽度定字号，再量高度。

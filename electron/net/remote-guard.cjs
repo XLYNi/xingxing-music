@@ -12,9 +12,14 @@ const isPrivateV4 = (a, b, c) => {
   return false
 }
 const isPrivateHost = (hostname) => {
-  const h = String(hostname || '').toLowerCase().trim().replace(/^\[|\]$/g, '').replace(/\.+$/, '')
+  const h = String(hostname || '')
+    .toLowerCase()
+    .trim()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '')
   if (!h) return true
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal'))
+    return true
   // IPv6：回环、链路本地、ULA、组播，以及 ::ffff: 包裹的 IPv4。
   // 对字面 IPv6 一律拒绝：音乐 CDN 不会用 IP 字面地址，宁可误杀也不留解析变体绕过。
   if (h.includes(':')) return true
@@ -39,7 +44,7 @@ function isPrivateAddress(addr) {
 }
 
 function safeLookup(hostname, options, callback) {
-  const opts = typeof options === 'number' ? { family: options } : (options || {})
+  const opts = typeof options === 'number' ? { family: options } : options || {}
   dns.lookup(hostname, { all: true, family: 0 }, (err, addrs) => {
     if (err) return callback(err)
     if (!addrs || !addrs.length) return callback(new Error('DNS 无结果'))

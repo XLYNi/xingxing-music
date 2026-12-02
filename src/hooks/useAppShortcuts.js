@@ -77,8 +77,8 @@ export default function useAppShortcuts({
         'seekBack',
       ].some((id) => hit(e, id))
       if (overlayOpen && playbackKey) return
-      // 按住播放/静音不应快速反复切换；方向键保留 repeat 以便连续快进/调音量。
-      if (e.repeat && (hit(e, 'playPause') || hit(e, 'mute'))) return
+      // 按住播放/切歌/静音不应快速反复触发；方向键保留 repeat 以便连续快进/调音量。
+      if (e.repeat && (hit(e, 'playPause') || hit(e, 'next') || hit(e, 'prev') || hit(e, 'mute'))) return
       // ? 打开 / 关闭这份说明：快捷键必须可发现，否则等于不存在。
       // 已有其他浮层或全屏播放页时不再叠一层（? 只负责关自己）。
       if (hit(e, 'showShortcuts')) {

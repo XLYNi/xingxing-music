@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ElectronAPI } from '../lib/trackUtils.js'
+import { ElectronAPI, baseKey, queueSignature } from '../lib/trackUtils.js'
 import { toOnlineTrack } from '../lib/trackParse.js'
 
 /*
@@ -38,6 +38,17 @@ function collectMids(list, playlist) {
   return { mids, seen }
 }
 
+// 发现流条目的稳定身份：优先真实平台 id，最后才退回 key，避免空 key 互相误杀。
+function feedIdentity(t) {
+  return String(t?.mid || t?.id || t?.songmid || baseKey(t?.key) || '')
+}
+
+// 同一份来源列表 + bag 才算同一续拉上下文；只看对象身份会在用户点同列表另一首歌时
+// 误判成“新上下文”，清掉锁并诱发并发重拉。
+function contextKey(bag, ctx) {
+  return `${bag}|${ctx?.ctxId || ''}|${queueSignature(ctx?.list)}`
+}
+
 export default function useEndlessFeed({
   current,
   playlist,
@@ -53,6 +64,9 @@ export default function useEndlessFeed({
   const emptyStreakRef = useRef({})
   const lastCtxRef = useRef({})
   const reqSeqRef = useRef(0)
+  // 响应回来时 playlist 闭包可能已经过期；去重必须看“此刻”的队列。
+  const playlistRef = useRef(playlist)
+  playlistRef.current = playlist
 
   useEffect(() => {
     if (!current) return
@@ -60,9 +74,10 @@ export default function useEndlessFeed({
     const bag = ctxAtStart?.bagKey
     const cfg = POOL[bag]
     if (!cfg) return
-    // 同一 bagKey 也可能是新队列：上下文对象变了就清掉旧凭据/锁，允许重新续拉。
-    if (lastCtxRef.current[bag] !== ctxAtStart) {
-      lastCtxRef.current[bag] = ctxAtStart
+    const ctxKey = contextKey(bag, ctxAtStart)
+    // 同一 bagKey 也可能是新队列：内容指纹变了才清掉旧凭据/锁，允许重新续拉。
+    if (lastCtxRef.current[bag] !== ctxKey) {
+      lastCtxRef.current[bag] = ctxKey
       lastTokenRef.current[bag] = ''
       emptyStreakRef.current[bag] = 0
       loadingRef.current[bag] = 0
@@ -98,7 +113,7 @@ export default function useEndlessFeed({
     loadingRef.current[bag] = reqId
     lastTokenRef.current[bag] = token
 
-    const { mids: excludeMids, seen } = collectMids(pool.list, playlist)
+    const { mids: excludeMids } = collectMids(pool.list, playlistRef.current)
 
     // 发起续拉：QQ 传分页参数；汽水传 playedMids + isFirst=false（场景卡再多带 sceneModeId）
     let call
@@ -113,13 +128,20 @@ export default function useEndlessFeed({
     call
       .then((res) => {
         // 切上下文（换歌单/清空队列/换场景）后，旧响应不能往新队列追加。
-        if (playContextRef.current !== ctxAtStart) return
+        if (contextKey(bag, playContextRef.current) !== ctxKey) return
         if (!res || res.ok !== true || !Array.isArray(res.list)) return
-        // 前端再按 mid 去一次重，避免官方偶发返回已在池里的歌导致重复入队
-        const fresh = res.list.filter((x) => {
-          const m = String(x?.mid || '')
-          return m && !seen.has(m)
-        })
+        // 前端再按稳定身份去一次重：不能只用请求开始时的 seen，另一路已合并的
+        // 曲目也要在追加前重新对账，避免同屏重复。
+        const latestSeen = new Set(
+          [...(pool.list || []), ...(playlistRef.current || [])].map(feedIdentity).filter(Boolean),
+        )
+        const fresh = []
+        for (const x of res.list) {
+          const id = feedIdentity(x)
+          if (!id || latestSeen.has(id)) continue
+          latestSeen.add(id)
+          fresh.push(x)
+        }
         const tracks = fresh.map((x) => toOnlineTrack(x, cfg.src)).filter(Boolean)
         if (tracks.length) {
           emptyStreakRef.current[bag] = 0
@@ -128,8 +150,17 @@ export default function useEndlessFeed({
 
         setDiscover((d) => {
           const cur = d[cfg.field] || {}
+          // 更新器里再按“当前池”过滤一次：两个响应交错时先落地的已经入列，
+          // 后落地的 fresh 不能再把同一首追加一遍。
+          const curSeen = new Set((cur.list || []).map(feedIdentity).filter(Boolean))
+          const add = fresh.filter((x) => {
+            const id = feedIdentity(x)
+            if (!id || curSeen.has(id)) return false
+            curSeen.add(id)
+            return true
+          })
           if (cfg.mode === 'page') {
-            if (!fresh.length) {
+            if (!add.length) {
               // 连续空页不能无限“前推 nextPage → effect 重跑 → 再拉”，连续 3 页没有新歌就把 nextPage 置空，等用户重新进入/换池再恢复。
               const streak = (emptyStreakRef.current[bag] || 0) + 1
               emptyStreakRef.current[bag] = streak
@@ -146,8 +177,8 @@ export default function useEndlessFeed({
               ...d,
               [cfg.field]: {
                 ...cur,
-                list: [...(cur.list || []), ...fresh],
-                total: (Number(cur.total) || 0) + fresh.length,
+                list: [...(cur.list || []), ...add],
+                total: (Number(cur.total) || 0) + add.length,
                 nextPage: Number.isFinite(res.nextPage) ? res.nextPage : pool.nextPage + PULL_PAGES,
                 exhausted: false,
               },
@@ -158,16 +189,16 @@ export default function useEndlessFeed({
             ...d,
             [cfg.field]: {
               ...cur,
-              list: [...(cur.list || []), ...fresh],
-              total: (Number(cur.total) || 0) + fresh.length,
-              hasMore: res.hasMore !== false && fresh.length > 0,
+              list: [...(cur.list || []), ...add],
+              total: (Number(cur.total) || 0) + add.length,
+              hasMore: res.hasMore !== false && add.length > 0,
             },
           }
         })
       })
       .catch(() => {
         // 失败允许重试：只在同一上下文内清掉凭据锁
-        if (playContextRef.current === ctxAtStart) lastTokenRef.current[bag] = ''
+        if (contextKey(bag, playContextRef.current) === ctxKey) lastTokenRef.current[bag] = ''
       })
       .finally(() => {
         if (loadingRef.current[bag] === reqId) loadingRef.current[bag] = 0

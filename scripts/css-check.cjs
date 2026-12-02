@@ -24,6 +24,11 @@ if (!files.length) {
 }
 
 let failed = 0
+// 存量债务上限：裸十六进制颜色与玻璃层数量只能降不能升。
+// 目标是逐步换成语义 token；新代码不能再增加这些数值。
+let hexColors = 0
+let backdropFilters = 0
+let transitionAll = 0
 for (const f of files) {
   let css
   try {
@@ -35,6 +40,10 @@ for (const f of files) {
   }
   try {
     const root = postcss.parse(css, { from: f })
+    const scan = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    hexColors += (scan.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length
+    backdropFilters += (scan.match(/backdrop-filter\s*:/g) || []).length
+    transitionAll += (scan.match(/transition\s*:\s*all\b/g) || []).length
     let rules = 0
     let important = 0
     root.walkRules((r) => {
@@ -54,6 +63,18 @@ for (const f of files) {
   }
 }
 
+if (hexColors > 164) {
+  failed++
+  console.error(`FAIL: 裸十六进制颜色 ${hexColors} 处，超过存量上限 164；新颜色必须走 token`)
+}
+if (backdropFilters > 23) {
+  failed++
+  console.error(`FAIL: backdrop-filter ${backdropFilters} 处，超过存量上限 23；玻璃层只减不增`)
+}
+if (transitionAll > 0) {
+  failed++
+  console.error(`FAIL: transition: all 仍有 ${transitionAll} 处，必须写明确属性`)
+}
 if (failed) {
   console.error(`\n${failed} 个 CSS 文件解析失败`)
   process.exit(1)

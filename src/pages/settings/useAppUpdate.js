@@ -12,12 +12,22 @@ export default function useAppUpdate() {
   const [updateState, setUpdateState] = useState(null)
 
   useEffect(() => {
+    let alive = true
+    // 首屏先拿一次快照，设置页不用等用户点“检查更新”才能显示更新源。
+    Promise.resolve(ElectronAPI()?.getAppUpdateStatus?.())
+      .then((state) => {
+        if (alive && state && state.ok !== false) setUpdateState(state)
+      })
+      .catch(() => {})
     const off = ElectronAPI()?.onAppUpdateStatus?.((state) => {
       if (!state) return
       setUpdateState(state)
       if (state.message) setAppUpdateMsg(state.message)
     })
-    return () => off?.()
+    return () => {
+      alive = false
+      off?.()
+    }
   }, [])
 
   const checkAppUpdate = useCallback(async () => {

@@ -5,16 +5,17 @@ import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
-import { usePlayer, useLibrary, useUI } from '../ui/AppContexts.jsx'
+import { usePlayerState, usePlayerActions, useLibrary, useAppActions } from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
+const trackKeyOf = (track, i) => track?.key || track?.mid || track?.id || track?.title || String(i)
+
 export default function PlaylistPage() {
+  const { current, isPlaying } = usePlayerState()
   const {
     contextListsRef,
-    current,
     dragIndexRef,
     dragListIdRef,
     dragTrackRef,
-    isPlaying,
     onDragEndStable,
     onDropPlaylist,
     onTrackContext,
@@ -22,7 +23,7 @@ export default function PlaylistPage() {
     onTrackPlay,
     playAll,
     shuffleAll,
-  } = usePlayer()
+  } = usePlayerActions()
   const {
     addTracksToPlaylist,
     deletePlaylist,
@@ -35,7 +36,7 @@ export default function PlaylistPage() {
     setPlaylistCover,
     importPlaylist,
   } = useLibrary()
-  const { setPlaylistDialog, setToast } = useUI()
+  const { setPlaylistDialog, setToast } = useAppActions()
   const confirm = useConfirm()
   const coverInputRef = useRef(null)
   const importInputRef = useRef(null)
@@ -52,6 +53,9 @@ export default function PlaylistPage() {
   const listId = active ? 'myplaylist-' + active.id : ''
   const others = myPlaylists.filter((pl) => pl.id !== defaultPlaylist?.id)
   const isDefault = !!active?.isDefault
+  const activeTracks = active?.tracks || []
+  const allSelected =
+    activeTracks.length > 0 && activeTracks.every((track, i) => selected.has(trackKeyOf(track, i)))
 
   // 行级回调必须稳定：内联箭头函数会让 TrackRow 的 memo 对每一行都失效
   const onRowDragStart = useCallback(
@@ -88,7 +92,7 @@ export default function PlaylistPage() {
     (idx) => {
       const track = active?.tracks?.[idx]
       if (!track) return
-      const key = track.key || track.mid || track.title || String(idx)
+      const key = trackKeyOf(track, idx)
       setSelected((cur) => {
         const next = new Set(cur)
         if (next.has(key)) next.delete(key)
@@ -101,25 +105,29 @@ export default function PlaylistPage() {
   const toggleAll = useCallback(() => {
     const tracks = active?.tracks || []
     setSelected((cur) => {
-      if (cur.size >= tracks.length && tracks.length > 0) return new Set()
-      return new Set(tracks.map((track, i) => track.key || track.mid || track.title || String(i)))
+      // 用“当前每首歌的 key 是否都命中”判断全选，不能拿 Set 大小比曲目数：
+      // 重复 key 会被去重，size 永远小于 length，导致无法取消全选。
+      const allSelected = tracks.length > 0 && tracks.every((track, i) => cur.has(trackKeyOf(track, i)))
+      if (allSelected) return new Set()
+      return new Set(tracks.map((track, i) => trackKeyOf(track, i)))
     })
   }, [active])
   const removeSelected = useCallback(async () => {
     if (!activeId || !active?.tracks?.length || selected.size === 0) return
+    // 确认前把选中的稳定 key 固定下来；确认框期间列表可能被拖拽/增删。
+    const keys = active.tracks
+      .map((track, i) => ({ key: trackKeyOf(track, i), track }))
+      .filter((x) => selected.has(x.key))
+      .map((x) => x.key)
+    if (!keys.length) return
     const confirmed = await confirm({
       title: '移除所选歌曲？',
-      message: `将从「${active.name}」移除 ${selected.size} 首歌曲，不会删除本地文件。`,
+      message: `将从「${active.name}」移除 ${keys.length} 首歌曲，不会删除本地文件。`,
       confirmText: '移除',
       danger: true,
     })
     if (!confirmed) return
-    const indexes = []
-    active.tracks.forEach((track, i) => {
-      const key = track.key || track.mid || track.title || String(i)
-      if (selected.has(key)) indexes.push(i)
-    })
-    const removed = removeTracksFromPlaylist(activeId, indexes)
+    const removed = removeTracksFromPlaylist(activeId, keys)
     setSelected(new Set())
     setSelectMode(false)
     setToast({ text: `已移除 ${removed} 首歌曲` })
@@ -192,6 +200,11 @@ export default function PlaylistPage() {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
+    // JSON.parse 在渲染进程是同步的：超大文件会直接卡死界面，先按键节流。
+    if (file.size > 5 * 1024 * 1024) {
+      setToast({ text: '歌单文件超过 5MB，请先精简后再导入' })
+      return
+    }
     try {
       const text = await file.text()
       const parsed = JSON.parse(text)
@@ -363,7 +376,7 @@ export default function PlaylistPage() {
           {selectMode ? (
             <>
               <button type="button" className="soft-btn" onClick={toggleAll}>
-                {selected.size >= active.tracks.length && active.tracks.length > 0 ? '取消全选' : '全选'}
+                {allSelected ? '取消全选' : '全选'}
               </button>
               <button
                 type="button"
@@ -411,7 +424,7 @@ export default function PlaylistPage() {
                 onPlay={onTrackPlay}
                 listId={listId}
                 selectMode={selectMode}
-                selected={selected.has(track.key || track.mid || track.title || String(i))}
+                selected={selected.has(trackKeyOf(track, i))}
                 onToggleSelect={toggleOne}
                 onRemove={onRowRemove}
                 removeLabel={isDefault ? '从我的喜欢移除' : '从歌单移除'}

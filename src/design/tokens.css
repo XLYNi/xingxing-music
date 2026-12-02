@@ -2,8 +2,9 @@
   /*
    * Design Tokens
    *
-   * 变量唯一来源。只定义 --ios-* 命名空间，不覆盖 styles.css / ui-v2.css /
-   * ui-liquid.css 中已有的 --accent / --text / --glass 等变量。
+   * 变量单一来源。tokens 层排在 ui-liquid 之后，会**有意覆盖** styles.css /
+   * ui-v2.css / ui-liquid.css 中的 --accent / --text / --glass 等 legacy 变量；
+   * 新变量只允许在这里定义，旧变量会逐步迁移，避免两套 token 并存。
    *
    * 数值以 macOS 桌面端为基准，不直接把 iOS 的 pt 当作 px 使用。
    */
@@ -41,6 +42,8 @@
     --z-drag: 10000;
     /* 基础堆叠阶梯。数值保持原样，不改变现有层级；语义层级（标题栏/播放条/浮层）
        等全量视觉回归后再统一。 */
+    /* z 轴语义：behind < base < raised < playerbar < titlebar/overlay（同级，按 DOM 顺序）
+       < titlebar-controls < wall-fail < ctx-mask/menu/popover < modal < crash < drag。 */
     --z-behind: -1;
     --z-base: 0;
     --z-raised: 1;
@@ -48,8 +51,8 @@
     --z-raised-3: 3;
     --z-playerbar: 4;
     --z-titlebar: 5;
-    --z-overlay: 5;
-    --z-overlay-2: 6;
+    --z-overlay: 8;
+    --z-overlay-2: 9;
     --z-titlebar-controls: 10;
     --z-wall-fail: 50;
 
@@ -145,6 +148,23 @@
     --accent-shadow: rgba(46, 30, 74, 0.26);
     /* 焦点环跟随主题 accent；a11y.css 只引用它，不另造颜色。 */
     --focus-ring: var(--accent);
+
+    /* 状态与品牌色：语义固定，不跟随主题强调色。 */
+    --success: #5cc07a;
+    --switch-on: #34c759;
+    --like: #d4475c;
+    --like-strong: #ff8794;
+    --brand-orange: #e0745a;
+    --brand-qq: #31c27c;
+    --brand-lx: #4a8f7a;
+    --brand-qishui: #2f7ec4;
+    --brand-netease: #d4384c;
+    --danger: #b3402e;
+    --danger-hover: #9c3325;
+    --danger-error-dot: #c4553f;
+    --bar-ink: #2f2a3d;
+    --icon-muted: #8a8a98;
+    --placeholder: #9a9aa8;
 
     --lg-line: rgba(255, 255, 255, 0.42);
     --lg-line-soft: rgba(255, 255, 255, 0.3);
@@ -250,6 +270,7 @@
     --g-bottom: inset 0 -1px 0 rgba(0, 0, 0, 0.3);
     --card-bg: rgba(var(--surface), 0.34);
     --card-stroke: rgba(255, 255, 255, 0.08);
+    --panel-fallback: rgba(36, 38, 52, 0.96);
 
     --stroke-ui: rgba(255, 255, 255, 0.14);
     --stroke-ui-strong: rgba(255, 255, 255, 0.22);
@@ -260,6 +281,11 @@
     --accent-2: rgba(255, 255, 255, 0.72);
     --accent-soft: rgba(255, 255, 255, 0.12);
     --accent-shadow: rgba(0, 0, 0, 0.5);
+
+    /* 状态色在深色底上提亮，保持可读；品牌色仍用固定识别色。 */
+    --danger: #e8917f;
+    --danger-hover: #f2a795;
+    --text-muted-soft: #b7b6c6;
 
     --ios-label: #ecebf4;
     --ios-label-2: #a5a4b6;

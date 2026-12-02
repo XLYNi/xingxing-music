@@ -3,9 +3,12 @@ import assert from 'node:assert/strict'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import usePlaybackKernel from '../src/hooks/usePlaybackKernel.js'
+import { queueSignature } from '../src/lib/trackUtils.js'
 
 const trackA = { key: 'qq|a', source: 'qq', mid: 'a', title: 'A', artist: '歌手' }
 const trackB = { key: 'qq|b', source: 'qq', mid: 'b', title: 'B', artist: '歌手' }
+const trackC = { key: 'qq|c', source: 'qq', mid: 'c', title: 'C', artist: '歌手' }
+const trackD = { key: 'qq|d', source: 'qq', mid: 'd', title: 'D', artist: '歌手' }
 const localA = {
   key: 'local|C:\\Music\\A.flac',
   source: 'local',
@@ -159,7 +162,7 @@ function createKernel(overrides = {}) {
     failedTrackRef,
     restoreSeekRef,
     playContextRef,
-    shuffleBagRef,
+    shuffleBagRef: shuffleBagRef.current,
     audioGraphRef: { current: overrides.audioGraph ?? false },
     teardownEqRef: { current: () => (calls.teardownEq += 1) },
     audioQualityRef: { current: overrides.audioQuality ?? {} },
@@ -215,6 +218,7 @@ function createKernel(overrides = {}) {
     playContextRef,
     queueSelectedRef,
     playModeRef,
+    shuffleBagRef,
     ui,
     calls,
   }
@@ -519,6 +523,40 @@ test('删除当前曲：作废令牌、清缓冲、卸掉音源并回退索引',
   assert.equal(k.ui.err, '')
 })
 
+test('removeFromQueue 把选择集里更大的实例下标前移', () => {
+  const k = createKernel({ playlist: [trackA, trackB, trackC], currentIndex: 0 })
+  k.queueSelectedRef.current = new Set([0, 1, 2])
+
+  k.api.removeFromQueue(1)
+
+  assert.deepEqual(
+    [...k.queueSelectedRef.current].sort((a, b) => a - b),
+    [0, 1],
+  )
+  assert.equal(k.playlistRef.current.length, 2)
+})
+
+test('enqueueTracks 追加洗牌袋时同步队列指纹', () => {
+  const k = createKernel({
+    playlist: [trackA, trackB],
+    currentIndex: 0,
+    shuffleBag: {
+      key: 'guess',
+      signature: queueSignature([trackA, trackB]),
+      order: [0, 1],
+      pos: 0,
+      history: [],
+    },
+  })
+
+  assert.equal(k.api.enqueueTracks([trackC]), 1)
+  assert.equal(k.shuffleBagRef.current.signature, queueSignature([trackA, trackB, trackC]))
+  assert.deepEqual(
+    k.shuffleBagRef.current.order.sort((a, b) => a - b),
+    [0, 1, 2],
+  )
+})
+
 test('togglePlay 在空 src 时从断点续播', async () => {
   const audio = new FakeAudio()
   audio.src = ''
@@ -539,4 +577,42 @@ test('togglePlay 在空 src 时从断点续播', async () => {
   assert.equal(k.audio.currentTime, 33)
   assert.equal(k.ui.time, 33)
   assert.equal(k.ui.buffering, false)
+})
+
+test('nextTrack 在猜你想听上下文沿洗牌袋前进，不连续重复', async () => {
+  const list = [trackA, trackB, trackC, trackD]
+  const k = createKernel({
+    playlist: list,
+    currentIndex: 0,
+    playContext: { list, ctxId: 'guess', id: '', random: true, bagKey: 'guess' },
+  })
+
+  const seen = [0]
+  for (let i = 0; i < 3; i += 1) {
+    const before = k.currentIndexRef.current
+    k.api.nextTrack()
+    await waitFor(() => k.currentIndexRef.current !== before)
+    seen.push(k.currentIndexRef.current)
+  }
+
+  for (let i = 1; i < seen.length; i += 1) assert.notEqual(seen[i], seen[i - 1])
+  assert.equal(k.shuffleBagRef.current.key, 'guess')
+  assert.equal(k.shuffleBagRef.current.order.length, 4)
+})
+
+test('prevTrack 在全局随机下沿历史回退', async () => {
+  const list = [trackA, trackB, trackC, trackD]
+  const k = createKernel({
+    playlist: list,
+    currentIndex: 2,
+    shuffle: true,
+    playContext: { list, ctxId: '', id: '', random: false, bagKey: '' },
+    shuffleBag: { key: '', signature: '', order: [], pos: -1, history: [0, 1] },
+  })
+
+  k.api.prevTrack()
+  await waitFor(() => k.currentIndexRef.current === 1)
+
+  assert.equal(k.currentIndexRef.current, 1)
+  assert.deepEqual(k.shuffleBagRef.current.history, [0])
 })

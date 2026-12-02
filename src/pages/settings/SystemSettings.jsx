@@ -4,22 +4,15 @@
  * 媒体键、托盘、开机启动与自定义快捷键。
  */
 import { DEFAULT_SHORTCUTS, SHORTCUT_ITEMS, shortcutLabel } from '../../lib/shortcutKeys.js'
-import { useUI } from '../../ui/AppContexts.jsx'
+import { useSettings, useAppActions } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import SetSwitch from './SetSwitch.jsx'
 import useShortcutRecording from './useShortcutRecording.js'
 
 export default function SystemSettings({ appInfo }) {
-  const {
-    changeMediaKeys,
-    changeShortcuts,
-    changeSystemPrefs,
-    mediaKeys,
-    setShowShortcuts,
-    shortcutsPrefs,
-    setToast,
-    systemPrefs,
-  } = useUI()
+  const { changeMediaKeys, changeShortcuts, changeSystemPrefs, mediaKeys, shortcutsPrefs, systemPrefs } =
+    useSettings()
+  const { setShowShortcuts, setToast } = useAppActions()
   const { recordingShortcut, setRecordingShortcut } = useShortcutRecording({
     shortcutsPrefs,
     changeShortcuts,

@@ -34,6 +34,7 @@ export const ElectronAPI = () => {
     ...(src.netease || {}),
     ...(src.qishui || {}),
     ...(src.lx || {}),
+    searchCancel: raw.search?.cancel,
     ...(raw.auth || {}),
     ...(raw.playback || {}),
     ...(raw.data || {}),
@@ -71,7 +72,10 @@ export const shuffledIndices = (n) => {
 // 洗牌袋：维护当前上下文的不重复播放序列，走完一轮自动重洗
 export const shuffleBagRef = { key: '', order: [], pos: -1 }
 // 每个播放器实例持有自己的洗牌袋，避免测试或多实例共享可变状态。
-export const createShuffleBag = () => ({ key: '', order: [], pos: -1, history: [] })
+export const createShuffleBag = () => ({ key: '', signature: '', order: [], pos: -1, history: [] })
+// 随机袋只认「同一份队列内容」：长度相同但顺序/曲目变化时，旧下标会指到别的歌。
+export const queueSignature = (list) =>
+  (Array.isArray(list) ? list : []).map((track) => baseKey(track?.key)).join('\u0001')
 
 export const PLATFORM = {
   qq: {

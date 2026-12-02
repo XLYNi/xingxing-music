@@ -325,7 +325,7 @@
 
   .nav-dot {
     border-radius: 50%;
-    background: #5cc07a;
+    background: var(--success);
     margin-left: auto;
     width: 6px;
     height: 6px;
@@ -811,7 +811,7 @@
   }
   .row-like.is-liked {
     opacity: 1;
-    color: #d4475c;
+    color: var(--like);
   }
   .row-like.is-hidden {
     visibility: hidden;
@@ -828,7 +828,7 @@
     color: rgba(255, 255, 255, 0.92);
   }
   html[data-theme='dark'] .row-like.is-liked {
-    color: #ff8794;
+    color: var(--like-strong);
   }
   .row-duration {
     flex-shrink: 0;
@@ -940,13 +940,13 @@
   /* 中性 pill + 6px 色点；来源辨识靠点色，不靠彩色底 */
 
   .src-tag.lx::before {
-    background: #4a8f7a;
+    background: var(--brand-lx);
   }
   .src-tag.netease::before {
-    background: #d4384c;
+    background: var(--brand-netease);
   }
   .src-tag.qishui::before {
-    background: #2f7ec4;
+    background: var(--brand-qishui);
   }
   .src-tag {
     display: inline-flex;
@@ -1039,7 +1039,7 @@
     opacity: 0.65;
   }
   .tip-box.error::before {
-    background: #c4553f;
+    background: var(--danger-error-dot);
     opacity: 0.9;
   }
 
@@ -1239,7 +1239,7 @@
     margin: 26px 0 calc(var(--s-2) * var(--ui-scale));
     font-size: var(--t-cap);
     font-weight: 600;
-    color: #9a9aa8;
+    color: var(--placeholder);
     letter-spacing: 1px;
     display: flex;
     align-items: center;

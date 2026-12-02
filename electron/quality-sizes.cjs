@@ -77,8 +77,10 @@ async function resolveSize(source, track, quality) {
   return null
 }
 
-function register(ipcMain) {
-  ipcMain.handle('audio-quality-sizes', async (_e, { source, track, qualities } = {}) => {
+function register(ipcMain, { isMainContentSender } = {}) {
+  ipcMain.handle('audio-quality-sizes', async (event, { source, track, qualities } = {}) => {
+    if (typeof isMainContentSender === 'function' && !isMainContentSender(event))
+      return { ok: false, msg: '无权访问', sizes: {} }
     const list = Array.isArray(qualities)
       ? qualities.filter((q) => typeof q === 'string' && q).slice(0, 6)
       : []

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /* 搜索框自己持有输入值，敲字只重渲染这一小块；提交时才把关键词写回 App 并触发全源搜索。 */
-export default function HeaderSearch({ value, setKeyword, onSearch, searching, inputRef, active }) {
+export default function HeaderSearch({ value, setKeyword, onSearch, onClear, searching, inputRef, active }) {
   const [text, setText] = useState(value)
   useEffect(() => {
     setText(value)
@@ -12,6 +12,8 @@ export default function HeaderSearch({ value, setKeyword, onSearch, searching, i
   }
   const submit = (e) => {
     e.preventDefault()
+    // 中文输入法选词时按 Enter 只确认候选，不能顺手发起搜索。
+    if (e.nativeEvent?.isComposing || e.nativeEvent?.keyCode === 229) return
     // 只在按钮上 disabled 不够：表单 Enter / 程序化 submit 仍会重复发起搜索。
     if (searching) return
     const kw = text.trim()
@@ -44,6 +46,7 @@ export default function HeaderSearch({ value, setKeyword, onSearch, searching, i
           onClick={() => {
             setText('')
             commit('')
+            onClear?.()
             inputRef?.current?.focus()
           }}
           title="清空"

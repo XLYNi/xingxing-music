@@ -14,6 +14,7 @@ const crypto = require('crypto')
 const https = require('https')
 const ne = require('./netease-login.cjs')
 const { withSourceRetry } = require('./lib/source-retry.cjs')
+const { withSearchRequest } = require('./lib/search-session.cjs')
 
 const _post = ne.post
 const getCookie = ne.getCookie
@@ -25,11 +26,11 @@ const getCsrf = () => {
 // weapi POST（返回已解析 json）—— 必须传登录 cookie，否则是游客身份
 // 响应若轮换 __csrf，先并回 cookie，再让下一次请求使用新值。
 // 网络超时/429/5xx 只重试一次；业务 code（版权、未登录等）立即返回，不重复打上游。
-const post = async (pathname, data) =>
+const post = async (pathname, data, signal) =>
   withSourceRetry(
     async () => {
       // 每次尝试都重新读 __csrf：第一次请求可能已把它轮换掉，重试不能继续用旧值。
-      const res = await _post(pathname, { ...data, csrf_token: getCsrf() }, getCookie())
+      const res = await _post(pathname, { ...data, csrf_token: getCsrf() }, getCookie(), signal)
       if (Array.isArray(res.setCookie) && res.setCookie.length) await ne.mergeFromSetCookie(res.setCookie)
       if (res.json?.code === -1 && /响应解析失败/i.test(String(res.json?.msg || ''))) {
         throw new Error('网易云响应不是合法 JSON')
@@ -41,8 +42,9 @@ const post = async (pathname, data) =>
       baseDelay: 350,
       maxDelay: 1200,
       label: `netease-${pathname}`,
-      onRetry: (err, attempt) => console.warn('[netease] 请求失败，自动重试', pathname, attempt, err?.message || err),
-    }
+      onRetry: (err, attempt) =>
+        console.warn('[netease] 请求失败，自动重试', pathname, attempt, err?.message || err),
+    },
   )
 
 // eapi POST（心动模式等 /api 接口需要）：AES-ECB(key='e82ckenh8dichen8')
@@ -52,7 +54,9 @@ function eapiBody(pathname, obj) {
   const digest = crypto.createHash('md5').update(`nobody${pathname}use${text}md5forencrypt`).digest('hex')
   const data = `${pathname}-36cd479b6b5-${text}-36cd479b6b5-${digest}`
   const cipher = crypto.createCipheriv('aes-128-ecb', Buffer.from(EAPI_KEY), null)
-  return new URLSearchParams({ params: Buffer.concat([cipher.update(data, 'utf8'), cipher.final()]).toString('hex') }).toString()
+  return new URLSearchParams({
+    params: Buffer.concat([cipher.update(data, 'utf8'), cipher.final()]).toString('hex'),
+  }).toString()
 }
 function postEapiOnce(pathname, obj) {
   const body = eapiBody(pathname, obj)
@@ -65,10 +69,15 @@ function postEapiOnce(pathname, obj) {
     }
     const req = require('https').request(
       {
-        hostname: 'music.163.com', port: 443, path: '/eapi' + pathname, method: 'POST',
+        hostname: 'music.163.com',
+        port: 443,
+        path: '/eapi' + pathname,
+        method: 'POST',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
-          Referer: 'https://music.163.com/', Origin: 'https://music.163.com',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+          Referer: 'https://music.163.com/',
+          Origin: 'https://music.163.com',
           'Content-Type': 'application/x-www-form-urlencoded',
           'Content-Length': Buffer.byteLength(body),
           Cookie: getCookie(),
@@ -82,7 +91,9 @@ function postEapiOnce(pathname, obj) {
           if (tooLarge) return
           if (d.length + chunk.length > 2 * 1024 * 1024) {
             tooLarge = true
-            try { res.destroy() } catch (_) {}
+            try {
+              res.destroy()
+            } catch (_) {}
             done(reject, new Error('eapi 响应体超过 2MB 上限'))
             return
           }
@@ -94,14 +105,19 @@ function postEapiOnce(pathname, obj) {
             done(reject, new Error('eapi HTTP ' + (res.statusCode || 'unknown')))
             return
           }
-          try { done(resolve, JSON.parse(d)) } catch {
+          try {
+            done(resolve, JSON.parse(d))
+          } catch {
             done(reject, new Error('eapi 响应不是合法 JSON: ' + d.slice(0, 120)))
           }
         })
-      }
+      },
     )
     req.on('error', (e) => done(reject, e))
-    req.setTimeout(12000, () => { req.destroy(); done(reject, new Error('eapi timeout')) })
+    req.setTimeout(12000, () => {
+      req.destroy()
+      done(reject, new Error('eapi timeout'))
+    })
     req.write(body)
     req.end()
   })
@@ -113,7 +129,8 @@ function postEapi(pathname, obj) {
     baseDelay: 350,
     maxDelay: 1200,
     label: `netease-eapi-${pathname}`,
-    onRetry: (err, attempt) => console.warn('[netease] eapi 请求失败，自动重试', pathname, attempt, err?.message || err),
+    onRetry: (err, attempt) =>
+      console.warn('[netease] eapi 请求失败，自动重试', pathname, attempt, err?.message || err),
   })
 }
 
@@ -129,11 +146,13 @@ function mapSong(s) {
     ? Math.round(s.duration / 1000)
     : s.dt
       ? Math.round(s.dt / 1000)
-      : (s.interval || 0)
+      : s.interval || 0
   return {
     mid: String(id),
     title: s.name || '',
-    artist: (Array.isArray(artists) ? artists : []).map((x) => (typeof x === 'string' ? x : x.name)).join(' / '),
+    artist: (Array.isArray(artists) ? artists : [])
+      .map((x) => (typeof x === 'string' ? x : x.name))
+      .join(' / '),
     album: album.name || '',
     duration,
     image: pic ? pic.replace(/^http:/, 'https:') : '',
@@ -141,7 +160,7 @@ function mapSong(s) {
 }
 
 // ---------- 基础：搜索 / 播放 / 歌词 ----------
-async function search(keyword, count = 30, offset = 0) {
+async function search(keyword, count = 30, offset = 0, signal) {
   const q = String(keyword || '').trim()
   const start = Math.max(0, Math.floor(Number(offset) || 0))
   if (!q) return { ok: true, total: 0, list: [] }
@@ -149,30 +168,41 @@ async function search(keyword, count = 30, offset = 0) {
   // 新版 cloudsearch 返回 al/ar/dt（含 al.picUrl），优先走它，失败或空结果再回落旧接口。
   let j = null
   try {
-    j = await post('/weapi/cloudsearch/get/web', {
-      s: q,
-      type: 1,
-      offset: start,
-      limit: count || 30,
-      total: true,
-    })
-  } catch { j = null }
-  if (!(j?.code === 200 && Array.isArray(j.result?.songs) && j.result.songs.length)) {
-    j = await post('/weapi/search/get', {
-      s: q,
-      type: 1,
-      offset: start,
-      limit: count || 30,
-      total: true,
-    })
+    j = await post(
+      '/weapi/cloudsearch/get/web',
+      {
+        s: q,
+        type: 1,
+        offset: start,
+        limit: count || 30,
+        total: true,
+      },
+      signal,
+    )
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err
+    j = null
   }
-  if (j.code !== 200) return { ok: false, msg: j.msg || ('搜索失败 ' + j.code), list: [] }
+  if (!(j?.code === 200 && Array.isArray(j.result?.songs) && j.result.songs.length)) {
+    j = await post(
+      '/weapi/search/get',
+      {
+        s: q,
+        type: 1,
+        offset: start,
+        limit: count || 30,
+        total: true,
+      },
+      signal,
+    )
+  }
+  if (j.code !== 200) return { ok: false, msg: j.msg || '搜索失败 ' + j.code, list: [] }
   const songs = j.result?.songs || []
   let list = songs.map(mapSong).filter(Boolean)
   // 旧接口只能给到 picId，无法直接拼 CDN 地址；用一次批量详情补齐缺失封面。
   const missingIds = list.filter((t) => !t.image).map((t) => t.mid)
   if (missingIds.length) {
-    const details = await getSongsByIds(missingIds)
+    const details = await getSongsByIds(missingIds, null, signal)
     const coverById = new Map(details.map((s) => [String(s.id), mapSong(s)]).filter(([, v]) => v?.image))
     list = list.map((t) => (t.image ? t : { ...t, image: coverById.get(t.mid)?.image || '' }))
   }
@@ -205,8 +235,12 @@ async function playableIds(ids) {
   for (let i = 0; i < missing.length; i += 100) {
     const chunk = missing.slice(i, i + 100)
     try {
-      const j = await post('/weapi/song/enhance/player/url/v1', { ids: chunk, level: 'standard', encodeType: 'aac' })
-      for (const it of (j.data || [])) {
+      const j = await post('/weapi/song/enhance/player/url/v1', {
+        ids: chunk,
+        level: 'standard',
+        encodeType: 'aac',
+      })
+      for (const it of j.data || []) {
         const id = String(it.id)
         const playable = it.code === 200 && Boolean(it.url)
         playableCache.set(id, { ok: playable, at: Date.now() })
@@ -274,10 +308,12 @@ async function getPlayUrl(id, quality = 'exhigh') {
   if (!chain) return { ok: false, msg: `不支持的网易云音质档位：${quality}` }
   for (const level of chain) {
     const j = await post('/weapi/song/enhance/player/url/v1', {
-      ids: [String(id)], level, encodeType: level === 'lossless' ? 'flac' : 'aac',
+      ids: [String(id)],
+      level,
+      encodeType: level === 'lossless' ? 'flac' : 'aac',
     })
     if (j.code !== 200) {
-      lastMsg = j.msg || ('获取播放链接失败 ' + j.code)
+      lastMsg = j.msg || '获取播放链接失败 ' + j.code
       continue
     }
     item = j.data?.[0]
@@ -322,7 +358,9 @@ async function getLyric(id) {
   if (!yrc) {
     try {
       yrc = await fetchYrc(id)
-    } catch { /* 逐字歌词不可用不影响 LRC */ }
+    } catch {
+      /* 逐字歌词不可用不影响 LRC */
+    }
   }
   return { ok: true, lyric: j.lrc?.lyric || '', trans: j.tlyric?.lyric || '', yrc }
 }
@@ -330,36 +368,58 @@ async function getLyric(id) {
 // 公开 lyric 接口拿 yrc。只用于 karaoke 逐字时间轴，失败就静默退回 LRC。
 function fetchYrc(id) {
   return new Promise((resolve) => {
-    const url = 'https://music.163.com/api/song/lyric?id=' + encodeURIComponent(String(id)) + '&lv=-1&kv=-1&tv=-1&yv=1'
-    const req = https.get(url, {
-      headers: {
-        Referer: 'https://music.163.com/',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+    const url =
+      'https://music.163.com/api/song/lyric?id=' + encodeURIComponent(String(id)) + '&lv=-1&kv=-1&tv=-1&yv=1'
+    const req = https.get(
+      url,
+      {
+        headers: {
+          Referer: 'https://music.163.com/',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+        },
       },
-    }, (res) => {
-      if (res.statusCode !== 200) { res.resume(); resolve(''); return }
-      let body = ''
-      let bytes = 0
-      const max = 2 * 1024 * 1024
-      res.setEncoding('utf8')
-      res.on('data', (chunk) => {
-        // 按 UTF-8 字节计数；中文字符的 string.length 远小于真实字节数。
-        bytes += Buffer.byteLength(chunk, 'utf8')
-        if (bytes > max) {
-          body = ''
-          try { res.destroy() } catch (_) {}
+      (res) => {
+        if (res.statusCode !== 200) {
+          res.resume()
           resolve('')
           return
         }
-        body += chunk
-      })
-      res.on('end', () => {
-        if (!body) { resolve(''); return }
-        try { resolve(JSON.parse(body)?.yrc?.lyric || '') } catch { resolve('') }
-      })
-    })
+        let body = ''
+        let bytes = 0
+        const max = 2 * 1024 * 1024
+        res.setEncoding('utf8')
+        res.on('data', (chunk) => {
+          // 按 UTF-8 字节计数；中文字符的 string.length 远小于真实字节数。
+          bytes += Buffer.byteLength(chunk, 'utf8')
+          if (bytes > max) {
+            body = ''
+            try {
+              res.destroy()
+            } catch (_) {}
+            resolve('')
+            return
+          }
+          body += chunk
+        })
+        res.on('end', () => {
+          if (!body) {
+            resolve('')
+            return
+          }
+          try {
+            resolve(JSON.parse(body)?.yrc?.lyric || '')
+          } catch {
+            resolve('')
+          }
+        })
+      },
+    )
     req.on('error', () => resolve(''))
-    req.setTimeout(8000, () => { req.destroy(); resolve('') })
+    req.setTimeout(8000, () => {
+      req.destroy()
+      resolve('')
+    })
   })
 }
 
@@ -402,7 +462,11 @@ async function getFavorite(limit = 0) {
   const trackIds = []
   let total = 0
   for (let offset = 0; offset < want; offset += 500) {
-    const d = await post('/weapi/v3/playlist/detail', { id: fav.id, n: Math.min(500, want - offset), s: offset })
+    const d = await post('/weapi/v3/playlist/detail', {
+      id: fav.id,
+      n: Math.min(500, want - offset),
+      s: offset,
+    })
     const page = d.playlist?.tracks || []
     const ids = d.playlist?.trackIds || []
     if (d.playlist?.trackCount) total = d.playlist.trackCount
@@ -414,8 +478,14 @@ async function getFavorite(limit = 0) {
     if (offset + 500 < want) await new Promise((resolve) => setTimeout(resolve, 150))
   }
   // 若 detail 只给了 trackIds 没给 tracks，则按 id 批量取详情
+  const detailStats = { failedPages: 0 }
   if (!songs.length && trackIds.length) {
-    songs.push(...await getSongsByIds(trackIds.slice(0, want).map((x) => x.id)))
+    songs.push(
+      ...(await getSongsByIds(
+        trackIds.slice(0, want).map((x) => x.id),
+        detailStats,
+      )),
+    )
   }
   // 分页/详情补取可能产生重复曲目，按 song.id 去重后再截断。
   const seenSongs = new Set()
@@ -427,20 +497,37 @@ async function getFavorite(limit = 0) {
     uniqueSongs.push(song)
   }
   const out = limit > 0 ? uniqueSongs.slice(0, limit) : uniqueSongs
-  return { ok: true, name: fav.name || '我喜欢的音乐', total: uniqueSongs.length, list: out.map(mapSong).filter(Boolean) }
+  return {
+    ok: true,
+    name: fav.name || '我喜欢的音乐',
+    total: total || uniqueSongs.length,
+    totalKnown: total > 0,
+    list: out.map(mapSong).filter(Boolean),
+    ...(detailStats.failedPages
+      ? { partial: true, failedPages: detailStats.failedPages, msg: '部分歌曲详情加载失败' }
+      : {}),
+  }
 }
 
 // 按 id 批量取歌曲详情（每次 limit 个，规避过长）
-async function getSongsByIds(ids) {
+async function getSongsByIds(ids, stats = null, signal) {
   const out = []
   for (let i = 0; i < ids.length; i += 500) {
     const chunk = ids.slice(i, i + 500)
     try {
-      const j = await post('/weapi/v3/song/detail', {
-        c: JSON.stringify(chunk.map((id) => ({ id }))),
-      })
+      const j = await post(
+        '/weapi/v3/song/detail',
+        {
+          c: JSON.stringify(chunk.map((id) => ({ id }))),
+        },
+        signal,
+      )
       out.push(...(j.songs || []))
-    } catch { /* 跳过失败批次 */ }
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err
+      // 记录失败批次，调用方（收藏）需要据此标记 partial。
+      if (stats) stats.failedPages = (stats.failedPages || 0) + 1
+    }
   }
   return out
 }
@@ -462,7 +549,9 @@ async function getHeartbeat(count = 100, inputSeedId = '') {
       const d = await post('/weapi/v3/playlist/detail', { id: fav.id, n: 10, s: 0 })
       fallbackSeed = d.playlist?.tracks?.[0]?.id || d.playlist?.trackIds?.[0]?.id || ''
     }
-  } catch { /* 下面回落 */ }
+  } catch {
+    /* 下面回落 */
+  }
   // 优先用当前播放曲作 seed，其次红心第一首
   const seedId = String(inputSeedId || '') || fallbackSeed
   if (!favId || !seedId) {
@@ -470,13 +559,21 @@ async function getHeartbeat(count = 100, inputSeedId = '') {
     return { ...fb, source: 'roaming-fallback' }
   }
   const j = await postEapi('/api/playmode/intelligence/list', {
-    songId: seedId, playlistId: favId, type: 'fromPlayOne',
-    startMusicId: seedId, count: count || 100,
+    songId: seedId,
+    playlistId: favId,
+    type: 'fromPlayOne',
+    startMusicId: seedId,
+    count: count || 100,
   })
   if (j.code !== 200 || !Array.isArray(j.data)) return { ok: false, msg: '心动模式获取失败' }
   // 部分推荐项只有 id 没有 songInfo.name（版权/下架），过滤掉避免显示空白卡片
   const songs = j.data.map((x) => x.songInfo || x).filter((s) => s && s.name)
-  return await filterPlayable({ ok: true, total: songs.length, list: songs.map(mapSong).filter(Boolean), source: 'heartbeat' })
+  return await filterPlayable({
+    ok: true,
+    total: songs.length,
+    list: songs.map(mapSong).filter(Boolean),
+    source: 'heartbeat',
+  })
 }
 
 // ---------- 私人漫游（私人 FM）----------
@@ -530,9 +627,14 @@ async function getRadar() {
     const r = await post('/weapi/v1/discovery/recommend/resource', {})
     const list = r?.recommend || []
     // 雷达歌单：specialType===201 或名称含「私人雷达」；找不到则退回第一个推荐歌单
-    radarPl = list.find((p) => p.specialType === 201) ||
-      list.find((p) => /私人雷达/.test(p.name || '')) || list[0] || null
-  } catch { /* 下面回落每日推荐 */ }
+    radarPl =
+      list.find((p) => p.specialType === 201) ||
+      list.find((p) => /私人雷达/.test(p.name || '')) ||
+      list[0] ||
+      null
+  } catch {
+    /* 下面回落每日推荐 */
+  }
   if (radarPl?.id) {
     try {
       const d = await post('/weapi/v3/playlist/detail', { id: radarPl.id, n: 100, s: 0 })
@@ -540,48 +642,95 @@ async function getRadar() {
       const songs = pl?.tracks || []
       if (songs.length) {
         return await filterPlayable({
-          ok: true, total: pl.trackCount || songs.length,
+          ok: true,
+          total: pl.trackCount || songs.length,
           list: songs.map(mapSong).filter(Boolean),
           source: 'radar-playlist',
-          playlist: { id: radarPl.id, name: pl.name || radarPl.name || '私人雷达', cover: pl.coverImgUrl || radarPl.coverUrl || '' },
+          playlist: {
+            id: radarPl.id,
+            name: pl.name || radarPl.name || '私人雷达',
+            cover: pl.coverImgUrl || radarPl.coverUrl || '',
+          },
         })
       }
-    } catch { /* 详情失败回落每日推荐 */ }
+    } catch {
+      /* 详情失败回落每日推荐 */
+    }
   }
   // 回落：每日推荐歌曲（保留旧行为）
   const j = await post('/weapi/v3/discovery/recommend/songs', {})
   if (j.code !== 200) return { ok: false, msg: '私人雷达获取失败' }
   const songs = j.data?.dailySongs || []
-  return await filterPlayable({ ok: true, total: songs.length, list: songs.map(mapSong).filter(Boolean), source: 'radar-daily-fallback' })
+  return await filterPlayable({
+    ok: true,
+    total: songs.length,
+    list: songs.map(mapSong).filter(Boolean),
+    source: 'radar-daily-fallback',
+  })
 }
 
 // ---------- IPC 注册 ----------
 function register(ipcMain) {
-  ipcMain.handle('netease-search', async (_e, { keyword, count, offset } = {}) => {
-    try { return await search(keyword, count, offset) } catch (err) { return { ok: false, msg: err.message, list: [] } }
+  ipcMain.handle('netease-search', async (_e, { keyword, count, offset, sessionId } = {}) => {
+    try {
+      return await withSearchRequest(sessionId, 'netease', (signal) => search(keyword, count, offset, signal))
+    } catch (err) {
+      return { ok: false, aborted: err.name === 'AbortError', msg: err.message, list: [] }
+    }
   })
   ipcMain.handle('netease-playurl', async (_e, { id, quality } = {}) => {
-    try { return await getPlayUrl(id, quality) } catch (err) { return { ok: false, msg: err.message } }
+    try {
+      return await getPlayUrl(id, quality)
+    } catch (err) {
+      return { ok: false, msg: err.message }
+    }
   })
   ipcMain.handle('netease-lyric', async (_e, { id } = {}) => {
-    try { return await getLyric(id) } catch (err) { return { ok: false, msg: err.message } }
+    try {
+      return await getLyric(id)
+    } catch (err) {
+      return { ok: false, msg: err.message }
+    }
   })
   ipcMain.handle('netease-favorite', async (_e, { limit } = {}) => {
-    try { return await getFavorite(limit || 0) } catch (err) { return { ok: false, msg: err.message } }
+    try {
+      return await getFavorite(limit || 0)
+    } catch (err) {
+      return { ok: false, msg: err.message }
+    }
   })
   ipcMain.handle('netease-heartbeat', async (_e, { count, seedId } = {}) => {
-    try { return await getHeartbeat(count || 100, seedId || '') } catch (err) { return { ok: false, msg: err.message } }
+    try {
+      return await getHeartbeat(count || 100, seedId || '')
+    } catch (err) {
+      return { ok: false, msg: err.message }
+    }
   })
   ipcMain.handle('netease-roaming', async (_e, { pulls, excludeIds } = {}) => {
-    try { return await getRoaming(pulls || 20, excludeIds || []) } catch (err) { return { ok: false, msg: err.message } }
+    try {
+      return await getRoaming(pulls || 20, excludeIds || [])
+    } catch (err) {
+      return { ok: false, msg: err.message }
+    }
   })
   ipcMain.handle('netease-radar', async () => {
-    try { return await getRadar() } catch (err) { return { ok: false, msg: err.message } }
+    try {
+      return await getRadar()
+    } catch (err) {
+      return { ok: false, msg: err.message }
+    }
   })
 }
 
 module.exports = {
   normalizePlayUrl,
-  register, search, getPlayUrl, getLyric, getFavorite,
-  getHeartbeat, getRoaming, getRadar, getUserId,
+  register,
+  search,
+  getPlayUrl,
+  getLyric,
+  getFavorite,
+  getHeartbeat,
+  getRoaming,
+  getRadar,
+  getUserId,
 }

@@ -4,6 +4,7 @@ const { dataFile } = require('../data-path.cjs')
 const trustedPaths = require('./trusted-paths.cjs')
 
 const path = require('path')
+const fsp = require('fs').promises
 const APP_SETTINGS_FILE = dataFile('xx-app-settings.json')
 const APP_SETTINGS_SCHEMA = 4
 const AUDIO_QUALITY_DEFAULT = { qq: 'standard', netease: 'exhigh', lx: 'standard', qishui: 'standard' }
@@ -67,10 +68,18 @@ function sanitizeShortcut(value) {
 
 function sanitizeShortcuts(input) {
   const src = input && typeof input === 'object' ? input : {}
-  const out = { ...SHORTCUT_DEFAULT }
+  const out = {}
+  // 主进程同样做全局去重：两个动作不能绑同一个组合。冲突时后一个退回
+  // 自己的默认键；默认键也被占用就留空，绝不产生第二个重复项。
+  const used = new Set()
   for (const id of Object.keys(SHORTCUT_DEFAULT)) {
-    const value = sanitizeShortcut(src[id])
-    if (value) out[id] = value
+    let value = sanitizeShortcut(src[id])
+    if (!value || used.has(value)) {
+      const fallback = SHORTCUT_DEFAULT[id]
+      value = used.has(fallback) ? '' : fallback
+    }
+    out[id] = value
+    if (value) used.add(value)
   }
   return out
 }
@@ -84,6 +93,7 @@ const LYRICS_DEFAULT = {
   locked: false,
   pin: true,
   opacity: 1,
+  offset: 0,
   configured: false,
 }
 const LYRICS_LAYOUTS = ['double', 'center', 'single']
@@ -108,6 +118,10 @@ function sanitizeLyricsSettings(input) {
   if (typeof src.pin === 'boolean') out.pin = src.pin
   if (Number.isFinite(src.opacity)) {
     out.opacity = Math.min(1, Math.max(LYRICS_MIN_OPACITY, src.opacity))
+  }
+  if (Number.isFinite(src.offset)) {
+    // 与播放条/设置页统一：±30 秒，0.1 秒步进。
+    out.offset = Math.round(Math.min(30, Math.max(-30, src.offset)) * 10) / 10
   }
   if (src.configured === true) out.configured = true
   return out
@@ -244,6 +258,21 @@ function themeBackground(theme) {
   return theme === 'dark' ? '#191b28' : '#f7f7f5'
 }
 
+// 持久化路径重新登记前必须确认“仍是可写目录”：配置文件被手改/备份导入注入的
+// 任意绝对路径不能仅凭字符串合法就进入 trustedPaths。
+async function usableDirectory(dir) {
+  const raw = String(dir || '').trim()
+  if (!raw || !path.isAbsolute(raw)) return false
+  try {
+    const st = await fsp.stat(raw)
+    if (!st.isDirectory()) return false
+    await fsp.access(raw, require('fs').constants.W_OK)
+    return true
+  } catch (_) {
+    return false
+  }
+}
+
 function createSettings({
   getMainWindow,
   getLyricsWindow,
@@ -276,6 +305,28 @@ function createSettings({
   function writeAppSettings() {
     if (!writeFileAtomic(APP_SETTINGS_FILE, JSON.stringify(appSettings))) {
       throw new Error('设置文件写入失败')
+    }
+  }
+
+  // 三个 UI 设置接口统一返回这一份 DTO，前端不需要猜哪个接口缺哪个字段。
+  function publicSettings() {
+    return {
+      closeAction: appSettings.closeAction,
+      theme: appSettings.theme,
+      fontScale: appSettings.fontScale,
+      liquidGlass: appSettings.liquidGlass,
+      mediaKeys: appSettings.mediaKeys,
+      reduceMotion: appSettings.reduceMotion,
+      audioQuality: appSettings.audioQuality,
+      playback: appSettings.playback,
+      downloads: appSettings.downloads,
+      cache: appSettings.cache,
+      system: appSettings.system,
+      sources: appSettings.sources,
+      libraryWatch: appSettings.libraryWatch,
+      shortcuts: appSettings.shortcuts,
+      lyrics: appSettings.lyrics,
+      schemaVersion: appSettings.schemaVersion,
     }
   }
 
@@ -319,11 +370,24 @@ function createSettings({
     appSettings.system = sanitizeSystemSettings(appSettings.system)
     appSettings.sources = sanitizeSourceSettings(appSettings.sources)
     appSettings.libraryWatch = sanitizeLibraryWatchSettings(appSettings.libraryWatch)
-    // 重启后把已持久化的目录重新登记为“选择器确认过的目录”
-    // 只登记磁盘上已有的合法绝对路径，渲染层仍不能注入新的任意路径。
-    if (appSettings.downloads.dir) trustedPaths.approve(appSettings.downloads.dir)
-    if (appSettings.cache.dir) trustedPaths.approve(appSettings.cache.dir)
-    for (const folder of appSettings.libraryWatch.folders) trustedPaths.approve(folder)
+    // 重启后把已持久化的目录重新登记为“选择器确认过的目录”。
+    // 只有磁盘上真实存在且可写的目录才登记；失效路径直接清掉，避免下次写盘失败。
+    if (appSettings.downloads.dir) {
+      if (await usableDirectory(appSettings.downloads.dir)) trustedPaths.approve(appSettings.downloads.dir)
+      else appSettings.downloads.dir = ''
+    }
+    if (appSettings.cache.dir) {
+      if (await usableDirectory(appSettings.cache.dir)) trustedPaths.approve(appSettings.cache.dir)
+      else appSettings.cache.dir = ''
+    }
+    const watchFolders = []
+    for (const folder of appSettings.libraryWatch.folders) {
+      if (await usableDirectory(folder)) {
+        trustedPaths.approve(folder)
+        watchFolders.push(folder)
+      }
+    }
+    appSettings.libraryWatch.folders = watchFolders
     appSettings.shortcuts = sanitizeShortcuts(appSettings.shortcuts)
     if (appSettings.reduceMotion !== true) appSettings.reduceMotion = false
     // 主题（light/dark）与字号缩放（0.9/1/1.1/1.2）。读入时做白名单校验，防止坏值污染界面。
@@ -375,21 +439,7 @@ function createSettings({
       }
     })
     // 主题 / 字号设置读写（与关窗行为共用 xx-app-settings.json）
-    ipcMain.handle('get-ui-settings', async () => ({
-      theme: appSettings.theme,
-      fontScale: appSettings.fontScale,
-      liquidGlass: appSettings.liquidGlass,
-      audioQuality: appSettings.audioQuality,
-      mediaKeys: appSettings.mediaKeys,
-      reduceMotion: appSettings.reduceMotion,
-      playback: appSettings.playback,
-      downloads: appSettings.downloads,
-      cache: appSettings.cache,
-      system: appSettings.system,
-      sources: appSettings.sources,
-      libraryWatch: appSettings.libraryWatch,
-      shortcuts: appSettings.shortcuts,
-    }))
+    ipcMain.handle('get-ui-settings', async () => publicSettings())
     ipcMain.handle('set-ui-settings', async (event, { patch } = {}) => {
       if (!isMainContentSender(event)) return { ok: false }
       if (!patch || typeof patch !== 'object') return { ok: false }
@@ -450,43 +500,47 @@ function createSettings({
       if (patch.shortcuts && typeof patch.shortcuts === 'object') {
         appSettings.shortcuts = sanitizeShortcuts({ ...appSettings.shortcuts, ...patch.shortcuts })
       }
+      if (patch.lyrics && typeof patch.lyrics === 'object') {
+        appSettings.lyrics = sanitizeLyricsSettings({ ...appSettings.lyrics, ...patch.lyrics })
+      }
       try {
-        // 开机自启属于系统注册项，写入失败时连同设置一起回滚。
+        // 先跑可能失败的运行时副作用，全部成功后再落盘；任何一步失败都回滚内存与已应用的副作用。
         if (patch.system && typeof patch.system.autoLaunch === 'boolean') {
-          const applied = onAutoLaunchChanged?.(appSettings.system.autoLaunch)
+          const applied = await onAutoLaunchChanged?.(appSettings.system.autoLaunch)
           if (applied && applied.ok === false) throw new Error(applied.msg || '开机自启设置失败')
         }
-        writeAppSettings()
-        if (patch.mediaKeys !== undefined) onMediaKeysChanged?.(appSettings.mediaKeys)
+        if (patch.mediaKeys !== undefined) await onMediaKeysChanged?.(appSettings.mediaKeys)
         if (patch.system && typeof patch.system.globalShortcuts === 'boolean')
-          onGlobalShortcutsChanged?.(appSettings.system.globalShortcuts)
-        if (patch.downloads) onDownloadSettingsChanged?.(appSettings.downloads)
-        if (patch.cache) onCacheSettingsChanged?.(appSettings.cache)
-        if (patch.libraryWatch) onLibraryWatchChanged?.(appSettings.libraryWatch.folders)
+          await onGlobalShortcutsChanged?.(appSettings.system.globalShortcuts)
+        if (patch.downloads) await onDownloadSettingsChanged?.(appSettings.downloads)
+        if (patch.cache) await onCacheSettingsChanged?.(appSettings.cache)
+        if (patch.libraryWatch) await onLibraryWatchChanged?.(appSettings.libraryWatch.folders)
+        writeAppSettings()
         return {
           ok: true,
-          settings: {
-            playback: appSettings.playback,
-            downloads: appSettings.downloads,
-            cache: appSettings.cache,
-            system: appSettings.system,
-            sources: appSettings.sources,
-            libraryWatch: appSettings.libraryWatch,
-            shortcuts: appSettings.shortcuts,
-          },
+          settings: publicSettings(),
         }
       } catch (err) {
         appSettings = prev
+        // 磁盘可能已写成功（写盘之后的步骤才失败）；把旧值重新原子写回，避免重启后新值复活。
+        try {
+          writeAppSettings()
+        } catch (_) {}
         const win = getMainWindow()
         try {
           if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(prev.theme))
         } catch (_) {}
-        // 内存回滚后，系统注册项也要回到旧值。
-        if (patch.system && typeof patch.system.autoLaunch === 'boolean') {
-          try {
-            onAutoLaunchChanged?.(prev.system.autoLaunch)
-          } catch (_) {}
-        }
+        // 内存与磁盘回滚后，系统注册项/监听器也要回到旧值。
+        try {
+          if (patch.system && typeof patch.system.autoLaunch === 'boolean')
+            await onAutoLaunchChanged?.(prev.system.autoLaunch)
+          if (patch.mediaKeys !== undefined) await onMediaKeysChanged?.(prev.mediaKeys)
+          if (patch.system && typeof patch.system.globalShortcuts === 'boolean')
+            await onGlobalShortcutsChanged?.(prev.system.globalShortcuts)
+          if (patch.downloads) await onDownloadSettingsChanged?.(prev.downloads)
+          if (patch.cache) await onCacheSettingsChanged?.(prev.cache)
+          if (patch.libraryWatch) await onLibraryWatchChanged?.(prev.libraryWatch.folders)
+        } catch (_) {}
         console.error('[星星Music] UI 设置写入失败:', err && err.message)
         return { ok: false, msg: err?.message || '设置保存失败' }
       }
@@ -516,9 +570,30 @@ function createSettings({
         schemaVersion: APP_SETTINGS_SCHEMA,
       }
       try {
+        // 与 set-ui-settings 同一事务边界：副作用先成功，再落盘；失败时恢复旧值与旧副作用。
+        await onCloseActionChanged?.(appSettings.closeAction)
+        await onMediaKeysChanged?.(appSettings.mediaKeys)
+        const auto = await onAutoLaunchChanged?.(appSettings.system.autoLaunch)
+        if (auto && auto.ok === false) throw new Error(auto.msg || '开机自启设置失败')
+        await onGlobalShortcutsChanged?.(appSettings.system.globalShortcuts)
+        await onDownloadSettingsChanged?.(appSettings.downloads)
+        await onCacheSettingsChanged?.(appSettings.cache)
+        await onLibraryWatchChanged?.(appSettings.libraryWatch.folders)
         writeAppSettings()
       } catch (err) {
         appSettings = prev
+        try {
+          writeAppSettings()
+        } catch (_) {}
+        try {
+          await onCloseActionChanged?.(prev.closeAction)
+          await onMediaKeysChanged?.(prev.mediaKeys)
+          await onAutoLaunchChanged?.(prev.system.autoLaunch)
+          await onGlobalShortcutsChanged?.(prev.system.globalShortcuts)
+          await onDownloadSettingsChanged?.(prev.downloads)
+          await onCacheSettingsChanged?.(prev.cache)
+          await onLibraryWatchChanged?.(prev.libraryWatch.folders)
+        } catch (_) {}
         console.error('[星星Music] 重置设置写入失败:', err && err.message)
         return { ok: false, msg: '设置保存失败' }
       }
@@ -531,15 +606,7 @@ function createSettings({
           lw.webContents.send('desktop-lyrics-settings', appSettings.lyrics)
         }
       } catch (_) {}
-      try {
-        onCloseActionChanged?.(appSettings.closeAction)
-        onMediaKeysChanged?.(appSettings.mediaKeys)
-        onAutoLaunchChanged?.(appSettings.system.autoLaunch)
-        onDownloadSettingsChanged?.(appSettings.downloads)
-        onCacheSettingsChanged?.(appSettings.cache)
-        onLibraryWatchChanged?.(appSettings.libraryWatch.folders)
-      } catch (_) {}
-      return { ok: true, settings: appSettings }
+      return { ok: true, settings: publicSettings() }
     })
 
     // 桌面歌词偏好：主窗设置页与浮窗共用。浮窗自己改（字号/排版/锁定）也走这里，落盘后再广播，两个界面不会各说各话。
@@ -607,11 +674,40 @@ function createSettings({
     return { ok: true, cache: appSettings.cache }
   }
 
+  // 托盘菜单只改这两个系统级开关；统一走这里做类型校验、落盘、副作用与广播，
+  // 不再让托盘直接改内存对象绕过设置模块。
+  async function updateTraySettings(patch = {}) {
+    const prev = appSettings
+    let next = { ...prev }
+    if (patch.mediaKeys !== undefined) next.mediaKeys = patch.mediaKeys === true
+    if (patch.closeAction !== undefined) next.closeAction = patch.closeAction === 'tray' ? 'tray' : 'quit'
+    appSettings = next
+    try {
+      await onMediaKeysChanged?.(next.mediaKeys)
+      await onCloseActionChanged?.(next.closeAction)
+      writeAppSettings()
+    } catch (err) {
+      appSettings = prev
+      try {
+        await onMediaKeysChanged?.(prev.mediaKeys)
+        await onCloseActionChanged?.(prev.closeAction)
+      } catch (_) {}
+      return { ok: false, msg: err?.message || '设置保存失败' }
+    }
+    const win = getMainWindow()
+    if (win && !win.isDestroyed()) {
+      if (patch.mediaKeys !== undefined) win.webContents.send('media-keys-changed', next.mediaKeys)
+      if (patch.closeAction !== undefined) win.webContents.send('close-action-changed', next.closeAction)
+    }
+    return { ok: true, settings: next }
+  }
+
   return {
     register,
     load,
     get: () => appSettings,
     write: writeAppSettings,
+    updateTraySettings,
     setCacheDir,
     resetCacheDir,
     themeBackground,

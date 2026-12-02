@@ -3,7 +3,8 @@
  *
  * 设计边界：
  * - 只缓存完整音频；试听片段、本地文件和下载文件不进入这里。
- * - 缓存目录固定在 userData/cache/audio，不接受渲染层传路径。
+ * - 缓存目录默认 userData/cache/audio；用户可在设置里改到其他目录，主进程用
+ *   settings.cache.dir + trustedPaths 校验后才接受，渲染层不能直接传任意路径。
  * - 索引与清理逻辑全部在主进程；渲染层只拿聚合统计和 local-audio URL。
  * - 缓存文件同样经过 local-audio 白名单，不能凭任意路径读取。
  */
@@ -12,7 +13,7 @@ const fs = require('fs')
 const fsp = fs.promises
 const crypto = require('crypto')
 const { dataDir } = require('../data-path.cjs')
-const { writeFileAtomic } = require('../lib/atomic-write.cjs')
+const { writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
 const { downloadTo: defaultDownloadTo } = require('../net/downloader.cjs')
 
 const CACHE_VERSION = 1
@@ -200,8 +201,8 @@ function createAudioCache({
   }
 
   async function persistIndex() {
-    const write = indexWriteChain.then(() => {
-      if (!writeFileAtomic(indexFile, indexPayload())) {
+    const write = indexWriteChain.then(async () => {
+      if (!(await writeFileAtomicAsync(indexFile, indexPayload()))) {
         throw new Error('缓存索引写入失败')
       }
     })
@@ -229,9 +230,9 @@ function createAudioCache({
     const ordered = [...entries.entries()].sort((a, b) => a[1].atime - b[1].atime)
     for (const [key] of ordered) {
       if (totalBytes <= limitBytes && entries.size <= CACHE_MAX_ENTRIES) break
-      // 删除失败（Windows 上可能被当前播放占用）不继续硬删后面的文件，
-      // 等下一轮缓存完成或下次启动再收口。
-      if (!(await removeEntry(key))) break
+      // 删除失败（Windows 上可能被当前播放占用）跳过这一项继续尝试后面的文件，
+      // 否则一个被锁定的文件会让缓存长期超限。
+      await removeEntry(key)
     }
     scheduleIndexWrite()
     emitChanged()
@@ -354,7 +355,7 @@ function createAudioCache({
         } catch (_) {}
       }
     }
-    if (!writeFileAtomic(indexFile, JSON.stringify(parsed))) return
+    if (!(await writeFileAtomicAsync(indexFile, JSON.stringify(parsed)))) return
     await fsp.unlink(path.join(source, INDEX_NAME)).catch(() => {})
     await fsp.rmdir(source).catch(() => {})
   }
@@ -367,7 +368,21 @@ function createAudioCache({
   }
 
   function init() {
-    if (!initialized) initialized = migrateLegacyDir().then(loadIndex)
+    if (!initialized) {
+      initialized = (async () => {
+        try {
+          await migrateLegacyDir()
+          await loadIndex()
+        } catch (err) {
+          // 一次失败不能让 Promise 永久处于 rejected：清空后下次调用可重试。
+          initialized = null
+          console.error('[星星Music] 音乐缓存初始化失败:', err?.message || err)
+          throw err
+        }
+      })()
+      // 防止没有调用方 await 时产生 unhandled rejection；真实调用仍会收到拒绝。
+      initialized.catch(() => {})
+    }
     return initialized
   }
 

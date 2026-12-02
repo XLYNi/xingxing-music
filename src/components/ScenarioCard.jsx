@@ -22,8 +22,10 @@ const ScenarioCard = memo(function ScenarioCard({
   loading = false,
   onDislike,
 }) {
-  const n = tracks.length
-  const poolKey = n ? tracks.map((t) => t.key).join('|') : ''
+  // 推荐池可能从接口带回空洞/undefined，先过滤再算长度和索引，避免 track.title 崩。
+  const list = Array.isArray(tracks) ? tracks.filter(Boolean) : []
+  const n = list.length
+  const poolKey = n ? list.map((t) => t.key).join('|') : ''
   const [previewIdx, setPreviewIdx] = useState(0)
 
   // 未播放推荐池时随机挑一首做预览；池变化后重新随机
@@ -70,10 +72,10 @@ const ScenarioCard = memo(function ScenarioCard({
 
   // 卡片永远显示「当前正在播放的那首推荐曲」，控制栏/自动切歌后自然同步
   const curKey = current ? baseKey(current.key) : ''
-  const playingIdx = curKey ? tracks.findIndex((t) => baseKey(t.key) === curKey) : -1
+  const playingIdx = curKey ? list.findIndex((t) => baseKey(t.key) === curKey) : -1
   const inPool = playingIdx >= 0
-  const showIdx = inPool ? playingIdx : previewIdx % n
-  const track = tracks[showIdx]
+  const showIdx = inPool ? playingIdx : Math.min(previewIdx, n - 1)
+  const track = list[showIdx]
   const scene = (scenes && scenes.length ? scenes[showIdx % scenes.length] : null) ||
     RECOMMEND_SCENES[0] || { title: '', desc: '' }
 
@@ -102,37 +104,21 @@ const ScenarioCard = memo(function ScenarioCard({
 
   return (
     <div className="scenario-card">
-      <div
-        className="scenario-inner"
-        role="button"
-        tabIndex={0}
-        onClick={onPlayClick}
-        onKeyDown={(e) => {
-          if (e.repeat) return
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            onPlayClick()
-          }
-        }}
-        aria-label={`${label}：${inPool && isPlaying ? '暂停' : `播放 ${track.title}`}`}
-        title={inPool && isPlaying ? '点击暂停' : '点击播放'}
-      >
-        <div className="scenario-text">
+      <div className="scenario-inner">
+        <button
+          type="button"
+          className="scenario-text"
+          onClick={onPlayClick}
+          aria-label={`${label}：${inPool && isPlaying ? '暂停' : `播放 ${track.title}`}`}
+          title={inPool && isPlaying ? '点击暂停' : '点击播放'}
+        >
           <span className="scenario-label">{label}</span>
           <h3>{scene.title}</h3>
           <p>{scene.desc}</p>
-          <button
-            type="button"
-            className="scenario-play"
-            onClick={(e) => {
-              e.stopPropagation()
-              onPlayClick()
-            }}
-            aria-label={inPool && isPlaying ? '暂停' : '播放'}
-          >
+          <span className="scenario-play" aria-hidden="true">
             {inPool && isPlaying ? <Icon name="pause" size={18} /> : <Icon name="play" size={18} />}
-          </button>
-        </div>
+          </span>
+        </button>
         <div className="scenario-art">
           {track.image ? (
             <img

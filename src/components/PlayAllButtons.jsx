@@ -1,9 +1,9 @@
 /* 列表页头部的「播放全部 / 随机播放全部 / 下载全部」按钮 */
 import Icon from '../ui/Icon.jsx'
-import { useLibrary } from '../ui/AppContexts.jsx'
+import { useDownload } from '../ui/AppContexts.jsx'
 
 export default function PlayAllButtons({ tracks, onPlayAll, onShuffleAll }) {
-  const { downloadTracks } = useLibrary()
+  const { downloadTracks } = useDownload()
   if (!tracks?.length) return null
   const canDownload = tracks.some((track) => track?.source && track.source !== 'local')
   return (

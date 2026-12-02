@@ -4,7 +4,7 @@
 // 库内部：login_qr_key 建会话 → login_qr_create 取图片 → login_qr_check 轮询，确认后自动 sessions.set（qishui-client 里已挂加密落盘）。
 // 状态码沿用现有登录模块：200 成功 / 801 等待 / 802 待确认 / 800 过期 / 803 取消 / 500 错误。
 const crypto = require('crypto')
-const { call, isLoggedIn, currentUser, errCode } = require('./qishui-client.cjs')
+const { call, isLoggedIn, currentUser, errCode, clearSession } = require('./qishui-client.cjs')
 const secureStore = require('./secure-store.cjs')
 
 // 每次二维码建独立会话，旧弹窗的轮询不能作用到新码。
@@ -47,8 +47,14 @@ function register(ipcMain) {
         }
         return { ok: true, code: 200, msg: '登录成功' }
       }
-      if (state === 'expired') { qrSession = null; return { ok: false, code: 800, msg: '二维码已过期' } }
-      if (state === 'error') { qrSession = null; return { ok: false, code: 803, msg: '已取消登录' } }
+      if (state === 'expired') {
+        qrSession = null
+        return { ok: false, code: 800, msg: '二维码已过期' }
+      }
+      if (state === 'error') {
+        qrSession = null
+        return { ok: false, code: 803, msg: '已取消登录' }
+      }
       if (state === 'scanned') return { ok: false, code: 802, msg: '已扫码，请在手机上确认' }
       // waiting / new
       return { ok: false, code: 801, msg: '等待扫码' }
@@ -65,14 +71,27 @@ function register(ipcMain) {
       await call('logout')
       const flushed = await secureStore.flush()
       if (flushed?.ok === false) {
-        return { ok: false, msg: '退出登录未完全落盘，请重试：' + (flushed.failures?.[0]?.error || '未知错误') }
+        return {
+          ok: false,
+          msg: '退出登录未完全落盘，请重试：' + (flushed.failures?.[0]?.error || '未知错误'),
+        }
       }
       qrSession = null
       ++createSeq
       return { ok: true }
-    } catch (err) {
-      // 退出失败不能静默报成功，否则重启后旧车机会话又恢复登录。
-      return { ok: false, msg: String(errCode(err) || err?.message || err) }
+    } catch (_) {
+      // 远端 logout 失败也必须清本地会话；否则离线时永远退不出去。
+      try {
+        clearSession()
+        await secureStore.flush()
+      } catch (_) {}
+      qrSession = null
+      ++createSeq
+      return {
+        ok: true,
+        localOnly: true,
+        msg: '已在本机退出汽水音乐，远端会话将在联网后失效',
+      }
     }
   })
 

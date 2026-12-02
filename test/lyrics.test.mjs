@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { attachYrc, findLyricIndex, parseYrc, yrcKey } from '../src/hooks/useLyrics.js'
+import { parseLrc } from '../src/lib/trackParse.js'
 
 test('歌词：yrc 行与逐字时间解析', () => {
   const lines = parseYrc('[1000,2000](0,500,0)你(500,500,0)好\n[4000,1000](0,1000,0)再 见\n无效行')
@@ -11,8 +12,8 @@ test('歌词：yrc 行与逐字时间解析', () => {
   assert.deepEqual(
     lines[0].chars.map((c) => [c.text, c.start, c.dur]),
     [
-      ['你', 0, 0.5],
-      ['好', 0.5, 0.5],
+      ['你', 1, 0.5],
+      ['好', 1.5, 0.5],
     ],
   )
   assert.equal(lines[1].text, '再 见')
@@ -37,7 +38,7 @@ test('歌词：relative 模式只借字间节奏，不搬绝对时间轴', () =>
   assert.equal(out[0].end, 12)
   assert.deepEqual(
     out[0].chars.map((c) => c.start),
-    [9, 9.5],
+    [10, 10.5],
   )
 })
 
@@ -48,6 +49,28 @@ test('歌词：输出时间保持单调递增', () => {
   ]
   const out = attachYrc(lrc, '[5000,1000](0,1000,0)第一句\n[3000,1000](0,1000,0)第二句')
   assert.ok(out[0].time <= out[1].time)
+})
+
+test('歌词：LRC 冒号格式按分钟:秒.百分秒解析，不再误判成小时', () => {
+  const lines = parseLrc('[00:12:34]冒号百分秒\n[01:02:03.500]带小时\n[00:05.20]标准')
+  assert.deepEqual(
+    lines.map((l) => [l.text, l.time]),
+    [
+      ['标准', 5.2],
+      ['冒号百分秒', 12.34],
+      ['带小时', 3723.5],
+    ],
+  )
+})
+
+test('歌词：真实 QRC 绝对逐字时间不因相对化而整体前移', () => {
+  const lrc = [{ time: 10, text: '你好' }]
+  const yrc = '[10000,2000](10200,500,0)你(10700,500,0)好'
+  const out = attachYrc(lrc, yrc, { relative: true })
+  assert.deepEqual(
+    out[0].chars.map((c) => c.start),
+    [10.2, 10.7],
+  )
 })
 
 test('歌词：当前行索引覆盖前奏、边界、最后一句与偏移', () => {

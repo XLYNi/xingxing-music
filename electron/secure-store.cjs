@@ -21,7 +21,11 @@ function canEncrypt() {
 function plaintextAllowed() {
   // 安装态必须 fail-closed：safeStorage 不可用时拒绝把 Cookie/会话写成明文
   // 开发态留明文兼容，避免无密钥环的调试机完全无法登录（日志仍会明确告警）。
-  try { return !app?.isPackaged } catch (_) { return true }
+  try {
+    return !app?.isPackaged
+  } catch (_) {
+    return true
+  }
 }
 
 async function detectEncryption() {
@@ -49,7 +53,9 @@ async function encryptString(plain) {
 async function decryptString(encrypted) {
   if (typeof safeStorage.decryptStringAsync === 'function') {
     const result = await safeStorage.decryptStringAsync(encrypted)
-    return result && typeof result === 'object' ? result : { result: String(result || ''), shouldReEncrypt: false }
+    return result && typeof result === 'object'
+      ? result
+      : { result: String(result || ''), shouldReEncrypt: false }
   }
   return { result: safeStorage.decryptString(encrypted), shouldReEncrypt: false }
 }
@@ -80,14 +86,22 @@ async function persist(file, plain) {
   try {
     fd = await fs.promises.open(tmp, 'w', 0o600)
     await fd.writeFile(payload, 'utf8')
-    try { await fd.sync() } catch (_) {}
+    try {
+      await fd.sync()
+    } catch (_) {}
     await fd.close()
     fd = null
     await fs.promises.rename(tmp, file)
-    try { await fs.promises.chmod(file, 0o600) } catch (_) {}
+    try {
+      await fs.promises.chmod(file, 0o600)
+    } catch (_) {}
   } catch (err) {
-    try { if (fd) await fd.close() } catch (_) {}
-    try { await fs.promises.unlink(tmp) } catch (_) {}
+    try {
+      if (fd) await fd.close()
+    } catch (_) {}
+    try {
+      await fs.promises.unlink(tmp)
+    } catch (_) {}
     throw err
   }
 }
@@ -95,7 +109,7 @@ async function persist(file, plain) {
 function write(file, text) {
   const plain = String(text || '')
   cache.set(file, plain)
-  const previous = pending.get(file) || Promise.resolve()
+  const previous = pending.has(file) ? pending.get(file) : Promise.resolve()
   const next = previous
     .catch(() => {})
     .then(async () => {
@@ -197,7 +211,9 @@ function readJson(file, fallback) {
   } catch (err) {
     // JSON 损坏不能静默当成"没登录"。留日志并保留坏文件副本，便于用户恢复。
     console.warn('[secure-store] JSON 解析失败，使用兜底值:', file, err && err.message ? err.message : err)
-    try { fs.copyFileSync(file, `${file}.corrupt-${Date.now()}`) } catch (_) {}
+    try {
+      fs.copyFileSync(file, `${file}.corrupt-${Date.now()}`)
+    } catch (_) {}
     return fallback
   }
 }

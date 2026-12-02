@@ -7,7 +7,7 @@
  * - 官方平台只搜已登录的，落雪始终参与；官方全未登录时实际只搜落雪；
  * - 某音源 0 条时提示「已显示其他音源」。
  */
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 
 const SEARCH_PAGE_SIZE = 20
@@ -33,6 +33,15 @@ function mergeUnique(list) {
   return out
 }
 
+// 各源单页上限并不都是 20：优先信接口给的 hasMore/total，缺省才退回
+// “本页返回满一页”。只看 >=20 会把单页上限更小的源误判成没有更多。
+function hasNextPage(res, page, listLength) {
+  if (typeof res?.hasMore === 'boolean') return res.hasMore
+  const total = Number(res?.total)
+  if (Number.isFinite(total) && total >= 0) return page * SEARCH_PAGE_SIZE < total
+  return listLength >= SEARCH_PAGE_SIZE
+}
+
 export default function useSearch({
   source,
   lxPlatform,
@@ -55,6 +64,23 @@ export default function useSearch({
   const searchModeRef = useRef(null)
   const resultsRef = useRef([])
   const searchingMoreRef = useRef(false)
+  // 一个 sessionId 覆盖一轮搜索的所有音源；改词/清空/超时时整轮取消。
+  const searchSessionRef = useRef('')
+  const searchSessionSeqRef = useRef(0)
+  const cancelSession = useCallback((sessionId) => {
+    if (!sessionId) return
+    ElectronAPI()?.searchCancel?.(sessionId)
+    if (searchSessionRef.current === sessionId) searchSessionRef.current = ''
+  }, [])
+  const beginSearchSession = useCallback(() => {
+    // 新搜索先取消上一轮，避免旧 IPC 继续占用主进程连接。
+    cancelSession(searchSessionRef.current)
+    searchSessionSeqRef.current += 1
+    const id = `search-${Date.now().toString(36)}-${searchSessionSeqRef.current}`
+    searchSessionRef.current = id
+    return id
+  }, [cancelSession])
+  useEffect(() => () => cancelSession(searchSessionRef.current), [cancelSession])
 
   // ---------- 搜索 ----------
   const doSearch = async (kw, src = source, platformOverride, page = 1, append = false) => {
@@ -62,13 +88,25 @@ export default function useSearch({
     if (!api) return
     const at = Math.max(1, Math.floor(Number(page) || 1))
     if (at === 1) {
-      searchModeRef.current = { type: 'single', kw, src, platform: platformOverride ?? lxPlatform, page: 1 }
+      searchModeRef.current = {
+        type: 'single',
+        kw,
+        src,
+        platform: platformOverride ?? lxPlatform,
+        page: 1,
+        sessionId: beginSearchSession(),
+      }
       setSearchHasMore(false)
+      // 新搜索必须同时复位“加载更多”的飞行锁：上一轮在途请求的 token 已失效，
+      // 它的 finally 不会执行，否则“加载更多”会永久禁用。
+      searchingMoreRef.current = false
+      setSearchingMore(false)
       resultsRef.current = []
       setSearchResults([])
     }
     if (append && searchingMoreRef.current) return
     const token = at === 1 ? ++searchTokenRef.current : searchTokenRef.current
+    const sessionId = searchModeRef.current?.sessionId || ''
     if (at === 1) setSearching(true)
     else {
       searchingMoreRef.current = true
@@ -86,13 +124,15 @@ export default function useSearch({
       let call
       const offset = (at - 1) * SEARCH_PAGE_SIZE
       if (src === 'lx')
-        call = () => api.lxSearch(kw, platformOverride ?? lxPlatform, SEARCH_PAGE_SIZE, false, at)
-      else if (src === 'qishui') call = () => api.qishuiSearch(kw, SEARCH_PAGE_SIZE, offset)
-      else if (src === 'netease') call = () => api.neteaseSearch(kw, SEARCH_PAGE_SIZE, offset)
-      else call = () => api.qqSearch(kw, at, SEARCH_PAGE_SIZE)
+        call = () => api.lxSearch(kw, platformOverride ?? lxPlatform, SEARCH_PAGE_SIZE, false, at, sessionId)
+      else if (src === 'qishui') call = () => api.qishuiSearch(kw, SEARCH_PAGE_SIZE, offset, sessionId)
+      else if (src === 'netease') call = () => api.neteaseSearch(kw, SEARCH_PAGE_SIZE, offset, sessionId)
+      else call = () => api.qqSearch(kw, at, SEARCH_PAGE_SIZE, sessionId)
       res = await Promise.race([call(), timeout])
       if (token !== searchTokenRef.current) return
       if (res?.__timeout) {
+        // 超时后立即通知主进程取消这一轮，别让被放弃的请求继续跑。
+        cancelSession(sessionId)
         if (append) setSearchNotice('加载更多超时，请稍后重试')
         else {
           setSearchErr('搜索超时，请稍后重试')
@@ -102,7 +142,7 @@ export default function useSearch({
       }
       if (res?.ok) {
         const list = Array.isArray(res.list) ? res.list : []
-        const full = list.length >= SEARCH_PAGE_SIZE
+        const full = hasNextPage(res, at, list.length)
         if (append) {
           const next = mergeUnique([...resultsRef.current, ...list])
           const added = next.length - resultsRef.current.length
@@ -153,6 +193,29 @@ export default function useSearch({
   const clearSearchHistory = () => {
     setSearchHistory([])
   }
+  const clearGlobalSearch = useCallback(() => {
+    // 清空输入框等于放弃这一轮搜索：先取消主进程 IPC，再让结果/错误/hasMore 一起失效。
+    cancelSession(searchSessionRef.current)
+    searchTokenRef.current += 1
+    searchingMoreRef.current = false
+    setSearchingMore(false)
+    resultsRef.current = []
+    searchModeRef.current = null
+    setKeyword('')
+    setSearchResults([])
+    setSearchErr('')
+    setSearchNotice('')
+    setSearchHasMore(false)
+    setSearching(false)
+  }, [
+    cancelSession,
+    setKeyword,
+    searchTokenRef,
+    setSearchErr,
+    setSearchNotice,
+    setSearchResults,
+    setSearching,
+  ])
   const handleGlobalSearch = async (e, kwOverride, page = 1, append = false) => {
     e?.preventDefault()
     const kw = (kwOverride ?? keyword).trim()
@@ -164,14 +227,17 @@ export default function useSearch({
       setView('browse')
       setAllFilter('') // 新搜索重置来源筛选
       resultsRef.current = []
-      searchModeRef.current = { type: 'global', kw, page: 1 }
+      searchModeRef.current = { type: 'global', kw, page: 1, sessionId: beginSearchSession() }
       setSearchHasMore(false)
+      searchingMoreRef.current = false
+      setSearchingMore(false)
       // 切到 all 时不保留上一轮结果，避免旧结果在加载期间被误点。
       setSearchResults([])
     }
     if (append && searchingMoreRef.current) return
     const api = ElectronAPI()
     const token = at === 1 ? ++searchTokenRef.current : searchTokenRef.current // 过期结果不得覆盖新搜索
+    const sessionId = searchModeRef.current?.sessionId || ''
     if (at === 1) setSearching(true)
     else {
       searchingMoreRef.current = true
@@ -218,7 +284,15 @@ export default function useSearch({
       watchdog = setTimeout(() => {
         if (token !== searchTokenRef.current) return
         timedOut = true
-        // 超时后让本轮 token 失效，迟到结果无法覆盖超时态或新搜索。
+        // 先把被放弃的批次记下来，再通知主进程取消这一轮所有挂起的搜索 IPC。
+        console.warn('[search] watchdog 超时，作废本轮结果', {
+          keyword: kw,
+          page: at,
+          pending,
+          sessionId,
+        })
+        // 超时后先取消主进程挂起的 IPC，再让本轮 token 失效。
+        cancelSession(sessionId)
         searchTokenRef.current++
         if (append) {
           searchingMoreRef.current = false
@@ -259,11 +333,11 @@ export default function useSearch({
       }
       const runSource = (name, call, put) => {
         pending++
-        safe(call).then((res) => {
+        void safe(call).then((res) => {
           pending--
           if (timedOut || token !== searchTokenRef.current) return
           const list = res?.ok && Array.isArray(res.list) ? res.list : []
-          if (list.length >= SEARCH_PAGE_SIZE) fullAny = true
+          if (list.length && hasNextPage(res, at, list.length)) fullAny = true
           if (list.length) put(list)
           else failedSources.push(name)
           const merged = flush()
@@ -301,21 +375,21 @@ export default function useSearch({
       if (officialLoggedIn('qq')) {
         runSource(
           'QQ 音乐',
-          () => api.qqSearch(kw, at, SEARCH_PAGE_SIZE),
+          () => api.qqSearch(kw, at, SEARCH_PAGE_SIZE, sessionId),
           (l) => l.forEach((x) => buckets.qq.push({ ...x, __source: 'qq' })),
         )
       }
       if (officialLoggedIn('netease')) {
         runSource(
           '网易云',
-          () => api.neteaseSearch(kw, SEARCH_PAGE_SIZE, (at - 1) * SEARCH_PAGE_SIZE),
+          () => api.neteaseSearch(kw, SEARCH_PAGE_SIZE, (at - 1) * SEARCH_PAGE_SIZE, sessionId),
           (l) => l.forEach((x) => buckets.netease.push({ ...x, __source: 'netease' })),
         )
       }
       if (officialLoggedIn('qishui')) {
         runSource(
           '汽水',
-          () => api.qishuiSearch(kw, SEARCH_PAGE_SIZE, (at - 1) * SEARCH_PAGE_SIZE),
+          () => api.qishuiSearch(kw, SEARCH_PAGE_SIZE, (at - 1) * SEARCH_PAGE_SIZE, sessionId),
           (l) => l.forEach((x) => buckets.qishui.push({ ...x, __source: 'qishui' })),
         )
       }
@@ -323,7 +397,7 @@ export default function useSearch({
       for (const p of ['tx', 'wy', 'kw', 'kg']) {
         runSource(
           `落雪·${p.toUpperCase()}`,
-          () => api.lxSearch(kw, p, SEARCH_PAGE_SIZE, false, at),
+          () => api.lxSearch(kw, p, SEARCH_PAGE_SIZE, false, at, sessionId),
           (l) =>
             l.forEach((x) => {
               const k = x.platform || p
@@ -351,16 +425,16 @@ export default function useSearch({
   // 从历史词发起搜索：同步设置输入框，并把关键词显式传给搜索函数（避开 setState 异步）
   const runSearchFromHistory = (kw) => {
     setKeyword(kw)
-    handleGlobalSearch(null, kw)
+    void handleGlobalSearch(null, kw)
   }
 
   const loadMoreSearch = () => {
     const mode = searchModeRef.current
     if (!mode || searchingMore || !searchHasMore) return
     if (mode.type === 'single') {
-      doSearch(mode.kw, mode.src, mode.platform, (mode.page || 1) + 1, true)
+      void doSearch(mode.kw, mode.src, mode.platform, (mode.page || 1) + 1, true)
     } else {
-      handleGlobalSearch(null, mode.kw, (mode.page || 1) + 1, true)
+      void handleGlobalSearch(null, mode.kw, (mode.page || 1) + 1, true)
     }
   }
 
@@ -369,6 +443,7 @@ export default function useSearch({
     pushSearchHistory,
     clearSearchHistory,
     handleGlobalSearch,
+    clearGlobalSearch,
     runSearchFromHistory,
     loadMoreSearch,
     searchingMore,

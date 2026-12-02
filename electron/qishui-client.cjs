@@ -6,9 +6,11 @@
 //   3) 把库的 { ok:false, error } 结果统一抛成带 code 的 Error，供 source/login 层判断。
 // 注意：车机协议只返回未加密的明文音频 URL（standard/high，视账号权益与曲目），不做 CENC 解密、不落盘缓存。
 const fs = require('fs')
+const { AsyncLocalStorage } = require('node:async_hooks')
 const { dataFile } = require('./data-path.cjs')
 const secureStore = require('./secure-store.cjs')
 const { withSourceRetry } = require('./lib/source-retry.cjs')
+const { abortError } = require('./lib/search-session.cjs')
 
 const SESSION_PATH = dataFile('qishui-session.json')
 const DEVICE_PATH = dataFile('qishui-car-device.txt')
@@ -19,6 +21,9 @@ let revision = 0
 let api = null
 let lib = null
 let sessionLoaded = false
+// 汽水库把 fetch 的 signal 固定成 25s 超时，只能通过自定义 fetch 把调用方的取消
+// 信号拼进去。AsyncLocalStorage 保证并发搜索之间不会串信号。
+const requestSignal = new AsyncLocalStorage()
 
 function getLib() {
   if (!lib) lib = require('qishui-music-api')
@@ -29,10 +34,14 @@ function getLib() {
 function readDeviceId() {
   const { createQishuiDeviceId, isQishuiDeviceId } = getLib()
   let id = ''
-  try { id = String(fs.readFileSync(DEVICE_PATH, 'utf8')).trim() } catch {}
+  try {
+    id = String(fs.readFileSync(DEVICE_PATH, 'utf8')).trim()
+  } catch {}
   if (!isQishuiDeviceId(id)) {
     id = createQishuiDeviceId()
-    try { fs.writeFileSync(DEVICE_PATH, id, 'utf8') } catch {}
+    try {
+      fs.writeFileSync(DEVICE_PATH, id, 'utf8')
+    } catch {}
   }
   return id
 }
@@ -43,11 +52,23 @@ function persistSession() {
 
 // 库要求的同步会话仓库：每次 set/clear 都要递增 revision。
 const sessions = {
-  get deviceId() { return deviceId },
-  get revision() { return revision },
+  get deviceId() {
+    return deviceId
+  },
+  get revision() {
+    return revision
+  },
   get: () => current,
-  set: (value) => { current = value; revision += 1; persistSession() },
-  clear: () => { current = null; revision += 1; persistSession() },
+  set: (value) => {
+    current = value
+    revision += 1
+    persistSession()
+  },
+  clear: () => {
+    current = null
+    revision += 1
+    persistSession()
+  },
 }
 
 // 启动时 isLoggedIn 可能早于 getApi，不能等第一次请求才恢复会话。
@@ -70,7 +91,16 @@ function getApi() {
   const { createQishuiApi } = getLib()
   deviceId = readDeviceId()
   restoreSession()
-  api = createQishuiApi({ deviceId, sessions, fetch: globalThis.fetch, log: () => {} })
+  const fetchWithCancel = (url, init = {}) => {
+    const signal = requestSignal.getStore()
+    if (!signal) return globalThis.fetch(url, init)
+    if (signal.aborted) return Promise.reject(abortError())
+    const timeout = init.signal
+    const combined =
+      timeout && typeof AbortSignal.any === 'function' ? AbortSignal.any([timeout, signal]) : signal
+    return globalThis.fetch(url, { ...init, signal: combined })
+  }
+  api = createQishuiApi({ deviceId, sessions, fetch: fetchWithCancel, log: () => {} })
   return api
 }
 
@@ -105,8 +135,10 @@ function isQishuiTransient(err) {
 
 // 统一调用入口：库返回 { ok:false, error } 而不是 throw，这里转成 Error 便于上层分类。
 async function call(operation, params = {}, options = {}) {
+  const signal = options.signal
   const run = async () => {
-    const res = await getApi().request(operation, params)
+    if (signal?.aborted) throw abortError()
+    const res = await requestSignal.run(signal, () => getApi().request(operation, params))
     if (!res?.ok) {
       const err = new Error(res?.error?.message || '汽水车机接口调用失败')
       err.code = res?.error?.code
@@ -123,7 +155,8 @@ async function call(operation, params = {}, options = {}) {
     maxDelay: 900,
     label: `qishui-${operation}`,
     isRetryable: isQishuiTransient,
-    onRetry: (err, attempt) => console.warn('[qishui] 只读请求失败，自动重试', operation, attempt, err?.code || err?.message || err),
+    onRetry: (err, attempt) =>
+      console.warn('[qishui] 只读请求失败，自动重试', operation, attempt, err?.code || err?.message || err),
   })
 }
 
@@ -139,12 +172,19 @@ function currentUser() {
 }
 
 function errCode(err) {
-  return String(err?.error?.code || err?.code || (typeof err?.message === 'string' ? err.message : '') || err || '')
+  return String(
+    err?.error?.code || err?.code || (typeof err?.message === 'string' ? err.message : '') || err || '',
+  )
 }
 
 // 只有明确的鉴权错误才提示重新登录；网络/上游临时错误不该把用户踢下线。
 function isAuthError(err) {
   return err?.code === 'auth-required' || /auth-required/i.test(errCode(err))
+}
+
+// 只清本地会话，不依赖远端 logout 成功（离线时也必须能退出）。
+function clearSession() {
+  sessions.clear()
 }
 
 function resetClient() {
@@ -157,6 +197,15 @@ function resetClient() {
 }
 
 module.exports = {
-  getApi, call, isLoggedIn, currentUser, persistSession, isAuthError, errCode, resetClient,
-  SESSION_PATH, DEVICE_PATH,
+  getApi,
+  call,
+  isLoggedIn,
+  currentUser,
+  persistSession,
+  isAuthError,
+  errCode,
+  resetClient,
+  clearSession,
+  SESSION_PATH,
+  DEVICE_PATH,
 }
