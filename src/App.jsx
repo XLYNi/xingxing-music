@@ -231,24 +231,6 @@ export default function App() {
   const dragIndexRef = useRef(null) // 拖拽起点索引
   const dragListIdRef = useRef(null) // 拖拽所属歌单 id（自建歌单拖拽用）
   const dragTrackRef = useRef(null) // 被拖起的曲目本体，供跨列表落点读取
-  // 下载领域状态、任务机、入队 ref 与 DownloadContext 值统一由 useDownloadsDomain 持有。
-  const {
-    refreshDownloads,
-    downloading,
-    downloadProgress,
-    downloadTrack,
-    downloadsTracks,
-    downloadErr,
-    retryDownload,
-    downloadContextValue,
-  } = useDownloadsDomain({
-    audioQuality,
-    localLibraryRef,
-    localLibraryLoadedRef,
-    persistLocalLibrary,
-    shuffleBagRef,
-    setToast,
-  })
 
   const [nav, setNav] = useState('library') // library | queue | qq | netease | lx | account
   const [view, setView] = useState('browse') // browse | stage
@@ -430,6 +412,26 @@ export default function App() {
     setEqOn,
     setMuted,
     setLyricOffset,
+  })
+
+  // 下载领域状态、任务机与 DownloadContext 值统一由 useDownloadsDomain 持有；
+  // 下载完成后的入队直接交给内核的 enqueueTracks，不再直写 playbackStore。
+  const {
+    refreshDownloads,
+    downloading,
+    downloadProgress,
+    downloadTrack,
+    downloadsTracks,
+    downloadErr,
+    retryDownload,
+    downloadContextValue,
+  } = useDownloadsDomain({
+    audioQuality,
+    localLibraryRef,
+    localLibraryLoadedRef,
+    persistLocalLibrary,
+    setToast,
+    appendToQueue: enqueueTracks,
   })
 
   // 音质设置落盘之外，当前曲目若正好来自同一声源，就按新档位重新取流。

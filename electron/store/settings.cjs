@@ -66,9 +66,10 @@ function sanitizeShortcut(value) {
   return [...SHORTCUT_MODS.filter((mod) => mods.includes(mod)), code].join('+')
 }
 
+/** @returns {typeof SHORTCUT_DEFAULT} */
 function sanitizeShortcuts(input) {
   const src = input && typeof input === 'object' ? input : {}
-  const out = {}
+  const out = /** @type {Record<string, string>} */ ({})
   // 主进程同样做全局去重：两个动作不能绑同一个组合。冲突时后一个退回
   // 自己的默认键；默认键也被占用就留空，绝不产生第二个重复项。
   const used = new Set()
@@ -81,7 +82,7 @@ function sanitizeShortcuts(input) {
     out[id] = value
     if (value) used.add(value)
   }
-  return out
+  return /** @type {typeof SHORTCUT_DEFAULT} */ (out)
 }
 
 /* 桌面歌词偏好：主窗设置页与歌词浮窗共用这一份，不再各存一份 localStorage。configured=false 表示升级前只存在歌词窗本地存储里，等浮窗首次打开时迁移一次。 */
@@ -420,7 +421,7 @@ function createSettings({
 
     ipcMain.handle('get-close-action', async () => appSettings.closeAction)
 
-    ipcMain.handle('set-close-action', async (event, { action } = {}) => {
+    ipcMain.handle('set-close-action', async (event, /** @type {{ action?: any }} */ { action } = {}) => {
       if (!isMainContentSender(event)) return { ok: false }
       if (action !== 'tray' && action !== 'quit') return { ok: false }
       const prevAction = appSettings.closeAction
@@ -440,7 +441,7 @@ function createSettings({
     })
     // 主题 / 字号设置读写（与关窗行为共用 xx-app-settings.json）
     ipcMain.handle('get-ui-settings', async () => publicSettings())
-    ipcMain.handle('set-ui-settings', async (event, { patch } = {}) => {
+    ipcMain.handle('set-ui-settings', async (event, /** @type {{ patch?: any }} */ { patch } = {}) => {
       if (!isMainContentSender(event)) return { ok: false }
       if (!patch || typeof patch !== 'object') return { ok: false }
       const prev = JSON.parse(JSON.stringify(appSettings))
@@ -614,29 +615,32 @@ function createSettings({
       if (!isMainContentSender(event) && !isLyricsSender(event)) return { ok: false }
       return { ok: true, lyrics: appSettings.lyrics }
     })
-    ipcMain.handle('desktop-lyrics-prefs-set', async (event, { patch } = {}) => {
-      if (!isMainContentSender(event) && !isLyricsSender(event)) return { ok: false }
-      if (!patch || typeof patch !== 'object') return { ok: false }
-      const prev = appSettings.lyrics
-      const next = sanitizeLyricsSettings({ ...prev, ...patch, configured: true })
-      appSettings.lyrics = next
-      try {
-        writeAppSettings()
-      } catch (err) {
-        appSettings.lyrics = prev
-        console.error('[星星Music] 桌面歌词设置写入失败:', err && err.message)
-        return { ok: false, msg: '设置保存失败' }
-      }
-      // 置顶是窗口属性，不只是偏好：写入时同步应用到浮窗，设置页开关能立即见效。
-      if (patch.pin !== undefined) {
-        const lw = getLyricsWindow()
+    ipcMain.handle(
+      'desktop-lyrics-prefs-set',
+      async (event, /** @type {{ patch?: any }} */ { patch } = {}) => {
+        if (!isMainContentSender(event) && !isLyricsSender(event)) return { ok: false }
+        if (!patch || typeof patch !== 'object') return { ok: false }
+        const prev = appSettings.lyrics
+        const next = sanitizeLyricsSettings({ ...prev, ...patch, configured: true })
+        appSettings.lyrics = next
         try {
-          if (lw && !lw.isDestroyed()) lw.setAlwaysOnTop(next.pin, 'screen-saver')
-        } catch (_) {}
-      }
-      broadcastLyricsPrefs()
-      return { ok: true, lyrics: next }
-    })
+          writeAppSettings()
+        } catch (err) {
+          appSettings.lyrics = prev
+          console.error('[星星Music] 桌面歌词设置写入失败:', err && err.message)
+          return { ok: false, msg: '设置保存失败' }
+        }
+        // 置顶是窗口属性，不只是偏好：写入时同步应用到浮窗，设置页开关能立即见效。
+        if (patch.pin !== undefined) {
+          const lw = getLyricsWindow()
+          try {
+            if (lw && !lw.isDestroyed()) lw.setAlwaysOnTop(next.pin, 'screen-saver')
+          } catch (_) {}
+        }
+        broadcastLyricsPrefs()
+        return { ok: true, lyrics: next }
+      },
+    )
   }
 
   // 缓存目录只由主进程目录选择器写入；这里先登记为可信路径，再落盘。

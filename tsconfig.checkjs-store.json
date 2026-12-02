@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.check.json",
+  "compilerOptions": {
+    "checkJs": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "noEmit": true
+  },
+  "include": [
+    "electron/store/persistence.cjs",
+    "electron/store/settings.cjs",
+    "electron/store/audio-cache.cjs",
+    "electron/store/trusted-paths.cjs",
+    "electron/window/lyrics-window.cjs",
+    "electron/window/main-window.cjs",
+    "electron/window/tray.cjs"
+  ]
+}

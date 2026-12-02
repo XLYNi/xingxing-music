@@ -527,11 +527,11 @@
     color: var(--text);
   }
   .seg-liquid button.is-on {
-    color: #3b3547;
+    color: var(--accent);
     font-weight: 600;
   }
   .seg-liquid button.is-on:hover {
-    color: #3b3547;
+    color: var(--accent);
   }
   .seg-liquid button:disabled {
     opacity: 0.38;

@@ -22,7 +22,8 @@ function appendCrashLog(kind, detail) {
 function installCrashLogging() {
   // / S：兜底捕获未处理的 Promise 拒绝，避免第三方音源脚本异常导致进程告警/崩溃
   process.on('unhandledRejection', (err) => {
-    const detail = (err && (err.stack || err.message)) || err
+    const detail =
+      err instanceof Error ? err.stack || err.message : typeof err === 'string' ? err : String(err ?? '')
     appendCrashLog('unhandledRejection', detail)
     console.error('[星星Music] 未处理的 Promise 拒绝:', detail)
   })

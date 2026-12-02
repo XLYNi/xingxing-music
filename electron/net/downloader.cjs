@@ -7,8 +7,9 @@ const { isQishuiCdn } = require('./headers.cjs')
 
 const MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
 
+/** @returns {NodeJS.ErrnoException} */
 function cancelledError() {
-  const err = new Error('已取消下载')
+  const err = /** @type {NodeJS.ErrnoException} */ (new Error('已取消下载'))
   err.code = 'ECANCELLED'
   err.name = 'AbortError'
   return err

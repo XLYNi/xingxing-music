@@ -16,6 +16,10 @@ export function cancelAudioFade(audio) {
  * 从 0 淡到目标音量。目标为 0 或时长为 0 时不动音量，返回 false。
  * isCurrent 用于切歌后停止旧元素的 RAF；now/requestFrame 可注入，便于测试。
  */
+/**
+ * @param {any} audio
+ * @param {{ targetVolume?: number, durationMs?: number, isCurrent?: () => boolean, now?: () => number, requestFrame?: (cb: FrameRequestCallback) => number }} [options]
+ */
 export function startAudioFade(
   audio,
   {

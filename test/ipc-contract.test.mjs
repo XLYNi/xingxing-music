@@ -56,7 +56,7 @@ test('IPC 通道都有主进程注册', () => {
       }
       if (!ent.name.endsWith('.cjs')) continue
       const text = readFileSync(full, 'utf8')
-      for (const m of text.matchAll(/ipcMain\.(?:handle|on)\('([^']+)'/g)) mainChannels.add(m[1])
+      for (const m of text.matchAll(/ipcMain\.(?:handle|on)\(\s*'([^']+)'/g)) mainChannels.add(m[1])
     }
   }
   walk(path.join(root, 'electron'))

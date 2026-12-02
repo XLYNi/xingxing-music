@@ -131,6 +131,7 @@ function createTrayModule({
   function refreshMenu() {
     if (!tray) return
     const settings = getSettings()
+    /** @type {import('electron').MenuItemConstructorOptions[]} */
     const tpl = [
       { label: '星星Music', enabled: false },
       { type: 'separator' },

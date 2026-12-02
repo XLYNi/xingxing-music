@@ -39,7 +39,7 @@ export function loadDiscoverCache() {
   }
 }
 
-let saveTimer = 0
+let saveTimer = /** @type {ReturnType<typeof setTimeout> | 0} */ (0)
 export function saveDiscoverCache(discover) {
   if (!discover) return
   clearTimeout(saveTimer)

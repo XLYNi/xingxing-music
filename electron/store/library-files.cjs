@@ -18,7 +18,7 @@ function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir 
   // 在系统文件管理器中显示已下载/本地文件。
   // 只允许当前下载目录内的真实普通文件，避免把资源管理器当任意路径探测器
   // realpath 同时挡住“目录内符号链接指向目录外”的逃逸。
-  ipcMain.handle('reveal-in-folder', async (event, { filePath } = {}) => {
+  ipcMain.handle('reveal-in-folder', async (event, /** @type {{ filePath?: any }} */ { filePath } = {}) => {
     if (!allowed(event)) return { ok: false }
     if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return { ok: false }
     let real
@@ -191,7 +191,12 @@ function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir 
       { maxMs: 30000 },
     )
     report({ count: files.length, done: true })
-    return { files, truncated, reason: truncatedReason, metadataTruncated: !!files.metadataTruncated }
+    return {
+      files,
+      truncated,
+      reason: truncatedReason,
+      metadataTruncated: !!(/** @type {any} */ (files).metadataTruncated),
+    }
   })
 }
 

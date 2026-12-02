@@ -276,7 +276,7 @@ function register(ipcMain, { getMainWindow: getWindow, isMainContentSender, getF
     return { ok: true, folder }
   })
 
-  ipcMain.handle('library-watch-retry', async (event, { force } = {}) => {
+  ipcMain.handle('library-watch-retry', async (event, /** @type {{ force?: any }} */ { force } = {}) => {
     if (!allowed(event)) return { ok: false }
     if (!folders.length) return { ok: true, changed: 0 }
     return runScan('manual', force !== false)

@@ -85,47 +85,55 @@ function fetchCoverBuffer(url, redirects = 0) {
   })
 }
 
+/**
+ * @param {import('electron').IpcMain} ipcMain
+ * @param {{ isMainContentSender?: (event: import('electron').IpcMainInvokeEvent) => boolean }} [options]
+ */
 function register(ipcMain, { isMainContentSender } = {}) {
-  ipcMain.handle('image-data-url', async (event, { url } = {}) => {
-    if (typeof isMainContentSender === 'function' && !isMainContentSender(event)) return null
-    if (typeof url !== 'string' || url.length > 4096 || !/^https?:\/\//i.test(url)) return null
-    try {
-      if (isPrivateHost(new URL(url).hostname)) return null
-    } catch {
-      return null
-    }
-    if (coverDataCache.has(url)) {
-      // Map 迭代顺序就是淘汰顺序：命中后必须挪到队尾，否则所谓 LRU 实际是 FIFO
-      const hit = coverDataCache.get(url)
-      coverDataCache.delete(url)
-      coverDataCache.set(url, hit)
-      return hit.dataUrl
-    }
-    try {
-      // 走 Node http(s)，custom lookup 在建连时校验真实解析地址
-      // fetchCoverBuffer 内部最多跟随 3 次 3xx，每一跳都重新做 DNS/私网校验。
-      const dataUrl = await fetchCoverBuffer(url)
-      if (!dataUrl) return null
-      // 单条就超过预算的（极端大图）直接返回不缓存；其余按 LRU 淘汰到预算内。
-      // dataUrl.length 直接当字节数只在这里成立：值是 base64 data URL，全 ASCII。
-      if (dataUrl.length <= COVER_CACHE_MAX_BYTES) {
-        while (
-          coverDataCache.size &&
-          (coverDataCache.size >= COVER_CACHE_MAX_ENTRIES ||
-            coverDataBytes + dataUrl.length > COVER_CACHE_MAX_BYTES)
-        ) {
-          const [k, rec] = coverDataCache.entries().next().value
-          coverDataCache.delete(k)
-          coverDataBytes -= rec.bytes
-        }
-        coverDataCache.set(url, { dataUrl, bytes: dataUrl.length })
-        coverDataBytes += dataUrl.length
+  ipcMain.handle(
+    'image-data-url',
+    async (/** @type {import('electron').IpcMainInvokeEvent} */ event, payload = {}) => {
+      const { url } = /** @type {{ url?: string }} */ (payload)
+      if (typeof isMainContentSender === 'function' && !isMainContentSender(event)) return null
+      if (typeof url !== 'string' || url.length > 4096 || !/^https?:\/\//i.test(url)) return null
+      try {
+        if (isPrivateHost(new URL(url).hostname)) return null
+      } catch {
+        return null
       }
-      return dataUrl
-    } catch {
-      return null
-    }
-  })
+      if (coverDataCache.has(url)) {
+        // Map 迭代顺序就是淘汰顺序：命中后必须挪到队尾，否则所谓 LRU 实际是 FIFO
+        const hit = coverDataCache.get(url)
+        coverDataCache.delete(url)
+        coverDataCache.set(url, hit)
+        return hit.dataUrl
+      }
+      try {
+        // 走 Node http(s)，custom lookup 在建连时校验真实解析地址
+        // fetchCoverBuffer 内部最多跟随 3 次 3xx，每一跳都重新做 DNS/私网校验。
+        const dataUrl = await fetchCoverBuffer(url)
+        if (!dataUrl) return null
+        // 单条就超过预算的（极端大图）直接返回不缓存；其余按 LRU 淘汰到预算内。
+        // dataUrl.length 直接当字节数只在这里成立：值是 base64 data URL，全 ASCII。
+        if (dataUrl.length <= COVER_CACHE_MAX_BYTES) {
+          while (
+            coverDataCache.size &&
+            (coverDataCache.size >= COVER_CACHE_MAX_ENTRIES ||
+              coverDataBytes + dataUrl.length > COVER_CACHE_MAX_BYTES)
+          ) {
+            const [k, rec] = coverDataCache.entries().next().value
+            coverDataCache.delete(k)
+            coverDataBytes -= rec.bytes
+          }
+          coverDataCache.set(url, { dataUrl, bytes: dataUrl.length })
+          coverDataBytes += dataUrl.length
+        }
+        return dataUrl
+      } catch {
+        return null
+      }
+    },
+  )
 }
 
 module.exports = { register }

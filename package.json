@@ -26,7 +26,7 @@
     "dist:dir": "node scripts/lx-license-check.cjs && npm run build && electron-builder --dir",
     "format": "prettier --write src electron scripts test tools vite.config.js vitest.config.js eslint.config.js package.json README.md .github",
     "format:check": "prettier --check src electron scripts test tools vite.config.js vitest.config.js eslint.config.js package.json README.md .github",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.check.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.check.json && tsc -p tsconfig.checkjs.json && tsc -p tsconfig.checkjs-store.json",
     "audit:prod": "npm audit --omit=dev --registry=https://registry.npmjs.org"
   },
   "dependencies": {

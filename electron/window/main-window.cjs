@@ -32,6 +32,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
   let windowCreating = false
   let windowStateSaveTimer = null
   let windowStateVersion = 0
+  /** @type {Promise<unknown>} */
   let windowStateWriteChain = Promise.resolve()
 
   function readWindowState() {

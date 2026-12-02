@@ -3,7 +3,7 @@
 function withTimeout(promise, ms, message = '操作超时') {
   let timer = null
   const timeout = new Promise((_, reject) => {
-    const err = new Error(String(message))
+    const err = /** @type {NodeJS.ErrnoException} */ (new Error(String(message)))
     err.code = 'ETIMEDOUT'
     timer = setTimeout(() => reject(err), ms)
   })

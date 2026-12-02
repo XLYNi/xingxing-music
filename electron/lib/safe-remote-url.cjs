@@ -8,6 +8,7 @@
 const dns = require('dns')
 const net = require('net')
 
+/** @type {Array<[string, number]>} */
 const PRIVATE_V4 = [
   ['0.0.0.0', 8],
   ['10.0.0.0', 8],
@@ -36,6 +37,7 @@ function isPrivateV4(ip) {
   if (n === null) return true
   return PRIVATE_V4.some(([base, bits]) => {
     const b = ipv4ToInt(base)
+    if (b === null) return false
     const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0
     return (n & mask) === (b & mask)
   })

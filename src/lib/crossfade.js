@@ -87,7 +87,13 @@ export function startCrossfadeGhost(sourceAudio) {
       ghost.setSinkId(sourceAudio.sinkId).catch(() => {})
     }
   } catch (_) {}
-  const handle = { audio: ghost, source: sourceAudio, disposed: false, raf: 0, timer: 0 }
+  const handle = {
+    audio: ghost,
+    source: sourceAudio,
+    disposed: false,
+    raf: 0,
+    timer: /** @type {ReturnType<typeof setTimeout> | 0} */ (0),
+  }
   sourceAudio[GHOST_KEY] = handle
 
   const cleanup = () => disposeGhost(sourceAudio, handle)

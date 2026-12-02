@@ -5,6 +5,7 @@ const { isPrivateHost } = require('./net/remote-guard.cjs')
 
 let configured = false
 let feedHost = ''
+let expectedPublisher = ''
 let pendingResolve = null
 let pendingTimer = null
 let checkDeadline = 0
@@ -13,7 +14,13 @@ let status = { state: 'idle', version: '', checkedAt: 0, message: '', downloadPr
 
 function snapshot() {
   // feedHost 只暴露主机名，不把完整 feed 路径/查询串带到渲染层。
-  return { ...status, configured, packaged: app.isPackaged, feedHost }
+  return {
+    ...status,
+    configured,
+    packaged: app.isPackaged,
+    feedHost,
+    publisherPinned: Boolean(expectedPublisher),
+  }
 }
 
 function broadcast() {
@@ -104,6 +111,11 @@ function setupAutoUpdate(windowGetter) {
     return false
   }
   try {
+    // 有证书的发布流程可设 XINGXING_UPDATE_PUBLISHER；electron-updater 会用它校验 Windows 安装包签名。
+    // 未设置时保持“只检查、不自动安装”的降级路径，不伪装有签名校验。
+    const publisherName = String(process.env.XINGXING_UPDATE_PUBLISHER || '').trim()
+    expectedPublisher = publisherName
+    if (publisherName) autoUpdater.publisherName = publisherName
     bindEvents()
     configured = true
     autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl })

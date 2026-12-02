@@ -12,7 +12,7 @@
 const sessions = new Map()
 
 function abortError() {
-  const err = new Error('搜索已取消')
+  const err = /** @type {NodeJS.ErrnoException} */ (new Error('搜索已取消'))
   err.name = 'AbortError'
   err.code = 'ABORT_ERR'
   return err
@@ -84,8 +84,12 @@ async function withSearchRequest(sessionId, source, task) {
   }
 }
 
+/**
+ * @param {import('electron').IpcMain} ipcMain
+ */
 function registerSearchCancel(ipcMain) {
-  ipcMain.on('search-cancel', (_event, { sessionId } = {}) => {
+  ipcMain.on('search-cancel', (_event, payload = {}) => {
+    const { sessionId } = /** @type {{ sessionId?: string }} */ (payload)
     cancelSearchSession(sessionId)
   })
 }

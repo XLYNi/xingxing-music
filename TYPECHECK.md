@@ -1,11 +1,17 @@
 # 类型检查范围
 
-`npm run typecheck` 目前**不是**全量 TypeScript 类型安全门。
+`npm run typecheck` 现在由四层组成，但**仍不是**全量 TypeScript 类型安全门。
 
-- 真正做严格类型检查的只有 `src/**/*.ts`（当前是 `prefs.ts`、`timeStore.ts`、`audioQuality.ts`）。
-- `tsconfig.json` 把 `src/lib/**/*.js`、`src/hooks/**/*.js` 纳入 `allowJs` 解析，但 `checkJs: false`：只保证能被 TypeScript 解析，不检查隐式 `any`、参数类型或返回值。
-- `tsconfig.check.json` 覆盖 `src/**/*.jsx`、`src/**/*.js`、`electron/**/*.cjs`、`scripts/**/*.cjs`、`vite.config.js`、`vitest.config.js`，同样只做语法/模块解析级检查；`checkJs` 仍关闭。
+- `tsconfig.json`：真正做严格类型检查的是 `src/**/*.ts`（`prefs.ts`、`timeStore.ts`、`audioQuality.ts`）；`src/lib/**/*.js`、`src/hooks/**/*.js` 在第一层只被 `allowJs` 解析，`checkJs` 关闭；`src/lib` 的纯模块由下面的第三层补检。
+- `tsconfig.check.json`：覆盖 `src/**/*.jsx`、`src/**/*.js`、`electron/**/*.cjs`、`scripts/**/*.cjs`、`vite.config.js`、`vitest.config.js`，只做语法/模块解析级检查。
+- `tsconfig.checkjs.json`：渐进类型检查层，覆盖 `electron/net/**/*.cjs`、`electron/lib/**/*.cjs` 与 `src/lib/**/*.js`（纯播放/工具模块），开启 `checkJs: true`，但 `strict: false`、`noImplicitAny: false`。当前 0 错误。
+- `tsconfig.checkjs-store.json`：store/window 渐进层，覆盖 `persistence`、`settings`、`audio-cache`、`trusted-paths`、`lyrics-window`、`main-window`、`tray` 七个文件；同样是 `checkJs: true`、`strict: false`。当前 0 错误。
+
+`electron/store/downloads.cjs`、`library-files.cjs`、`library-watch.cjs` 已完成 JSDoc 标注，但仍会通过 import 拖入 `audioMetadata`、`lxsource` 等旧音源适配器，暂不进门禁；下一步应先给这些适配器补类型或拆出纯数据层，再扩大 `tsconfig.checkjs-store.json` 的 include。
+
+其余保障：
+
 - `.jsx` 的组件行为由 Vitest + Testing Library 覆盖，构建由 Vite 覆盖，运行时由 `npm run smoke` / `npm run test:runtime` 覆盖。
 - ESLint 对 `src/hooks/**/*.js` 与 `electron/**/*.cjs` 启用类型感知的 `no-floating-promises` / `no-misused-promises`；它只覆盖 Promise 使用方式，不等于变量/返回值类型安全。
 
-后续把核心 hook / 工具迁到 `.ts`，或在单文件加 `// @ts-check` 并逐个修完类型错误，才能扩大严格检查范围。不要把 `npm run typecheck` 通过当成“全量类型安全”。
+不要把 `npm run typecheck` 通过当成“全量类型安全”。

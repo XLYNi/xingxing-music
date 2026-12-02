@@ -24,10 +24,13 @@ if (!files.length) {
 }
 
 let failed = 0
-// 存量债务上限：裸十六进制颜色与玻璃层数量只能降不能升。
+// 存量债务上限：裸十六进制颜色与活动玻璃层数量只能降不能升。
 // 目标是逐步换成语义 token；新代码不能再增加这些数值。
+// `backdrop-filter: none` 是显式关闭（常用于阻止继承），不算玻璃层；
+// `-webkit-` 前缀在 Chromium 140 已无必要，单独禁止，避免同一层被重复计数。
 let hexColors = 0
-let backdropFilters = 0
+let activeBackdropFilters = 0
+let prefixedBackdropFilters = 0
 let transitionAll = 0
 for (const f of files) {
   let css
@@ -42,7 +45,8 @@ for (const f of files) {
     const root = postcss.parse(css, { from: f })
     const scan = css.replace(/\/\*[\s\S]*?\*\//g, '')
     hexColors += (scan.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length
-    backdropFilters += (scan.match(/backdrop-filter\s*:/g) || []).length
+    activeBackdropFilters += (scan.match(/(?<!-webkit-)backdrop-filter\s*:(?!\s*none\b)/g) || []).length
+    prefixedBackdropFilters += (scan.match(/-webkit-backdrop-filter\s*:/g) || []).length
     transitionAll += (scan.match(/transition\s*:\s*all\b/g) || []).length
     let rules = 0
     let important = 0
@@ -63,13 +67,17 @@ for (const f of files) {
   }
 }
 
-if (hexColors > 164) {
+if (hexColors > 162) {
   failed++
-  console.error(`FAIL: 裸十六进制颜色 ${hexColors} 处，超过存量上限 164；新颜色必须走 token`)
+  console.error(`FAIL: 裸十六进制颜色 ${hexColors} 处，超过存量上限 162；新颜色必须走 token`)
 }
-if (backdropFilters > 23) {
+if (activeBackdropFilters > 9) {
   failed++
-  console.error(`FAIL: backdrop-filter ${backdropFilters} 处，超过存量上限 23；玻璃层只减不增`)
+  console.error(`FAIL: 活动 backdrop-filter ${activeBackdropFilters} 处，超过存量上限 9；玻璃层只减不增`)
+}
+if (prefixedBackdropFilters > 0) {
+  failed++
+  console.error(`FAIL: 仍有 ${prefixedBackdropFilters} 处 -webkit-backdrop-filter；Electron 45 不需要前缀`)
 }
 if (transitionAll > 0) {
   failed++

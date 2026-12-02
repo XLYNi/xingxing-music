@@ -14,7 +14,7 @@ let flatRaw = null
 let flatApi = null
 export const ElectronAPI = () => {
   if (typeof window === 'undefined') return null
-  const raw = window.electronAPI
+  const raw = /** @type {any} */ (window).electronAPI
   if (!raw) return null
   if (raw.openAudioFiles) return raw
   if (flatRaw === raw) return flatApi

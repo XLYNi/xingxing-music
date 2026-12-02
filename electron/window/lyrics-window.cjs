@@ -323,7 +323,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       closeLyricsWindow()
       return true
     })
-    ipcMain.on('desktop-lyrics-update', (event, { data } = {}) => {
+    ipcMain.on('desktop-lyrics-update', (event, /** @type {{ data?: any }} */ { data } = {}) => {
       if (!isMainContentSender(event)) return
       // 渲染层只该送当前歌词的小对象；限制形状和体积，避免大 payload
       if (!data || typeof data !== 'object') return
@@ -339,18 +339,21 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
         lyricsWindow.webContents.send('desktop-lyrics-data', data)
       }
     })
-    ipcMain.on('desktop-lyrics-progress', (event, { data } = {}) => {
+    ipcMain.on('desktop-lyrics-progress', (event, /** @type {{ data?: any }} */ { data } = {}) => {
       if (!isMainContentSender(event)) return
       if (lyricsWindow && !lyricsWindow.isDestroyed()) {
         lyricsWindow.webContents.send('desktop-lyrics-progress', data)
       }
     })
     // 歌词窗把锁定/菜单状态报给主进程：锁定后只留中央解锁胶囊可点，菜单展开时整窗暂时接管，否则点菜单外面会穿透到下层窗口。
-    ipcMain.on('desktop-lyrics-interaction', (event, { locked, menuOpen } = {}) => {
-      if (!isLyricsSender(event)) return
-      lyricsLocked = !!locked
-      lyricsMenuOpen = !!menuOpen
-    })
+    ipcMain.on(
+      'desktop-lyrics-interaction',
+      (event, /** @type {{ locked?: any, menuOpen?: any }} */ { locked, menuOpen } = {}) => {
+        if (!isLyricsSender(event)) return
+        lyricsLocked = !!locked
+        lyricsMenuOpen = !!menuOpen
+      },
+    )
     // 顶部拖动带不依赖系统 drag region：按下开始，松手结束；窗口移动由主进程按光标位移完成。
     ipcMain.on('desktop-lyrics-drag-start', (event) => {
       if (!isLyricsSender(event)) return
@@ -361,7 +364,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       endLyricsDrag()
     })
     // 浮窗里的上一首/播放/下一首、歌词提前/延后只发命令，播放状态仍由主窗口持有；主进程只做转发。
-    ipcMain.on('desktop-lyrics-command', (event, { cmd } = {}) => {
+    ipcMain.on('desktop-lyrics-command', (event, /** @type {{ cmd?: any }} */ { cmd } = {}) => {
       if (!isLyricsSender(event)) return
       if (!['prev', 'next', 'toggle', 'offset-back', 'offset-forward'].includes(cmd)) return
       const mainWindow = getMainWindow()
@@ -370,32 +373,35 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       }
     })
     // 桌面歌词的“总在最前”开关：浮窗自己只存偏好，窗口层级仍由主进程管理。
-    ipcMain.on('desktop-lyrics-pin', (event, { on } = {}) => {
+    ipcMain.on('desktop-lyrics-pin', (event, /** @type {{ on?: any }} */ { on } = {}) => {
       if (!isLyricsSender(event)) return
       lyricsWindow.setAlwaysOnTop(!!on, 'screen-saver')
     })
     // 歌词窗尺寸由渲染层实测后回报：高度包住当前双行（开菜单时临时加高），宽度包住这首歌最长的一句。主进程只做上下限与工作区夹取。
-    ipcMain.on('desktop-lyrics-fit', (event, { width, height } = {}) => {
-      if (!isLyricsSender(event)) return
-      if (!lyricsWindow || lyricsWindow.isDestroyed()) return
-      // 拖动中不改尺寸：移动和 resize 同时进行会明显掉帧，松手后下一句歌词自然会再对齐一次。
-      if (lyricsDragState) return
-      const b = lyricsWindow.getBounds()
-      const wa = screen.getDisplayMatching(b).workArea
-      const maxW = Math.min(LYRICS_MAX_W, wa.width)
-      const maxH = Math.min(LYRICS_MAX_H, wa.height)
-      const w = Math.min(Math.max(Math.round(Number(width) || b.width), LYRICS_MIN_W), maxW)
-      const h = Math.min(Math.max(Math.round(Number(height) || b.height), LYRICS_MIN_H), maxH)
-      if (w === b.width && h === b.height) return
-      // 宽度围绕中心：换句时窗口左右同时收放，视觉上文字不会横移。
-      // 中心取固定锚点（拖动结束/新建时更新），不从当前 bounds 反推，避免逐次取整累积漂移。
-      const center = Number.isFinite(lyricsAnchorX) ? lyricsAnchorX : b.x + b.width / 2
-      const x = Math.min(Math.max(Math.round(center - w / 2), wa.x), wa.x + wa.width - w)
-      const y = Math.min(Math.max(b.y, wa.y), wa.y + wa.height - h)
-      lyricsWindow.setBounds({ x, y, width: w, height: h })
-      // 每次换句都会改尺寸，位置没变就不必再触发一次合并写盘。
-      if (x !== b.x || y !== b.y) saveLyricsPos()
-    })
+    ipcMain.on(
+      'desktop-lyrics-fit',
+      (event, /** @type {{ width?: any, height?: any }} */ { width, height } = {}) => {
+        if (!isLyricsSender(event)) return
+        if (!lyricsWindow || lyricsWindow.isDestroyed()) return
+        // 拖动中不改尺寸：移动和 resize 同时进行会明显掉帧，松手后下一句歌词自然会再对齐一次。
+        if (lyricsDragState) return
+        const b = lyricsWindow.getBounds()
+        const wa = screen.getDisplayMatching(b).workArea
+        const maxW = Math.min(LYRICS_MAX_W, wa.width)
+        const maxH = Math.min(LYRICS_MAX_H, wa.height)
+        const w = Math.min(Math.max(Math.round(Number(width) || b.width), LYRICS_MIN_W), maxW)
+        const h = Math.min(Math.max(Math.round(Number(height) || b.height), LYRICS_MIN_H), maxH)
+        if (w === b.width && h === b.height) return
+        // 宽度围绕中心：换句时窗口左右同时收放，视觉上文字不会横移。
+        // 中心取固定锚点（拖动结束/新建时更新），不从当前 bounds 反推，避免逐次取整累积漂移。
+        const center = Number.isFinite(lyricsAnchorX) ? lyricsAnchorX : b.x + b.width / 2
+        const x = Math.min(Math.max(Math.round(center - w / 2), wa.x), wa.x + wa.width - w)
+        const y = Math.min(Math.max(b.y, wa.y), wa.y + wa.height - h)
+        lyricsWindow.setBounds({ x, y, width: w, height: h })
+        // 每次换句都会改尺寸，位置没变就不必再触发一次合并写盘。
+        if (x !== b.x || y !== b.y) saveLyricsPos()
+      },
+    )
   }
 
   return {

@@ -10,6 +10,16 @@
 
 import { shuffledIndices } from './trackUtils.js'
 
+/**
+ * @typedef {Object} ShuffleBag
+ * @property {string} key
+ * @property {string} signature
+ * @property {number[]} order
+ * @property {number} pos
+ * @property {number[]} history
+ */
+
+/** @param {ShuffleBag | null | undefined} bag */
 export function resetShuffleBag(bag) {
   if (!bag) return
   bag.key = ''
@@ -19,6 +29,10 @@ export function resetShuffleBag(bag) {
   bag.history = []
 }
 
+/**
+ * @param {ShuffleBag | null | undefined} bag
+ * @param {{ key?: string, signature?: string, length?: number }} [options]
+ */
 export function isShuffleBagCurrent(bag, { key, signature, length } = {}) {
   return Boolean(
     bag &&
@@ -30,6 +44,10 @@ export function isShuffleBagCurrent(bag, { key, signature, length } = {}) {
   )
 }
 
+/**
+ * @param {ShuffleBag | null | undefined} bag
+ * @param {{ key?: string, signature?: string, length?: number, atIndex?: number }} [options]
+ */
 export function primeShuffleBag(bag, { key, signature = '', length = 0, atIndex = -1 } = {}) {
   if (!bag || !key || !Number.isInteger(length) || length <= 0) return false
   bag.key = key
@@ -41,6 +59,10 @@ export function primeShuffleBag(bag, { key, signature = '', length = 0, atIndex 
 
 // 队列没变时默认保持原游标；seek=true 才把游标对到目标曲目（用户主动点歌）。
 // 变了才重建，避免每次起播都重洗一轮。
+/**
+ * @param {ShuffleBag | null | undefined} bag
+ * @param {{ key?: string, signature?: string, length?: number, atIndex?: number, seek?: boolean }} [opts]
+ */
 export function ensureShuffleBag(bag, opts = {}) {
   if (!bag || !opts.key || !Number.isInteger(opts.length) || opts.length <= 0) return false
   if (isShuffleBagCurrent(bag, opts)) {
@@ -54,6 +76,10 @@ export function ensureShuffleBag(bag, opts = {}) {
 }
 
 // 纯入队只追加下标，不重洗；同时更新内容指纹，否则 nextTrack 会因指纹不符把追加的序列丢掉。
+/**
+ * @param {ShuffleBag | null | undefined} bag
+ * @param {{ oldLength?: number, oldSignature?: string, freshCount?: number, nextSignature?: string }} [options]
+ */
 export function appendShuffleBag(bag, { oldLength, oldSignature = '', freshCount, nextSignature = '' } = {}) {
   if (!bag || !bag.key || !Array.isArray(bag.order)) return false
   if (bag.order.length !== oldLength) return false
@@ -67,6 +93,10 @@ export function appendShuffleBag(bag, { oldLength, oldSignature = '', freshCount
 }
 
 // 下一首（不放回）：走完一轮自动重洗，且新一轮第一首不会立刻重复当前曲。
+/**
+ * @param {ShuffleBag | null | undefined} bag
+ * @param {{ key?: string, signature?: string, length?: number, pos?: number }} [options]
+ */
 export function nextShuffleIndex(bag, { key, signature, length, pos } = {}) {
   const n = Number.isInteger(length) ? length : 0
   if (!bag || !key || n <= 0) return -1
@@ -90,6 +120,10 @@ export function nextShuffleIndex(bag, { key, signature, length, pos } = {}) {
 }
 
 // 上一首（不放回）：袋子失效时返回 null，由调用方决定是否退回全局随机历史。
+/**
+ * @param {ShuffleBag | null | undefined} bag
+ * @param {{ key?: string, signature?: string, length?: number }} [options]
+ */
 export function prevShuffleIndex(bag, { key, signature, length } = {}) {
   const n = Number.isInteger(length) ? length : 0
   if (!bag || !key || n <= 0 || !isShuffleBagCurrent(bag, { key, signature, length: n })) return null
@@ -100,6 +134,11 @@ export function prevShuffleIndex(bag, { key, signature, length } = {}) {
   return prev
 }
 
+/**
+ * @param {number} length
+ * @param {number} pos
+ * @param {() => number} [rng]
+ */
 export function randomNextIndex(length, pos, rng = Math.random) {
   const n = Number.isInteger(length) ? length : 0
   if (n <= 1) return 0
@@ -111,6 +150,10 @@ export function randomNextIndex(length, pos, rng = Math.random) {
   return next
 }
 
+/**
+ * @param {ShuffleBag | null | undefined} bag
+ * @param {number} pos
+ */
 export function pushShuffleHistory(bag, pos) {
   if (!bag) return
   if (!Array.isArray(bag.history)) bag.history = []
@@ -118,6 +161,10 @@ export function pushShuffleHistory(bag, pos) {
   if (bag.history.length > 200) bag.history.shift()
 }
 
+/**
+ * @param {ShuffleBag | null | undefined} bag
+ * @param {number} length
+ */
 export function popShuffleHistory(bag, length) {
   if (!bag || !Array.isArray(bag.history) || !bag.history.length) return null
   const popped = bag.history.pop()

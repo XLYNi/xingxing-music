@@ -5,6 +5,10 @@
  * 不支持就拆掉 EQ，并让调用方换用 React 重新挂载后的干净 audio 元素。
  * 本地源不需要 CORS，直接清掉 crossorigin 即可。
  */
+/**
+ * @param {any} audio
+ * @param {{ url?: string, isLocal?: boolean, eqActive?: boolean, canUseWebAudio?: (url?: string) => Promise<boolean> | boolean, getAudio?: () => any, teardownEq?: (restore?: boolean) => void, onEqUnsupported?: () => void, isStale?: () => boolean }} [options]
+ */
 export async function prepareAudioOutput(
   audio,
   {
@@ -19,6 +23,8 @@ export async function prepareAudioOutput(
   } = {},
 ) {
   if (!audio || !eqActive) return audio
+  // EQ 已接管却没有探测函数时保持原元素，不能用未定义函数去 await。
+  if (typeof canUseWebAudio !== 'function') return audio
   const localMedia = isLocal || /^(local-audio|blob|file|data):/i.test(String(url || ''))
   if (localMedia) {
     audio.removeAttribute('crossorigin')

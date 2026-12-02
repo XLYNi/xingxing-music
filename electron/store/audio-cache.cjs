@@ -121,15 +121,10 @@ function localAudioUrl(file) {
   return 'local-audio:///' + encodeURIComponent(String(file))
 }
 
-function createAudioCache({
-  dir,
-  migrateFrom,
-  getSettings,
-  downloadTo = defaultDownloadTo,
-  onCached,
-  onChanged,
-  maxBytes,
-} = {}) {
+function createAudioCache(
+  /** @type {{ dir?: string, migrateFrom?: string, getSettings?: () => any, downloadTo?: Function, onCached?: Function, onChanged?: Function, maxBytes?: number }} */
+  { dir, migrateFrom, getSettings, downloadTo = defaultDownloadTo, onCached, onChanged, maxBytes } = {},
+) {
   let cacheDir = path.resolve(dir || path.join(dataDir(), CACHE_DIR_NAME))
   let indexFile = path.join(cacheDir, INDEX_NAME)
   // 自定义目录首次启动时，把旧默认目录里的索引与音频搬过来；搬完再读索引。
@@ -360,7 +355,7 @@ function createAudioCache({
     await fsp.rmdir(source).catch(() => {})
   }
 
-  function setDir(nextDir, { migrateFrom: nextMigrateFrom } = {}) {
+  function setDir(nextDir, /** @type {{ migrateFrom?: string }} */ { migrateFrom: nextMigrateFrom } = {}) {
     if (initialized) throw new Error('缓存已初始化，不能切换目录')
     cacheDir = path.resolve(nextDir || path.join(dataDir(), CACHE_DIR_NAME))
     indexFile = path.join(cacheDir, INDEX_NAME)
@@ -697,31 +692,47 @@ function createAudioCache({
     whenIdle,
   }
 
-  function register(ipcMain, { isMainContentSender, openDir } = {}) {
+  function register(
+    ipcMain,
+    /** @type {{ isMainContentSender?: Function, openDir?: Function }} */
+    { isMainContentSender, openDir } = {},
+  ) {
     const allowed = (event) =>
       typeof isMainContentSender === 'function' ? isMainContentSender(event) : false
-    ipcMain.handle('audio-cache-get', async (event, { track, quality } = {}) => {
-      if (!allowed(event)) return { ok: false }
-      const hit = await getCached(track, quality)
-      return hit ? { ok: true, url: hit.url, quality: hit.quality, size: hit.size } : { ok: false }
-    })
-    ipcMain.handle('audio-cache-put', async (event, { track, quality, url } = {}) => {
-      if (!allowed(event)) return { ok: false }
-      return put(track, quality, url)
-    })
-    ipcMain.handle('audio-cache-invalidate', async (event, { track, quality } = {}) => {
-      if (!allowed(event)) return { ok: false }
-      return invalidate(track, quality)
-    })
+    ipcMain.handle(
+      'audio-cache-get',
+      async (event, /** @type {{ track?: any, quality?: any }} */ { track, quality } = {}) => {
+        if (!allowed(event)) return { ok: false }
+        const hit = await getCached(track, quality)
+        return hit ? { ok: true, url: hit.url, quality: hit.quality, size: hit.size } : { ok: false }
+      },
+    )
+    ipcMain.handle(
+      'audio-cache-put',
+      async (
+        event,
+        /** @type {{ track?: any, quality?: any, url?: any }} */ { track, quality, url } = {},
+      ) => {
+        if (!allowed(event)) return { ok: false }
+        return put(track, quality, url)
+      },
+    )
+    ipcMain.handle(
+      'audio-cache-invalidate',
+      async (event, /** @type {{ track?: any, quality?: any }} */ { track, quality } = {}) => {
+        if (!allowed(event)) return { ok: false }
+        return invalidate(track, quality)
+      },
+    )
     ipcMain.handle('audio-cache-info', async (event) => {
       if (!allowed(event)) return { ok: false }
       return info()
     })
-    ipcMain.handle('audio-cache-list', async (event, { limit } = {}) => {
+    ipcMain.handle('audio-cache-list', async (event, /** @type {{ limit?: any }} */ { limit } = {}) => {
       if (!allowed(event)) return { ok: false }
       return list({ limit })
     })
-    ipcMain.handle('audio-cache-remove', async (event, { key } = {}) => {
+    ipcMain.handle('audio-cache-remove', async (event, /** @type {{ key?: any }} */ { key } = {}) => {
       if (!allowed(event)) return { ok: false }
       return remove(key)
     })

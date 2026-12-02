@@ -11,6 +11,13 @@ function finite(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback
 }
 
+/**
+ * @param {{
+ *   bounds?: { x?: number, y?: number, width?: number, height?: number },
+ *   cursor?: { x?: number, y?: number },
+ *   workArea?: { x?: number, y?: number, width?: number, height?: number },
+ * }} [input]
+ */
 function createLyricsDragState({ bounds, cursor, workArea } = {}) {
   const b = bounds || {}
   const c = cursor || {}

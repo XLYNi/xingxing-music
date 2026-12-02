@@ -1,9 +1,7 @@
 /* 把 App.jsx 里的下载状态机收进独立 hook。负责下载列表、进度/任务表、下载入库、取消；播放队列与本地曲库通过显式参数注入，避免 App 继续膨胀成所有领域状态的集散地。 */
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
-import { ElectronAPI, baseKey } from '../lib/trackUtils.js'
-import { resetShuffleBag } from '../lib/shuffleBag.js'
+import { ElectronAPI } from '../lib/trackUtils.js'
 import { toLocalTrack } from '../lib/trackParse.js'
-import { playlistRef, setPlaybackPlaylist } from '../lib/playbackStore.js'
 
 // 未完成下载只保存“重新取流需要的最小字段”。体积大的歌词/展示字段不落 localStorage，
 // 避免 100 首排队任务把 5MB 配额吃满。重启后等本地曲库加载完再自动续跑。
@@ -40,9 +38,8 @@ export default function useDownloads({
   localLibraryRef,
   localLibraryLoadedRef,
   persistLocalLibrary,
-  shuffleBagRef,
   setToast,
-  appendToQueueRef,
+  appendToQueue,
 }) {
   const [downloads, setDownloads] = useState([])
   const [downloadsLoading, setDownloadsLoading] = useState(false)
@@ -186,19 +183,8 @@ export default function useDownloads({
         const nextLib = libNow.some((t) => t.key === local.key) ? libNow : [local, ...libNow]
         persistLocalLibrary(nextLib)
         // 只入队、不自动播放——下载不应打断用户正在听的歌。
-        // 优先走播放内核的 enqueueTracks，让队列上下文与随机袋由唯一入口维护；
-        // 内核尚未挂载时才退回 store 直写。
-        if (appendToQueueRef?.current) {
-          appendToQueueRef.current([local])
-        } else {
-          const existing = new Set(playlistRef.current.map((t) => baseKey(t.key)))
-          if (!existing.has(baseKey(local.key))) {
-            const next = [...playlistRef.current, local]
-            setPlaybackPlaylist(next)
-            // 队列内容变了，随机袋下标/历史必须整体失效，否则下一首可能指到旧位置
-            resetShuffleBag(shuffleBagRef.current)
-          }
-        }
+        // 必须走播放内核的 enqueueTracks，让队列上下文与随机袋由唯一入口维护。
+        if (typeof appendToQueue === 'function') appendToQueue([local])
         // 明确告知保存位置并提供打开入口，避免点完菜单后没有任何反馈。
         // 汽水当前可能只拿到试听文件，明确标注“试听片段”，不把它说成完整下载。
         if (!quiet) {
@@ -243,8 +229,7 @@ export default function useDownloads({
       localLibraryRef,
       localLibraryLoadedRef,
       audioQuality,
-      shuffleBagRef,
-      appendToQueueRef,
+      appendToQueue,
       setToast,
       rememberPending,
       forgetPending,

@@ -38,6 +38,11 @@ function writeFileAtomic(file, text) {
 
 // 大 JSON 的普通保存走异步原子写，避免 20MB 同步写阻塞主进程事件循环。
 // 调用方仍需串行化（同一文件不要并发 rename），否则旧快照可能覆盖新快照。
+/**
+ * @param {string} file
+ * @param {string} text
+ * @param {{ canCommit?: () => boolean }} [options]
+ */
 async function writeFileAtomicAsync(file, text, { canCommit } = {}) {
   const tmp = tempName(file)
   let fh = null

@@ -79,6 +79,21 @@ test('prepareAudioOutput：在线源不支持 CORS 时拆 EQ、提示并返回�
   assert.equal(toast, 'eq-off')
 })
 
+test('prepareAudioOutput：EQ 开启但缺少探测函数时保留原元素，不误拆', async () => {
+  const audio = makeAudio()
+  let tornDown = 0
+  const out = await prepareAudioOutput(audio, {
+    url: 'https://cdn.example.com/a.mp3',
+    eqActive: true,
+    teardownEq: () => {
+      tornDown += 1
+    },
+  })
+  assert.equal(out, audio)
+  assert.equal(tornDown, 0)
+  assert.equal(audio.crossOrigin, '')
+})
+
 test('prepareAudioOutput：探测后令牌失效返回 null，不拆 EQ', async () => {
   const audio = makeAudio()
   let tornDown = 0

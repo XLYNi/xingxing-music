@@ -268,6 +268,7 @@ async function downloadTrackHandler(track, quality, onProgress, signal, dirOverr
 }
 
 // 同一首/同名曲并发下载时，目标文件名的“已存在就加序号”判断必须串行，否则两个任务会同时选中同一个 dest。下载本体可以并发，这里只锁住最后一步。
+/** @type {Promise<unknown>} */
 let finalizeChain = Promise.resolve()
 function finalizeDownload(tmp, dir, base, ext) {
   const run = finalizeChain.then(() => renameToAvailablePath(tmp, dir, base, ext))
@@ -328,59 +329,62 @@ function register(ipcMain, { isMainContentSender, getSettings, getMainWindow }) 
   }
   cleanupStaleParts(currentDir()).catch(() => {})
   // 下载本体最多 3 路并行；同名目标的 stat/rename 仍由 finalizeChain 串行收口。
-  ipcMain.handle('download-track', async (event, { track, quality } = {}) => {
-    if (!allowed(event)) return { ok: false, msg: '拒绝未授权的下载调用' }
-    setMaxConcurrentDownloads(getSettings?.()?.downloads?.concurrency)
-    const jobKey = [
-      track?.source || '',
-      track?.mid || track?.id || '',
-      quality || '',
-      track?.key || '',
-      track?.title || '',
-      currentDir(),
-    ].join('\u0000')
-    // 不能只用 title 兜底：不同来源/不同音质可能同名，任务会互相覆盖或取消错。
-    const id = crypto.createHash('sha1').update(jobKey).digest('hex').slice(0, 20)
-    if (downloadJobs.has(id)) return { ok: false, msg: '这首正在下载中' }
-    const sender = event.sender
-    const job = createDownloadJob(id)
-    const sendProgress = (p) => {
-      if (!sender || sender.isDestroyed()) return
-      try {
-        sender.send('download-progress', {
-          id,
-          state: p?.state || 'active',
-          received: Math.max(0, Number(p?.received) || 0),
-          total: Math.max(0, Number(p?.total) || 0),
-        })
-      } catch (_) {}
-    }
-    sendProgress({ state: 'queued' })
-    try {
-      await acquireDownloadSlot(job)
-      // 排队期间被取消：不要占用刚拿到的槽位，直接返回取消。
-      if (job.controller.signal.aborted) throw cancelledError()
-      job.state = 'active'
-      sendProgress({ state: 'active' })
-      const res = await downloadTrackHandler(
-        track,
-        quality,
-        sendProgress,
-        job.controller.signal,
+  ipcMain.handle(
+    'download-track',
+    async (event, /** @type {{ track?: any, quality?: any }} */ { track, quality } = {}) => {
+      if (!allowed(event)) return { ok: false, msg: '拒绝未授权的下载调用' }
+      setMaxConcurrentDownloads(getSettings?.()?.downloads?.concurrency)
+      const jobKey = [
+        track?.source || '',
+        track?.mid || track?.id || '',
+        quality || '',
+        track?.key || '',
+        track?.title || '',
         currentDir(),
-      )
-      sendProgress({ state: 'done', received: 1, total: 1 })
-      return res
-    } catch (err) {
-      if (isCancelledError(err)) return { ok: false, cancelled: true, msg: '已取消下载' }
-      return { ok: false, msg: err?.message || '下载失败' }
-    } finally {
-      if (job.slotAcquired) releaseDownloadSlot()
-      downloadJobs.delete(id)
-    }
-  })
+      ].join('\u0000')
+      // 不能只用 title 兜底：不同来源/不同音质可能同名，任务会互相覆盖或取消错。
+      const id = crypto.createHash('sha1').update(jobKey).digest('hex').slice(0, 20)
+      if (downloadJobs.has(id)) return { ok: false, msg: '这首正在下载中' }
+      const sender = event.sender
+      const job = createDownloadJob(id)
+      const sendProgress = (p) => {
+        if (!sender || sender.isDestroyed()) return
+        try {
+          sender.send('download-progress', {
+            id,
+            state: p?.state || 'active',
+            received: Math.max(0, Number(p?.received) || 0),
+            total: Math.max(0, Number(p?.total) || 0),
+          })
+        } catch (_) {}
+      }
+      sendProgress({ state: 'queued' })
+      try {
+        await acquireDownloadSlot(job)
+        // 排队期间被取消：不要占用刚拿到的槽位，直接返回取消。
+        if (job.controller.signal.aborted) throw cancelledError()
+        job.state = 'active'
+        sendProgress({ state: 'active' })
+        const res = await downloadTrackHandler(
+          track,
+          quality,
+          sendProgress,
+          job.controller.signal,
+          currentDir(),
+        )
+        sendProgress({ state: 'done', received: 1, total: 1 })
+        return res
+      } catch (err) {
+        if (isCancelledError(err)) return { ok: false, cancelled: true, msg: '已取消下载' }
+        return { ok: false, msg: err?.message || '下载失败' }
+      } finally {
+        if (job.slotAcquired) releaseDownloadSlot()
+        downloadJobs.delete(id)
+      }
+    },
+  )
 
-  ipcMain.handle('download-cancel', (event, { id } = {}) => {
+  ipcMain.handle('download-cancel', (event, /** @type {{ id?: any }} */ { id } = {}) => {
     if (!allowed(event)) return { ok: false, msg: '拒绝未授权的取消调用' }
     const jobId = String(id || '')
     if (!jobId) return { ok: false, msg: '缺少下载任务 id' }
@@ -436,7 +440,7 @@ function register(ipcMain, { isMainContentSender, getSettings, getMainWindow }) 
     trustedPaths.approve(dir)
     return { ok: true, dir }
   })
-  ipcMain.handle('downloads-delete', async (event, { filePath } = {}) => {
+  ipcMain.handle('downloads-delete', async (event, /** @type {{ filePath?: any }} */ { filePath } = {}) => {
     if (!allowed(event)) return { ok: false, msg: '拒绝未授权的删除调用' }
     const dir = path.resolve(currentDir())
     if (typeof filePath !== 'string') return { ok: false }

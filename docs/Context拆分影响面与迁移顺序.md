@@ -2,7 +2,7 @@
 
 > 状态：Phase 1–3、Phase 5（`NavigationContext`）、Phase 6（`SettingsContext`）、Phase 7（`AppearanceContext` + `AccountContext`，删除 `UIContext`）与 Phase 8（`PlayerStateContext` + `PlayerActionsContext`）已实施并通过质量门；Phase 4 的 `LibraryContext` 已在 Phase 3 收敛为 16 键。
 >
-> 完成态键数：`PlayerState 11 / PlayerActions 29 / Library 16 / Download 8 / History 3 / Search 21 / Explore 11 / Navigation 4 / Settings 22 / Appearance 17 / Account 3 / AppActions 4`；质量门为 Node 286 + UI 67（29 个文件），构建 `index-dw1k1ysZ.js` 约 433.89 kB。
+> 完成态键数：`PlayerState 11 / PlayerActions 29 / Library 16 / Download 8 / History 3 / Search 21 / Explore 11 / Navigation 4 / Settings 22 / Appearance 17 / Account 3 / AppActions 4`；质量门为 Node 287 + UI 68（30 个文件），构建 `index-Cfx8bF7W.js` 约 433.75 kB。
 >
 > 目标：在不改变行为的前提下，把「高频变化」从「低频消费者」身上拆开，降低搜索输入、下载进度、播放状态对无关页面的重渲染。
 >
@@ -13,13 +13,13 @@
 - `src/App.jsx` 从 1679 行降到约 950 行；Provider 嵌套、AppFrame、播放区与浮层已移到 `src/ui/AppShell.jsx`（约 135 行），续播/内核/音频事件/EQ/系统媒体已收口到 `src/hooks/usePlaybackSession.js`（约 302 行）。播放内核从约 601 行降到 425 行，`play` 的解析/装载/提交/回滚已分别落在 `streamResolver`、`audioLoad`、`playbackCommit`、`playbackRollback`。
 - 播放条界面状态（播放/缓冲、进度、音量、静音、模式、倍速、睡眠定时、EQ、队列批量选择）统一由 `usePlaybackUiState` 持有；取流与副作用仍留在 `usePlaybackSession`，队列与当前索引仍以 `playbackStore` 为唯一来源。
 - 搜索、歌词偏好、发现页、歌单弹层、资料库集合、下载域、播放历史、列表点播/右键菜单与播放会话分别下沉到 `useSearchDomain`、`useLyricsPreferences`、`useDiscoverDomain`、`usePlaylistDialogs`、`useLibraryDomain`、`useDownloadsDomain`、`usePlaybackHistory`、`useTrackContextMenu`、`usePlaybackSession`；`App.jsx` 只保留领域接线与 AppShell 分组 props。
-- 资料库集合（本地曲库、歌单 CRUD、歌单弹层、我的喜欢派生）统一由 `useLibraryDomain` 持有；下载列表、任务机、下载入队 ref 与 `DownloadContext` 值统一由 `useDownloadsDomain` 持有；播放历史存取、清空与 `HistoryContext` 值统一由 `usePlaybackHistory` 持有；`ExploreContext` 值随发现页数据一起由 `useDiscoverDomain` 构造；列表点播、右键菜单动作、下一首播放与菜单视口夹取由 `useTrackContextMenu` 持有，菜单动作按 `track.key` 重新定位，避免列表重排后播错/删错。
+- 资料库集合（本地曲库、歌单 CRUD、歌单弹层、我的喜欢派生）统一由 `useLibraryDomain` 持有；下载列表、任务机、下载入队函数与 `DownloadContext` 值统一由 `useDownloadsDomain` 持有；下载完成后的入队直接调用播放内核的 `enqueueTracks`，不再保留未接线的 ref 或直写 `playbackStore` 的兜底分支；播放历史存取、清空与 `HistoryContext` 值统一由 `usePlaybackHistory` 持有；`ExploreContext` 值随发现页数据一起由 `useDiscoverDomain` 构造；列表点播、右键菜单动作、下一首播放与菜单视口夹取由 `useTrackContextMenu` 持有，菜单动作按 `track.key` 重新定位，避免列表重排后播错/删错。
 - 全局提示/错误上报、音质切换回滚与窗口最大化状态分别收口到 `useAppNotifications`、`useAudioQualitySwitch`、`useWindowMaximized`，App 不再直接挂 `window.error`/`unhandledrejection` 监听。
 - 页面只订阅所需 Context：`DownloadsPage` 只取动作；`HistoryPage/LibraryPage/SearchPage` 只取 `current/isPlaying`；`QueuePage` 取队列状态与动作；`PlaylistPage` 取拖拽/播放动作；`SourcePage` 取切歌/播放全部；`StagePage` 取播放态与歌词。
 - `PlayerStateContext.detailList` 已移除；`PlaylistPage/SourcePage` 的 `detailList` 改从 `LibraryContext` 取，避免播放态与资料库字段漂移。
 - `playerContextKeys.js` 是 state/action 键的唯一共享清单，契约测试会同时检查生产 Provider 与测试夹具。
-- 质量门：`npm run check` 全绿（Node 286、UI 67、typecheck、build）；`npm run smoke` 与 `npm run test:runtime` 均通过，后者现在会自启 Vite 与 Electron 9222，不再要求手工准备两个进程。
-- 仍未提交、未打包、未发布；H-20 证书/签名、feed 哈希校验与 CCNET/星海再分发授权按用户要求搁置。
+- 质量门：`npm run check` 全绿（Node 287、UI 68、typecheck、build）；`npm run smoke` 与 `npm run test:runtime` 均通过，后者现在会自启 Vite 与 Electron 9222，不再要求手工准备两个进程。
+- 检查点提交 `2478277 refactor: extract app domains from App composition root` 已落库；下载入队收敛、渐进 `checkJs` 与 CSS 门槛修正仍在工作树，未打包、未发布；H-20 证书/签名、feed 哈希校验与 CCNET/星海再分发授权按用户要求搁置。
 
 ## 1. 基线（拆分前，历史记录）
 
@@ -298,7 +298,7 @@ npm run smoke
 
 最终验收：
 
-- Node 286 + UI 50 全过；新增边界测试与 Player Context 键契约计入 UI。
+- Node 287 + UI 68（30 个文件）全过；新增边界测试与 Player Context 键契约计入 UI。
 - `git diff --check` 无空白错误。
 - `src` 中不再出现 `useUI()`、`useLibrary()`（如果 Library 也拆完）。
 - 构建体积不出现异常增长（Context 本身开销很小，主要看是否误引入依赖）。

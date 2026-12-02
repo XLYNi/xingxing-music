@@ -18,6 +18,10 @@ function normalizeError(err) {
 
 const installed = new WeakSet()
 
+/**
+ * @param {import('electron').IpcMain} ipcMain
+ * @param {{ isTrustedSender?: (event: import('electron').IpcMainInvokeEvent, channel: string) => boolean }} [options]
+ */
 function installIpcResultContract(ipcMain, { isTrustedSender } = {}) {
   if (!ipcMain || installed.has(ipcMain)) return
   const rawHandle = ipcMain.handle.bind(ipcMain)

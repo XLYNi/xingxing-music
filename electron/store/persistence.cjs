@@ -17,14 +17,17 @@ let lastPlaybackState = null
 let lastPlaybackText = ''
 let lastPlaybackPersistedText = ''
 let playbackVersion = 0
+/** @type {Promise<unknown>} */
 let playbackWriteChain = Promise.resolve()
 let lastLocalLibraryText = ''
 let lastLocalLibraryPersistedText = ''
+/** @type {Promise<unknown>} */
 let localLibraryWriteChain = Promise.resolve()
 let lastPlaylistsData = null
 let lastPlaylistsText = ''
 let lastPlaylistsPersistedText = ''
 let playlistsVersion = 0
+/** @type {Promise<unknown>} */
 let playlistsWriteChain = Promise.resolve()
 
 function writeLocalLibraryAsync(text) {
@@ -250,7 +253,7 @@ function register(ipcMain, { isMainContentSender }) {
       return null
     }
   })
-  ipcMain.handle('playback-state-save', async (event, { state } = {}) => {
+  ipcMain.handle('playback-state-save', async (event, /** @type {{ state?: any }} */ { state } = {}) => {
     if (!allowed(event)) return deny()
     if (!state || typeof state !== 'object' || Array.isArray(state))
       return { ok: false, msg: '播放状态格式错误' }
@@ -318,7 +321,7 @@ function register(ipcMain, { isMainContentSender }) {
       return { ok: false, data: null, msg: '本地曲库损坏或格式非法，已备份原文件：' + (e?.message || e) }
     }
   })
-  ipcMain.handle('local-library-save', async (event, { data } = {}) => {
+  ipcMain.handle('local-library-save', async (event, /** @type {{ data?: any }} */ { data } = {}) => {
     if (!allowed(event)) return deny()
     try {
       const clean = validateLocalLibrary(data)
@@ -358,12 +361,12 @@ function register(ipcMain, { isMainContentSender }) {
       return { ok: false, data: [], msg: '歌单文件损坏或格式非法，已备份原文件：' + (e?.message || e) }
     }
   })
-  ipcMain.handle('playlists-save', async (event, { data } = {}) => {
+  ipcMain.handle('playlists-save', async (event, /** @type {{ data?: any }} */ { data } = {}) => {
     if (!allowed(event)) return deny()
     return persistPlaylists(data)
   })
   // 退出前兜底改为异步 invoke，不再 sendSync 阻塞渲染线程。
-  ipcMain.handle('playlists-save-now', async (event, { data } = {}) => {
+  ipcMain.handle('playlists-save-now', async (event, /** @type {{ data?: any }} */ { data } = {}) => {
     if (!allowed(event)) return deny()
     return persistPlaylists(data)
   })
