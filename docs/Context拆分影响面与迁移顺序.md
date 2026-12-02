@@ -19,7 +19,7 @@
 - `PlayerStateContext.detailList` 已移除；`PlaylistPage/SourcePage` 的 `detailList` 改从 `LibraryContext` 取，避免播放态与资料库字段漂移。
 - `playerContextKeys.js` 是 state/action 键的唯一共享清单，契约测试会同时检查生产 Provider 与测试夹具。
 - 质量门：`npm run check` 全绿（Node 287、UI 68、typecheck、build）；`npm run smoke` 与 `npm run test:runtime` 均通过，后者现在会自启 Vite 与 Electron 9222，不再要求手工准备两个进程。
-- 检查点提交 `2478277 refactor: extract app domains from App composition root` 已落库；下载入队收敛、渐进 `checkJs` 与 CSS 门槛修正仍在工作树，未打包、未发布；H-20 证书/签名、feed 哈希校验与 CCNET/星海再分发授权按用户要求搁置。
+- 检查点提交 `a4b45c8 fix: finish review follow-ups and widen type gates` 已落库（父提交 `2478277`）；下载入队收敛、渐进 `checkJs`、CSS 门槛修正、更新发布者入口与文档已一并提交；未打包、未发布；H-20 证书/签名、feed 哈希校验与 CCNET/星海再分发授权按用户要求搁置。
 
 ## 1. 基线（拆分前，历史记录）
 
