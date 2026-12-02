@@ -3,6 +3,13 @@
 本地 + 在线音乐播放器，Electron + React（Vite）桌面客户端，视觉为 iOS 液态玻璃（Liquid Glass）风格。
 玻璃只用于功能层（导航、播放条、弹层、控件），内容层不叠玻璃。
 
+## 开源与许可
+
+- 本仓库自有代码以 MIT 许可发布，见 [`LICENSE`](LICENSE)；第三方依赖与音源边界见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+- 仓库不包含 `CCNET.js` 与星海音源脚本。两份脚本的来源与再分发条款未核实，被 `.gitignore` 排除，也不在 MIT 许可范围内；需要本地自备并自行确认授权。
+- 仓库不含任何账号 Cookie、登录态、播放数据或本机路径。QQ 音乐、网易云音乐、汽水音乐等第三方服务的账号、内容与接口使用，需遵守对应服务条款；本项目不授予任何音乐内容或第三方接口的再分发权。
+- 本项目与上述第三方服务无隶属或官方背书关系。
+
 ## 开发
 
 开发与 CI 的基线是 Node.js 24 LTS（`engines: >=24 <25`）。`.nvmrc` / `.node-version` 已锁定 24，可用 `nvm use` 切换；本次质量门在本机 Node.js 22.23.2 / npm 10.9.8 上跑通，`npm install` 会给出 EBADENGINE 警告；CI 使用 Node 24，最终结果以 CI 为准。
@@ -109,6 +116,7 @@ npm run dist
 
 星海脚本位于 `electron/lx/xinghai-music-sourcev3.2.22.js`，首次启动复制到 userData；不设置对应 ACK 时许可闸门会拒绝打包。
 
+- **引擎脚本必须仓库外备份**：`electron/lx/CCNET.js` 与星海脚本被 `.gitignore` 排除，clone 后无法从仓库重建。备份需包含两个脚本与 `SHA256SUMS.txt`，并用加密压缩包/私有对象存储/离线介质保存；恢复步骤见备份目录的 `README.txt`。备份目录的具体位置不写入公开仓库。
 
 - 产物在 `release/`（已 gitignore）。
 - `build.electronDist` 指向 `node_modules/electron/dist`，打包不再从 GitHub 下 Electron；

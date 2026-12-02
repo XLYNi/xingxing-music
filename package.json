@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "星星Music —— 本地与在线音乐播放器，iOS 液态玻璃风格的桌面客户端",
-  "author": "星落",
+  "author": "Xingxing Music contributors",
   "license": "MIT",
   "type": "module",
   "packageManager": "npm@11.19.1",
