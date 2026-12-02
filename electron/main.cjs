@@ -93,8 +93,8 @@ const distIndex = app.isPackaged ? appUrl : path.join(__dirname, '../dist/index.
 const isAppUrl = createAppUrlGuard({ isDev, distIndex, appUrl: app.isPackaged ? appUrl : '' })
 const assetsDir = path.join(__dirname, 'assets')
 
-// 冒烟专用：生成 0.5s 8-bit 单声道静音 WAV，验证 local-audio 协议和媒体解码链路。
-// 只在 XINGXING_SMOKE=1 时调用，不参与正常启动。
+// 冒烟/视觉巡检专用：生成 0.5s 8-bit 单声道静音 WAV，验证 local-audio 协议和媒体解码链路。
+// 只在 XINGXING_SMOKE=1 或 XINGXING_FIXTURE=1 时调用，不参与正常启动。
 function writeSmokeWav(dir = os.tmpdir()) {
   const dataSize = 16000
   const buf = Buffer.alloc(44 + dataSize, 128)
@@ -116,9 +116,10 @@ function writeSmokeWav(dir = os.tmpdir()) {
   return file
 }
 
-// 冒烟专用：把本地曲库写进隔离数据目录，启动后能从曲库页真实点歌。
+// 冒烟/视觉巡检专用：把本地曲库写进隔离数据目录，启动后能从曲库页真实点歌。
 function prepareSmokeLibrary() {
-  if (process.env.XINGXING_SMOKE !== '1' || !process.env.XINGXING_DATA_DIR) return
+  if (process.env.XINGXING_SMOKE !== '1' && process.env.XINGXING_FIXTURE !== '1') return
+  if (!process.env.XINGXING_DATA_DIR) return
   try {
     const dir = dataDir()
     fs.mkdirSync(dir, { recursive: true })

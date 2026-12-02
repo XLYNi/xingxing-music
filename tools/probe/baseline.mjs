@@ -79,6 +79,56 @@ async function waitFor(sel, ms = 6000) {
   return false
 }
 
+async function hasCurrentTrack() {
+  return ev(`(() => {
+    const title = document.querySelector('.bar-title')?.textContent?.trim() || ''
+    return !!title && !title.includes('未播放') && !!document.querySelector('.bar-cover-btn')
+  })()`)
+}
+
+// 没有当前曲目时点封面不会展开舞台；单击曲库第一行只播放、不打开舞台，
+// 避免双击行触发的 playThenStage 绕过 toggleStage，留下没有几何的透明舞台。
+async function ensureCurrentTrack() {
+  if (await hasCurrentTrack()) return true
+  const clicked = await ev(`(() => {
+    const row = document.querySelector('.track-row')
+    if (!row) return false
+    row.click()
+    return true
+  })()`)
+  if (!clicked) return false
+  const t0 = Date.now()
+  while (Date.now() - t0 < 6000) {
+    if (await hasCurrentTrack()) return true
+    await sleep(200)
+  }
+  return false
+}
+
+async function openStage() {
+  if (!(await ensureCurrentTrack())) throw new Error('没有可播放曲目，无法建立舞台基线')
+  if (await ev('!!document.querySelector(".stage-sheet")')) return true
+  await clickSel('.bar-cover-btn')
+  return waitFor('.stage-sheet', 5000)
+}
+
+// 通过设置页真实切换主题：只改 html[data-theme] 不会更新 Wall 的 dark prop，
+// shader 仍是亮色壁纸，截出来的暗色是“暗 token + 亮壁纸”的假状态。
+async function setTheme(theme) {
+  console.log('nav settings theme =', await clickNav('设置'))
+  await waitFor('.settings-list', 5000)
+  const clicked = await clickTextIn('.settings-list', theme === 'dark' ? '深色' : '浅色')
+  if (!clicked) throw new Error(`设置页找不到「${theme === 'dark' ? '深色' : '浅色'}」主题按钮`)
+  await sleep(900)
+  const state = await ev(`(() => ({
+    theme: document.documentElement.getAttribute('data-theme'),
+    wall: document.querySelector('.wall-canvas')?.dataset.dark,
+  }))()`)
+  if (state.theme !== theme || state.wall !== String(theme === 'dark')) {
+    throw new Error(`主题没有真正切到 ${theme}：${JSON.stringify(state)}`)
+  }
+}
+
 async function capture(name) {
   // 等画面稳定：连拍两张，hash 相同才落盘（避免动画残影/旋转相位混进基线）
   let prev = null
@@ -99,17 +149,6 @@ async function capture(name) {
   return { name, hash: prev.hash, bytes: prev.buf.length }
 }
 
-// 先暂停：播放中每秒时间与进度都在变，截图就不可能逐像素一致
-{
-  const playing = await ev(
-    `(() => { const b = document.querySelector('.controls .play-btn'); return b ? (b.getAttribute('aria-label') || '') : '' })()`,
-  )
-  if (playing.includes('暂停') || playing.includes('pause')) {
-    console.log('pause =', await clickSel('.controls .play-btn'))
-    await sleep(400)
-  }
-}
-
 const shots = []
 const hasSheet = () => ev('!!document.querySelector(".stage-sheet")')
 
@@ -120,11 +159,32 @@ if (await hasSheet()) {
 console.log('nav reset =', await clickNav('本地曲库'))
 await sleep(1200)
 await waitFor('.side-nav')
-shots.push(await capture('s1-library'))
 
-await clickSel('.bar-cover')
-await sleep(2400)
-shots.push(await capture('s2-stage'))
+// 舞台基线必须有当前曲目；否则点封面只会停在曲库页，s2 与 s1 会得到同一张图。
+const hasTrack = await ensureCurrentTrack()
+console.log('current track =', hasTrack)
+if (!hasTrack) throw new Error('本地曲库没有可播放曲目，无法建立 stage/disc 基线')
+
+// 先暂停：播放中每秒时间与进度都在变，截图就不可能逐像素一致
+{
+  const playing = await ev(
+    `(() => { const b = document.querySelector('.controls .play-btn'); return b ? (b.getAttribute('aria-label') || '') : '' })()`,
+  )
+  if (playing.includes('暂停') || playing.includes('pause')) {
+    console.log('pause =', await clickSel('.controls .play-btn'))
+    await sleep(400)
+  }
+}
+// 暂停后唱片还有一阶惯性，等它收住再拍，避免把旋转相位带进基线。
+await sleep(3200)
+const s1 = await capture('s1-library')
+shots.push(s1)
+
+if (!(await openStage())) throw new Error('点击播放条封面后没有展开 .stage-sheet')
+if (!(await waitFor('.stage-disc', 3000))) throw new Error('舞台已展开但缺少 .stage-disc')
+const s2 = await capture('s2-stage')
+shots.push(s2)
+if (s2.hash === s1.hash) throw new Error('s2-stage 与 s1-library 哈希相同，舞台截图没有反映展开状态')
 
 await clickTextIn('.stage-sheet', '收起')
 await sleep(1800)
@@ -144,6 +204,26 @@ console.log('nav netease =', await clickNav('网易云'))
 await waitFor('.scenario-card, .entry-cover, .src-card', 8000)
 await sleep(900)
 shots.push(await capture('s7-netease'))
+
+// 深色巡检：token 计算值相等不代表逐屏没有漏底；库页、舞台、设置页各拍一张。
+await setTheme('dark')
+console.log('nav library dark =', await clickNav('本地曲库'))
+await sleep(900)
+await waitFor('.side-nav')
+const d1 = await capture('d1-library-dark')
+shots.push(d1)
+
+if (!(await openStage())) throw new Error('深色模式下无法展开 .stage-sheet')
+if (!(await waitFor('.stage-disc', 3000))) throw new Error('深色舞台缺少 .stage-disc')
+shots.push(await capture('d2-stage-dark'))
+await clickTextIn('.stage-sheet', '收起')
+await sleep(1200)
+
+console.log('nav settings dark =', await clickNav('设置'))
+await waitFor('.settings-list', 5000)
+await sleep(600)
+shots.push(await capture('d3-settings-dark'))
+await setTheme('light')
 
 fs.writeFileSync(`${outDir}/baseline.json`, JSON.stringify({ at: new Date().toISOString(), shots }, null, 2))
 console.log('saved', outDir)

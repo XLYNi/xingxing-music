@@ -4,6 +4,7 @@
 输出图片/JSON 一律落在 `_probe/`（该目录已 gitignore，属本机产物）。
 
 先决条件：`npm run dev` 开着，Electron 带 `--remote-debugging-port=9222` 启动。
+也可以直接跑 `npm run test:visual`：脚本会自启 Vite/Electron，用隔离数据目录种一首 `Smoke Tone`，再执行下面的基线。
 
 ## 像素级：静态基线
 
@@ -14,8 +15,11 @@ node tools/probe/baseline.mjs _probe/after         # 改后再拍
 node tools/probe/compare.mjs _probe/baseline _probe/after
 ```
 
-`baseline.mjs` 的 7 个状态：s1 本地曲库 / s2 播放页 / s3 收起后 / s4 设置 / s5 队列 / s6 回库页 / s7 网易云。
-它做了三件让结果可比的事：开跑先暂停播放、强制归位到「本地曲库」、连拍两张 hash 相同才落盘。
+`baseline.mjs` 的 10 个状态：浅色 7 个——s1 本地曲库 / s2 播放页 / s3 收起后 / s4 设置 / s5 队列 / s6 回库页 / s7 网易云；
+深色 3 个——d1 本地曲库 / d2 播放页 / d3 设置页。
+它做了四件让结果可比的事：开跑先选一首本地曲目并暂停播放、强制归位到「本地曲库」、连拍两张 hash 相同才落盘、
+深色通过设置页真实切换（只改 `html[data-theme]` 不会更新壁纸 shader）。
+`s2` 会断言 `.stage-sheet` 与 `.stage-disc` 真的存在，且 hash 必须不同于 `s1`；`d1/d2/d3` 会断言 `data-theme` 与壁纸 `data-dark` 已切到深色。
 `s7` 是远端内容（推荐位与封面异步加载），像素不可能稳定，**不要拿它的 MAE 当结论**，那个状态看下面的计算样式比对。
 
 ## 计算样式级：CSS 等价验收

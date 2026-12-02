@@ -260,7 +260,7 @@ export default function Wall({ dark = false }) {
 
   return (
     <>
-      <canvas ref={ref} className="wall-canvas" aria-hidden="true" />
+      <canvas ref={ref} className="wall-canvas" data-dark={dark ? 'true' : 'false'} aria-hidden="true" />
       <LiveWall live={live} />
     </>
   )

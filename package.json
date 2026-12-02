@@ -17,6 +17,7 @@
     "test": "node scripts/css-check.cjs && node scripts/css-architecture-check.cjs && node scripts/root-copies-check.cjs && node tools/probe/css-dead-classes.mjs --gate && npm run lint && node --test test/*.test.mjs && npm run test:ui",
     "test:ui": "vitest run",
     "test:runtime": "node scripts/runtime-electron.cjs",
+    "test:visual": "node scripts/visual-electron.cjs",
     "smoke": "node scripts/smoke-electron.cjs",
     "verify:lx": "node scripts/verify-lx.cjs",
     "check": "npm run test && npm run format:check && npm run typecheck && npm run build",
