@@ -46,14 +46,14 @@
   .wall-live-video {
     object-fit: cover;
     z-index: var(--z-raised-2, 2);
-    background: #0b0a10;
+    background: var(--wall-video-bg);
     opacity: 0;
     transition: opacity 0.45s ease;
   }
   .wall-live-frame {
     z-index: var(--z-raised-2, 2);
     opacity: 0;
-    background: #0b0a10;
+    background: var(--wall-video-bg);
     transition: opacity 0.45s ease;
   }
   .wall-live.is-ready .wall-live-video,
@@ -386,15 +386,15 @@
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
-      #000 10px,
-      #000 calc(100% - 26px),
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
       transparent 100%
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
-      #000 10px,
-      #000 calc(100% - 26px),
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
       transparent 100%
     );
 
@@ -405,15 +405,15 @@
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
-      #000 10px,
-      #000 calc(100% - 26px),
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
       transparent 100%
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
-      #000 10px,
-      #000 calc(100% - 26px),
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
       transparent 100%
     );
 
@@ -759,7 +759,7 @@
     cursor: default;
   }
   .set-action-btn.is-danger {
-    color: #d70015;
+    color: var(--danger-action);
   }
   .set-folder-list {
     flex: 1 1 100%;
@@ -894,7 +894,7 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--switch-knob);
     box-shadow:
       0 1px 2.5px rgba(20, 14, 32, 0.26),
       0 0 0 0.5px rgba(20, 14, 32, 0.05);
@@ -989,7 +989,7 @@
       0 1px 0 rgba(255, 255, 255, 0.5);
   }
   .side-nav .nav-search .gs-icon {
-    stroke: #6a6a7a;
+    stroke: var(--icon-nav);
   }
   /* 左端已经有一枚放大镜，回车即可提交；右侧那枚提交键在侧栏里是重复的第二个放大镜，隐藏 */
   .side-nav .nav-search .gs-submit {

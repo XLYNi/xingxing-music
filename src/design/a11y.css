@@ -46,8 +46,8 @@
 
   @media (prefers-contrast: more) {
     :root {
-      --muted: #3a3a46;
-      --line: #4a4a58;
+      --muted: var(--contrast-muted);
+      --line: var(--contrast-line);
     }
   }
 

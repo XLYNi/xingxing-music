@@ -50,7 +50,7 @@
     height: 12px;
     margin-top: -6px;
     border-radius: 50%;
-    background: linear-gradient(160deg, #ffffff, rgba(255, 255, 255, 0.88));
+    background: var(--lq-knob-bg);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.72),
       0 1px 4px rgba(58, 50, 74, 0.3);
@@ -109,7 +109,7 @@
       inset 0 -1px 0 rgba(255, 255, 255, 0.14);
   }
   html[data-theme='dark'] .lq-slider .lq-knob {
-    background: linear-gradient(160deg, #f6f6fb, rgba(226, 226, 236, 0.92));
+    background: var(--lq-knob-bg);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.45),
       0 1px 5px rgba(58, 50, 74, 0.16);

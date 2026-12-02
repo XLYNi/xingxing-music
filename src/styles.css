@@ -44,8 +44,8 @@
     border-radius: calc(var(--r-xs) * var(--ui-scale));
   }
   html[data-theme='dark'] .bar-cover-ph {
-    background: linear-gradient(135deg, #3a3550, #503a3a);
-    color: #cfc7dd;
+    background: var(--cover-placeholder-bg);
+    color: var(--cover-placeholder-text);
   }
   html[data-theme='dark'] .stage-disc {
     filter: brightness(0.85);
@@ -99,20 +99,20 @@
   }
 
   html[data-theme='dark'] .stage-lyrics .lyric-text {
-    color: #9a99ab;
+    color: var(--lyric-text);
   }
   html[data-theme='dark'] .stage-lyrics .lyric-trans {
-    color: #7f7e92;
+    color: var(--lyric-trans);
   }
   html[data-theme='dark'] .stage-lyrics .lyric-line.active .lyric-text {
-    color: #f0e2d8;
+    color: var(--lyric-active);
   }
   html[data-theme='dark'] .stage-title {
-    color: #f0eef7;
+    color: var(--stage-title);
   }
 
   html[data-theme='dark'] .scenario-card .scenario-label {
-    color: #e4e2ee;
+    color: var(--text-on-media);
   }
 
   .lyric-text {
@@ -154,8 +154,8 @@
     color: var(--text);
   }
   .titlebar-controls button.close:hover {
-    background: #e8604c;
-    color: #fff;
+    background: var(--close-hover-bg);
+    color: var(--on-strong);
   }
 
   /* 顶部全局搜索框 —— 精致胶囊 */
@@ -222,7 +222,7 @@
   .nav-toast-act {
     align-self: flex-start;
     font-size: var(--t-xs);
-    color: #4a6aa8;
+    color: var(--info-strong);
     text-decoration: underline;
     padding: 0;
   }
@@ -471,16 +471,16 @@
 
   /* 平台色统一压暗到「白字 ≥4.5:1」：色相保留，亮度下调 */
   .entry-badge.badge-wy {
-    background: #c83737;
+    background: var(--badge-wy);
   }
   .entry-badge.badge-kg {
-    background: #2878c8;
+    background: var(--badge-kg);
   }
   .entry-badge.badge-kw {
-    background: #b45f1e;
+    background: var(--badge-kw);
   }
   .entry-badge.badge-tx {
-    background: #1a804e;
+    background: var(--badge-tx);
   }
   .entry-badge.badge-hot {
     background: rgba(150, 90, 200, 0.85);
@@ -629,7 +629,7 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: #c0c0cc;
+    background: var(--status-idle);
     flex-shrink: 0;
   }
   .login-dot.on {
@@ -637,7 +637,7 @@
     box-shadow: 0 0 0 3px rgba(92, 192, 122, 0.18);
   }
   .login-dot.unknown {
-    background: #d7a54a;
+    background: var(--status-warn);
     box-shadow: 0 0 0 3px rgba(215, 165, 74, 0.18);
   }
 
@@ -693,15 +693,15 @@
   }
 
   .stage-source.lx {
-    background: linear-gradient(135deg, #7fc0ad, var(--brand-lx));
+    background: linear-gradient(135deg, var(--stage-lx-from), var(--brand-lx));
     box-shadow: 0 3px 10px rgba(74, 143, 122, 0.35);
   }
   .stage-source.qishui {
-    background: linear-gradient(135deg, #75b3e6, var(--brand-qishui));
+    background: linear-gradient(135deg, var(--stage-qishui-from), var(--brand-qishui));
     box-shadow: 0 3px 10px rgba(47, 126, 196, 0.35);
   }
   .stage-source.local {
-    background: linear-gradient(135deg, #a9b0f7, #7d86dc);
+    background: linear-gradient(135deg, var(--stage-local-from), var(--stage-local-to));
     box-shadow: 0 3px 10px rgba(125, 134, 220, 0.35);
   }
   .stage-counter {
@@ -716,7 +716,7 @@
     font-weight: 700;
     line-height: 1.25;
     letter-spacing: -0.5px;
-    color: #33333f;
+    color: var(--stage-title);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -748,8 +748,20 @@
     min-height: 0;
     overflow-y: auto;
     padding-right: calc(var(--s-2) * var(--ui-scale));
-    mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 84%, transparent 100%);
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      var(--mask-opaque) 12%,
+      var(--mask-opaque) 84%,
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      var(--mask-opaque) 12%,
+      var(--mask-opaque) 84%,
+      transparent 100%
+    );
   }
   /* 末尾留白由 useLyrics 按歌词框实际高度写入 --lyric-tail：最后一句也要能滚到
    偏上的阅读线（22%），而不是只滚到容器底部；无歌词时不产生留白。 */
@@ -775,7 +787,7 @@
     display: block;
     font-size: var(--t-base);
     line-height: 1.55;
-    color: #7a7a88;
+    color: var(--lyric-text);
     transition:
       color 0.25s var(--ios-ease-out),
       font-size 0.25s var(--ios-ease-out);
@@ -784,12 +796,12 @@
     display: block;
     font-size: var(--t-sm);
     line-height: 1.5;
-    color: #90909e;
+    color: var(--lyric-trans);
     margin-top: calc(var(--s-half) * var(--ui-scale));
     transition: color 0.25s var(--ios-ease-out);
   }
   .stage-lyrics .lyric-line.active .lyric-text {
-    color: var(--text);
+    color: var(--lyric-active);
     font-size: var(--t-title);
     font-weight: 600;
     text-shadow: 0 1px 3px rgba(var(--surface), 0.7);
@@ -804,11 +816,11 @@
     justify-content: center;
     height: 100%;
     gap: calc(var(--s-1-5) * var(--ui-scale));
-    color: #aaaab6;
+    color: var(--lyric-empty);
   }
   .stage-lyrics-empty > span {
     font-size: var(--t-4xl);
-    color: #c9c2d6;
+    color: var(--lyric-empty-strong);
   }
   .stage-lyrics-empty p {
     font-size: var(--t-md);
@@ -1002,7 +1014,7 @@
   }
   .qr-placeholder {
     font-size: var(--t-md);
-    color: #bbb;
+    color: var(--qr-placeholder);
   }
 
   .qr-overlay.success {
@@ -1097,7 +1109,7 @@
   }
   .ctx-menu button:disabled:hover {
     background: none;
-    color: #4a4a58;
+    color: var(--text-disabled);
   }
   .sr-only {
     position: absolute;

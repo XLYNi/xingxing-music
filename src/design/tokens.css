@@ -166,6 +166,71 @@
     --icon-muted: #8a8a98;
     --placeholder: #9a9aa8;
 
+    /* 组件语义色：颜色值只在这里定义，组件 CSS 只引用 token。
+       同一语义在深浅主题下需要换色的，在 dark 块里覆盖。 */
+    --mask-opaque: #000;
+    --on-strong: #fff;
+    --on-accent: #fff;
+    --on-accent-hover: #fff;
+    --on-accent-play: #fff;
+    --on-accent-crash: #fff;
+
+    --text-secondary: #67616f;
+    --text-subtle: #9a9aa6;
+    --text-hint: #777784;
+    --text-nav: #4e4e5a;
+    --text-disabled: #4a4a58;
+    --text-on-media: var(--text);
+
+    --lyric-text: #7a7a88;
+    --lyric-trans: #90909e;
+    --lyric-active: var(--text);
+    --lyric-empty: #aaaab6;
+    --lyric-empty-strong: #c9c2d6;
+    --stage-title: #33333f;
+
+    --cover-placeholder-bg: linear-gradient(135deg, #3a3550, #503a3a);
+    --cover-placeholder-text: #cfc7dd;
+
+    --close-hover-bg: #e8604c;
+    --info: #5a7ab5;
+    --info-strong: #4a6aa8;
+    --danger-soft: #c25a5a;
+    --danger-text: #a8543f;
+    --danger-action: #d70015;
+    --status-idle: #c0c0cc;
+    --status-warn: #d7a54a;
+
+    --badge-wy: #c83737;
+    --badge-kg: #2878c8;
+    --badge-kw: #b45f1e;
+    --badge-tx: #1a804e;
+
+    --stage-lx-from: #7fc0ad;
+    --stage-qishui-from: #75b3e6;
+    --stage-local-from: #a9b0f7;
+    --stage-local-to: #7d86dc;
+    --stage-disc-bg:
+      radial-gradient(circle at 50% 26%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 48%),
+      repeating-radial-gradient(
+        circle at center,
+        rgba(255, 255, 255, 0.05) 0 1px,
+        rgba(255, 255, 255, 0) 1px 5px
+      ),
+      radial-gradient(circle at center, #2c2739 0%, #221e2d 56%, #17141f 100%);
+    --stage-disc-hole-bg: radial-gradient(circle at 35% 30%, #f6f2fa, #cfc7dc);
+
+    --wall-video-bg: #0b0a10;
+    --switch-knob: #fff;
+    --icon-nav: #6a6a7a;
+    --qr-placeholder: #bbb;
+    --drop-on-text: #3d3663;
+    --lq-knob-bg: linear-gradient(160deg, #ffffff, rgba(255, 255, 255, 0.88));
+
+    /* 高对比模式覆盖值；a11y 层只引用，不另写颜色。 */
+    --contrast-muted: #3a3a46;
+    --contrast-line: #4a4a58;
+
     --lg-line: rgba(255, 255, 255, 0.42);
     --lg-line-soft: rgba(255, 255, 255, 0.3);
     --lg-face: rgba(255, 255, 255, 0.18);
@@ -286,6 +351,20 @@
     --danger: #e8917f;
     --danger-hover: #f2a795;
     --text-muted-soft: #b7b6c6;
+
+    /* 组件语义色在深色底上的覆盖值。 */
+    --on-accent: #2a2436;
+    --on-accent-hover: #221d2d;
+    --on-accent-play: #221e30;
+    --on-accent-crash: #1a1a22;
+    --text-on-media: #e4e2ee;
+    --lyric-text: #9a99ab;
+    --lyric-trans: #7f7e92;
+    --lyric-active: #f0e2d8;
+    --stage-title: #f0eef7;
+    --danger-text: #e8a99a;
+    --drop-on-text: #ece8ff;
+    --lq-knob-bg: linear-gradient(160deg, #f6f6fb, rgba(226, 226, 236, 0.92));
 
     --ios-label: #ecebf4;
     --ios-label-2: #a5a4b6;

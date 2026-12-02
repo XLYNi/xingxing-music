@@ -11,15 +11,15 @@
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
-      #000 10px,
-      #000 calc(100% - 26px),
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
       transparent 100%
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
-      #000 10px,
-      #000 calc(100% - 26px),
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
       transparent 100%
     );
 
@@ -178,7 +178,7 @@
     border-radius: 50%;
     background: rgba(46, 38, 60, 0.84);
     border: none;
-    color: #fff;
+    color: var(--on-strong);
     box-shadow: 0 3px 8px -5px rgba(40, 30, 60, 0.26);
     transition:
       background-color var(--ios-dur-hover) var(--ios-ease-out),
@@ -343,7 +343,7 @@
     gap: calc(var(--s-2-25) * var(--ui-scale));
     border-radius: calc(var(--r-sm) * var(--ui-scale));
     font-size: var(--t-md);
-    color: #4e4e5a;
+    color: var(--text-nav);
     transition: color var(--ios-dur-hover) var(--ios-ease-out);
     padding: calc(var(--s-1-5) * var(--ui-scale)) calc(var(--s-2-5) * var(--ui-scale));
   }

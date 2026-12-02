@@ -90,12 +90,12 @@
     border: 0;
     border-radius: calc(var(--r-sm) * var(--ui-scale));
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent-crash);
     font-size: var(--t-md);
     cursor: pointer;
   }
   [data-theme='dark'] .crash-btn {
-    color: #1a1a22;
+    color: var(--on-accent-crash);
   }
   .crash-btn.ghost {
     background: transparent;
@@ -209,7 +209,7 @@
     padding: calc(var(--s-0-75) * var(--ui-scale)) calc(var(--s-2-25) * var(--ui-scale));
     font-size: var(--t-cap);
     font-weight: 600;
-    color: #fff;
+    color: var(--on-strong);
     line-height: 1.2;
     border: 1px solid rgba(var(--surface), 0.4);
     box-shadow: 0 1px 5px rgba(0, 0, 0, 0.25);
@@ -265,7 +265,7 @@
     color: rgba(255, 255, 255, 0.66);
   }
   [data-theme='dark'] .titlebar-controls button:hover {
-    color: #fff;
+    color: var(--on-strong);
   }
 
   /* ==== 动效：菜单从触发点长出来（WWDC25-219 / Morph from source）
@@ -850,7 +850,7 @@
     box-shadow:
       inset 0 0 0 1.5px rgba(120, 110, 200, 0.55),
       0 8px 22px -12px rgba(80, 64, 170, 0.45);
-    color: #3d3663;
+    color: var(--drop-on-text);
   }
   .side-nav .nav-item.drop-on .nav-icon {
     opacity: 1;
@@ -860,6 +860,6 @@
     box-shadow:
       inset 0 0 0 1.5px rgba(170, 158, 255, 0.6),
       0 10px 26px -14px rgba(58, 50, 74, 0.24);
-    color: #ece8ff;
+    color: var(--drop-on-text);
   }
 }

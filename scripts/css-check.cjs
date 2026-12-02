@@ -17,6 +17,7 @@ function walkCss(dir, out = []) {
 
 const args = process.argv.slice(2)
 const files = args.length ? args : walkCss(path.resolve(__dirname, '..', 'src'))
+const tokensFile = path.resolve(__dirname, '..', 'src', 'design', 'tokens.css')
 
 if (!files.length) {
   console.error('FAIL: 没有找到可检查的 CSS 文件')
@@ -24,11 +25,11 @@ if (!files.length) {
 }
 
 let failed = 0
-// 存量债务上限：裸十六进制颜色与活动玻璃层数量只能降不能升。
-// 目标是逐步换成语义 token；新代码不能再增加这些数值。
+// 组件 CSS 不允许出现裸十六进制颜色；tokens.css 是唯一允许定义颜色值的地方。
 // `backdrop-filter: none` 是显式关闭（常用于阻止继承），不算玻璃层；
 // `-webkit-` 前缀在 Chromium 140 已无必要，单独禁止，避免同一层被重复计数。
 let hexColors = 0
+let tokenHexColors = 0
 let activeBackdropFilters = 0
 let prefixedBackdropFilters = 0
 let transitionAll = 0
@@ -44,7 +45,9 @@ for (const f of files) {
   try {
     const root = postcss.parse(css, { from: f })
     const scan = css.replace(/\/\*[\s\S]*?\*\//g, '')
-    hexColors += (scan.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length
+    const fileHexColors = (scan.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length
+    if (path.resolve(f) === tokensFile) tokenHexColors += fileHexColors
+    else hexColors += fileHexColors
     activeBackdropFilters += (scan.match(/(?<!-webkit-)backdrop-filter\s*:(?!\s*none\b)/g) || []).length
     prefixedBackdropFilters += (scan.match(/-webkit-backdrop-filter\s*:/g) || []).length
     transitionAll += (scan.match(/transition\s*:\s*all\b/g) || []).length
@@ -67,9 +70,12 @@ for (const f of files) {
   }
 }
 
-if (hexColors > 162) {
+if (hexColors > 0) {
   failed++
-  console.error(`FAIL: 裸十六进制颜色 ${hexColors} 处，超过存量上限 162；新颜色必须走 token`)
+  console.error(`FAIL: 组件 CSS 仍有 ${hexColors} 处裸十六进制颜色；颜色必须走 token（tokens.css 除外）`)
+}
+if (tokenHexColors > 0) {
+  console.log(`INFO: tokens.css 内含 ${tokenHexColors} 处颜色定义，作为唯一颜色源允许保留`)
 }
 if (activeBackdropFilters > 9) {
   failed++
@@ -84,7 +90,7 @@ if (transitionAll > 0) {
   console.error(`FAIL: transition: all 仍有 ${transitionAll} 处，必须写明确属性`)
 }
 if (failed) {
-  console.error(`\n${failed} 个 CSS 文件解析失败`)
+  console.error(`\nCSS 检查未通过：${failed} 项`)
   process.exit(1)
 }
-console.log(`\n全部 ${files.length} 个 CSS 文件解析通过`)
+console.log(`\n全部 ${files.length} 个 CSS 文件检查通过`)

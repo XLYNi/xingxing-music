@@ -1,5 +1,5 @@
 /*
- * 语义色 token 回归：这些颜色已从组件 CSS 收敛到 tokens.css，
+ * 语义色 token 回归：所有组件颜色都必须收敛到 tokens.css，
  * 防止后续又写回裸值，导致深色/亮色主题下的状态色再次分叉。
  */
 import test from 'node:test'
@@ -54,5 +54,14 @@ test('组件 CSS 不再写回已收敛的裸色值', () => {
     for (const hex of RETIRED_HEX) {
       assert.equal(css.toLowerCase().includes(hex), false, `${path.relative(root, file)} 仍含 ${hex}`)
     }
+  }
+})
+
+test('组件 CSS 不再出现任何裸十六进制颜色', () => {
+  for (const file of walkCss(path.join(root, 'src'))) {
+    if (file === tokensPath) continue
+    const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const hexes = [...new Set(css.match(/#[0-9a-fA-F]{3,8}\b/g) || [])]
+    assert.equal(hexes.length, 0, `${path.relative(root, file)} 仍有裸 hex: ${hexes.join(', ')}`)
   }
 })
