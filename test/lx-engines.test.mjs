@@ -14,7 +14,7 @@ const STAR_PATH = process.env.XINGXING_LX_SECONDARY_SCRIPT
   ? path.resolve(process.env.XINGXING_LX_SECONDARY_SCRIPT)
   : fs.existsSync(path.join(root, 'electron', 'lx', 'xinghai-music-sourcev3.2.22.js'))
     ? path.join(root, 'electron', 'lx', 'xinghai-music-sourcev3.2.22.js')
-    : path.join(os.tmpdir(), 'xinghai-music-sourcev3.2.22.js')
+    : path.join(os.tmpdir(), 'xingxing-missing-xinghai-sample.js')
 
 function runEnginesScript(env) {
   const script = [
@@ -104,7 +104,11 @@ test('无签名的引擎覆盖被拒绝，状态不落盘', () => {
   }
 })
 
-test('运行目录中的历史版本 CCNET 在无签名覆盖时由内置副本原位修复', () => {
+test('运行目录中的历史版本 CCNET 在无签名覆盖时由内置副本原位修复', (t) => {
+  if (!fs.existsSync(path.join(root, 'electron', 'lx', 'CCNET.js'))) {
+    t.skip('本地没有 CCNET 内置副本，跳过原位修复测试')
+    return
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xingxing-engine-repair-'))
   const runtime = path.join(dir, 'lx', 'CCNET.js')
   fs.mkdirSync(path.dirname(runtime), { recursive: true })
@@ -141,7 +145,11 @@ test('LX 引擎：本地星海样本哈希与锁定值一致', (t) => {
   assert.equal(hash, '314252c78e7dbc5c7a620369c27db824d61c0145a3bac741f51bf259901041d2')
 })
 
-test('星海内置副本在首次启动时复制到运行目录', () => {
+test('星海内置副本在首次启动时复制到运行目录', (t) => {
+  if (!fs.existsSync(STAR_PATH)) {
+    t.skip('本地没有星海内置副本，跳过复制测试')
+    return
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xingxing-engine-star-'))
   const env = { ...process.env, XINGXING_DATA_DIR: dir, XINGXING_LX_SECONDARY: '1' }
   delete env.XINGXING_LX_SECONDARY_SCRIPT
