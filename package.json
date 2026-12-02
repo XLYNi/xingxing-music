@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "星星Music —— 本地与在线音乐播放器，iOS 液态玻璃风格的桌面客户端",
-  "author": "Xingxing Music contributors",
+  "author": "星落",
   "license": "MIT",
   "type": "module",
   "packageManager": "npm@11.19.1",
@@ -71,7 +71,7 @@
   "build": {
     "appId": "com.xingxing.music",
     "productName": "星星Music",
-    "copyright": "Copyright © 2026 星星Music",
+    "copyright": "Copyright © 2026 星落",
     "asar": true,
     "asarUnpack": [
       "node_modules/qqmusic-api-enhanced/**/*",
