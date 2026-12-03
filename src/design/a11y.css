@@ -31,9 +31,17 @@
       border: 1px solid CanvasText;
       box-shadow: none;
     }
-    .soft-btn.primary {
-      background: Highlight;
-      color: HighlightText;
+    /* 行号/时长靠低透明度做层级；强制配色下透明度会直接吃掉对比度（axe 判 serious）。 */
+    :is(.track-row .row-index, .track-row .row-duration) {
+      opacity: 1;
+      color: CanvasText;
+    }
+
+    /* 主按钮的装饰层在强制配色下会被系统色涂成实心块，整段标签被盖住。
+       保留作者配色（品牌底 + --on-accent 字），与高对比度下“强调按钮”的约定一致。 */
+    :is(.soft-btn.primary, .login-btn) {
+      forced-color-adjust: none;
+      border: 1px solid CanvasText;
     }
   }
 
