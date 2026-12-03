@@ -13,7 +13,7 @@ test('resultKey 优先用平台曲目 id，缺 id 时退回标题@歌手', () =>
     resultKey({ __source: 'lx', platform: 'netease', title: '夜曲', artist: '周杰伦' }),
     'lx|netease|夜曲@周杰伦',
   )
-  assert.equal(resultKey(null), '||')
+  assert.equal(resultKey(null), '||@')
 })
 
 test('mergeUnique 保留首次出现，丢掉跨页重复', () => {

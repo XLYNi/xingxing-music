@@ -40,6 +40,7 @@ export function mergeUnique(list) {
 export function hasNextPage(res, page, listLength) {
   if (typeof res?.hasMore === 'boolean') return res.hasMore
   const total = Number(res?.total)
-  if (Number.isFinite(total) && total >= 0) return page * SEARCH_PAGE_SIZE < total
+  // 用本页实际返回数估算已覆盖条数，避免把单页上限小于 20 的源误判成到底。
+  if (Number.isFinite(total) && total >= 0) return page * listLength < total
   return listLength >= SEARCH_PAGE_SIZE
 }
