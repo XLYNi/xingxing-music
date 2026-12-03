@@ -8,6 +8,7 @@ import { baseKey, trackUid } from '../lib/trackUtils.js'
 import { usePlayerState, usePlayerActions, useLibrary, useAppActions } from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 import { errorText } from '../lib/errorText.js'
+import { downloadPlaylistJson, readCoverImage } from '../lib/playlistFiles.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('react').DragEvent<Element>} DragEvent */
@@ -170,31 +171,6 @@ export default function PlaylistPage() {
     setPlaylistName('')
   }
 
-  // 封面先缩到 600px、JPEG 0.82，避免一张 10MB 原图把歌单 JSON 撑大。
-  /** @param {File} file */
-  const readCover = (file) =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onerror = () => reject(new Error('读取图片失败'))
-      reader.onload = () => {
-        const img = new Image()
-        img.onerror = () => reject(new Error('图片格式不支持'))
-        img.onload = () => {
-          const max = 600
-          const scale = Math.min(1, max / Math.max(img.width || 1, img.height || 1))
-          const canvas = document.createElement('canvas')
-          canvas.width = Math.max(1, Math.round(img.width * scale))
-          canvas.height = Math.max(1, Math.round(img.height * scale))
-          const ctx = canvas.getContext('2d')
-          if (!ctx) return reject(new Error('无法处理图片'))
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-          resolve(canvas.toDataURL('image/jpeg', 0.82))
-        }
-        img.src = String(reader.result || '')
-      }
-      reader.readAsDataURL(file)
-    })
-
   /** @param {import('react').ChangeEvent<HTMLInputElement>} e */
   const onPickCover = async (e) => {
     const file = e.target.files?.[0]
@@ -209,7 +185,7 @@ export default function PlaylistPage() {
       return
     }
     try {
-      const dataUrl = await readCover(file)
+      const dataUrl = await readCoverImage(file)
       setPlaylistCover(active.id, dataUrl)
     } catch (err) {
       setToast({ text: errorText(err, '设置封面失败') })
@@ -240,22 +216,7 @@ export default function PlaylistPage() {
 
   const exportActive = () => {
     if (!active) return
-    const payload = {
-      version: 1,
-      name: active.name,
-      cover: active.cover || '',
-      exportedAt: new Date().toISOString(),
-      tracks: active.tracks,
-    }
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${String(active.name || '歌单').replace(/[\\/:*?"<>|]/g, '_')}.json`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloadPlaylistJson(active)
     setToast({ text: `已导出「${active.name}」· ${active.tracks.length} 首` })
   }
 
