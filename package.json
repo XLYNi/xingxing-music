@@ -31,7 +31,7 @@
     "vendor:update": "node scripts/vendor-check.cjs --update",
     "smoke": "node scripts/smoke-electron.cjs",
     "verify:lx": "node scripts/verify-lx.cjs",
-    "check": "npm run test && npm run format:check && npm run typecheck && npm run build",
+    "check": "npm run test && npm run format:check && npm run typecheck && npm run build && npm run test:a11y",
     "electron": "electron .",
     "start": "concurrently -k \"npm:dev\" \"node scripts/electron-wait.cjs\"",
     "predist": "npm run node:check",

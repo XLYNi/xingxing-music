@@ -410,16 +410,37 @@ await sleep(400)
 shots.push(await capture('s18-focus-search'))
 
 // 19 高 DPI：同一布局在 deviceScaleFactor=2 下的栅格化结果
-await send('Emulation.setDeviceMetricsOverride', {
-  width: 810,
-  height: 542,
-  deviceScaleFactor: 2,
-  mobile: false,
-})
+async function applyHidpi() {
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 810,
+    height: 542,
+    deviceScaleFactor: 2,
+    mobile: false,
+  })
+}
+await applyHidpi()
 // 尺寸切换后旧坐标可能落到侧栏项上，先把鼠标移出交互区再拍。
 await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
 await sleep(900)
-shots.push(await capture('s19-hidpi-library'))
+// Chromium 对 setDeviceMetricsOverride 的高度取整偶尔差 1 设备像素（1084/1083），
+// 那 1px 会把整屏内容顶下去、块级差值直接爆阈值。要求连续两次拿到同一尺寸再收，
+// 尺寸一直在跳就报错——宁可让门响亮地失败，也不要悄悄把漂移写进基线。
+let hidpiShot = null
+let lastSize = ''
+for (let attempt = 0; attempt < 6; attempt++) {
+  hidpiShot = await capture('s19-hidpi-library')
+  const size = `${hidpiShot.width}x${hidpiShot.height}`
+  if (size === lastSize) break
+  if (lastSize) console.warn(`s19 尺寸不稳定 ${lastSize} → ${size}，重设视口后重拍`)
+  lastSize = size
+  hidpiShot = null
+  await applyHidpi()
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
+  await sleep(900)
+}
+if (!hidpiShot) throw new Error(`s19 视口尺寸持续抖动：最后两次 ${lastSize} / 已放弃`)
+if (hidpiShot.width !== 1620) throw new Error(`s19 宽度异常：${hidpiShot.width}`)
+shots.push(hidpiShot)
 await send('Emulation.clearDeviceMetricsOverride')
 await sleep(700)
 
@@ -497,6 +518,47 @@ shots.push(await capture('s24-forced-colors'))
 await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
 await send('Emulation.setEmulatedMedia', { features: [] })
 await sleep(700)
+
+// 25-27 可读性偏好与极端视口此前只落在曲库页：设置页的玻璃分组、舞台的
+// 文字层与搜索页的结果列表各有独立的底色路径，各补一张，结论才不是单页的。
+await send('Emulation.setEmulatedMedia', {
+  features: [{ name: 'forced-colors', value: 'active' }],
+})
+console.log('nav settings forced =', await clickNav('设置'))
+await waitFor('.settings-list', 5000)
+await ev(`document.getAnimations().forEach((a) => { try { a.pause() } catch (_) {} })`)
+await sleep(1000)
+shots.push(await capture('s25-forced-colors-settings'))
+await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
+await send('Emulation.setEmulatedMedia', { features: [] })
+await sleep(600)
+
+console.log('nav library forced stage =', await clickNav('本地曲库'))
+await waitFor('.track-row', 5000)
+if (!(await openStage())) throw new Error('无法展开舞台，不能建立强制配色舞台基线')
+await send('Emulation.setEmulatedMedia', {
+  features: [{ name: 'forced-colors', value: 'active' }],
+})
+await sleep(1600)
+await ev(`document.getAnimations().forEach((a) => { try { a.pause() } catch (_) {} })`)
+await sleep(600)
+shots.push(await capture('s26-forced-colors-stage'))
+await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
+await send('Emulation.setEmulatedMedia', { features: [] })
+await clickTextIn('.stage-sheet', '收起')
+await sleep(1300)
+
+await send('Emulation.setEmulatedMedia', {
+  features: [{ name: 'prefers-contrast', value: 'more' }],
+})
+await runSearch('Smoke Tone')
+await waitForFn(`document.querySelectorAll('.track-row').length >= 5`, 20000)
+await ev(`document.getAnimations().forEach((a) => { try { a.pause() } catch (_) {} })`)
+await sleep(900)
+shots.push(await capture('s27-contrast-more-search'))
+await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
+await send('Emulation.setEmulatedMedia', { features: [] })
+await sleep(600)
 
 // 桌面歌词是独立 BrowserWindow：单独连它的 CDP target，固定 720×160 视口，
 // 避免字体度量让窗口按文字自适应后宽高比漂移。

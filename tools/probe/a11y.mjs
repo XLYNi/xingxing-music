@@ -1,9 +1,14 @@
 /*
- * 无障碍巡检：在真实 Electron 渲染层里注入 axe-core，对页面级状态跑 WCAG 2.1 A/AA 规则。
+ * 无障碍巡检：在真实 Electron 渲染层里注入 axe-core，对页面级状态跑 WCAG 2.1 A/AA 规则，
+ * 并额外走一遍键盘 Tab 序，检查焦点不会掉出应用、不会落到 aria-hidden 里、每个落点都有名字。
  *
  * 与视觉基线分开：视觉基线管「长得对」，这里管「读得出、摸得到」——名字、角色、
  * 对比度、焦点顺序。serious / critical 一律判失败；moderate / minor 只打印，
- * 避免玻璃表面带来的个别提示把门卡死。
+ * 避免玻璃表面带来的个别提示把门卡死。incomplete（axe 无法判定的项）只统计条数，
+ * 因为玻璃叠壁纸这类背景本来就算不出确定对比度，计入门禁只会得到噪声。
+ *
+ * 覆盖：曲库、设置、搜索、队列、舞台、播放设置弹层、右键菜单、强制配色、
+ * 放大对比度、桌面歌词（独立窗口，浅/深两套 token）。
  *
  * 入口：npm run test:a11y（scripts/visual-electron.cjs --a11y 负责起 Vite + Electron）
  */
@@ -13,6 +18,34 @@ import path from 'node:path'
 const root = path.join(import.meta.dirname, '..', '..')
 const axeSource = fs.readFileSync(path.join(root, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8')
 const BLOCKING = new Set(['serious', 'critical'])
+const RUN_ONLY = { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/** 每个 CDP target 一个连接：主窗口一个，桌面歌词窗另开一个。 */
+function connect(wsUrl) {
+  const ws = new WebSocket(wsUrl)
+  let seq = 0
+  const pending = new Map()
+  ws.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data)
+    if (m.id && pending.has(m.id)) {
+      pending.get(m.id)(m)
+      pending.delete(m.id)
+    }
+  })
+  const send = (method, params) =>
+    new Promise((r) => {
+      const id = ++seq
+      pending.set(id, r)
+      ws.send(JSON.stringify({ id, method, params }))
+    })
+  const ev = async (expr) => {
+    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })
+    return r.result?.result?.value
+  }
+  return { ws, send, ev, ready: new Promise((r) => ws.addEventListener('open', r, { once: true })) }
+}
 
 const list = await (await fetch('http://127.0.0.1:9222/json/list')).json()
 const page = list.find((t) => t.type === 'page' && String(t.url).includes('5173'))
@@ -21,30 +54,9 @@ if (!page) {
   process.exit(1)
 }
 
-const ws = new WebSocket(page.webSocketDebuggerUrl)
-let seq = 0
-const pending = new Map()
-ws.addEventListener('message', (e) => {
-  const m = JSON.parse(e.data)
-  if (m.id && pending.has(m.id)) {
-    pending.get(m.id)(m)
-    pending.delete(m.id)
-  }
-})
-const send = (method, params) =>
-  new Promise((r) => {
-    const id = ++seq
-    pending.set(id, r)
-    ws.send(JSON.stringify({ id, method, params }))
-  })
-await new Promise((r) => ws.addEventListener('open', r, { once: true }))
-
-const ev = async (expr) => {
-  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })
-  return r.result?.result?.value
-}
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
+const main = connect(page.webSocketDebuggerUrl)
+const { send, ev } = main
+await main.ready
 await send('Page.bringToFront')
 await ev('window.focus()')
 await ev(axeSource)
@@ -62,6 +74,19 @@ async function clickRect(rect) {
   return true
 }
 
+async function rectOf(sel) {
+  return ev(`(() => {
+    const e = document.querySelector('${sel}')
+    if (!e) return null
+    const b = e.getBoundingClientRect()
+    return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]
+  })()`)
+}
+
+async function clickSel(sel) {
+  return clickRect(await rectOf(sel))
+}
+
 async function clickNav(text) {
   const r = await ev(`(() => {
     const items = [...document.querySelectorAll('.side-nav .nav-item, .side-nav button')]
@@ -71,6 +96,30 @@ async function clickNav(text) {
     return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]
   })()`)
   return clickRect(r)
+}
+
+async function rightClickSel(sel) {
+  const r = await rectOf(sel)
+  if (!r) return false
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await send('Input.dispatchMouseEvent', {
+      type,
+      x: r[0],
+      y: r[1],
+      button: 'right',
+      buttons: type === 'mousePressed' ? 2 : 0,
+      clickCount: 1,
+    })
+  }
+  await sleep(700)
+  return true
+}
+
+async function pressEscape() {
+  for (const type of ['keyDown', 'keyUp']) {
+    await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  }
+  await sleep(400)
 }
 
 async function waitFor(sel, ms = 6000) {
@@ -103,34 +152,121 @@ async function runSearch(keyword) {
   await waitFor('.content-head', 5000)
 }
 
-/** 单次审计：只回传可序列化的违规摘要，避免 axe 结果里的循环引用。 */
-async function audit(label) {
-  const raw = await ev(`axe.run(document, {
-    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
-    resultTypes: ['violations'],
-  }).then(r => r.violations.map(v => ({
-    id: v.id,
-    impact: v.impact || 'minor',
-    nodes: v.nodes.length,
-    targets: v.nodes.slice(0, 3).map(n => n.target.join(' ')),
-  })))`)
-  const list = Array.isArray(raw) ? raw : []
-  const blocking = list.filter((v) => BLOCKING.has(v.impact))
-  const tag = blocking.length ? 'FAIL' : 'ok'
-  console.log(`[a11y] ${label}: ${tag}（${list.length} 条违规，其中阻断 ${blocking.length}）`)
-  for (const v of list) {
+async function hasCurrentTrack() {
+  return ev(`(() => {
+    const title = document.querySelector('.bar-title')?.textContent?.trim() || ''
+    return !!title && !title.includes('未播放') && !!document.querySelector('.bar-cover-btn')
+  })()`)
+}
+
+async function ensureCurrentTrack() {
+  if (await hasCurrentTrack()) return true
+  const clicked = await ev(`(() => {
+    const row = document.querySelector('.track-row')
+    if (!row) return false
+    row.click()
+    return true
+  })()`)
+  if (!clicked) return false
+  const t0 = Date.now()
+  while (Date.now() - t0 < 6000) {
+    if (await hasCurrentTrack()) return true
+    await sleep(200)
+  }
+  return false
+}
+
+async function openStage() {
+  if (!(await ensureCurrentTrack())) throw new Error('没有可播放曲目，无法巡检舞台')
+  if (await ev('!!document.querySelector(".stage-sheet")')) return true
+  await clickSel('.bar-cover-btn')
+  return waitFor('.stage-sheet', 5000)
+}
+
+/**
+ * 单次审计：只回传可序列化的摘要素，避免 axe 结果里的循环引用。
+ *
+ * skipContrast 只给桌面歌词窗用：那个窗口是透明叠在用户壁纸上的，DOM 里没有可判定的
+ * 背景色，axe 会拿白色兜底，于是深色主题的浅色歌词必然被判成对比度不足——这是量具
+ * 看不见背景导致的假阳性，不是真的看不清。该窗的可读性由「描边 + 投影」保证，
+ * 其它规则（名字、角色、结构）照常执行。
+ */
+async function auditOn(client, label, skipContrast = false) {
+  const raw = await client.ev(`axe.run(document, {
+    runOnly: ${JSON.stringify(RUN_ONLY)},
+    resultTypes: ['violations', 'incomplete'],
+    rules: ${JSON.stringify(skipContrast ? { 'color-contrast': { enabled: false } } : {})},
+  }).then(r => ({
+    violations: r.violations.map(v => ({
+      id: v.id,
+      impact: v.impact || 'minor',
+      nodes: v.nodes.length,
+      targets: v.nodes.slice(0, 3).map(n => n.target.join(' ')),
+    })),
+    incomplete: r.incomplete.length,
+  }))`)
+  const found = Array.isArray(raw?.violations) ? raw.violations : []
+  const blockingItems = found.filter((v) => BLOCKING.has(v.impact))
+  console.log(
+    `[a11y] ${label}: ${blockingItems.length ? 'FAIL' : 'ok'}（${found.length} 条违规，其中阻断 ${blockingItems.length}；待人工判定 ${raw?.incomplete ?? '?'}）`,
+  )
+  for (const v of found) {
     console.log(`  - ${v.impact.padEnd(8)} ${v.id} ×${v.nodes}  ${v.targets.join(' | ')}`)
   }
-  return blocking
+  return blockingItems
 }
 
 const blocking = []
 const state = (label, found) => blocking.push(...found.map((v) => ({ ...v, state: label })))
+const audit = (label) => auditOn(main, label)
+
+/**
+ * 键盘动线：连续 Tab 看焦点落点。要求全部落在 .app 内、不落进 aria-hidden 子树、
+ * 且每个落点都有可朗读的名字（文本 / aria-label / title / placeholder）。
+ */
+async function checkFocusOrder(label, steps = 18) {
+  await ev(`(() => { document.activeElement?.blur?.(); return true })()`)
+  const stops = []
+  for (let i = 0; i < steps; i++) {
+    for (const type of ['keyDown', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    }
+    await sleep(110)
+    stops.push(
+      await ev(`(() => {
+        const a = document.activeElement
+        if (!a || a === document.body) return { tag: 'BODY', name: '', inApp: false, hidden: false }
+        const name = (a.getAttribute('aria-label') || a.textContent || a.getAttribute('title') || a.getAttribute('placeholder') || '').trim().slice(0, 40)
+        return {
+          tag: a.tagName,
+          name,
+          inApp: !!a.closest('.app'),
+          hidden: !!a.closest('[aria-hidden="true"]'),
+        }
+      })()`),
+    )
+  }
+  const bad = stops.filter((s) => !s.inApp || s.hidden || (!s.name && s.tag !== 'BODY'))
+  console.log(
+    `[a11y] ${label}: ${bad.length ? 'FAIL' : 'ok'}（${stops.length} 个 Tab 落点，异常 ${bad.length}）`,
+  )
+  for (const s of bad)
+    console.log(
+      `  - ${s.tag} ${s.hidden ? '[aria-hidden]' : ''} ${s.inApp ? '' : '[掉出 .app]'} ${s.name || '(无名)'}`,
+    )
+  return bad
+}
 
 console.log('nav library =', await clickNav('本地曲库'))
 await sleep(1200)
 await waitFor('.side-nav')
 state('library', await audit('library'))
+
+const focusBad = await checkFocusOrder('keyboard-order')
+state(
+  'keyboard-order',
+  focusBad.map((s) => ({ id: 'focus-stop', impact: 'serious', nodes: 1, targets: [s.name || s.tag] })),
+)
 
 console.log('nav settings =', await clickNav('设置'))
 await sleep(900)
@@ -146,13 +282,40 @@ await sleep(900)
 await waitFor('.content-head', 5000)
 state('queue', await audit('queue'))
 
+// 右键菜单：portal 到 body 的浮层，必须先有 current track 才有完整菜单项。
+console.log('nav library (context menu) =', await clickNav('本地曲库'))
+await sleep(900)
+if (!(await ensureCurrentTrack())) throw new Error('没有可播放曲目，无法巡检右键菜单')
+await rightClickSel('.track-row')
+if (!(await waitFor('.ctx-menu', 4000))) throw new Error('右键菜单没有展开')
+state('context-menu', await audit('context-menu'))
+await pressEscape()
+
+// 播放设置弹层：滑杆、分段胶囊与开关都在这里，是表单语义最密集的一层。
+const popoverOpen = await clickSel('.bar-icon-btn[aria-label="播放设置"]')
+if (!popoverOpen || !(await waitFor('.player-settings-pop', 4000))) throw new Error('播放设置弹层没有展开')
+await sleep(700)
+state('player-settings', await audit('player-settings'))
+// 弹层是独立 modal，Escape 不负责关闭，走它自己的关闭键。
+await ev(`document.querySelector('.player-settings-pop .modal-close')?.click()`)
+await sleep(600)
+
+// 舞台：整页换了一套文字层与控件，曲库的结论不能直接套过来。
+if (!(await openStage())) throw new Error('无法展开舞台，不能巡检 stage')
+await sleep(1400)
+state('stage', await audit('stage'))
+await ev(
+  `(() => { const b = [...document.querySelectorAll('.stage-sheet button')].find(e => e.textContent.includes('收起')); b?.click(); return !!b })()`,
+)
+await sleep(1200)
+
 // 强制配色：Windows 高对比度下所有玻璃表面都会退成系统色，名字与轮廓必须仍在。
 console.log('nav library (forced colors) =', await clickNav('本地曲库'))
 await sleep(900)
 await send('Emulation.setEmulatedMedia', {
   features: [{ name: 'forced-colors', value: 'active' }],
 })
-await sleep(600)
+await sleep(700)
 state('forced-colors', await audit('forced-colors'))
 await send('Emulation.setEmulatedMedia', { features: [] })
 
@@ -160,15 +323,50 @@ await send('Emulation.setEmulatedMedia', { features: [] })
 await send('Emulation.setEmulatedMedia', {
   features: [{ name: 'prefers-contrast', value: 'more' }],
 })
-await sleep(600)
+await sleep(700)
 state('contrast-more', await audit('contrast-more'))
 await send('Emulation.setEmulatedMedia', { features: [] })
 
-ws.close()
+// 桌面歌词是独立 BrowserWindow，主窗口的 axe 注入照不到它，单独连一次。
+const lyricsOpened = await ev('window.electronAPI?.lyrics?.open?.()')
+if (lyricsOpened) {
+  let target = null
+  for (let i = 0; i < 40; i++) {
+    target = (await (await fetch('http://127.0.0.1:9222/json/list')).json()).find(
+      (t) => t.type === 'page' && String(t.url).includes('desktop-lyrics.html'),
+    )
+    if (target) break
+    await sleep(250)
+  }
+  if (!target) throw new Error('歌词窗已请求打开，但 CDP 找不到 desktop-lyrics.html')
+  const lyrics = connect(target.webSocketDebuggerUrl)
+  await lyrics.ready
+  await lyrics.ev(axeSource)
+  const lines = [
+    { text: '夜色落在玻璃上', time: 0, end: 5 },
+    { text: '让光慢慢流过去', trans: 'Let the light drift by', time: 5, end: 10 },
+    { text: '把星星留在掌心', time: 10, end: 15 },
+  ]
+  for (const theme of ['light', 'dark']) {
+    await ev(
+      `window.electronAPI?.lyrics?.update?.(${JSON.stringify({ title: 'Smoke Tone', theme, playing: false, index: 1, offset: 0, lines })})`,
+    )
+    await sleep(700)
+    state(`lyrics-${theme}`, await auditOn(lyrics, `lyrics-${theme}`, true))
+  }
+  lyrics.ws.close()
+  await ev('window.electronAPI?.lyrics?.close?.()')
+  await sleep(400)
+} else {
+  console.log('[a11y] 歌词窗未打开，跳过 lyrics 巡检')
+}
+
+main.ws.close()
 
 if (blocking.length) {
   console.error(`[a11y] 失败：${blocking.length} 条 serious/critical 违规`)
-  for (const v of blocking) console.error(`  - ${v.state}: ${v.impact} ${v.id} ×${v.nodes}`)
+  for (const v of blocking)
+    console.error(`  - ${v.state}: ${v.impact} ${v.id} ×${v.nodes}  ${v.targets?.join(' | ') || ''}`)
   process.exit(1)
 }
 console.log('[a11y] 通过：无 serious/critical 违规')

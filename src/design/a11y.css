@@ -37,12 +37,24 @@
       color: CanvasText;
     }
 
+    /* 播放条平时是半透明玻璃，强制配色会把它的底色（渐变图）整个丢掉，
+       于是滚动中的列表文字会透上来和标题、控制条叠字。这里给它一层系统底色。 */
+    .playerbar {
+      background-color: Canvas;
+    }
+
     /* 主按钮的装饰层在强制配色下会被系统色涂成实心块，整段标签被盖住。
        保留作者配色（品牌底 + --on-accent 字），与高对比度下“强调按钮”的约定一致。 */
     :is(.soft-btn.primary, .login-btn) {
       forced-color-adjust: none;
       border: 1px solid CanvasText;
     }
+
+    /* 注意：正文文本在强制配色下会被 Chromium 垫一层 Canvas 背板来保证对比度
+       （标题、行号、时长、品牌字都会看到白色底块）。这是平台的可读性兜底，
+       不要对文本用 forced-color-adjust: none 关掉它——那会让高对比度用户
+       直接吃回浅色主题的低对比文字。只有上面按钮那种「装饰层把标签盖死」
+       的破图才是需要关掉强制的场景。 */
   }
 
   /* 强制配色或增强对比时，soft-light 噪点的结果不可控，直接关闭。 */

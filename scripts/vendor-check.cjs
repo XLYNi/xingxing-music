@@ -59,6 +59,19 @@ for (const entry of lock.files) {
   }
 }
 
+// 目录白名单：electron/lx 下的 .js 必须逐个登记，防止悄悄塞进第三份 vendor 脚本。
+const lockedPaths = new Set(lock.files.map((f) => f.path))
+const lxDir = path.join(root, 'electron', 'lx')
+if (fs.existsSync(lxDir)) {
+  for (const name of fs.readdirSync(lxDir)) {
+    if (!name.endsWith('.js')) continue
+    const rel = `electron/lx/${name}`
+    if (!lockedPaths.has(rel)) {
+      problems.push(`${rel}：未登记在 vendor-lock.json，新增第三方脚本必须显式入锁`)
+    }
+  }
+}
+
 if (update) {
   fs.writeFileSync(lockPath, `${JSON.stringify(next, null, 2)}\n`)
   console.log(`[vendor] 已重写 ${path.relative(root, lockPath)}（${next.files.length} 个文件）`)

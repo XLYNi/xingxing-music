@@ -7,7 +7,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import AppShell from './ui/AppShell.jsx'
 import { buildPlaybackProps, buildSidebarProps, buildOverlayProps } from './ui/shellModel.js'
-import { createShuffleBag, baseKey } from './lib/trackUtils.js'
+import { baseKey } from './lib/trackUtils.js'
 import { publishTime } from './lib/timeStore.ts'
 import {
   usePlaybackSnapshot,
@@ -48,6 +48,7 @@ import useDownloadsDomain from './hooks/useDownloadsDomain.js'
 import usePlaybackHistory from './hooks/usePlaybackHistory.js'
 import usePlaybackUiState from './hooks/usePlaybackUiState.js'
 import useAppSettings from './hooks/useAppSettings.js'
+import useAppRefs from './hooks/useAppRefs.js'
 
 /**
  * 各页面登记的曲目列表：local / queue / history / all / downloads 是已知键，
@@ -57,32 +58,34 @@ import useAppSettings from './hooks/useAppSettings.js'
 
 // 播放条采用 CSS 表面 + SVG 位移图实现真实折射，而非 WebGL 自绘玻璃。
 export default function App() {
-  const audioRef = useRef(
-    /** @type {(HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null} */ (null),
-  )
-  const playTokenRef = useRef(0) // 切歌令牌，让过期的异步播放结果失效
-  const failedTrackRef = useRef(null) // 播放失败时记住目标曲目，供"重试"按钮复用
-  // 自动跳过 / 淡入 / 下一首转发：内核里的 play 比 nextTrack 先定义，只能走 ref。
-  const autoSkipFailedRef = useRef(false)
-  const fadeInMsRef = useRef(0)
-  const crossfadeMsRef = useRef(0)
-  const nextTrackRef = useRef(null)
-  const restoredRef = useRef(false) // 续播恢复未完成前不落盘，避免空状态覆盖已保存的进度
-  const restoreSeekRef = useRef(0) // 恢复出的断点进度，供用户按播放键时从此处续上
+  // 内核与界面共用的一袋可变槽位（音频元素、切歌令牌、拖拽起点等）统一由 hook 持有，
+  // App 只做编排；需要重渲染的东西不在这里。
+  const {
+    audioRef,
+    playTokenRef,
+    failedTrackRef,
+    autoSkipFailedRef,
+    fadeInMsRef,
+    crossfadeMsRef,
+    nextTrackRef,
+    restoredRef,
+    restoreSeekRef,
+    bufferingRef,
+    lyricRef,
+    seekingRef,
+    searchInputRef,
+    focusSearch,
+    importBusyRef,
+    teardownEqRef,
+    playContextRef,
+    contextListsRef,
+    shuffleBagRef,
+    dragIndexRef,
+    dragListIdRef,
+    dragTrackRef,
+  } = useAppRefs()
   // 队列与当前索引以 lib/playbackStore.js 为唯一来源。
   const { playlist, currentIndex } = usePlaybackSnapshot()
-  // 起播缓冲期：让 timeupdate 不把"旧曲目残留进度"写回 UI，避免标题已切、进度乱跳
-  const bufferingRef = useRef(false)
-  const lyricRef = useRef(null)
-  const seekingRef = useRef(false)
-  const searchInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
-  const focusSearch = useCallback(() => searchInputRef.current?.focus(), [])
-  const importBusyRef = useRef(false) // 导入选择器只允许一个在途，防止连点重复批次
-  const teardownEqRef = useRef(null) // 播放会话内 teardownEq 的转发引用，规避 useCallback 依赖 TDZ
-  // 当前播放来源列表：从哪个列表点歌，上一首/下一首就在那个列表里切
-  const playContextRef = useRef({ list: [], id: '' })
-  // 各页面渲染时登记自己的曲目列表，供点击回调按 ctxId 取用
-  const contextListsRef = useRef(/** @type {ContextLists} */ ({}))
 
   // 播放历史（最近 100 首，localStorage 持久化，重启后仍保留）
   const { toast, setToast, playErr, setPlayErr } = useAppNotifications()
@@ -124,8 +127,6 @@ export default function App() {
   /* 快捷键 / 换歌词条件渲染弹层的焦点容器（见 hooks/useModalFocus.js）；登录层的焦点在 useLoginSession 内。 */
   const shortcutsRef = useRef(null)
   const lyricDialogRef = useRef(null)
-  // 洗牌袋按 App 实例创建，不共享模块级单例。
-  const shuffleBagRef = useRef(createShuffleBag())
   const liveWallDialogRef = useRef(null)
   /* 焦点 hook 的调用要在相关 state / ref 都声明之后，统一放在 App 后半段（见 showLyricDialog 之后） */
   const [showShortcuts, setShowShortcuts] = useState(false) // 快捷键说明弹层
@@ -197,7 +198,7 @@ export default function App() {
     } catch (_) {
       setToast({ text: '当前系统不支持切换输出设备' })
     }
-  }, [audioEpoch, playbackPrefs.outputDevice, setToast])
+  }, [audioEpoch, playbackPrefs.outputDevice, setToast, audioRef])
 
   // 本地曲库、自建歌单、歌单弹层与「我的喜欢」派生统一由 useLibraryDomain 持有。
   const {
@@ -228,9 +229,6 @@ export default function App() {
     openCreatePlaylist,
   } = useLibraryDomain({ setToast })
   // 拖拽索引用 ref 承载，让 TrackRow 的拖拽回调引用稳定（memo 比较器才能生效）
-  const dragIndexRef = useRef(null) // 拖拽起点索引
-  const dragListIdRef = useRef(null) // 拖拽所属歌单 id（自建歌单拖拽用）
-  const dragTrackRef = useRef(null) // 被拖起的曲目本体，供跨列表落点读取
 
   const [nav, setNav] = useState('library') // library | queue | qq | netease | lx | account
   const [view, setView] = useState('browse') // browse | stage
