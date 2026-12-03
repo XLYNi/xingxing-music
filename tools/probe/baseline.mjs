@@ -545,7 +545,19 @@ await ev(`(() => {
   return true
 })()`)
 await sleep(600)
+// 设置页是唯一会滚动的强制配色页，覆盖式滚动条的淡入淡出由合成器驱动，
+// getAnimations() 抓不到，两次跑可能停在不同的透明度上（块级差 40~42）。
+// 这一张把滚动条藏掉：滚动条本身的对比度由曲库/队列/搜索等可滚动页覆盖。
+await ev(`(() => {
+  const s = document.createElement('style')
+  s.id = 'probe-hide-scrollbar'
+  s.textContent = '.content::-webkit-scrollbar, .settings-list::-webkit-scrollbar, main::-webkit-scrollbar { width: 0; height: 0 }'
+  document.head.appendChild(s)
+  return true
+})()`)
+await sleep(300)
 shots.push(await capture('s25-forced-colors-settings'))
+await ev(`document.getElementById('probe-hide-scrollbar')?.remove()`)
 await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
 await send('Emulation.setEmulatedMedia', { features: [] })
 await sleep(600)
