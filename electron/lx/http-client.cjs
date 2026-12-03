@@ -4,6 +4,7 @@
  * 统一处理 SSRF 白名单、响应体上限、超时与并发队列。所有上游请求都应走这里，
  * 不要在业务模块里直接用 http/https，否则会漏掉私网校验与并发保护。
  */
+const { errorMessage } = require('../lib/errors.cjs')
 const http = require('http')
 const https = require('https')
 const { isPrivateHost, safeLookup } = require('../net/remote-guard.cjs')
@@ -24,10 +25,6 @@ const MAX_BODY_BYTES = 32 * 1024 * 1024
  * @typedef {(err: Error|null, resp?: LxResponse, parsedBody?: unknown) => void} LxRequestCallback
  */
 
-/** @param {unknown} error */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /**
  * @param {string} url

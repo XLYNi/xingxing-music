@@ -5,6 +5,7 @@
  * 每个链接交给播放器前都经过 SSRF 白名单与音频头部探测，避免把 HTML、加密容器
  * 或已失效的代理地址当成音频。
  */
+const { errorMessage } = require('../lib/errors.cjs')
 const http = require('http')
 const https = require('https')
 const qqmusic = require('../qqmusic.cjs')
@@ -98,10 +99,6 @@ const customEngines = require('./custom-engines.cjs')
 /** @typedef {{ status?: number, error?: string, msg?: string, url?: string|string[], bitRate?: number|string, extName?: string, [key: string]: unknown }} KugouTrackerResponse */
 
 // ---------- 取播放链接 ----------
-/** @param {unknown} error */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /**
  * 引擎脚本的 data 可能是直链字符串，也可能包一层 { url }；在边界统一收敛。

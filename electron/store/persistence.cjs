@@ -2,6 +2,7 @@
  * 续播 / 本地曲库 / 自建歌单持久化。用磁盘 JSON 而非 localStorage：加密/无痕场景下 localStorage 可能不可用，且文件便于跨实例读取。所有写入走原子写；所有上限按 UTF-8
  * 字节而不是 JS 字符串长度计算。
  */
+const { errorMessage, isEnoent } = require('../lib/errors.cjs')
 const fsp = require('fs').promises
 const path = require('path')
 const { dataFile } = require('../data-path.cjs')
@@ -16,16 +17,6 @@ const MB = 1024 * 1024
 /** @param {unknown} value @returns {Record<string, unknown>} */
 function asRecord(value) {
   return value && typeof value === 'object' ? /** @type {Record<string, unknown>} */ (value) : {}
-}
-
-/** @param {unknown} err @returns {boolean} */
-function isEnoent(err) {
-  return err instanceof Error && /** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT'
-}
-
-/** @param {unknown} err @returns {string} */
-function errorMessage(err) {
-  return err instanceof Error ? err.message : String(err)
 }
 
 /** @param {string} text */

@@ -2,6 +2,7 @@
  * 本地曲库监听：对设置页登记的真实文件夹做初始扫描 + 增量监听。只负责把“新增/修改过的音频”解析成曲目并通知渲染层，曲库合并与持久化仍走
  * useLocalLibrary 的唯一写入口；删除磁盘文件不会自动删曲库记录（避免误删用户数据）。
  */
+const { errorMessage } = require('../lib/errors.cjs')
 const { dialog } = require('electron')
 const fs = require('fs')
 const fsp = fs.promises
@@ -31,11 +32,6 @@ const DEBOUNCE_MS = 900
 /** @typedef {{ path: string, name: string, mtimeMs: number, size: number }} AudioFileCandidate */
 /** @typedef {{ mtimeMs: number, size: number }} KnownFile */
 /** @typedef {{ getMainWindow?: () => import('electron').BrowserWindow|null, isMainContentSender: (event: import('electron').IpcMainEvent|import('electron').IpcMainInvokeEvent) => boolean, getFolders?: () => string[] }} LibraryWatchOptions */
-
-/** @param {unknown} error */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /** @type {string[]} */
 let folders = []

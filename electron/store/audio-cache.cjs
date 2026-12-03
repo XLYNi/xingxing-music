@@ -8,6 +8,7 @@
  * - 索引与清理逻辑全部在主进程；渲染层只拿聚合统计和 local-audio URL。
  * - 缓存文件同样经过 local-audio 白名单，不能凭任意路径读取。
  */
+const { errorMessage } = require('../lib/errors.cjs')
 const path = require('path')
 const fs = require('fs')
 const fsp = fs.promises
@@ -38,11 +39,6 @@ const CACHE_SOURCES = new Set(['qq', 'netease', 'qishui', 'lx'])
 /** @param {unknown} value @returns {Record<string, unknown>} */
 function asRecord(value) {
   return value && typeof value === 'object' ? /** @type {Record<string, unknown>} */ (value) : {}
-}
-
-/** @param {unknown} err @returns {string} */
-function errorMessage(err) {
-  return err instanceof Error ? err.message : String(err)
 }
 
 /** @param {unknown} err @param {string} code */

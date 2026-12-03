@@ -4,6 +4,7 @@
 //
 // 协议：主进程 postMessage({type:'init', script, expectedSha256, allowedHosts}) → 回 {type:'ready', platforms, sources}
 //       主进程 postMessage({type:'call', id, source, action, info}) → 回 {type:'result', id, ok, data|msg}
+const { errorMessage } = require('./lib/errors.cjs')
 const vm = require('vm')
 const http = require('http')
 const https = require('https')
@@ -24,11 +25,6 @@ const UA =
  * @typedef {{ platforms: string[], sources: Record<string, unknown>, call: (source: string, action: string, info: Record<string, unknown>) => Promise<{ ok: boolean, data?: unknown, msg?: string }> }} BuiltEngine
  * @typedef {{ type?: string, id?: number, script?: string, expectedSha256?: string, label?: string, filename?: string, allowedHosts?: unknown, source?: string, action?: string, info?: Record<string, unknown> }} WorkerMessage
  */
-
-/** @param {unknown} error */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 // 每个引擎的允许域名；空数组表示沿用 CCNET 的“只做公网 SSRF 防护、不限制域名”。
 // 星海会连作者后端换 token，必须额外收紧到它声明的域名，避免脚本被替换后请求任意公网。

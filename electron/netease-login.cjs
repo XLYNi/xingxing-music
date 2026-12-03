@@ -2,6 +2,7 @@
 // 自实现 weapi 加密（AES-CBC + RSA），不依赖重量级第三方包。
 // 登录成功后把 MUSIC_U / __csrf 写入 netease-cookie.txt，供后续音源/歌词接口使用。
 /// <reference path="./types/qrcode.d.ts" />
+const { errorMessage } = require('./lib/errors.cjs')
 const https = require('https')
 const crypto = require('crypto')
 const QRCode = require('qrcode')
@@ -32,11 +33,6 @@ const MODULUS =
  * @typedef {{ json: NeteaseLoginJson, setCookie: string[] }} NeteasePostResult
  * @typedef {{ key: string, id: string, seq: number }} NeteaseLoginSession
  */
-
-/** @param {unknown} error */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /**
  * @param {string} text

@@ -4,6 +4,7 @@
  * 负责搜索、播放地址、歌词与收藏等接口调用。
  * Cookie 由 secure-store 加密后存于 userData/qq-cookie.txt，仅留在本地。
  */
+const { errorMessage } = require('./lib/errors.cjs')
 const https = require('https')
 const path = require('path')
 const { Worker } = require('worker_threads')
@@ -18,12 +19,16 @@ const COOKIE_PATH = dataFile('qq-cookie.txt')
 /**
  * qqmusic-api-enhanced 是外部 ESM SDK，方法集合随版本变化；这里只声明
  * 本项目实际调用的方法，参数保持 SDK 原始形状。
+ *
+ * 注意 QqSdkApi 是“主进程手里的第三方 SDK 句柄”，与渲染层
+ * `src/types/electronApi.d.ts` 的 `QqApi`（preload 暴露的 IPC 方法集合）不是同一个对象，
+ * 不要试图把两者合并成一份契约。
  * @typedef {{
  *   requestCgi: (module: string, method: string, param: Record<string, unknown>, options?: RequestOptions) => Promise<unknown>,
  *   song_url?: (...args: unknown[]) => Promise<unknown>,
  *   user_playlist?: (...args: unknown[]) => Promise<unknown>,
  *   playlist_track_all?: (...args: unknown[]) => Promise<unknown>,
- * }} QqApi
+ * }} QqSdkApi
  * @typedef {{
  *   method?: string,
  *   headers?: Record<string, string>,
@@ -130,20 +135,15 @@ const COOKIE_PATH = dataFile('qq-cookie.txt')
  * @typedef {(event: QqIpcEvent, payload: QqIpcPayload) => Promise<unknown>} QqIpcHandler
  */
 
-/** @param {unknown} err @returns {string} */
-function errorMessage(err) {
-  return err instanceof Error ? err.message : String(err || '')
-}
-
-/** @type {Promise<QqApi> | null} */
+/** @type {Promise<QqSdkApi> | null} */
 let apiPromise = null
 
 // 复用了登录模块的 ESM 包（推荐/歌单接口），动态 import 保持单例。
 // 包入口统一交给 lib/qqmusic-package.cjs 做标准解析 + asarUnpack 映射。
-/** @returns {Promise<QqApi>} */
+/** @returns {Promise<QqSdkApi>} */
 function getApi() {
   if (!apiPromise) {
-    apiPromise = /** @type {Promise<QqApi>} */ (
+    apiPromise = /** @type {Promise<QqSdkApi>} */ (
       loadQqMusicApi().catch((err) => {
         apiPromise = null
         throw err
@@ -389,7 +389,7 @@ function requestText(url) {
 // qqmusic-api-enhanced 的 requestCgi 不检查 HTTP 状态，也不重试。
 // 所有读取型 CGI 都经过这里：HTTP 408/429/5xx 交给统一重试，业务 code 原样返回。
 /**
- * @param {QqApi} api
+ * @param {QqSdkApi} api
  * @param {string} module
  * @param {string} method
  * @param {Record<string, unknown>} param
@@ -422,7 +422,7 @@ function requestCgi(api, module, method, param, options = {}, label = 'qq-cgi') 
 
 // 包内方法（song_url / user_playlist / playlist_track_all）同样可能被单次网络抖动打断。
 /**
- * @param {QqApi} api
+ * @param {QqSdkApi} api
  * @param {QqPackageMethod} method
  * @param {unknown[]} [args]
  * @param {string} [label]

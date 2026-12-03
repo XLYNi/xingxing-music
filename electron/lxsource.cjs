@@ -6,6 +6,7 @@
  *
  * 音源来自网络社区，可能失效或变动；仅用于本地播放工具，请勿用于分发或商业用途。
  */
+const { errorMessage } = require('./lib/errors.cjs')
 const { requestAsync } = require('./lx/http-client.cjs')
 const { configureSourceSettings, filterBoardsBySources, getSourcePrefs } = require('./lx/source-prefs.cjs')
 const { getEngine, resetEngine, warmup } = require('./lx/engine-runtime.cjs')
@@ -30,11 +31,6 @@ const { withSearchRequest } = require('./lib/search-session.cjs')
 /** @typedef {{ group?: string }} LxToplistPayload */
 /** @typedef {{ id?: string, enabled?: boolean }} LxEngineTogglePayload */
 /** @typedef {{ id?: string }} LxEngineRemovePayload */
-
-/** @param {unknown} error */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /**
  * @param {import('electron').IpcMain} ipcMain

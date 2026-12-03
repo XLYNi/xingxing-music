@@ -8,6 +8,7 @@
  * 与内置 CCNET / 星海不同，自定义脚本没有发布方签名；这里保存导入时的
  * SHA-256，运行时仍按同一份字节校验，避免落盘后文件被替换却继续加载。
  */
+const { errorMessage } = require('../lib/errors.cjs')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -31,10 +32,6 @@ let corruptStateBackedUp = false
 
 /** @typedef {{ id: string, file: string, originalName: string, label: string, version: string, author: string, description: string, homepage: string, sha256: string, size: number, enabled: boolean, platforms: string[], importedAt: string }} CustomEngine */
 
-/** @param {unknown} error */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /**
  * @param {Buffer} buf

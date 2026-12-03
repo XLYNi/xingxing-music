@@ -1,4 +1,5 @@
 /* 本地曲库相关文件通道：资源管理器定位、歌词文件、音频文件/文件夹选择与扫描进度。扫描全部异步并设深度/文件数/时间上限，避免大曲库或目录联接把主进程拖死。 */
+const { errorMessage } = require('../lib/errors.cjs')
 const { dialog, shell } = require('electron')
 const path = require('path')
 const fsp = require('fs').promises
@@ -12,11 +13,6 @@ const AUDIO_EXTENSIONS = ['mp3', 'wav', 'flac', 'm4a', 'm4b', 'aac', 'ogg', 'wma
 /** @typedef {{ path: string, name: string }} AudioFileCandidate */
 /** @typedef {{ count: number, total?: number, parsed?: number, parsing?: boolean, done: boolean }} ScanProgress */
 /** @typedef {{ getMainWindow: () => import('electron').BrowserWindow|null, isMainContentSender: (event: import('electron').IpcMainEvent|import('electron').IpcMainInvokeEvent) => boolean, getDownloadDir?: () => string }} LibraryFilesDeps */
-
-/** @param {unknown} error */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /**
  * @param {import('electron').IpcMain} ipcMain

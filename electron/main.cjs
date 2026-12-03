@@ -4,6 +4,7 @@
  * 负责应用生命周期、窗口创建、IPC 注册与安全策略安装；
  * 业务逻辑按领域拆到 login / *-source / store / net 等模块。
  */
+const { errorMessage } = require('./lib/errors.cjs')
 const { app, BrowserWindow, ipcMain, session, shell, dialog, globalShortcut } = require('electron')
 const path = require('path')
 const fs = require('fs')
@@ -15,7 +16,7 @@ const os = require('os')
 try {
   app.setPath('userData', path.join(app.getPath('appData'), 'xingxing-music'))
 } catch (err) {
-  console.warn('[星星Music] 无法固定 userData 路径:', errorText(err))
+  console.warn('[星星Music] 无法固定 userData 路径:', errorMessage(err))
 }
 try {
   const base = app.getPath('userData')
@@ -24,11 +25,7 @@ try {
     process.env.XINGXING_DATA_DIR = app.isPackaged ? base : path.join(base, 'dev-data')
   }
 } catch (err) {
-  console.warn('[星星Music] 无法解析 userData，持久化将使用系统临时目录:', errorText(err))
-}
-/** @param {unknown} err @returns {string} */
-function errorText(err) {
-  return err instanceof Error ? err.message : String(err)
+  console.warn('[星星Music] 无法解析 userData，持久化将使用系统临时目录:', errorMessage(err))
 }
 const { dataFile, dataDir } = require('./data-path.cjs')
 const { writeFileAtomicAsync } = require('./lib/atomic-write.cjs')
@@ -144,7 +141,7 @@ function prepareSmokeLibrary() {
       ]),
     )
   } catch (err) {
-    console.warn('[smoke] prepare library failed:', errorText(err))
+    console.warn('[smoke] prepare library failed:', errorMessage(err))
   }
 }
 
@@ -184,7 +181,7 @@ function applyAutoLaunch(enabled) {
     if (actual !== !!enabled) return { ok: false, msg: '系统未接受开机自启设置' }
     return { ok: true }
   } catch (err) {
-    return { ok: false, msg: errorText(err) || '开机自启设置失败' }
+    return { ok: false, msg: errorMessage(err) || '开机自启设置失败' }
   }
 }
 
@@ -481,7 +478,7 @@ ipcMain.handle('app-open-data-dir', async (event) => {
     const err = await shell.openPath(dir)
     return err ? { ok: false, msg: err } : { ok: true, dir }
   } catch (err) {
-    return { ok: false, msg: errorText(err) || '打开数据目录失败' }
+    return { ok: false, msg: errorMessage(err) || '打开数据目录失败' }
   }
 })
 
@@ -555,7 +552,7 @@ ipcMain.handle('app-export-backup', async (event) => {
     await fsp.writeFile(picked.filePath, JSON.stringify(bundle, null, 2), 'utf8')
     return { ok: true, filePath: picked.filePath, count: Object.keys(files).length }
   } catch (err) {
-    return { ok: false, msg: errorText(err) || '备份失败' }
+    return { ok: false, msg: errorMessage(err) || '备份失败' }
   }
 })
 
@@ -578,7 +575,7 @@ ipcMain.handle('app-import-backup', async (event) => {
     }
     bundle = JSON.parse(await require('fs').promises.readFile(picked.filePaths[0], 'utf8'))
   } catch (err) {
-    return { ok: false, msg: '备份文件无法读取：' + errorText(err) }
+    return { ok: false, msg: '备份文件无法读取：' + errorMessage(err) }
   }
   if (bundle?.format !== 'xingxing-music-backup' || !bundle.files) {
     return { ok: false, msg: '不是星星Music的备份文件' }
@@ -609,7 +606,7 @@ ipcMain.handle('app-import-backup', async (event) => {
     if (!restored.length) return { ok: false, msg: '备份里没有可恢复的数据' }
     return { ok: true, restored, restartRequired: true }
   } catch (err) {
-    return { ok: false, msg: errorText(err) || '恢复失败' }
+    return { ok: false, msg: errorMessage(err) || '恢复失败' }
   }
 })
 
@@ -630,7 +627,7 @@ ipcMain.handle('app-clear-cache', async (event) => {
     const after = await session.defaultSession.getCacheSize()
     return { ok: true, before, after }
   } catch (err) {
-    return { ok: false, msg: errorText(err) || '缓存清理失败' }
+    return { ok: false, msg: errorMessage(err) || '缓存清理失败' }
   }
 })
 registerCoverProxy(ipcMain, { isMainContentSender: mainWindowApi.isMainContentSender })
@@ -743,7 +740,7 @@ app.on('before-quit', (event) => {
       }
     })
     .catch((err) => {
-      console.error('[星星Music] 退出前凭据落盘失败:', errorText(err))
+      console.error('[星星Music] 退出前凭据落盘失败:', errorMessage(err))
     })
     .finally(() => {
       secureStoreFlushDone = true
@@ -784,13 +781,13 @@ app
       try {
         audioCache.setDir(customCacheDir, { migrateFrom: defaultCacheDir })
       } catch (err) {
-        console.warn('[audio-cache] 切换缓存目录失败，回退默认目录:', errorText(err))
+        console.warn('[audio-cache] 切换缓存目录失败，回退默认目录:', errorMessage(err))
       }
     }
     // 恢复缓存索引，并把缓存文件重新登记到 local-audio 白名单；重启后命中缓存不依赖窗口。
     audioCache.applySettings(settings.get().cache)
     audioCache.init().catch((err) => {
-      console.warn('[audio-cache] 初始化失败:', errorText(err))
+      console.warn('[audio-cache] 初始化失败:', errorMessage(err))
     })
     wallpaper.register(() => mainWindowApi.get(), {
       isMainContentSender: mainWindowApi.isMainContentSender,
@@ -987,7 +984,7 @@ app
           console.log('[smoke] tray ready')
           setTimeout(() => app.exit(0), 300)
         } catch (err) {
-          console.error('[smoke] renderer check error:', errorText(err))
+          console.error('[smoke] renderer check error:', errorMessage(err))
           app.exit(3)
         }
       }
@@ -1003,19 +1000,19 @@ app
     try {
       applyGlobalShortcuts(settings.get().system.globalShortcuts)
     } catch (err) {
-      console.warn('[global-shortcut] 注册失败:', errorText(err))
+      console.warn('[global-shortcut] 注册失败:', errorMessage(err))
     }
     // 曲库监听先恢复登记目录；首次扫描在窗口 ready 后由渲染层主动触发一次，避免窗口还没订阅事件就丢第一批文件。
     libraryWatch
       .applyFolders(settings.get().libraryWatch?.folders || [])
-      .catch((err) => console.warn('[library-watch] 启动监听失败:', errorText(err)))
+      .catch((err) => console.warn('[library-watch] 启动监听失败:', errorMessage(err)))
     // LX 引擎默认启用：后台确保 CCNET 运行副本与星海脚本存在（缺失时才复制/下载一次），不初始化引擎、不请求星海接口。
     lxsource
       .warmup()
       .then((result) => {
         if (process.env.XINGXING_LX_DEBUG === '1') console.info('[lx] engine warmup', result)
       })
-      .catch((err) => console.warn('[lx] engine warmup failed:', errorText(err)))
+      .catch((err) => console.warn('[lx] engine warmup failed:', errorMessage(err)))
     trayApi.createTray()
     trayApi.registerMediaKeys()
     setupAutoUpdate(() => mainWindowApi.get())

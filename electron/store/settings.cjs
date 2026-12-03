@@ -1,4 +1,5 @@
 /* 应用设置：关窗行为、主题、字号、液态玻璃档位、各音源音质档位。存 userData/xx-app-settings.json；读入时按白名单收敛，坏值回落到默认。 */
+const { errorMessage } = require('../lib/errors.cjs')
 const { writeFileAtomic } = require('../lib/atomic-write.cjs')
 const { dataFile } = require('../data-path.cjs')
 const trustedPaths = require('./trusted-paths.cjs')
@@ -40,11 +41,6 @@ const fsp = require('fs').promises
 /** @param {unknown} value @returns {Record<string, unknown>} */
 function asRecord(value) {
   return value && typeof value === 'object' ? /** @type {Record<string, unknown>} */ (value) : {}
-}
-
-/** @param {unknown} err @returns {string} */
-function errorMessage(err) {
-  return err instanceof Error ? err.message : String(err)
 }
 
 const APP_SETTINGS_FILE = dataFile('xx-app-settings.json')

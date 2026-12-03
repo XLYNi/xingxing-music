@@ -3,6 +3,7 @@
 // Electron 45 起 safeStorage 的同步 API 已弃用，46 会移除；这里改成：- 启动时一次异步 init：读取/解密到内存缓存
 // - 业务代码继续同步 read/readJson，避免 13 处调用链全部改成 Promise
 // - write 立即更新缓存，落盘走串行队列异步加密，退出前可 flush。
+const { errorMessage } = require('./lib/errors.cjs')
 const fs = require('fs')
 const crypto = require('crypto')
 const { app, safeStorage } = require('electron')
@@ -18,11 +19,6 @@ let encryptionAvailable = false
 let initialized = false
 
 /** @typedef {{ result: string, shouldReEncrypt: boolean }} DecryptResult */
-
-/** @param {unknown} error */
-function errorMessage(error) {
-  return error instanceof Error ? error.message : String(error)
-}
 
 function canEncrypt() {
   return encryptionAvailable
