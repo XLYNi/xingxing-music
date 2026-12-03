@@ -530,7 +530,20 @@ await waitFor('.settings-list', 5000)
 // 每次暂停的时刻不同，块级差值就会在 40 上下抖。
 await sleep(1500)
 await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
-await ev(`document.getAnimations().forEach((a) => { try { a.pause() } catch (_) {} })`)
+// 滚动位置与循环动画相位都要钉死：只 pause 会把"暂停那一刻"的相位写进基线，
+// 两次跑的相位不同，块级差值就在 40 上下打摆。循环动画统一回到 600ms。
+await ev(`(() => {
+  const scroller = [...document.querySelectorAll('.content, .settings-list, main')]
+    .find((e) => e.scrollHeight > e.clientHeight + 4)
+  if (scroller) scroller.scrollTop = 0
+  document.getAnimations().forEach((a) => {
+    try {
+      a.pause()
+      if (a.effect?.getTiming?.().iterations === Infinity) a.currentTime = 600
+    } catch (_) {}
+  })
+  return true
+})()`)
 await sleep(600)
 shots.push(await capture('s25-forced-colors-settings'))
 await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
