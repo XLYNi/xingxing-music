@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { springPair } from './springTokens.js'
+import { applyFaceLight, applyNavLight } from './navLight.js'
 
 /* 唯一真值在 tokens.css：1400 / ζ0.70（原 C=52）。fallback 与原值一致。 */
 const PILL = springPair('pill', 1400, 0.7)
@@ -115,47 +116,10 @@ export default function NavLiquid() {
       face.classList.add('is-press')
       face.classList.remove('is-rebound')
     }
-    /* 镜面高光跟指针：只写两个 CSS 变量，不新加元素、不加第二层玻璃。指针离开胶囊就回中心，避免高光停在旧位置。 */
-    /** @param {PointerEvent} e */
-    const updateFaceLight = (e) => {
-      if (!face) return
-      const r = face.getBoundingClientRect()
-      const x = e.clientX - r.left
-      const y = e.clientY - r.top
-      if (x < 0 || y < 0 || x > r.width || y > r.height) {
-        face.style.setProperty('--pill-hx', '50%')
-        face.style.setProperty('--pill-hy', '50%')
-        return
-      }
-      face.style.setProperty('--pill-hx', ((x / r.width) * 100).toFixed(1) + '%')
-      face.style.setProperty('--pill-hy', ((y / r.height) * 100).toFixed(1) + '%')
-    }
     const resetFaceLight = () => {
       if (!face) return
       face.style.setProperty('--pill-hx', '50%')
       face.style.setProperty('--pill-hy', '50%')
-    }
-    /*
-     * 侧栏整块玻璃的面光：同一张背景上的第二组高光变量，不是第二层玻璃。默认不亮；只有指针真的落在侧栏矩形内时才加 .is-face-lit，离开即熄。坐标做 24px 内缩，亮斑不压到 1.5px 的
-     * .glass-rim 上。
-     */
-    /** @param {PointerEvent} e */
-    const updateNavLight = (e) => {
-      const r = nav.getBoundingClientRect()
-      const x = e.clientX - r.left
-      const y = e.clientY - r.top
-      const inside = x >= 0 && y >= 0 && x <= r.width && y <= r.height
-      nav.classList.toggle('is-face-lit', inside)
-      if (!inside) {
-        nav.style.setProperty('--side-hx', '50%')
-        nav.style.setProperty('--side-hy', '0%')
-        return
-      }
-      const pad = 24
-      const lx = Math.min(Math.max(x, pad), Math.max(pad, r.width - pad))
-      const ly = Math.min(Math.max(y, pad), Math.max(pad, r.height - pad))
-      nav.style.setProperty('--side-hx', lx.toFixed(1) + 'px')
-      nav.style.setProperty('--side-hy', ly.toFixed(1) + 'px')
     }
     const resetNavLight = () => {
       nav.classList.remove('is-face-lit')
@@ -173,8 +137,8 @@ export default function NavLiquid() {
         resetNavLight()
         return
       }
-      updateFaceLight(e)
-      updateNavLight(e)
+      applyFaceLight(face, e)
+      applyNavLight(nav, e)
       if (!pressed || !dragEnabled) return
       if (!dragging) {
         if (Math.abs(e.clientY - dragStartY) < 5) return
