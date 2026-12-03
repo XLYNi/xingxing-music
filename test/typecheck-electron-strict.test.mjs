@@ -30,7 +30,8 @@ test('Electron 全量 .cjs 进入 strict 类型配置', () => {
 test('strict 棘轮覆盖全部 Electron 模块且只允许诊断减少', () => {
   assert.equal(baseline.config, 'tsconfig.checkjs-electron.json')
   assert.ok(Number.isInteger(baseline.total) && baseline.total >= 0)
-  assert.ok(Object.keys(baseline.files).length > 0)
+  if (baseline.total > 0) assert.ok(Object.keys(baseline.files).length > 0)
+  else assert.deepEqual(baseline.files, {})
   assert.match(pkg.scripts['typecheck:strict:electron'], /tsconfig\.checkjs-electron\.json/)
   assert.match(pkg.scripts.typecheck, /typecheck:strict:electron/)
 })

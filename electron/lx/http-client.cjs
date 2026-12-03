@@ -17,16 +17,26 @@ const UA =
 // 响应体上限：音源接口正常只有几十 KB，给 32 MB 已经很宽松
 // 没有上限时一个恶意/异常响应就能把主进程内存吃满（vm 沙箱里的脚本可发起任意请求）
 const MAX_BODY_BYTES = 32 * 1024 * 1024
+/**
+ * @param {string} url
+ * @param {Record<string, any>} options
+ * @param {(...args: any[]) => void} callback
+ */
+/**
+ * @param {string} url
+ * @param {Record<string, any>} options
+ * @param {(...args: any[]) => void} callback
+ */
 function request(url, options = {}, callback) {
   if (typeof options === 'function') {
-    callback = options
+    callback = /** @type {(...args: any[]) => void} */ (options)
     options = {}
   }
   if (typeof callback !== 'function') callback = () => {}
   let u
   try {
     u = new URL(String(url))
-  } catch (_) {
+  } catch {
     process.nextTick(() => callback(new Error('无效的请求地址')))
     return () => {}
   }
@@ -52,16 +62,16 @@ function request(url, options = {}, callback) {
   if (!headers['user-agent']) headers['user-agent'] = UA
   const mod = u.protocol === 'https:' ? https : http
   let settled = false
-  const finish = (err, resp, parsedBody) => {
+  const finish = /** @type {(err: unknown, resp: any, parsedBody: any) => any} */ ((err, resp, parsedBody) => {
     if (settled) return
     settled = true
     // 回调只能结算一次；catch 里绝不能拿同一个响应再调一次。
     try {
       callback(err, resp, parsedBody)
-    } catch (e) {
+    } catch (/** @type {any} */ e) {
       console.warn('[lxsource] request 回调异常:', e && e.message)
     }
-  }
+  })
   // 永远校验证书。此前遇到证书错误会"对这一次请求降级 insecure 重放"——
   // 那等于在任何证书告警时把整条链路交给中间人，而这些响应还会进 vm 执行。宁可失败。
   const req = mod.request(
@@ -73,6 +83,7 @@ function request(url, options = {}, callback) {
       ...(mod === https ? { rejectUnauthorized: true } : {}),
     },
     (res) => {
+      /** @type {any[]} */
       const chunks = []
       let total = 0
       let over = false
@@ -83,7 +94,7 @@ function request(url, options = {}, callback) {
           over = true
           try {
             res.destroy()
-          } catch (_) {}
+          } catch {}
           finish(
             new Error('响应体过大（超过 ' + (MAX_BODY_BYTES >> 20) + ' MB）'),
             { body: undefined },
@@ -108,6 +119,7 @@ function request(url, options = {}, callback) {
           )
           return
         }
+        /** @type {any} */
         const buf = Buffer.concat(chunks)
         const text = buf.toString('utf8')
         let parsed
@@ -121,7 +133,8 @@ function request(url, options = {}, callback) {
     },
   )
   req.on('error', (err) => {
-    const code = String((err && err.code) || '') + ' ' + String((err && err.message) || '')
+    const e = /** @type {any} */ (err)
+    const code = String((e && e.code) || '') + ' ' + String((e && e.message) || '')
     const isCertErr = /CERT|UNABLE_TO_VERIFY|SELF_SIGNED|ALTNAME|ISSUER|certificate/i.test(code)
     if (mod === https && isCertErr) {
       err.message = `TLS 证书校验失败（已拒绝不安全重放）：${err.message}`
@@ -144,26 +157,35 @@ const MAX_QUEUED_REQUESTS = 260
 const DEFAULT_REQUEST_TIMEOUT_MS = 15000
 const QUEUE_WAIT_TIMEOUT_MS = 30000
 let activeRequests = 0
+/** @type {any[]} */
 const requestWaiters = []
 function drainRequestQueue() {
   while (activeRequests < MAX_ACTIVE_REQUESTS && requestWaiters.length) {
+    /** @type {any} */
     const next = requestWaiters.shift()
     try {
       next()
-    } catch (_) {}
+    } catch {}
   }
 }
+/**
+ * @param {string} url
+ * @param {Record<string, any>} options
+ */
 function requestAsync(url, options = {}) {
   const opts = Object.assign({ timeout: DEFAULT_REQUEST_TIMEOUT_MS }, options)
   const signal = opts.signal
   return new Promise((resolve, reject) => {
     let settled = false
     let started = false
+    /** @type {any} */
     let destroy = null
+    /** @type {any} */
     let entry = null
+    /** @type {any} */
     let waitTimer = null
     const cleanup = () => signal?.removeEventListener('abort', onAbort)
-    const finish = (err, resp, body) => {
+    const finish = /** @type {(err: unknown, resp?: any, body?: any) => any} */ ((err, resp, body) => {
       if (settled) return
       settled = true
       cleanup()
@@ -174,9 +196,10 @@ function requestAsync(url, options = {}) {
       } finally {
         if (started) drainRequestQueue()
       }
-    }
+    })
     const onAbort = () => {
       if (entry) {
+        /** @type {any} */
         const at = requestWaiters.indexOf(entry)
         if (at >= 0) requestWaiters.splice(at, 1)
         entry = null
@@ -184,7 +207,7 @@ function requestAsync(url, options = {}) {
       clearTimeout(waitTimer)
       try {
         destroy?.()
-      } catch (_) {}
+      } catch {}
       finish(abortError())
     }
     if (signal?.aborted) {
@@ -200,7 +223,7 @@ function requestAsync(url, options = {}) {
       try {
         // request() 返回 destroy 句柄，取消时直接断开 socket。
         destroy = request(url, requestOptions, finish)
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         finish(err)
       }
     }
@@ -217,6 +240,7 @@ function requestAsync(url, options = {}) {
       }
       waitTimer = setTimeout(() => {
         if (entry) {
+          /** @type {any} */
           const at = requestWaiters.indexOf(entry)
           if (at >= 0) requestWaiters.splice(at, 1)
           entry = null

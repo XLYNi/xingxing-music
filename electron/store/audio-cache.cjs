@@ -112,7 +112,7 @@ function validHttpUrl(/** @type {unknown} */ value) {
   try {
     const u = new URL(value)
     return u.protocol === 'http:' || u.protocol === 'https:'
-  } catch (_) {
+  } catch {
     return false
   }
 }
@@ -130,7 +130,7 @@ function pickExt(/** @type {string} */ finalUrl, /** @type {unknown} */ contentT
   try {
     const m = new URL(finalUrl).pathname.match(/\.([a-zA-Z0-9]{2,5})$/)
     if (m) ext = '.' + m[1].toLowerCase()
-  } catch (_) {}
+  } catch {}
   if (!AUDIO_EXTS.has(ext)) {
     const ct = String(contentType || '').toLowerCase()
     if (ct.includes('flac')) ext = '.flac'
@@ -186,7 +186,7 @@ function createAudioCache({
     let cache = null
     try {
       cache = getSettings?.()?.cache || null
-    } catch (_) {}
+    } catch {}
     const nextEnabled = cache?.enabled !== false
     const limitGbValue = cache?.limitGb
     const limitGb =
@@ -207,13 +207,13 @@ function createAudioCache({
       for (const job of pending.values()) {
         try {
           job.controller.abort()
-        } catch (_) {}
+        } catch {}
       }
       pending.clear()
       if (activeJob) {
         try {
           activeJob.controller.abort()
-        } catch (_) {}
+        } catch {}
       }
     }
     if (limitBytes < totalBytes) evict().catch(() => {})
@@ -223,7 +223,7 @@ function createAudioCache({
   function emitChanged() {
     try {
       onChanged?.()
-    } catch (_) {}
+    } catch {}
   }
 
   function scheduleIndexWrite() {
@@ -255,7 +255,7 @@ function createAudioCache({
     const full = path.join(cacheDir, entry.file)
     try {
       await fsp.unlink(full)
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       // 文件已经不在时按删除成功处理；被播放器占用时保留索引，下一轮再清。
       if (!isErrno(err, 'ENOENT')) return false
     }
@@ -282,7 +282,7 @@ function createAudioCache({
     let names = []
     try {
       names = await fsp.readdir(cacheDir)
-    } catch (_) {
+    } catch {
       return
     }
     const cutoff = Date.now() - STALE_PART_MS
@@ -294,7 +294,7 @@ function createAudioCache({
           try {
             const st = await fsp.stat(full)
             if (st.isFile() && st.mtimeMs < cutoff) await fsp.unlink(full)
-          } catch (_) {}
+          } catch {}
         }),
     )
   }
@@ -305,7 +305,7 @@ function createAudioCache({
     let parsed = null
     try {
       parsed = JSON.parse(await fsp.readFile(indexFile, 'utf8'))
-    } catch (_) {}
+    } catch {}
     const parsedRecord = asRecord(parsed)
     const rawEntries =
       parsedRecord.version === CACHE_VERSION
@@ -326,7 +326,7 @@ function createAudioCache({
       let stat = null
       try {
         stat = await fsp.stat(full)
-      } catch (_) {}
+      } catch {}
       if (!stat?.isFile() || stat.size <= 0) {
         changed = true
         continue
@@ -349,7 +349,7 @@ function createAudioCache({
       totalBytes += entry.size
       try {
         onCached?.(full)
-      } catch (_) {}
+      } catch {}
       if (stat.size !== Number(raw.size)) changed = true
     }
     await cleanupStaleParts()
@@ -369,7 +369,7 @@ function createAudioCache({
       parsed = JSON.parse(await fsp.readFile(path.join(source, INDEX_NAME), 'utf8'))
       await fsp.access(indexFile)
       return // 新目录已有索引，说明迁移过或用户已开始使用，不能覆盖
-    } catch (_) {}
+    } catch {}
     const parsedRecord = asRecord(parsed)
     const rawEntries = parsedRecord.version === CACHE_VERSION ? asRecord(parsedRecord.entries) : null
     if (!rawEntries) return
@@ -387,21 +387,21 @@ function createAudioCache({
       const dest = path.join(cacheDir, name)
       try {
         await fsp.access(src)
-      } catch (_) {
+      } catch {
         continue
       }
       try {
         await fsp.access(dest)
         continue // 目标已有同名文件，保留目标文件
-      } catch (_) {}
+      } catch {}
       try {
         await fsp.rename(src, dest)
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (!isErrno(err, 'EXDEV')) continue
         try {
           await fsp.copyFile(src, dest)
           await fsp.unlink(src)
-        } catch (_) {}
+        } catch {}
       }
     }
     if (!(await writeFileAtomicAsync(indexFile, JSON.stringify(parsed)))) return
@@ -425,7 +425,7 @@ function createAudioCache({
         try {
           await migrateLegacyDir()
           await loadIndex()
-        } catch (err) {
+        } catch (/** @type {any} */ err) {
           // 一次失败不能让 Promise 永久处于 rejected：清空后下次调用可重试。
           initialized = null
           console.error('[星星Music] 音乐缓存初始化失败:', errorMessage(err))
@@ -451,7 +451,7 @@ function createAudioCache({
     let stat = null
     try {
       stat = await fsp.stat(full)
-    } catch (_) {}
+    } catch {}
     if (!stat?.isFile() || stat.size <= 0) {
       await removeEntry(key)
       scheduleIndexWrite()
@@ -482,7 +482,7 @@ function createAudioCache({
       let stat = null
       try {
         stat = await fsp.stat(path.join(cacheDir, entry.file))
-      } catch (_) {}
+      } catch {}
       if (stat?.isFile() && stat.size > 0) {
         entry.atime = Date.now()
         entry.size = stat.size
@@ -543,11 +543,11 @@ function createAudioCache({
         let stat = null
         try {
           stat = await fsp.stat(dest)
-        } catch (_) {}
+        } catch {}
         if (stat?.isFile()) {
           try {
             await fsp.unlink(dest)
-          } catch (_) {}
+          } catch {}
         }
         await fsp.rename(tmp, dest)
         const finalStat = await fsp.stat(dest)
@@ -571,16 +571,16 @@ function createAudioCache({
         totalBytes += entry.size
         try {
           onCached?.(dest)
-        } catch (_) {}
+        } catch {}
         await evict()
         await persistIndex()
         emitChanged()
-      } catch (_) {
+      } catch {
         // 缓存是旁路能力：网络失败、取消、磁盘不足都只放弃这一首，不影响播放。
       } finally {
         try {
           await fsp.unlink(tmp)
-        } catch (_) {}
+        } catch {}
         if (activeJob === job) activeJob = null
         pump()
       }
@@ -612,16 +612,16 @@ function createAudioCache({
     for (const job of pending.values()) {
       try {
         job.controller.abort()
-      } catch (_) {}
+      } catch {}
     }
     pending.clear()
     if (activeJob) {
       try {
         activeJob.controller.abort()
-      } catch (_) {}
+      } catch {}
       try {
         await activeJob.done
-      } catch (_) {}
+      } catch {}
     }
     let removed = 0
     let bytes = 0
@@ -637,7 +637,7 @@ function createAudioCache({
           .filter((name) => name.endsWith('.part'))
           .map((name) => fsp.unlink(path.join(cacheDir, name)).catch(() => {})),
       )
-    } catch (_) {}
+    } catch {}
     await persistIndex()
     emitChanged()
     return { ok: true, removed, bytes }
@@ -818,7 +818,7 @@ function createAudioCache({
         await fsp.mkdir(cacheDir, { recursive: true })
         if (typeof openDir === 'function') await openDir(cacheDir)
         return { ok: true, dir: cacheDir }
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         return { ok: false, msg: errorMessage(err) || '打开缓存目录失败' }
       }
     })

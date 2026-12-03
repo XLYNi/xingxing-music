@@ -24,13 +24,18 @@ const LX_QUALITY_ALIASES = Object.freeze({
   master: 'lossless',
 })
 
+/** @param {unknown} value */
 function normalizeLxQuality(value) {
   if (typeof value !== 'string') return LX_QUALITY_DEFAULT
-  return LX_QUALITY_ALIASES[value.toLowerCase()] || LX_QUALITY_DEFAULT
+  return (
+    /** @type {Record<string, string>} */ (LX_QUALITY_ALIASES)[value.toLowerCase()] ||
+    LX_QUALITY_DEFAULT
+  )
 }
 
+/** @param {unknown} value */
 function toEngineQuality(value) {
-  return LX_QUALITY_TO_ENGINE[normalizeLxQuality(value)]
+  return /** @type {Record<string, string>} */ (LX_QUALITY_TO_ENGINE)[normalizeLxQuality(value)]
 }
 
 module.exports = {

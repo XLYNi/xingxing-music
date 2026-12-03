@@ -1,6 +1,7 @@
 // 网易云音乐扫码登录模块（Electron 主进程）
 // 自实现 weapi 加密（AES-CBC + RSA），不依赖重量级第三方包。
 // 登录成功后把 MUSIC_U / __csrf 写入 netease-cookie.txt，供后续音源/歌词接口使用。
+/// <reference path="./types/qrcode.d.ts" />
 const https = require('https')
 const crypto = require('crypto')
 const QRCode = require('qrcode')
@@ -25,11 +26,34 @@ const MODULUS =
   '70114af6c9d05c4f7f0c3685b7a46bee255932575cce10b424d813cfe4875d3e82047b' +
   '97ddef52741d546b8e289dc6935b3ece0462db0a22b8e7'
 
+/**
+ * @param {string} text
+ * @param {any} secKey
+ */
+/**
+ * @param {string} text
+ * @param {any} secKey
+ */
 function aesEncrypt(text, secKey) {
   const cipher = crypto.createCipheriv('aes-128-cbc', Buffer.from(secKey), Buffer.from(IV))
   return Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]).toString('base64')
 }
 
+/**
+ * @param {any} base
+ * @param {any} exp
+ * @param {any} mod
+ */
+/**
+ * @param {any} base
+ * @param {any} exp
+ * @param {any} mod
+ */
+/**
+ * @param {any} base
+ * @param {any} exp
+ * @param {any} mod
+ */
 function modPow(base, exp, mod) {
   let result = 1n
   base = base % mod
@@ -41,6 +65,21 @@ function modPow(base, exp, mod) {
   return result
 }
 
+/**
+ * @param {string} text
+ * @param {any} pubKey
+ * @param {any} modulus
+ */
+/**
+ * @param {string} text
+ * @param {any} pubKey
+ * @param {any} modulus
+ */
+/**
+ * @param {string} text
+ * @param {any} pubKey
+ * @param {any} modulus
+ */
 function rsaEncrypt(text, pubKey, modulus) {
   const reversed = text.split('').reverse().join('')
   const textInt = BigInt('0x' + Buffer.from(reversed, 'utf8').toString('hex'))
@@ -49,6 +88,9 @@ function rsaEncrypt(text, pubKey, modulus) {
     .padStart(256, '0')
 }
 
+/**
+ * @param {any} length
+ */
 function randomString(length) {
   // weapi 的 aes 密钥不能依赖 Math.random，使用密码学随机字节再映射到字母数字表。
   const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -58,6 +100,9 @@ function randomString(length) {
   return s
 }
 
+/**
+ * @param {any} object
+ */
 function weapi(object) {
   const text = JSON.stringify(object)
   const secretKey = randomString(16)
@@ -69,18 +114,40 @@ function weapi(object) {
 // ---------- 网络 ----------
 const MAX_BODY_BYTES = 2 * 1024 * 1024
 
-function post(pathname, payload, cookie, signal) {
+/**
+ * @param {any} pathname
+ * @param {any} payload
+ * @param {any} cookie
+ * @param {any} signal
+ */
+/**
+ * @param {any} pathname
+ * @param {any} payload
+ * @param {any} cookie
+ * @param {any} signal
+ */
+/**
+ * @param {any} pathname
+ * @param {any} payload
+ * @param {any} [cookie]
+ * @param {any} [signal]
+ */
+function post(pathname, payload, cookie = '', signal = undefined) {
   const body = weapi(payload)
   return new Promise((resolve, reject) => {
     let settled = false
+    /** @type {any} */
     let req = null
     const cleanup = () => signal?.removeEventListener('abort', onAbort)
-    const finish = (fn, value) => {
-      if (settled) return
-      settled = true
-      cleanup()
-      fn(value)
-    }
+    const finish = /** @type {(fn: any, value: any) => any} */ (
+      (fn, value) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        fn(value)
+      }
+    )
+    /** @type {any} */
     const onAbort = () => {
       try {
         req?.destroy()
@@ -103,9 +170,10 @@ function post(pathname, payload, cookie, signal) {
     req = https.request(
       { hostname: 'music.163.com', port: 443, path: pathname, method: 'POST', headers },
       (res) => {
-        if (res.statusCode < 200 || res.statusCode >= 300) {
+        const status = res.statusCode || 0
+        if (status < 200 || status >= 300) {
           res.resume()
-          return finish(reject, new Error(`网易云响应 HTTP ${res.statusCode || 0}`))
+          return finish(reject, new Error(`网易云响应 HTTP ${status}`))
         }
         let data = ''
         let size = 0
@@ -116,7 +184,7 @@ function post(pathname, payload, cookie, signal) {
           if (size > MAX_BODY_BYTES) {
             try {
               res.destroy()
-            } catch (_) {}
+            } catch {}
             finish(reject, new Error('网易云响应体过大'))
             return
           }
@@ -134,7 +202,7 @@ function post(pathname, payload, cookie, signal) {
         })
       },
     )
-    req.on('error', (err) => finish(reject, err))
+    req.on('error', (/** @type {any} */ err) => finish(reject, err))
     req.setTimeout(12000, () => {
       req.destroy()
       finish(reject, new Error('请求超时'))
@@ -161,12 +229,16 @@ function clearCookie() {
   // 返回持久化结果：退出必须等磁盘清干净才能报成功。
   try {
     return secureStore.write(COOKIE_PATH, '')
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     return { ok: false, error: err && err.message ? err.message : String(err) }
   }
 }
 
+/**
+ * @param {any} setCookieArr
+ */
 function pickCookies(setCookieArr) {
+  /** @type {Record<string, string>} */
   const picked = {}
   for (const line of setCookieArr) {
     const m = /^([^=]+)=([^;]*)/.exec(line)
@@ -177,6 +249,9 @@ function pickCookies(setCookieArr) {
   return picked
 }
 
+/**
+ * @param {any} setCookieArr
+ */
 async function saveFromSetCookie(setCookieArr) {
   const picked = pickCookies(setCookieArr)
   if (!picked.MUSIC_U) return { ok: false, error: '登录响应没有 MUSIC_U' }
@@ -186,6 +261,9 @@ async function saveFromSetCookie(setCookieArr) {
 }
 
 // 普通 weapi 响应里的 __csrf 轮换也要并回 cookie 文件，否则后续整条链路 403。
+/**
+ * @param {any} setCookieArr
+ */
 async function mergeFromSetCookie(setCookieArr) {
   const picked = pickCookies(setCookieArr)
   if (!picked.__csrf) return false
@@ -205,6 +283,7 @@ async function mergeFromSetCookie(setCookieArr) {
 
 // ---------- 登录流程 ----------
 // 当前进行中的二维码会话
+/** @type {any} */
 let session = null
 // 和 QQ 一样给每次二维码会话发唯一 id，防止旧弹窗轮询串查新会话。
 let createSeq = 0
@@ -228,6 +307,9 @@ async function qrCreate() {
   return { ok: true, qrimg, url: qrUrl, sessionId: session.id }
 }
 
+/**
+ * @param {any} sessionId
+ */
 async function qrCheck(sessionId) {
   if (!session || !session.key) {
     return { ok: false, code: 800, msg: '二维码会话已失效，请重新获取' }
@@ -310,21 +392,29 @@ async function status() {
   }
 }
 
+/**
+ * @param {any} ipcMain
+ */
 function register(ipcMain) {
   ipcMain.handle('netease-qr-create', async () => {
     try {
       return await qrCreate()
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       return { ok: false, msg: err.message || String(err) }
     }
   })
-  ipcMain.handle('netease-qr-check', async (_e, { sessionId } = {}) => {
-    try {
-      return await qrCheck(sessionId)
-    } catch (err) {
-      return { ok: false, code: 500, msg: err.message || String(err) }
-    }
-  })
+  ipcMain.handle(
+    'netease-qr-check',
+    /** @type {(_e: any, p1: any) => any} */ (
+      async (_e, { sessionId } = {}) => {
+        try {
+          return await qrCheck(sessionId)
+        } catch (/** @type {any} */ err) {
+          return { ok: false, code: 500, msg: err.message || String(err) }
+        }
+      }
+    ),
+  )
   ipcMain.handle('netease-logout', async () => {
     const cleared = await clearCookie()
     if (cleared?.ok === false) return { ok: false, msg: '退出失败：凭据未能从磁盘清除' }
@@ -335,7 +425,7 @@ function register(ipcMain) {
   ipcMain.handle('netease-status', async () => {
     try {
       return await status()
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       return { ok: false, loggedIn: false, msg: err.message || String(err) }
     }
   })

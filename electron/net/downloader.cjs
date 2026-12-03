@@ -36,7 +36,7 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
     let u
     try {
       u = new URL(url)
-    } catch (_) {
+    } catch {
       return reject(new Error('无效的下载地址'))
     }
     // 只允许 http(s)；重定向同样校验目标，避免 302 把下载引到内网/本机
@@ -73,10 +73,10 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
       cleanup()
       try {
         file?.destroy()
-      } catch (_) {}
+      } catch {}
       try {
         res?.destroy()
-      } catch (_) {}
+      } catch {}
       reject(err)
     }
     // 取消时同时砍掉请求与写流；下载目录里的 .part 由 downloadTrackHandler 清。
@@ -84,7 +84,7 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
       const err = cancelledError()
       try {
         req?.destroy(err)
-      } catch (_) {}
+      } catch {}
       fail(err)
     }
     if (signal) signal.addEventListener('abort', onAbort, { once: true })
@@ -101,7 +101,7 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
         let nextUrl
         try {
           nextUrl = new URL(res.headers.location, url).href
-        } catch (_) {
+        } catch {
           return fail(new Error('无效的下载重定向地址'))
         }
         // 交给下一跳继续监听同一个 signal；本跳的计时器/监听器先摘掉。
@@ -138,7 +138,7 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
         lastProgressAt = now
         try {
           onProgress({ received, total: expected > 0 ? expected : 0 })
-        } catch (_) {}
+        } catch {}
       }
       res.on('data', (/** @type {Buffer} */ chunk) => {
         if (settled) return

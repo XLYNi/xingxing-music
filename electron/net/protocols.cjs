@@ -69,7 +69,7 @@ function rememberLocalAudioPath(file) {
     // 若原路径之后被替换成指向别处的链接，realpath 不在集合内仍会被拒绝。
     // 用 native 版本，避免 Windows 短路径（ARBITR~1）与异步 realpath 展开后的长路径对不上。
     allowedAudioPaths.add(normPath(fs.realpathSync.native(file)))
-  } catch (_) {}
+  } catch {}
 }
 
 /** @param {string[]} files */
@@ -88,7 +88,7 @@ async function loadLibraryAllowlist() {
         if (t && typeof t.path === 'string') rememberLocalAudioPath(t.path)
       }
     }
-  } catch (_) {
+  } catch {
     /* 首次安装/空库，保持空集合 */
   }
 }
@@ -103,13 +103,13 @@ async function isAllowedAudioPath(file) {
       if (allowedAudioPaths.has(normPath(real))) return true
       // 允许的原始路径本身是符号链接、realpath 不在集合内：说明目标被替换，拒绝。
       return false
-    } catch (_) {
+    } catch {
       return false
     }
   }
   try {
     return allowedAudioPaths.has(normPath(await fsp.realpath(file)))
-  } catch (_) {
+  } catch {
     return false
   }
 }
@@ -155,7 +155,7 @@ function installAppProtocol(distDir) {
       let rel
       try {
         rel = decodeURIComponent(u.pathname)
-      } catch (_) {
+      } catch {
         return new Response(null, { status: 400 })
       }
       rel = rel.replace(/^[/\\]+/, '')
@@ -170,7 +170,7 @@ function installAppProtocol(distDir) {
         status: 200,
         headers: { 'Content-Type': type, 'Content-Length': String(stat.size), 'Cache-Control': 'no-cache' },
       })
-    } catch (_) {
+    } catch {
       return new Response(null, { status: 404 })
     }
   })
@@ -200,7 +200,7 @@ function installLocalAudioProtocol(isAppUrl) {
     let rel
     try {
       rel = decodeURIComponent(raw)
-    } catch (_) {
+    } catch {
       // 旧格式 URL 含字面 %（如 "50% Off.mp3"）时 decodeURIComponent 抛
       // URIError，回退原始字符串，避免请求永不返回导致文件永久挂起。
       rel = raw
@@ -218,7 +218,7 @@ function installLocalAudioProtocol(isAppUrl) {
     let stat
     try {
       stat = await fsp.stat(file)
-    } catch (_) {
+    } catch {
       return new Response(null, { status: 404 })
     }
     if (!stat.isFile()) return new Response(null, { status: 404 })

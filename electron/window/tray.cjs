@@ -71,7 +71,7 @@ function createTrayModule({
         },
         { tooltip: '下一首', icon: icon('next'), click: () => sendMediaCommand('next') },
       ])
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       console.error('[星星Music] 缩略图按钮设置失败:', err instanceof Error ? err.message : String(err))
     }
   }
@@ -82,7 +82,7 @@ function createTrayModule({
     for (const key of registeredMediaKeys) {
       try {
         globalShortcut.unregister(key)
-      } catch (_) {}
+      } catch {}
     }
     registeredMediaKeys.clear()
   }
@@ -104,14 +104,14 @@ function createTrayModule({
         if (globalShortcut.register(accelerator, () => sendMediaCommand(action)))
           registeredMediaKeys.add(accelerator)
         else console.warn('[星星Music] 媒体键被占用:', accelerator)
-      } catch (_) {}
+      } catch {}
     }
   }
 
   function persistSettings() {
     try {
       writeSettings()
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       console.error('[星星Music] 托盘设置写入失败:', err instanceof Error ? err.message : String(err))
     }
   }
@@ -206,7 +206,7 @@ function createTrayModule({
     try {
       lastMenuTemplate = tpl
       tray.setContextMenu(Menu.buildFromTemplate(tpl))
-    } catch (_) {}
+    } catch {}
   }
 
   function quitApp() {
@@ -225,7 +225,7 @@ function createTrayModule({
     }
     try {
       tray = new Tray(TRAY_ICON)
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       console.error('[星星Music] 托盘创建失败:', err instanceof Error ? err.message : String(err))
       tray = null
       return

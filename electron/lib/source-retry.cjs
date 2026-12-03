@@ -37,7 +37,7 @@ const TRANSIENT_MESSAGE_RE =
  *   maxDelay?: number,
  *   isRetryable?: (err: unknown) => boolean,
  *   label?: string,
- *   onRetry?: (err: unknown, attempt: number, delay: number, label: string) => void,
+ *   onRetry?: (err: SourceError, attempt: number, delay: number, label: string) => void,
  * }} RetryOptions
  */
 
@@ -96,11 +96,11 @@ async function withSourceRetry(task, options = {}) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await task(attempt)
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       if (attempt >= attempts || !isRetryable(err)) throw err
       const delay = retryDelay(attempt, baseDelay, maxDelay)
       try {
-        options.onRetry?.(err, attempt, delay, label)
+        options.onRetry?.(/** @type {SourceError} */ (err), attempt, delay, label)
       } catch {}
       await sleep(delay)
     }

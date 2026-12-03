@@ -20,7 +20,7 @@ function kwstreamOrigin() {
       return fallback
     }
     return u.origin
-  } catch (_) {
+  } catch {
     return fallback
   }
 }

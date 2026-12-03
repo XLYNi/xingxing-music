@@ -23,32 +23,147 @@ const getCsrf = () => {
   return m ? m[1] : ''
 }
 
+/**
+ * @typedef {{
+ *   id?: string | number,
+ *   name?: string,
+ *   album?: { name?: string, picUrl?: string, blurPicUrl?: string },
+ *   al?: { name?: string, picUrl?: string, blurPicUrl?: string },
+ *   artists?: Array<string | { name?: string }>,
+ *   ar?: Array<string | { name?: string }>,
+ *   singer?: Array<string | { name?: string }>,
+ *   picUrl?: string,
+ *   duration?: number,
+ *   dt?: number,
+ *   interval?: number,
+ *   specialType?: number,
+ *   trackCount?: number,
+ *   tracks?: NeteaseSong[],
+ *   trackIds?: Array<{ id?: string | number }>,
+ *   coverImgUrl?: string,
+ *   coverUrl?: string,
+ *   songInfo?: NeteaseSong,
+ *   [field: string]: unknown,
+ * }} NeteaseSong
+ * @typedef {{
+ *   id?: string | number,
+ *   name?: string,
+ *   specialType?: number,
+ *   trackCount?: number,
+ *   tracks?: NeteaseSong[],
+ *   trackIds?: Array<{ id?: string | number }>,
+ *   coverImgUrl?: string,
+ *   coverUrl?: string,
+ * }} NeteasePlaylist
+ * @typedef {{
+ *   mid: string,
+ *   title: string,
+ *   artist: string,
+ *   album: string,
+ *   duration: number,
+ *   image: string,
+ * }} NeteaseTrack
+ * @typedef {{
+ *   code?: number,
+ *   msg?: string,
+ *   result?: { songs?: NeteaseSong[], songCount?: number },
+ *   data?: NeteaseSong[] & { dailySongs?: NeteaseSong[] },
+ *   songs?: NeteaseSong[],
+ *   playlist?: NeteasePlaylist[] | NeteasePlaylist,
+ *   recommend?: NeteasePlaylist[],
+ *   profile?: { userId?: string | number },
+ *   account?: { id?: string | number },
+ *   yrc?: { lyric?: string },
+ *   lrc?: { lyric?: string },
+ *   tlyric?: { lyric?: string },
+ * }} NeteaseResponse
+ * @typedef {{
+ *   ok: boolean,
+ *   list?: NeteaseTrack[],
+ *   total?: number,
+ *   msg?: string,
+ *   needLogin?: boolean,
+ *   source?: string,
+ *   partial?: boolean,
+ *   playableCount?: number,
+ *   playlist?: { id?: string | number, name?: string, cover?: string },
+ *   lyric?: string,
+ *   trans?: string,
+ *   yrc?: string,
+ *   name?: string,
+ *   totalKnown?: boolean,
+ * }} NeteaseResult
+ * @typedef {{
+ *   id?: string | number,
+ *   url?: string,
+ *   code?: number,
+ *   type?: string,
+ *   br?: number,
+ *   size?: number,
+ *   level?: string,
+ *   freeTrialInfo?: { start?: number, end?: number } | null,
+ * }} NeteasePlayItem
+ * @typedef {{
+ *   ok: boolean,
+ *   url?: string,
+ *   quality?: string,
+ *   size?: number,
+ *   bitrate?: number,
+ *   format?: string,
+ *   preview?: boolean,
+ *   trialStartSec?: number,
+ *   trialEndSec?: number,
+ *   msg?: string,
+ * }} NeteasePlayResult
+ */
+
+/** @param {unknown} err @returns {string} */
+function neteaseErrorMessage(err) {
+  if (err instanceof Error) return err.message
+  if (err && typeof err === 'object') {
+    const message = /** @type {{ message?: unknown }} */ (err).message
+    if (message) return String(message)
+  }
+  return String(err || '')
+}
+
 // weapi POST（返回已解析 json）—— 必须传登录 cookie，否则是游客身份
 // 响应若轮换 __csrf，先并回 cookie，再让下一次请求使用新值。
 // 网络超时/429/5xx 只重试一次；业务 code（版权、未登录等）立即返回，不重复打上游。
-const post = async (pathname, data, signal) =>
-  withSourceRetry(
-    async () => {
-      // 每次尝试都重新读 __csrf：第一次请求可能已把它轮换掉，重试不能继续用旧值。
-      const res = await _post(pathname, { ...data, csrf_token: getCsrf() }, getCookie(), signal)
-      if (Array.isArray(res.setCookie) && res.setCookie.length) await ne.mergeFromSetCookie(res.setCookie)
-      if (res.json?.code === -1 && /响应解析失败/i.test(String(res.json?.msg || ''))) {
-        throw new Error('网易云响应不是合法 JSON')
-      }
-      return res.json
-    },
-    {
-      attempts: 2,
-      baseDelay: 350,
-      maxDelay: 1200,
-      label: `netease-${pathname}`,
-      onRetry: (err, attempt) =>
-        console.warn('[netease] 请求失败，自动重试', pathname, attempt, err?.message || err),
-    },
+const post =
+  /** @type {(pathname: string, data: Record<string, unknown>, signal?: AbortSignal | null) => Promise<NeteaseResponse>} */ (
+    async (pathname, data, signal) =>
+      withSourceRetry(
+        async () => {
+          // 每次尝试都重新读 __csrf：第一次请求可能已把它轮换掉，重试不能继续用旧值。
+          const res = await _post(pathname, { ...data, csrf_token: getCsrf() }, getCookie(), signal)
+          const payload = /** @type {{ setCookie?: unknown, json?: NeteaseResponse }} */ (res)
+          if (Array.isArray(payload.setCookie) && payload.setCookie.length) {
+            await ne.mergeFromSetCookie(payload.setCookie)
+          }
+          if (payload.json?.code === -1 && /响应解析失败/i.test(String(payload.json?.msg || ''))) {
+            throw new Error('网易云响应不是合法 JSON')
+          }
+          return /** @type {NeteaseResponse} */ (payload.json || {})
+        },
+        {
+          attempts: 2,
+          baseDelay: 350,
+          maxDelay: 1200,
+          label: `netease-${pathname}`,
+          onRetry: (err, attempt) =>
+            console.warn('[netease] 请求失败，自动重试', pathname, attempt, neteaseErrorMessage(err)),
+        },
+      )
   )
 
 // eapi POST（心动模式等 /api 接口需要）：AES-ECB(key='e82ckenh8dichen8')
 const EAPI_KEY = 'e82ckenh8dichen8'
+/**
+ * @param {string} pathname
+ * @param {Record<string, unknown> | string} obj
+ * @returns {string}
+ */
 function eapiBody(pathname, obj) {
   const text = typeof obj === 'object' ? JSON.stringify(obj) : String(obj)
   const digest = crypto.createHash('md5').update(`nobody${pathname}use${text}md5forencrypt`).digest('hex')
@@ -58,10 +173,20 @@ function eapiBody(pathname, obj) {
     params: Buffer.concat([cipher.update(data, 'utf8'), cipher.final()]).toString('hex'),
   }).toString()
 }
+/**
+ * @param {string} pathname
+ * @param {Record<string, unknown> | string} obj
+ * @returns {Promise<NeteaseResponse>}
+ */
 function postEapiOnce(pathname, obj) {
   const body = eapiBody(pathname, obj)
   return new Promise((resolve, reject) => {
     let settled = false
+    /**
+     * @template T
+     * @param {(value: T) => void} fn
+     * @param {T} value
+     */
     const done = (fn, value) => {
       if (settled) return
       settled = true
@@ -93,7 +218,7 @@ function postEapiOnce(pathname, obj) {
             tooLarge = true
             try {
               res.destroy()
-            } catch (_) {}
+            } catch {}
             done(reject, new Error('eapi 响应体超过 2MB 上限'))
             return
           }
@@ -106,7 +231,7 @@ function postEapiOnce(pathname, obj) {
             return
           }
           try {
-            done(resolve, JSON.parse(d))
+            done(resolve, /** @type {NeteaseResponse} */ (JSON.parse(d)))
           } catch {
             done(reject, new Error('eapi 响应不是合法 JSON: ' + d.slice(0, 120)))
           }
@@ -123,6 +248,11 @@ function postEapiOnce(pathname, obj) {
   })
 }
 
+/**
+ * @param {string} pathname
+ * @param {Record<string, unknown> | string} obj
+ * @returns {Promise<NeteaseResponse>}
+ */
 function postEapi(pathname, obj) {
   return withSourceRetry(() => postEapiOnce(pathname, obj), {
     attempts: 2,
@@ -130,11 +260,15 @@ function postEapi(pathname, obj) {
     maxDelay: 1200,
     label: `netease-eapi-${pathname}`,
     onRetry: (err, attempt) =>
-      console.warn('[netease] eapi 请求失败，自动重试', pathname, attempt, err?.message || err),
+      console.warn('[netease] eapi 请求失败，自动重试', pathname, attempt, neteaseErrorMessage(err)),
   })
 }
 
 // 统一的曲目映射（前端 toOnlineTrack 用 source='netease' 分支识别）
+/**
+ * @param {NeteaseSong | null | undefined} s
+ * @returns {NeteaseTrack | null}
+ */
 function mapSong(s) {
   if (!s) return null
   const id = s.id
@@ -151,7 +285,7 @@ function mapSong(s) {
     mid: String(id),
     title: s.name || '',
     artist: (Array.isArray(artists) ? artists : [])
-      .map((x) => (typeof x === 'string' ? x : x.name))
+      .map((x) => (typeof x === 'string' ? x : x.name || ''))
       .join(' / '),
     album: album.name || '',
     duration,
@@ -160,12 +294,20 @@ function mapSong(s) {
 }
 
 // ---------- 基础：搜索 / 播放 / 歌词 ----------
+/**
+ * @param {string} keyword
+ * @param {number} [count]
+ * @param {number} [offset]
+ * @param {AbortSignal | null} [signal]
+ * @returns {Promise<NeteaseResult>}
+ */
 async function search(keyword, count = 30, offset = 0, signal) {
   const q = String(keyword || '').trim()
   const start = Math.max(0, Math.floor(Number(offset) || 0))
   if (!q) return { ok: true, total: 0, list: [] }
   // 旧 /weapi/search/get 只回 album.picId、不回 picUrl，搜索结果会整片没有封面
   // 新版 cloudsearch 返回 al/ar/dt（含 al.picUrl），优先走它，失败或空结果再回落旧接口。
+  /** @type {NeteaseResponse | null} */
   let j = null
   try {
     j = await post(
@@ -180,7 +322,7 @@ async function search(keyword, count = 30, offset = 0, signal) {
       signal,
     )
   } catch (err) {
-    if (err?.name === 'AbortError') throw err
+    if (err instanceof Error && err.name === 'AbortError') throw err
     j = null
   }
   if (!(j?.code === 200 && Array.isArray(j.result?.songs) && j.result.songs.length)) {
@@ -198,12 +340,17 @@ async function search(keyword, count = 30, offset = 0, signal) {
   }
   if (j.code !== 200) return { ok: false, msg: j.msg || '搜索失败 ' + j.code, list: [] }
   const songs = j.result?.songs || []
-  let list = songs.map(mapSong).filter(Boolean)
+  let list = /** @type {NeteaseTrack[]} */ (songs.map(mapSong).filter(Boolean))
   // 旧接口只能给到 picId，无法直接拼 CDN 地址；用一次批量详情补齐缺失封面。
   const missingIds = list.filter((t) => !t.image).map((t) => t.mid)
   if (missingIds.length) {
     const details = await getSongsByIds(missingIds, null, signal)
-    const coverById = new Map(details.map((s) => [String(s.id), mapSong(s)]).filter(([, v]) => v?.image))
+    /** @type {Map<string, NeteaseTrack>} */
+    const coverById = new Map()
+    for (const s of details) {
+      const mapped = mapSong(s)
+      if (mapped?.image) coverById.set(String(s.id), mapped)
+    }
     list = list.map((t) => (t.image ? t : { ...t, image: coverById.get(t.mid)?.image || '' }))
   }
   return { ok: true, total: j.result?.songCount || songs.length, list }
@@ -214,12 +361,18 @@ async function search(keyword, count = 30, offset = 0, signal) {
 // 推荐链路会反复过滤同一批歌，2 分钟缓存避免每次心跳/雷达/漫游都多打一轮上游。
 const PLAYABLE_CACHE_TTL = 2 * 60 * 1000
 const PLAYABLE_CACHE_MAX = 500
+/** @type {Map<string, { ok: boolean, at: number }>} */
 const playableCache = new Map()
 
+/**
+ * @param {unknown} ids
+ * @returns {Promise<Set<string>>}
+ */
 async function playableIds(ids) {
-  const valid = [...new Set(ids.map(String).filter(Boolean))]
+  const valid = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))]
   if (!valid.length) return new Set()
   const ok = new Set()
+  /** @type {string[]} */
   const missing = []
   const now = Date.now()
   for (const id of valid) {
@@ -251,12 +404,18 @@ async function playableIds(ids) {
     }
   }
   while (playableCache.size > PLAYABLE_CACHE_MAX) {
-    playableCache.delete(playableCache.keys().next().value)
+    const oldest = playableCache.keys().next().value
+    if (!oldest) break
+    playableCache.delete(oldest)
   }
   return ok
 }
 
 // 过滤推荐池，剔除无版权/无音源的歌曲；全被过滤时保留原列表避免空卡片
+/**
+ * @param {NeteaseResult} result
+ * @returns {Promise<NeteaseResult>}
+ */
 async function filterPlayable(result) {
   if (!result?.ok || !Array.isArray(result.list) || !result.list.length) return result
   const ok = await playableIds(result.list.map((t) => t.mid))
@@ -277,9 +436,14 @@ const NETEASE_QUALITY_FALLBACK = {
 
 // 服务端 level 字段并不可信：实测请求 lossless 也会返回 mp3/320k。
 // 按真实容器和码率识别，避免把 320k MP3 冒充成无损。
+/**
+ * @param {unknown} item
+ * @returns {string}
+ */
 function actualNeteaseLevel(item) {
-  const type = String(item.type || '').toLowerCase()
-  const br = Number(item.br) || 0
+  const row = /** @type {{ type?: unknown, br?: unknown }} */ (item || {})
+  const type = String(row.type || '').toLowerCase()
+  const br = Number(row.br) || 0
   if (type === 'flac' || type === 'alac' || br >= 500000) return 'lossless'
   if (br >= 256000) return 'exhigh'
   if (br >= 128000) return 'higher'
@@ -287,6 +451,10 @@ function actualNeteaseLevel(item) {
 }
 
 // 网易直链的 authSecret 兼容层。上游直链带该签名时第三方 CDN 会 403，去掉这一个参数仍保留其余签名；兼容策略集中在这里，便于测试和以后回退。
+/**
+ * @param {unknown} raw
+ * @returns {{ url: string, strippedAuthSecret: boolean }}
+ */
 function normalizePlayUrl(raw) {
   const text = String(raw || '')
   try {
@@ -300,11 +468,17 @@ function normalizePlayUrl(raw) {
   }
 }
 
+/**
+ * @param {string} id
+ * @param {string} [quality]
+ * @returns {Promise<NeteasePlayResult>}
+ */
 async function getPlayUrl(id, quality = 'exhigh') {
+  /** @type {NeteasePlayItem | null} */
   let item = null
   let lastMsg = ''
   // 音质档位必须显式存在，未知值不再静默降级成 exhigh。
-  const chain = NETEASE_QUALITY_FALLBACK[quality]
+  const chain = /** @type {Record<string, string[]>} */ (NETEASE_QUALITY_FALLBACK)[quality]
   if (!chain) return { ok: false, msg: `不支持的网易云音质档位：${quality}` }
   for (const level of chain) {
     const j = await post('/weapi/song/enhance/player/url/v1', {
@@ -316,7 +490,7 @@ async function getPlayUrl(id, quality = 'exhigh') {
       lastMsg = j.msg || '获取播放链接失败 ' + j.code
       continue
     }
-    item = j.data?.[0]
+    item = j.data?.[0] || null
     if (item && item.code === 200 && item.url) {
       item.level = actualNeteaseLevel(item)
       break
@@ -349,6 +523,10 @@ async function getPlayUrl(id, quality = 'exhigh') {
   }
 }
 
+/**
+ * @param {string} id
+ * @returns {Promise<NeteaseResult>}
+ */
 async function getLyric(id) {
   const j = await post('/weapi/song/lyric', { id: String(id), lv: 1, kv: 1, tv: -1, yv: 1 })
   if (j.code !== 200) return { ok: false, msg: '歌词获取失败' }
@@ -366,6 +544,10 @@ async function getLyric(id) {
 }
 
 // 公开 lyric 接口拿 yrc。只用于 karaoke 逐字时间轴，失败就静默退回 LRC。
+/**
+ * @param {string} id
+ * @returns {Promise<string>}
+ */
 function fetchYrc(id) {
   return new Promise((resolve) => {
     const url =
@@ -396,7 +578,7 @@ function fetchYrc(id) {
             body = ''
             try {
               res.destroy()
-            } catch (_) {}
+            } catch {}
             resolve('')
             return
           }
@@ -408,7 +590,7 @@ function fetchYrc(id) {
             return
           }
           try {
-            resolve(JSON.parse(body)?.yrc?.lyric || '')
+            resolve(/** @type {{ yrc?: { lyric?: string } }} */ (JSON.parse(body)).yrc?.lyric || '')
           } catch {
             resolve('')
           }
@@ -433,6 +615,7 @@ function loginIdentity() {
   return m ? m[1] : ''
 }
 
+/** @returns {Promise<string>} */
 async function getUserId() {
   const key = loginIdentity()
   if (key && userIdCache.key === key && userIdCache.id && Date.now() - userIdCache.at < USER_ID_TTL) {
@@ -443,22 +626,29 @@ async function getUserId() {
   const uid = j.profile?.userId || j.account?.id
   if (uid) {
     if (key) userIdCache = { key, id: String(uid), at: Date.now() }
-    return uid
+    return String(uid)
   }
   const m = /userid=(\d+)/i.exec(getCookie())
   return m ? m[1] : ''
 }
 
+/**
+ * @param {number} [limit]
+ * @returns {Promise<NeteaseResult>}
+ */
 async function getFavorite(limit = 0) {
   if (!ne.hasCookie()) return { ok: false, needLogin: true, msg: '扫码登录后可查看我的收藏' }
   const uid = await getUserId()
   if (!uid) return { ok: false, needLogin: true, msg: '未获取到登录用户，请重新登录' }
   const pl = await post('/weapi/user/playlist', { uid, limit: 100, offset: 0 })
-  const fav = (pl.playlist || []).find((p) => p.specialType === 5) || (pl.playlist || [])[0]
+  const playlists = Array.isArray(pl.playlist) ? pl.playlist : []
+  const fav = playlists.find((p) => p.specialType === 5) || playlists[0]
   if (!fav) return { ok: false, msg: '未找到「我喜欢的音乐」歌单' }
   // 不再用一个 n=100000 的巨型请求拉全量。按 500 一页取到用户上限，每页都带上 s（offset）；超过 20000 首时截断，避免单次 IPC 返回过大。
   const want = limit > 0 ? Math.min(limit, 20000) : 20000
+  /** @type {NeteaseSong[]} */
   const songs = []
+  /** @type {Array<{ id?: string | number }>} */
   const trackIds = []
   let total = 0
   for (let offset = 0; offset < want; offset += 500) {
@@ -467,9 +657,10 @@ async function getFavorite(limit = 0) {
       n: Math.min(500, want - offset),
       s: offset,
     })
-    const page = d.playlist?.tracks || []
-    const ids = d.playlist?.trackIds || []
-    if (d.playlist?.trackCount) total = d.playlist.trackCount
+    const detail = Array.isArray(d.playlist) ? d.playlist[0] : d.playlist
+    const page = detail?.tracks || []
+    const ids = detail?.trackIds || []
+    if (detail?.trackCount) total = detail.trackCount
     if (page.length) songs.push(...page)
     if (ids.length) trackIds.push(...ids)
     if (!page.length && !ids.length) break
@@ -478,17 +669,22 @@ async function getFavorite(limit = 0) {
     if (offset + 500 < want) await new Promise((resolve) => setTimeout(resolve, 150))
   }
   // 若 detail 只给了 trackIds 没给 tracks，则按 id 批量取详情
+  /** @type {{ failedPages: number }} */
   const detailStats = { failedPages: 0 }
   if (!songs.length && trackIds.length) {
     songs.push(
       ...(await getSongsByIds(
-        trackIds.slice(0, want).map((x) => x.id),
+        trackIds
+          .slice(0, want)
+          .map((x) => x.id)
+          .filter((id) => id !== undefined),
         detailStats,
       )),
     )
   }
   // 分页/详情补取可能产生重复曲目，按 song.id 去重后再截断。
   const seenSongs = new Set()
+  /** @type {NeteaseSong[]} */
   const uniqueSongs = []
   for (const song of songs) {
     const id = String(song && song.id ? song.id : '')
@@ -502,7 +698,7 @@ async function getFavorite(limit = 0) {
     name: fav.name || '我喜欢的音乐',
     total: total || uniqueSongs.length,
     totalKnown: total > 0,
-    list: out.map(mapSong).filter(Boolean),
+    list: /** @type {NeteaseTrack[]} */ (out.map(mapSong).filter(Boolean)),
     ...(detailStats.failedPages
       ? { partial: true, failedPages: detailStats.failedPages, msg: '部分歌曲详情加载失败' }
       : {}),
@@ -510,7 +706,14 @@ async function getFavorite(limit = 0) {
 }
 
 // 按 id 批量取歌曲详情（每次 limit 个，规避过长）
+/**
+ * @param {Array<string | number>} ids
+ * @param {{ failedPages?: number } | null} [stats]
+ * @param {AbortSignal | null} [signal]
+ * @returns {Promise<NeteaseSong[]>}
+ */
 async function getSongsByIds(ids, stats = null, signal) {
+  /** @type {NeteaseSong[]} */
   const out = []
   for (let i = 0; i < ids.length; i += 500) {
     const chunk = ids.slice(i, i + 500)
@@ -524,7 +727,7 @@ async function getSongsByIds(ids, stats = null, signal) {
       )
       out.push(...(j.songs || []))
     } catch (err) {
-      if (err?.name === 'AbortError') throw err
+      if (err instanceof Error && err.name === 'AbortError') throw err
       // 记录失败批次，调用方（收藏）需要据此标记 partial。
       if (stats) stats.failedPages = (stats.failedPages || 0) + 1
     }
@@ -535,6 +738,11 @@ async function getSongsByIds(ids, stats = null, signal) {
 // ---------- 心动模式 ----------
 // N-ORIGINAL：原版心动模式「重点关注开启时正在播放的那首」——前端把当前播放曲 id 作为
 // seedId 传入，用它作为 songId/startMusicId；没有 seed（未播放/非网易云曲）才退回红心第一首。
+/**
+ * @param {number} [count]
+ * @param {string} [inputSeedId]
+ * @returns {Promise<NeteaseResult>}
+ */
 async function getHeartbeat(count = 100, inputSeedId = '') {
   if (!ne.hasCookie()) return { ok: false, needLogin: true, msg: '心动模式需要登录' }
   // 需要红心歌单 id + 一首 seed；无红心歌时退回私人漫游
@@ -543,11 +751,13 @@ async function getHeartbeat(count = 100, inputSeedId = '') {
   try {
     const uid = await getUserId()
     const pl = await post('/weapi/user/playlist', { uid, limit: 100, offset: 0 })
-    const fav = (pl.playlist || []).find((p) => p.specialType === 5)
+    const playlists = Array.isArray(pl.playlist) ? pl.playlist : []
+    const fav = playlists.find((p) => p.specialType === 5)
     if (fav) {
-      favId = fav.id
+      favId = String(fav.id || '')
       const d = await post('/weapi/v3/playlist/detail', { id: fav.id, n: 10, s: 0 })
-      fallbackSeed = d.playlist?.tracks?.[0]?.id || d.playlist?.trackIds?.[0]?.id || ''
+      const detail = Array.isArray(d.playlist) ? d.playlist[0] : d.playlist
+      fallbackSeed = String(detail?.tracks?.[0]?.id || detail?.trackIds?.[0]?.id || '')
     }
   } catch {
     /* 下面回落 */
@@ -567,20 +777,26 @@ async function getHeartbeat(count = 100, inputSeedId = '') {
   })
   if (j.code !== 200 || !Array.isArray(j.data)) return { ok: false, msg: '心动模式获取失败' }
   // 部分推荐项只有 id 没有 songInfo.name（版权/下架），过滤掉避免显示空白卡片
-  const songs = j.data.map((x) => x.songInfo || x).filter((s) => s && s.name)
+  const songs = (j.data || []).map((x) => x.songInfo || x).filter((s) => s && s.name)
   return await filterPlayable({
     ok: true,
     total: songs.length,
-    list: songs.map(mapSong).filter(Boolean),
+    list: /** @type {NeteaseTrack[]} */ (songs.map(mapSong).filter(Boolean)),
     source: 'heartbeat',
   })
 }
 
 // ---------- 私人漫游（私人 FM）----------
 // N-ORIGINAL：支持 excludeIds 去重续拉——前端把已听过的 id 传进来，保证无限流里不重复循环。
+/**
+ * @param {number} [pulls]
+ * @param {unknown[]} [excludeIds]
+ * @returns {Promise<NeteaseResult>}
+ */
 async function getRoaming(pulls = 20, excludeIds = []) {
   if (!ne.hasCookie()) return { ok: false, needLogin: true, msg: '私人漫游需要登录' }
   const seen = new Set((Array.isArray(excludeIds) ? excludeIds : []).map(String))
+  /** @type {NeteaseTrack[]} */
   const list = []
   let failed = false
   // 漫游是无限流的一页来源，pulls 必须硬上限，避免渲染层传入巨大值把主进程拖死。
@@ -591,12 +807,13 @@ async function getRoaming(pulls = 20, excludeIds = []) {
   const perWorker = Math.ceil(pullCount / CONCURRENCY)
   const worker = async () => {
     for (let i = 0; i < perWorker; i++) {
+      /** @type {NeteaseResponse | undefined} */
       let j
       try {
         j = await post('/weapi/v1/radio/get', {})
       } catch (err) {
         failed = true
-        console.warn('[netease] 漫游单次拉取失败:', err?.message || err)
+        console.warn('[netease] 漫游单次拉取失败:', neteaseErrorMessage(err))
         return
       }
       if (j.code !== 200 || !j.data?.length) return
@@ -613,6 +830,7 @@ async function getRoaming(pulls = 20, excludeIds = []) {
   await Promise.all(Array.from({ length: CONCURRENCY }, worker))
   // 一次都没拉到且确实发生过网络失败时，不能返回 ok:true + 空列表让卡片显示“没歌”。
   if (!list.length && failed) return { ok: false, msg: '私人漫游加载失败，请稍后重试', list: [] }
+  /** @type {NeteaseResult} */
   const result = await filterPlayable({ ok: true, total: list.length, list, source: 'roaming' })
   return failed ? { ...result, partial: true } : result
 }
@@ -620,8 +838,10 @@ async function getRoaming(pulls = 20, excludeIds = []) {
 // ---------- 私人雷达（每日个性化歌单）----------
 // N-ORIGINAL：原版私人雷达是一个「每日更新的个性化歌单」（专属封面/歌单名，可点进列表），不是每日推荐歌曲列表。先从 recommend/resource 找雷达歌单（specialType=201），
 // 再取详情。
+/** @returns {Promise<NeteaseResult>} */
 async function getRadar() {
   if (!ne.hasCookie()) return { ok: false, needLogin: true, msg: '私人雷达需要登录' }
+  /** @type {NeteasePlaylist | null} */
   let radarPl = null
   try {
     const r = await post('/weapi/v1/discovery/recommend/resource', {})
@@ -638,13 +858,14 @@ async function getRadar() {
   if (radarPl?.id) {
     try {
       const d = await post('/weapi/v3/playlist/detail', { id: radarPl.id, n: 100, s: 0 })
-      const pl = d?.playlist
+      const raw = d?.playlist
+      const pl = /** @type {NeteasePlaylist} */ (Array.isArray(raw) ? raw[0] || {} : raw || {})
       const songs = pl?.tracks || []
       if (songs.length) {
         return await filterPlayable({
           ok: true,
           total: pl.trackCount || songs.length,
-          list: songs.map(mapSong).filter(Boolean),
+          list: /** @type {NeteaseTrack[]} */ (songs.map(mapSong).filter(Boolean)),
           source: 'radar-playlist',
           playlist: {
             id: radarPl.id,
@@ -664,60 +885,116 @@ async function getRadar() {
   return await filterPlayable({
     ok: true,
     total: songs.length,
-    list: songs.map(mapSong).filter(Boolean),
+    list: /** @type {NeteaseTrack[]} */ (songs.map(mapSong).filter(Boolean)),
     source: 'radar-daily-fallback',
   })
 }
 
 // ---------- IPC 注册 ----------
+/**
+ * @typedef {{
+ *   keyword?: string,
+ *   count?: number,
+ *   offset?: number,
+ *   sessionId?: string,
+ *   id?: string,
+ *   quality?: string,
+ *   limit?: number,
+ *   seedId?: string,
+ *   pulls?: number,
+ *   excludeIds?: unknown[],
+ * }} NeteaseIpcPayload
+ * @typedef {(event: import('electron').IpcMainInvokeEvent, payload: NeteaseIpcPayload) => Promise<unknown>} NeteaseIpcHandler
+ */
+
+/**
+ * @param {import('electron').IpcMain} ipcMain
+ */
 function register(ipcMain) {
-  ipcMain.handle('netease-search', async (_e, { keyword, count, offset, sessionId } = {}) => {
-    try {
-      return await withSearchRequest(sessionId, 'netease', (signal) => search(keyword, count, offset, signal))
-    } catch (err) {
-      return { ok: false, aborted: err.name === 'AbortError', msg: err.message, list: [] }
-    }
-  })
-  ipcMain.handle('netease-playurl', async (_e, { id, quality } = {}) => {
-    try {
-      return await getPlayUrl(id, quality)
-    } catch (err) {
-      return { ok: false, msg: err.message }
-    }
-  })
-  ipcMain.handle('netease-lyric', async (_e, { id } = {}) => {
-    try {
-      return await getLyric(id)
-    } catch (err) {
-      return { ok: false, msg: err.message }
-    }
-  })
-  ipcMain.handle('netease-favorite', async (_e, { limit } = {}) => {
-    try {
-      return await getFavorite(limit || 0)
-    } catch (err) {
-      return { ok: false, msg: err.message }
-    }
-  })
-  ipcMain.handle('netease-heartbeat', async (_e, { count, seedId } = {}) => {
-    try {
-      return await getHeartbeat(count || 100, seedId || '')
-    } catch (err) {
-      return { ok: false, msg: err.message }
-    }
-  })
-  ipcMain.handle('netease-roaming', async (_e, { pulls, excludeIds } = {}) => {
-    try {
-      return await getRoaming(pulls || 20, excludeIds || [])
-    } catch (err) {
-      return { ok: false, msg: err.message }
-    }
-  })
+  ipcMain.handle(
+    'netease-search',
+    /** @type {NeteaseIpcHandler} */ (
+      async (_e, { keyword, count, offset, sessionId } = {}) => {
+        try {
+          return await withSearchRequest(String(sessionId || ''), 'netease', (signal) =>
+            search(String(keyword || ''), count || 30, offset || 0, signal),
+          )
+        } catch (err) {
+          return {
+            ok: false,
+            aborted: err instanceof Error && err.name === 'AbortError',
+            msg: neteaseErrorMessage(err),
+            list: [],
+          }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'netease-playurl',
+    /** @type {NeteaseIpcHandler} */ (
+      async (_e, { id, quality } = {}) => {
+        try {
+          return await getPlayUrl(String(id || ''), quality || 'exhigh')
+        } catch (err) {
+          return { ok: false, msg: neteaseErrorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'netease-lyric',
+    /** @type {NeteaseIpcHandler} */ (
+      async (_e, { id } = {}) => {
+        try {
+          return await getLyric(String(id || ''))
+        } catch (err) {
+          return { ok: false, msg: neteaseErrorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'netease-favorite',
+    /** @type {NeteaseIpcHandler} */ (
+      async (_e, { limit } = {}) => {
+        try {
+          return await getFavorite(limit || 0)
+        } catch (err) {
+          return { ok: false, msg: neteaseErrorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'netease-heartbeat',
+    /** @type {NeteaseIpcHandler} */ (
+      async (_e, { count, seedId } = {}) => {
+        try {
+          return await getHeartbeat(count || 100, seedId || '')
+        } catch (err) {
+          return { ok: false, msg: neteaseErrorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'netease-roaming',
+    /** @type {NeteaseIpcHandler} */ (
+      async (_e, { pulls, excludeIds } = {}) => {
+        try {
+          return await getRoaming(pulls || 20, excludeIds || [])
+        } catch (err) {
+          return { ok: false, msg: neteaseErrorMessage(err) }
+        }
+      }
+    ),
+  )
   ipcMain.handle('netease-radar', async () => {
     try {
       return await getRadar()
     } catch (err) {
-      return { ok: false, msg: err.message }
+      return { ok: false, msg: neteaseErrorMessage(err) }
     }
   })
 }

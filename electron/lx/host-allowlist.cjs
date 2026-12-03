@@ -1,4 +1,5 @@
 /* 引擎请求域名白名单：支持精确域名/IP，也支持 `*.example.com`。通配只匹配子域（example.com 本身也算），不允许裸 `*`。 */
+/** @param {string} host @param {readonly string[] | string[]} allowedHosts */
 function isAllowedEngineHost(host, allowedHosts) {
   const h = String(host || '').toLowerCase().replace(/\.$/, '')
   if (!h) return false

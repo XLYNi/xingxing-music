@@ -9,7 +9,7 @@ function rotateCrashLogIfNeeded(file) {
   try {
     if (fs.statSync(file).size < CRASH_LOG_MAX) return
     fs.renameSync(file, file + '.1') // 上一份 .1 直接覆盖
-  } catch (_) {}
+  } catch {}
 }
 
 /** @param {string} kind @param {unknown} detail */
@@ -18,7 +18,7 @@ function appendCrashLog(kind, detail) {
     const file = dataFile('crash.log')
     rotateCrashLogIfNeeded(file)
     fs.appendFileSync(file, `[${new Date().toISOString()}] ${kind}\n${detail || ''}\n\n`)
-  } catch (_) {}
+  } catch {}
 }
 
 function installCrashLogging() {

@@ -58,7 +58,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
         JSON.parse(require('fs').readFileSync(LYRICS_POS_FILE, 'utf8'))
       )
       if (Number.isFinite(p.x) && Number.isFinite(p.y)) return { x: Number(p.x), y: Number(p.y) }
-    } catch (_) {}
+    } catch {}
     return null
   }
 
@@ -107,7 +107,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       if (b.width !== keepW || b.height !== keepH) {
         try {
           lyricsWindow.setBounds({ x: b.x, y: b.y, width: keepW, height: keepH })
-        } catch (_) {}
+        } catch {}
       }
       // 锚点按"改回尺寸之后"的中心算：拖动中被撑大过的话，用旧边界算会把中心
       // 多算半个差值，松手后第一次换句窗口就横跳一下。

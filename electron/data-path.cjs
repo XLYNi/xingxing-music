@@ -9,7 +9,7 @@ const path = require('path')
 let app = null
 try {
   app = require('electron').app || null
-} catch (_) {
+} catch {
   /* 纯 node 环境（构建/测试）下无 app */
 }
 
@@ -23,7 +23,7 @@ function dataDir() {
     try {
       const base = app.getPath('userData')
       return app.isPackaged ? base : path.join(base, 'dev-data')
-    } catch (_) {
+    } catch {
       /* 忽略 */
     }
   }
@@ -45,14 +45,14 @@ function migrateLegacy(dir, name) {
       fs.copyFileSync(legacy, target)
       try {
         fs.chmodSync(target, 0o600)
-      } catch (_) {}
+      } catch {}
       try {
         fs.unlinkSync(legacy)
-      } catch (e) {
+      } catch (/** @type {any} */ e) {
         if (SENSITIVE) {
           try {
             fs.unlinkSync(target)
-          } catch (_) {}
+          } catch {}
           throw new Error('无法移除仓库内的明文凭据文件，请手动删除：' + legacy)
         }
         throw e
@@ -69,7 +69,7 @@ function migrateLegacy(dir, name) {
         console.warn('[data-path] 旧明文与目标同时存在且目标未加密，保留待人工确认:', legacy)
       }
     }
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     console.warn('[data-path] migrate failed:', name, err instanceof Error ? err.message : String(err))
   }
   return target
@@ -84,7 +84,7 @@ function dataFile(name) {
   if (ensuredDir !== dir) {
     try {
       fs.mkdirSync(dir, { recursive: true })
-    } catch (_) {
+    } catch {
       /* 忽略 */
     }
     ensuredDir = dir

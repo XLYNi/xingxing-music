@@ -11,6 +11,9 @@ const { cleanQuery } = require('./query.cjs')
 // ---------- 取歌词 ----------
 // 腾讯：直接复用 QQ 官方歌词接口；网易：官方歌词接口
 // 酷我 / 酷狗：原生接口失效或返回加密内容，统一用「歌名+歌手」搜索 QQ 库兜底。
+/**
+ * @param {string} id
+ */
 async function neteaseLyricById(id) {
   const { body } = await requestAsync(
     'https://music.163.com/api/song/lyric?id=' + encodeURIComponent(id) + '&lv=-1&kv=-1&tv=-1&yv=1',
@@ -20,6 +23,14 @@ async function neteaseLyricById(id) {
   return { lyric: body.lrc.lyric, trans: body.tlyric?.lyric || '', yrc: body.yrc?.lyric || '' }
 }
 
+/**
+ * @param {string} title
+ * @param {string} artist
+ */
+/**
+ * @param {string} title
+ * @param {string} artist
+ */
 async function searchLyricFallback(title, artist) {
   const q = cleanQuery(title, artist)
   if (!q) return null
@@ -30,6 +41,9 @@ async function searchLyricFallback(title, artist) {
   return lyric?.lyric ? lyric : null
 }
 
+/**
+ * @param {any} track
+ */
 async function getLyric(track) {
   const platform = track.platform || 'tx'
   const info = track.musicInfo || {}
@@ -61,7 +75,7 @@ async function getLyric(track) {
   try {
     const lyric = await searchLyricFallback(track.title || info.name, track.artist || info.singer)
     if (lyric) return { ok: true, ...lyric }
-  } catch (e) {
+  } catch (/** @type {any} */ e) {
     return { ok: false, msg: e.message || '未找到歌词' }
   }
   return { ok: false, msg: '未找到歌词' }

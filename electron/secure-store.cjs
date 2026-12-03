@@ -23,7 +23,7 @@ function plaintextAllowed() {
   // 开发态留明文兼容，避免无密钥环的调试机完全无法登录（日志仍会明确告警）。
   try {
     return !app?.isPackaged
-  } catch (_) {
+  } catch {
     return true
   }
 }
@@ -43,6 +43,9 @@ async function detectEncryption() {
   return encryptionAvailable
 }
 
+/**
+ * @param {any} plain
+ */
 async function encryptString(plain) {
   if (typeof safeStorage.encryptStringAsync === 'function') {
     return safeStorage.encryptStringAsync(plain)
@@ -50,6 +53,9 @@ async function encryptString(plain) {
   return safeStorage.encryptString(plain)
 }
 
+/**
+ * @param {any} encrypted
+ */
 async function decryptString(encrypted) {
   if (typeof safeStorage.decryptStringAsync === 'function') {
     const result = await safeStorage.decryptStringAsync(encrypted)
@@ -60,13 +66,21 @@ async function decryptString(encrypted) {
   return { result: safeStorage.decryptString(encrypted), shouldReEncrypt: false }
 }
 
+/**
+ * @param {string} file
+ * @param {any} plain
+ */
+/**
+ * @param {string} file
+ * @param {any} plain
+ */
 async function persist(file, plain) {
   let payload = plain
   if (plain && encryptionAvailable) {
     try {
       const encrypted = await encryptString(plain)
       payload = PREFIX + Buffer.from(encrypted).toString('base64')
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       // 加密器可用但本次加密失败，不等于系统不支持加密：拒绝静默降级为明文。
       // 保留上一次落盘内容，当前进程内仍用缓存维持登录态，由调用方决定是否提示。
       console.error('[secure-store] 加密失败，拒绝明文落盘:', file, err && err.message ? err.message : err)
@@ -88,24 +102,32 @@ async function persist(file, plain) {
     await fd.writeFile(payload, 'utf8')
     try {
       await fd.sync()
-    } catch (_) {}
+    } catch {}
     await fd.close()
     fd = null
     await fs.promises.rename(tmp, file)
     try {
       await fs.promises.chmod(file, 0o600)
-    } catch (_) {}
-  } catch (err) {
+    } catch {}
+  } catch (/** @type {any} */ err) {
     try {
       if (fd) await fd.close()
-    } catch (_) {}
+    } catch {}
     try {
       await fs.promises.unlink(tmp)
-    } catch (_) {}
+    } catch {}
     throw err
   }
 }
 
+/**
+ * @param {string} file
+ * @param {string} text
+ */
+/**
+ * @param {string} file
+ * @param {string} text
+ */
 function write(file, text) {
   const plain = String(text || '')
   cache.set(file, plain)
@@ -117,7 +139,7 @@ function write(file, text) {
         await persist(file, plain)
         failures.delete(file)
         return { ok: true }
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         const msg = err && err.message ? err.message : String(err)
         // 写失败必须可被调用方观察到；不再只 console.warn 后当成功。
         // 缓存仍保留当前登录态，但 flush/write 会把失败上报。
@@ -133,6 +155,9 @@ function write(file, text) {
   return next
 }
 
+/**
+ * @param {any} raw
+ */
 function decodeFallback(raw) {
   if (!raw.startsWith(PREFIX)) return raw
   // 未 init 时不要直接把密文当"未登录"。先尝试同步解密（Electron 45 仍保留
@@ -141,11 +166,14 @@ function decodeFallback(raw) {
     if (typeof safeStorage.decryptString === 'function' && safeStorage.isEncryptionAvailable()) {
       return safeStorage.decryptString(Buffer.from(raw.slice(PREFIX.length), 'base64')) || ''
     }
-  } catch (_) {}
+  } catch {}
   console.warn('[secure-store] 初始化前无法同步解密，按未登录处理:', 'encrypted credential')
   return ''
 }
 
+/**
+ * @param {string} file
+ */
 function read(file) {
   if (cache.has(file)) return cache.get(file)
   try {
@@ -155,6 +183,9 @@ function read(file) {
   }
 }
 
+/**
+ * @param {string[]} files
+ */
 async function init(files = []) {
   await detectEncryption()
   const paths = [...new Set(files.map((f) => String(f || '')).filter(Boolean))]
@@ -180,7 +211,7 @@ async function init(files = []) {
         if (decrypted.shouldReEncrypt && decrypted.result) {
           await write(file, decrypted.result)
         }
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         console.warn('[secure-store] 解密失败，保留密文不覆盖:', file, err && err.message ? err.message : err)
       }
       continue
@@ -194,6 +225,9 @@ async function init(files = []) {
 }
 
 // 兼容旧调用：init 已经处理迁移；对已缓存文件再写一次即可
+/**
+ * @param {string} file
+ */
 async function migrate(file) {
   if (!cache.has(file)) {
     await init([file])
@@ -203,21 +237,37 @@ async function migrate(file) {
   if (plain) await write(file, plain)
 }
 
+/**
+ * @param {string} file
+ * @param {any} fallback
+ */
+/**
+ * @param {string} file
+ * @param {any} fallback
+ */
 function readJson(file, fallback) {
   const raw = read(file)
   if (!raw) return fallback
   try {
     return JSON.parse(raw)
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     // JSON 损坏不能静默当成"没登录"。留日志并保留坏文件副本，便于用户恢复。
     console.warn('[secure-store] JSON 解析失败，使用兜底值:', file, err && err.message ? err.message : err)
     try {
       fs.copyFileSync(file, `${file}.corrupt-${Date.now()}`)
-    } catch (_) {}
+    } catch {}
     return fallback
   }
 }
 
+/**
+ * @param {string} file
+ * @param {any} value
+ */
+/**
+ * @param {string} file
+ * @param {any} value
+ */
 function writeJson(file, value) {
   return write(file, JSON.stringify(value))
 }

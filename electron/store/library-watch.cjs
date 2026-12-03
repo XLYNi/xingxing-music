@@ -28,86 +28,125 @@ const MAX_FILES = 20000
 const SCAN_BUDGET_MS = 8000
 const DEBOUNCE_MS = 900
 
+/** @type {any[]} */
 let folders = []
 let watchers = new Map()
 let known = new Map()
+/** @type {any} */
 let scanTimer = null
 let scanning = false
 let rescanQueued = false
+/** @type {() => import('electron').BrowserWindow | null} */
 let getMainWindow = () => null
 
+/**
+ * @param {string} channel
+ * @param {any} payload
+ */
+/**
+ * @param {string} channel
+ * @param {any} payload
+ */
 function send(channel, payload) {
   try {
     const win = getMainWindow()
     if (!win || win.isDestroyed()) return
     win.webContents.send(channel, payload)
-  } catch (_) {}
+  } catch {}
 }
 
+/**
+ * @param {string} name
+ */
 function isAudioName(name) {
   return AUDIO_EXTENSIONS.has(path.extname(String(name || '')).toLowerCase())
 }
 
+/**
+ * @param {string} root
+ */
 async function scanFolder(root) {
+  /** @type {any[]} */
   const found = []
   const visited = new Set()
   const deadline = Date.now() + SCAN_BUDGET_MS
   let complete = true
-  const walk = async (dir, depth) => {
-    if (depth > MAX_DEPTH) {
-      complete = false
-      return
-    }
-    if (Date.now() > deadline || found.length >= MAX_FILES) {
-      complete = false
-      return
-    }
-    let real
-    try {
-      real = await fsp.realpath(dir)
-    } catch (_) {
-      // 扫描期间被删除/无权限：这是真实缺失，不算“扫描被截断”。
-      return
-    }
-    if (visited.has(real)) return
-    visited.add(real)
-    let entries = []
-    try {
-      entries = await fsp.readdir(dir, { withFileTypes: true })
-    } catch (_) {
-      return
-    }
-    for (const entry of entries) {
+  const walk = /** @type {(dir: string, depth: number) => any} */ (
+    async (dir, depth) => {
+      if (depth > MAX_DEPTH) {
+        complete = false
+        return
+      }
       if (Date.now() > deadline || found.length >= MAX_FILES) {
         complete = false
         return
       }
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) {
-        await walk(full, depth + 1)
-        continue
-      }
-      if (!entry.isFile() || !isAudioName(entry.name)) continue
-      let stat
+      let real
       try {
-        stat = await fsp.stat(full)
-      } catch (_) {
-        continue
+        real = await fsp.realpath(dir)
+      } catch {
+        // 扫描期间被删除/无权限：这是真实缺失，不算“扫描被截断”。
+        return
       }
-      found.push({ path: full, name: entry.name, mtimeMs: stat.mtimeMs, size: stat.size })
+      if (visited.has(real)) return
+      visited.add(real)
+      let entries = []
+      try {
+        entries = await fsp.readdir(dir, { withFileTypes: true })
+      } catch {
+        return
+      }
+      for (const entry of entries) {
+        if (Date.now() > deadline || found.length >= MAX_FILES) {
+          complete = false
+          return
+        }
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) {
+          await walk(full, depth + 1)
+          continue
+        }
+        if (!entry.isFile() || !isAudioName(entry.name)) continue
+        let stat
+        try {
+          stat = await fsp.stat(full)
+        } catch {
+          continue
+        }
+        found.push({ path: full, name: entry.name, mtimeMs: stat.mtimeMs, size: stat.size })
+      }
     }
-  }
+  )
   await walk(root, 0)
   return { found, complete }
 }
 
+/**
+ * @param {any} folder
+ * @param {string} filePath
+ */
+/**
+ * @param {any} folder
+ * @param {string} filePath
+ */
 function isInside(folder, filePath) {
-  const norm = process.platform === 'win32' ? (s) => s.toLowerCase() : (s) => s
+  const norm =
+    process.platform === 'win32'
+      ? /** @type {(s: any) => any} */ ((s) => s.toLowerCase())
+      : /** @type {(s: any) => any} */ ((s) => s)
   const f = norm(folder)
   const p = norm(filePath)
   return p === f || p.startsWith(f.endsWith(path.sep) ? f : f + path.sep)
 }
 
+/**
+ * @param {unknown} reason
+ * @param {any} force
+ */
+/**
+ * @param {unknown} reason
+ * @param {any} force
+ */
 async function runScan(reason, force) {
   if (scanning) {
     rescanQueued = true
@@ -155,22 +194,24 @@ async function runScan(reason, force) {
     })
     const files = await enrichAudioFiles(
       changed,
-      ({ parsed, total }) => {
-        send('library-watch-status', {
-          done: false,
-          parsing: true,
-          parsed,
-          total,
-          changed: changed.length,
-          reason,
-        })
-      },
+      /** @type {(p0: any) => any} */ (
+        ({ parsed, total }) => {
+          send('library-watch-status', {
+            done: false,
+            parsing: true,
+            parsed,
+            total,
+            changed: changed.length,
+            reason,
+          })
+        }
+      ),
       { maxMs: 30000 },
     )
     send('library-watch-files', { files, removed, reason })
     send('library-watch-status', { done: true, changed: files.length, removed: removed.length, reason })
     return { ok: true, changed: files.length }
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     send('library-watch-status', { done: true, error: err?.message || String(err), reason })
     return { ok: false, msg: err?.message || String(err) }
   } finally {
@@ -182,6 +223,9 @@ async function runScan(reason, force) {
   }
 }
 
+/**
+ * @param {unknown} reason
+ */
 function scheduleScan(reason) {
   if (scanTimer) clearTimeout(scanTimer)
   scanTimer = setTimeout(() => {
@@ -190,15 +234,21 @@ function scheduleScan(reason) {
   }, DEBOUNCE_MS)
 }
 
+/**
+ * @param {any} folder
+ */
 function closeWatcher(folder) {
   const watcher = watchers.get(folder)
   if (!watcher) return
   try {
     watcher.close()
-  } catch (_) {}
+  } catch {}
   watchers.delete(folder)
 }
 
+/**
+ * @param {any} folder
+ */
 function watchFolder(folder) {
   if (watchers.has(folder)) return
   try {
@@ -215,7 +265,7 @@ function watchFolder(folder) {
       })
     })
     watchers.set(folder, watcher)
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     send('library-watch-status', {
       done: true,
       error: `无法监听 ${folder}：${err?.message || String(err)}`,
@@ -224,11 +274,17 @@ function watchFolder(folder) {
   }
 }
 
+/**
+ * @param {any} folder
+ */
 function pathKey(folder) {
   const s = path.normalize(String(folder || ''))
   return process.platform === 'win32' ? s.toLowerCase() : s
 }
 
+/**
+ * @param {string[]} next
+ */
 async function applyFolders(next) {
   const clean = []
   const seen = new Set()
@@ -256,31 +312,59 @@ async function applyFolders(next) {
   return { ok: true, changed: 0 }
 }
 
+/**
+ * @param {any} ipcMain
+ * @param {any} p1
+ */
+/**
+ * @param {any} ipcMain
+ * @param {any} p1
+ */
+/**
+ * @param {any} ipcMain
+ * @param {any} p1
+ */
+/**
+ * @param {any} ipcMain
+ * @param {any} p1
+ */
 function register(ipcMain, { getMainWindow: getWindow, isMainContentSender, getFolders }) {
   getMainWindow = typeof getWindow === 'function' ? getWindow : () => null
-  const allowed = (event) => isMainContentSender(event)
+  const allowed =
+    /** @type {(event: import("electron").IpcMainEvent | import("electron").IpcMainInvokeEvent) => any} */ (
+      (event) => isMainContentSender(event)
+    )
 
-  ipcMain.handle('library-watch-choose', async (event) => {
-    if (!allowed(event)) return { ok: false }
-    const result = await dialog.showOpenDialog(getMainWindow(), {
-      title: '选择要监听的音乐文件夹',
-      properties: ['openDirectory'],
-    })
-    if (result.canceled || !result.filePaths?.length) return { ok: false, canceled: true }
-    const folder = path.normalize(result.filePaths[0])
-    const current = getFolders?.() || []
-    if (current.some((item) => pathKey(item) === pathKey(folder)))
-      return { ok: false, msg: '这个文件夹已在监听列表中' }
-    // 目录选择器确认后才登记；设置层只接受这里登记的监听根。
-    trustedPaths.approve(folder)
-    return { ok: true, folder }
-  })
+  ipcMain.handle(
+    'library-watch-choose',
+    async (/** @type {import("electron").IpcMainInvokeEvent} */ event) => {
+      if (!allowed(event)) return { ok: false }
+      const parent = /** @type {any} */ (getMainWindow())
+      const result = await dialog.showOpenDialog(parent, {
+        title: '选择要监听的音乐文件夹',
+        properties: ['openDirectory'],
+      })
+      if (result.canceled || !result.filePaths?.length) return { ok: false, canceled: true }
+      const folder = path.normalize(result.filePaths[0])
+      const current = getFolders?.() || []
+      if (current.some(/** @type {(item: any) => any} */ ((item) => pathKey(item) === pathKey(folder))))
+        return { ok: false, msg: '这个文件夹已在监听列表中' }
+      // 目录选择器确认后才登记；设置层只接受这里登记的监听根。
+      trustedPaths.approve(folder)
+      return { ok: true, folder }
+    },
+  )
 
-  ipcMain.handle('library-watch-retry', async (event, /** @type {{ force?: any }} */ { force } = {}) => {
-    if (!allowed(event)) return { ok: false }
-    if (!folders.length) return { ok: true, changed: 0 }
-    return runScan('manual', force !== false)
-  })
+  ipcMain.handle(
+    'library-watch-retry',
+    /** @type {(event: import("electron").IpcMainEvent, p1: any) => any} */ (
+      async (event, /** @type {{ force?: any }} */ { force } = {}) => {
+        if (!allowed(event)) return { ok: false }
+        if (!folders.length) return { ok: true, changed: 0 }
+        return runScan('manual', force !== false)
+      }
+    ),
+  )
 }
 
 module.exports = { register, applyFolders, isAudioName }

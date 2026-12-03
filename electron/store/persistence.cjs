@@ -214,7 +214,7 @@ async function persistPlaylists(/** @type {unknown} */ data) {
     // 和本地曲库一样走异步原子写；beforeunload 的同步保存会递增版本，让尚未 rename 的旧异步快照主动放弃。
     const ok = await writePlaylistsAsync(clean, text)
     return ok ? { ok: true, data: clean } : { ok: false, msg: '歌单写入失败' }
-  } catch (e) {
+  } catch (/** @type {any} */ e) {
     return { ok: false, msg: '歌单校验/写入失败：' + errorMessage(e) }
   }
 }
@@ -230,7 +230,7 @@ function persistPlaylistsNow(/** @type {unknown} */ data) {
     const ok = writeFileAtomic(PLAYLISTS_FILE, text)
     if (ok) lastPlaylistsPersistedText = text
     return ok ? { ok: true, data: clean } : { ok: false, msg: '歌单写入失败' }
-  } catch (e) {
+  } catch (/** @type {any} */ e) {
     return { ok: false, msg: '歌单校验/写入失败：' + errorMessage(e) }
   }
 }
@@ -254,7 +254,7 @@ async function cleanupCorruptBackups() {
         try {
           const st = await fsp.stat(full)
           if (st.isFile() && st.mtimeMs < cutoff) await fsp.unlink(full)
-        } catch (_) {}
+        } catch {}
       }),
   )
 }
@@ -289,7 +289,7 @@ function register(ipcMain, { isMainContentSender }) {
       )
         return null
       return data
-    } catch (_) {
+    } catch {
       return null
     }
   })
@@ -330,7 +330,7 @@ function register(ipcMain, { isMainContentSender }) {
         event.returnValue = { ok: false, msg: '播放状态过大，已跳过本次快照' }
         return
       }
-    } catch (_) {
+    } catch {
       event.returnValue = { ok: false, msg: '播放状态无法序列化' }
       return
     }
@@ -353,11 +353,11 @@ function register(ipcMain, { isMainContentSender }) {
         return { ok: false, data: null, msg: '本地曲库文件过大或不是普通文件' }
       const raw = await fsp.readFile(LOCAL_LIBRARY_FILE, 'utf8')
       return { ok: true, data: validateLocalLibrary(JSON.parse(raw)) }
-    } catch (e) {
+    } catch (/** @type {any} */ e) {
       if (isEnoent(e)) return { ok: true, data: null }
       try {
         await fsp.copyFile(LOCAL_LIBRARY_FILE, LOCAL_LIBRARY_FILE + '.corrupt-' + Date.now())
-      } catch (_) {}
+      } catch {}
       return { ok: false, data: null, msg: '本地曲库损坏或格式非法，已备份原文件：' + errorMessage(e) }
     }
   })
@@ -372,7 +372,7 @@ function register(ipcMain, { isMainContentSender }) {
       lastLocalLibraryText = text
       const ok = await writeLocalLibraryAsync(text)
       return ok ? { ok: true } : { ok: false, msg: '本地曲库写入失败' }
-    } catch (e) {
+    } catch (/** @type {any} */ e) {
       return { ok: false, msg: '本地曲库校验/写入失败：' + errorMessage(e) }
     }
   })
@@ -386,18 +386,18 @@ function register(ipcMain, { isMainContentSender }) {
         return { ok: false, data: [], msg: '歌单文件过大或不是普通文件' }
       }
       raw = await fsp.readFile(PLAYLISTS_FILE, 'utf8')
-    } catch (e) {
+    } catch (/** @type {any} */ e) {
       if (isEnoent(e)) return { ok: true, data: [] }
       return { ok: false, data: [], msg: '歌单文件读取失败：' + errorMessage(e) }
     }
     try {
       const data = JSON.parse(raw)
       return { ok: true, data: validatePlaylists(data) }
-    } catch (e) {
+    } catch (/** @type {any} */ e) {
       // 解析/校验失败绝不能当成"空歌单"静默继续：先留一份损坏原件，再向渲染层报错，渲染层据此不覆盖磁盘，用户仍可从备份里抢救。
       try {
         await fsp.copyFile(PLAYLISTS_FILE, PLAYLISTS_FILE + '.corrupt-' + Date.now())
-      } catch (_) {}
+      } catch {}
       return { ok: false, data: [], msg: '歌单文件损坏或格式非法，已备份原文件：' + errorMessage(e) }
     }
   })

@@ -5,12 +5,19 @@
 const { parentPort } = require('worker_threads')
 const { decryptQrc } = require('./qrc-codec.cjs')
 
-parentPort.on('message', (message) => {
+const port = parentPort
+if (!port) throw new Error('QRC worker 必须在 worker_threads 中运行')
+
+port.on('message', (message) => {
   const id = message && message.id
   try {
     const text = decryptQrc(String(message?.hex || ''))
-    parentPort.postMessage({ id, ok: true, text })
-  } catch (err) {
-    parentPort.postMessage({ id, ok: false, msg: err && err.message ? err.message : 'QRC 解密失败' })
+    port.postMessage({ id, ok: true, text })
+  } catch (/** @type {any} */ err) {
+    port.postMessage({
+      id,
+      ok: false,
+      msg: err instanceof Error && err.message ? err.message : 'QRC 解密失败',
+    })
   }
 })

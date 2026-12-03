@@ -68,7 +68,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
       const height = s.height
       if (Number.isFinite(width) && Number.isFinite(height) && Number(width) >= 820 && Number(height) >= 560)
         return s
-    } catch (_) {}
+    } catch {}
     return null
   }
 
@@ -96,7 +96,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
           return false
         })
       return windowStateWriteChain
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       console.error('[星星Music] 窗口状态写入失败:', err instanceof Error ? err.message : String(err))
       return Promise.resolve(false)
     }
@@ -115,7 +115,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
     if (!isAllowedExternalUrl(raw)) return
     try {
       Promise.resolve(shell.openExternal(raw)).catch(() => {})
-    } catch (_) {}
+    } catch {}
   }
 
   function createWindow() {
@@ -172,13 +172,13 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
         void saveWindowState()
         try {
           win.webContents.send('window-maximized', true)
-        } catch (_) {}
+        } catch {}
       })
       win.on('unmaximize', () => {
         void saveWindowState()
         try {
           win.webContents.send('window-maximized', false)
-        } catch (_) {}
+        } catch {}
       })
 
       // dev 下开发服务器没启动会白屏且无提示，这里给出明确的错误页与指引
@@ -232,7 +232,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
         windowStateSaveTimer = null
         mainWindow = null
       })
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       mainWindow = null
       throw err
     } finally {
@@ -252,7 +252,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
     if (!frame || frame !== event.sender.mainFrame) return false
     try {
       return isAppUrl(frame.url)
-    } catch (_) {
+    } catch {
       return false
     }
   }

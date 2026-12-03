@@ -28,6 +28,9 @@ const CUSTOM_FILE_RE = /^custom-[a-f0-9]{12}\.js$/
 const integrityCache = new Map()
 let corruptStateBackedUp = false
 
+/**
+ * @param {Buffer} buf
+ */
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex')
 }
@@ -38,7 +41,7 @@ function backupCorruptState() {
     if (!fs.existsSync(STATE_PATH)) return
     corruptStateBackedUp = true
     fs.copyFileSync(STATE_PATH, `${STATE_PATH}.corrupt-${Date.now()}`)
-  } catch (_) {
+  } catch {
     /* 备份失败不能阻止应用继续以空列表启动 */
   }
 }
@@ -56,6 +59,9 @@ function readState() {
   }
 }
 
+/**
+ * @param {any} raw
+ */
 function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null
   const id = String(raw.id || '').trim()
@@ -75,7 +81,7 @@ function normalizeEntry(raw) {
       .trim()
       .slice(0, 60) || id
   const platforms = Array.isArray(raw.platforms)
-    ? [...new Set(raw.platforms.map((v) => String(v || '').trim()).filter(Boolean))].slice(0, 20)
+    ? [...new Set(raw.platforms.map(/** @type {(v: any) => any} */ ((v) => String(v || '').trim())).filter(Boolean))].slice(0, 20)
     : []
   return {
     id,
@@ -103,12 +109,18 @@ function normalizeEntry(raw) {
   }
 }
 
+/**
+ * @param {any} engines
+ */
 function writeState(engines) {
   fs.mkdirSync(CUSTOM_DIR, { recursive: true })
   const ok = writeFileAtomic(STATE_PATH, JSON.stringify({ version: 1, engines }, null, 2))
   if (!ok) throw new Error('自定义音源状态写入失败')
 }
 
+/**
+ * @param {any} entry
+ */
 function toPublic(entry) {
   const fullPath = path.join(CUSTOM_DIR, entry.file)
   const fileExists = fs.existsSync(fullPath)
@@ -153,6 +165,9 @@ function toPublic(entry) {
   }
 }
 
+/**
+ * @param {any} entry
+ */
 function toConfig(entry) {
   if (!entry) return null
   const fullPath = path.join(CUSTOM_DIR, entry.file)
@@ -173,12 +188,21 @@ function toConfig(entry) {
   }
 }
 
+/**
+ * @param {any} script
+ * @param {any} fallbackName
+ */
+/**
+ * @param {any} script
+ * @param {any} fallbackName
+ */
 function parseMetadata(script, fallbackName) {
   const head = script.slice(0, 4000)
+  /** @type {Record<string, string>} */
   const info = {}
   for (const key of ['name', 'description', 'version', 'author', 'homepage']) {
-    const matched = head.match(new RegExp('@' + key + '\\s+([^\\r\\n]+)'))
-    info[key] = matched ? matched[1].replace(/\*\/\s*$/, '').trim() : ''
+    const matched = head.match(new RegExp('@' + key + '\\s+([^\\r\\n]+)'));
+    /** @type {Record<string, any>} */ (info)[key] = matched ? matched[1].replace(/\*\/\s*$/, '').trim() : ''
   }
   return {
     label: (info.name || fallbackName || '自定义音源').slice(0, 60),
@@ -189,6 +213,9 @@ function parseMetadata(script, fallbackName) {
   }
 }
 
+/**
+ * @param {string} text
+ */
 function validateScript(text) {
   if (!text.trim()) throw new Error('音源脚本为空')
   if (Buffer.byteLength(text, 'utf8') > MAX_SCRIPT_BYTES) {
@@ -197,27 +224,38 @@ function validateScript(text) {
   try {
     // 只编译不执行：语法错误在导入阶段就拒绝，避免用户打开开关后才发现脚本不可用。
     new vm.Script(text, { filename: 'custom-lx-source.js' })
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     throw new Error('音源脚本语法错误：' + (err?.message || String(err)))
   }
 }
 
+/**
+ * @param {string} target
+ * @param {Buffer} buf
+ */
+/**
+ * @param {string} target
+ * @param {Buffer} buf
+ */
 function writeScriptFile(target, buf) {
   fs.mkdirSync(CUSTOM_DIR, { recursive: true })
   const tmp = `${target}.${process.pid}.${Date.now()}.tmp`
   fs.writeFileSync(tmp, buf, { mode: 0o600 })
   try {
     fs.renameSync(tmp, target)
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     try {
       fs.rmSync(tmp, { force: true })
-    } catch (_) {}
+    } catch {}
     throw err
   }
   // 文件刚被替换，下一次 list 必须重新计算哈希。
   integrityCache.delete(target)
 }
 
+/**
+ * @param {any} sourcePath
+ */
 async function importScriptFile(sourcePath) {
   const absolute = path.resolve(String(sourcePath || ''))
   if (path.extname(absolute).toLowerCase() !== '.js') throw new Error('请选择 .js 音源脚本文件')
@@ -234,7 +272,7 @@ async function importScriptFile(sourcePath) {
   const normalized = Buffer.from(text, 'utf8')
   const hash = sha256(normalized)
   const engines = readState()
-  const existing = engines.find((entry) => entry.sha256 === hash)
+  const existing = engines.find(/** @type {(entry: any) => any} */ ((entry) => entry.sha256 === hash))
   if (existing) {
     // 条目还在但脚本被手动删掉或改过时，重新导入相同脚本应当把文件补回/恢复，
     // 而不是只返回一个永远校验失败的重复项。
@@ -274,10 +312,10 @@ async function importScriptFile(sourcePath) {
   writeScriptFile(target, normalized)
   try {
     writeState([...engines, entry])
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     try {
       fs.rmSync(target, { force: true })
-    } catch (_) {}
+    } catch {}
     throw err
   }
   return { engine: toPublic(entry), duplicate: false }
@@ -287,28 +325,47 @@ function listCustomEngines() {
   return readState().map(toPublic)
 }
 
+/**
+ * @param {string} id
+ */
 function getCustomEngine(id) {
-  return toConfig(readState().find((entry) => entry.id === String(id || '')))
+  return toConfig(readState().find(/** @type {(entry: any) => any} */ ((entry) => entry.id === String(id || ''))))
 }
 
 function getEnabledCustomEngines() {
   return readState()
-    .filter((entry) => entry.enabled)
+    .filter(/** @type {(entry: any) => any} */ ((entry) => entry.enabled))
     .map(toConfig)
 }
 
+/**
+ * @param {string} id
+ * @param {any} enabled
+ */
+/**
+ * @param {string} id
+ * @param {any} enabled
+ */
 function setCustomEngineEnabled(id, enabled) {
   const engines = readState()
-  const entry = engines.find((item) => item.id === String(id || ''))
+  const entry = engines.find(/** @type {(item: any) => any} */ ((item) => item.id === String(id || '')))
   if (!entry) return null
   entry.enabled = enabled === true
   writeState(engines)
   return toPublic(entry)
 }
 
+/**
+ * @param {string} id
+ * @param {any} platforms
+ */
+/**
+ * @param {string} id
+ * @param {any} platforms
+ */
 function setCustomEnginePlatforms(id, platforms) {
   const engines = readState()
-  const entry = engines.find((item) => item.id === String(id || ''))
+  const entry = engines.find(/** @type {(item: any) => any} */ ((item) => item.id === String(id || '')))
   if (!entry) return null
   const next = Array.isArray(platforms)
     ? [...new Set(platforms.map((v) => String(v || '').trim()).filter(Boolean))].slice(0, 20)
@@ -320,16 +377,19 @@ function setCustomEnginePlatforms(id, platforms) {
   return toPublic(entry)
 }
 
+/**
+ * @param {string} id
+ */
 function removeCustomEngine(id) {
   const engines = readState()
-  const entry = engines.find((item) => item.id === String(id || ''))
+  const entry = engines.find(/** @type {(item: any) => any} */ ((item) => item.id === String(id || '')))
   if (!entry) return null
-  writeState(engines.filter((item) => item.id !== entry.id))
+  writeState(engines.filter(/** @type {(item: any) => any} */ ((item) => item.id !== entry.id)))
   const target = path.join(CUSTOM_DIR, entry.file)
   integrityCache.delete(target)
   try {
     fs.rmSync(target, { force: true })
-  } catch (_) {}
+  } catch {}
   return toPublic(entry)
 }
 

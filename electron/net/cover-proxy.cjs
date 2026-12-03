@@ -23,7 +23,7 @@ function fetchCoverBuffer(url, redirects = 0) {
     let u
     try {
       u = new URL(url)
-    } catch (_) {
+    } catch {
       return resolve(null)
     }
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return resolve(null)
@@ -48,7 +48,7 @@ function fetchCoverBuffer(url, redirects = 0) {
         let next
         try {
           next = new URL(res.headers.location, u).toString()
-        } catch (_) {
+        } catch {
           return done(null)
         }
         void fetchCoverBuffer(next, redirects + 1).then(done)

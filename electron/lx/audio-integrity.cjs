@@ -33,6 +33,9 @@ const AAC_SAMPLE_RATES = [
   96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
 ]
 
+/**
+ * @param {Buffer} buffer
+ */
 function parseFlacDuration(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 42) return 0
   if (buffer.subarray(0, 4).toString('latin1') !== 'fLaC') return 0
@@ -56,6 +59,14 @@ function parseFlacDuration(buffer) {
   return 0
 }
 
+/**
+ * @param {Buffer} buffer
+ * @param {any} offset
+ */
+/**
+ * @param {Buffer} buffer
+ * @param {any} offset
+ */
 function readMp3FrameHeader(buffer, offset) {
   if (offset + 4 > buffer.length) return null
   if (buffer[offset] !== 0xff || (buffer[offset + 1] & 0xe0) !== 0xe0) return null
@@ -69,7 +80,7 @@ function readMp3FrameHeader(buffer, offset) {
   const versionKey = version === 3 ? 1 : 2
   const layerKey = layer === 3 ? 1 : layer === 2 ? 2 : 3
   const bitrate = MP3_BITRATES[versionKey]?.[layerKey]?.[bitrateIndex] || 0
-  const sampleRate = MP3_SAMPLE_RATES[version]?.[sampleRateIndex] || 0
+  const sampleRate = /** @type {Record<string, any>} */ (MP3_SAMPLE_RATES)[version]?.[sampleRateIndex] || 0
   if (!bitrate || !sampleRate) return null
   const samplesPerFrame = layer === 3 ? 384 : layer === 1 && version !== 3 ? 576 : 1152
   const frameSize =
@@ -80,6 +91,9 @@ function readMp3FrameHeader(buffer, offset) {
   return { offset, version, layer, bitrate, sampleRate, padding, frameSize, samplesPerFrame }
 }
 
+/**
+ * @param {Buffer} buffer
+ */
 function findMp3Frame(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4) return null
   let offset = 0
@@ -96,6 +110,14 @@ function findMp3Frame(buffer) {
   return null
 }
 
+/**
+ * @param {Buffer} buffer
+ * @param {any} contentLength
+ */
+/**
+ * @param {Buffer} buffer
+ * @param {any} contentLength
+ */
 function parseMp3Duration(buffer, contentLength) {
   const first = findMp3Frame(buffer)
   if (!first) return 0
@@ -136,6 +158,9 @@ function parseMp3Duration(buffer, contentLength) {
   return ((totalBytesAll - first.offset) * 8) / (bitrate * 1000)
 }
 
+/**
+ * @param {Buffer} buffer
+ */
 function parseAdtsBitrate(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 7) return 0
   for (let i = 0; i < Math.min(buffer.length - 7, 4096); i += 1) {
@@ -151,6 +176,9 @@ function parseAdtsBitrate(buffer) {
   return 0
 }
 
+/**
+ * @param {Buffer} buffer
+ */
 function parseMp4Duration(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 24) return 0
   const index = buffer.indexOf('mvhd')
@@ -171,6 +199,9 @@ function parseMp4Duration(buffer) {
   return 0
 }
 
+/**
+ * @param {{ head?: any, format?: string, bitrate?: any, contentLength?: any }} [opts]
+ */
 function estimateAudioDurationSec({ head, format, bitrate, contentLength } = {}) {
   const bytes = Number(contentLength) || 0
   const kbps = Number(bitrate) || 0
@@ -186,6 +217,14 @@ function estimateAudioDurationSec({ head, format, bitrate, contentLength } = {})
   return duration
 }
 
+/**
+ * @param {any} actualSec
+ * @param {any} expectedSec
+ */
+/**
+ * @param {any} actualSec
+ * @param {any} expectedSec
+ */
 function isPreviewDuration(actualSec, expectedSec) {
   const actual = Number(actualSec) || 0
   const expected = Number(expectedSec) || 0
@@ -193,11 +232,17 @@ function isPreviewDuration(actualSec, expectedSec) {
   return actual + PREVIEW_MIN_GAP_SEC < expected && actual < expected * PREVIEW_MAX_RATIO
 }
 
+/**
+ * @param {any} seconds
+ */
 function describeDuration(seconds) {
   const value = Number(seconds) || 0
   return value > 0 ? `${Math.round(value)} 秒` : '未知时长'
 }
 
+/**
+ * @param {{ actualDurationSec?: any, expectedDurationSec?: any }} [opts]
+ */
 function describePreview({ actualDurationSec, expectedDurationSec } = {}) {
   return `落雪聚合只接受完整音频：检测到约 ${describeDuration(
     actualDurationSec,

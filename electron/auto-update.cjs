@@ -6,9 +6,12 @@ const { isPrivateHost } = require('./net/remote-guard.cjs')
 let configured = false
 let feedHost = ''
 let expectedPublisher = ''
+/** @type {any} */
 let pendingResolve = null
+/** @type {any} */
 let pendingTimer = null
 let checkDeadline = 0
+/** @type {() => import("electron").BrowserWindow | null} */
 let getWindow = () => null
 let status = { state: 'idle', version: '', checkedAt: 0, message: '', downloadProgress: 0 }
 
@@ -28,6 +31,9 @@ function broadcast() {
   if (win && !win.isDestroyed()) win.webContents.send('app-update-status', snapshot())
 }
 
+/**
+ * @param {Record<string, any>} next
+ */
 function settle(next) {
   status = { ...status, ...next, checkedAt: Date.now() }
   broadcast()
@@ -42,6 +48,7 @@ function settle(next) {
 
 function bindEvents() {
   // 超时后旧检查仍可能迟到事件；已在 error 且没有等待中的 check 时忽略。
+  /** @type {any} */
   const staleCheck = () => !pendingResolve && status.state === 'error' && Date.now() > checkDeadline
   autoUpdater.on('checking-for-update', () => {
     status = { ...status, state: 'checking', message: '' }
@@ -82,11 +89,14 @@ function bindEvents() {
   })
 }
 
+/**
+ * @param {any} raw
+ */
 function validateFeedUrl(raw) {
   let u
   try {
     u = new URL(String(raw || '').trim())
-  } catch (_) {
+  } catch {
     return null
   }
   // 更新源必须是有 TLS 的公网地址；不允许 http、内网/本机、带账号密码的 URL。
@@ -98,6 +108,9 @@ function validateFeedUrl(raw) {
   return u.href
 }
 
+/**
+ * @param {any} windowGetter
+ */
 function setupAutoUpdate(windowGetter) {
   if (typeof windowGetter === 'function') getWindow = windowGetter
   if (!app.isPackaged) {
@@ -115,7 +128,7 @@ function setupAutoUpdate(windowGetter) {
     // 未设置时保持“只检查、不自动安装”的降级路径，不伪装有签名校验。
     const publisherName = String(process.env.XINGXING_UPDATE_PUBLISHER || '').trim()
     expectedPublisher = publisherName
-    if (publisherName) autoUpdater.publisherName = publisherName
+    if (publisherName) /** @type {any} */ (autoUpdater).publisherName = publisherName
     bindEvents()
     configured = true
     autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl })
@@ -129,7 +142,7 @@ function setupAutoUpdate(windowGetter) {
       console.warn('[auto-update] 检查失败', err?.message || err)
     })
     return true
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     status = { ...status, state: 'error', message: String(err?.message || err) }
     console.warn('[auto-update] 初始化失败', err?.message || err)
     return false
@@ -174,7 +187,7 @@ async function downloadUpdateNow() {
     // 只在用户明确点击下载时调用；不打开 autoDownload，避免后台静默拉包。
     await autoUpdater.downloadUpdate()
     return { ok: true, ...snapshot() }
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     settle({ state: 'error', message: String(err?.message || err || '下载更新失败') })
     return { ok: false, ...snapshot() }
   }

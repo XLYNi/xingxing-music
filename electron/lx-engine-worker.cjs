@@ -18,21 +18,26 @@ const UA =
 
 // 每个引擎的允许域名；空数组表示沿用 CCNET 的“只做公网 SSRF 防护、不限制域名”。
 // 星海会连作者后端换 token，必须额外收紧到它声明的域名，避免脚本被替换后请求任意公网。
+/** @type {any[]} */
 let allowedHosts = []
 
 // 和主进程里的 lxsource 用同一套上限：响应体 32MB，超了直接掐断
 const MAX_BODY_BYTES = 32 * 1024 * 1024
 
+/** @param {...any} args */
 function debugLog(...args) {
   if (process.env.XINGXING_LX_DEBUG !== '1') return
   try {
     process.parentPort?.postMessage?.({ type: 'debug', msg: args.map(String).join(' ') })
-  } catch (_) {}
+  } catch {}
 }
 
 // 不再把"任意 URL 请求"完整外包给第三方脚本。只允许公网 http(s)，明确拒绝 localhost / 私网 / 链路本地地址，避免脚本把本机服务当跳板或探测内网。
 // DNS 解析校验复用主进程的 remote-guard；主机名白名单只对非 IP 域名走 remote-guard
 // 的全拒绝策略，公网 IP 字面地址（部分上游会用）按私网段判断放行。
+/**
+ * @param {string} host
+ */
 function isBlockedRequestHost(host) {
   const h = String(host || '')
     .toLowerCase()
@@ -45,6 +50,9 @@ function isBlockedRequestHost(host) {
   if (ipVersion === 6) return true
   return isPrivateHost(h)
 }
+/**
+ * @param {string} url
+ */
 function assertRequestUrl(url) {
   let parsed
   try {
@@ -61,18 +69,28 @@ function assertRequestUrl(url) {
   return parsed
 }
 
+/**
+ * @param {string} url
+ * @param {Record<string, any>} options
+ * @param {(...args: any[]) => void} callback
+ */
+/**
+ * @param {string} url
+ * @param {Record<string, any>} options
+ * @param {(...args: any[]) => void} callback
+ */
 function request(url, options = {}, callback) {
   if (typeof options === 'function') {
-    callback = options
+    callback = /** @type {(...args: any[]) => void} */ (options)
     options = {}
   }
   try {
     assertRequestUrl(url)
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     debugLog('request blocked', err.message)
     try {
       callback(err, { body: undefined }, undefined)
-    } catch (_) {}
+    } catch {}
     return () => {}
   }
   const method = (options.method || 'GET').toUpperCase()
@@ -96,6 +114,7 @@ function request(url, options = {}, callback) {
       ...(mod === https ? { rejectUnauthorized: true } : {}),
     },
     (res) => {
+      /** @type {any[]} */
       const chunks = []
       let total = 0
       let over = false
@@ -106,14 +125,14 @@ function request(url, options = {}, callback) {
           over = true
           try {
             res.destroy()
-          } catch (_) {}
+          } catch {}
           try {
             callback(
               new Error('响应体过大（超过 ' + (MAX_BODY_BYTES >> 20) + ' MB）'),
               { body: undefined },
               undefined,
             )
-          } catch (_) {}
+          } catch {}
           return
         }
         chunks.push(c)
@@ -129,9 +148,10 @@ function request(url, options = {}, callback) {
               { body: undefined, statusCode: status, status },
               undefined,
             )
-          } catch (_) {}
+          } catch {}
           return
         }
+        /** @type {any} */
         const text = Buffer.concat(chunks).toString('utf8')
         let parsed
         try {
@@ -142,7 +162,7 @@ function request(url, options = {}, callback) {
         const resp = { body: parsed, statusCode: status, status, headers: res.headers }
         try {
           callback(null, resp, parsed)
-        } catch (e) {
+        } catch (/** @type {any} */ e) {
           callback(e, resp, parsed)
         }
       })
@@ -152,7 +172,7 @@ function request(url, options = {}, callback) {
     debugLog('request error', err.message)
     try {
       callback(err, { body: undefined }, undefined)
-    } catch (_) {}
+    } catch {}
   })
   req.setTimeout(options.timeout || 15000, () => req.destroy(new Error('timeout')))
   if (body) req.write(body)
@@ -160,14 +180,19 @@ function request(url, options = {}, callback) {
   return () => req.destroy()
 }
 
+/**
+ * @param {any} script
+ * @param {string} filename
+ */
 function buildEngine(script, filename = 'lx-engine.js') {
   const sources = {}
+  /** @type {Record<string, any[]>} */
   const handlers = {}
   const head = script.slice(0, 800)
   const info = {}
   for (const key of ['name', 'description', 'version', 'author', 'homepage']) {
     const m = head.match(new RegExp('@' + key + '\\s+(.+)'))
-    info[key] = m ? m[1].trim() : ''
+    ;/** @type {Record<string, any>} */ (info)[key] = m ? m[1].trim() : ''
   }
   info.rawScript = script
 
@@ -189,15 +214,24 @@ function buildEngine(script, filename = 'lx-engine.js') {
     currentScriptInfo: info,
     EVENT_NAMES: new Proxy({}, { get: (_t, k) => String(k) }),
     utils: { buffer: Buffer, crypto },
+    /**
+     * @param {string} event
+     * @param {any} handler
+     */
     on(event, handler) {
       if (!handlers[event]) handlers[event] = []
       handlers[event].push(handler)
     },
+    /**
+     * @param {string} event
+     * @param {any} datas
+     */
     send(event, datas) {
       if (event === 'inited') Object.assign(sources, (datas && datas.sources) || {})
     },
     request,
   }
+  /** @type {Record<string, any>} */
   const sandbox = {
     console: quietConsole,
     setTimeout,
@@ -239,6 +273,21 @@ function buildEngine(script, filename = 'lx-engine.js') {
   return {
     platforms: available.filter((k) => k !== 'local'),
     sources,
+    /**
+     * @param {string} source
+     * @param {string} action
+     * @param {any} callInfo
+     */
+    /**
+     * @param {string} source
+     * @param {string} action
+     * @param {any} callInfo
+     */
+    /**
+     * @param {string} source
+     * @param {string} action
+     * @param {any} callInfo
+     */
     call(source, action, callInfo) {
       return Promise.resolve()
         .then(() => reqHandler({ source, action, info: callInfo }))
@@ -248,16 +297,17 @@ function buildEngine(script, filename = 'lx-engine.js') {
   }
 }
 
+/** @type {any} */
 let engine = null
 // utilityProcess 的 MessagePort 关闭意味着主进程已退出/主动断连
 // 子进程不能变成孤儿继续跑第三方脚本。
 function shutdown(code = 0) {
   try {
-    process.parentPort?.close?.()
-  } catch (_) {}
+    ;/** @type {any} */ (process.parentPort)?.close?.()
+  } catch {}
   process.exit(code)
 }
-process.parentPort.on('close', () => process.exit(0))
+;/** @type {any} */ (process.parentPort).on('close', () => process.exit(0))
 process.on('SIGTERM', () => process.exit(0))
 process.on('SIGINT', () => process.exit(0))
 process.parentPort.on('message', async (event) => {
@@ -273,7 +323,9 @@ process.parentPort.on('message', async (event) => {
       const hash = crypto.createHash('sha256').update(m.script, 'utf8').digest('hex')
       if (hash !== expected) throw new Error(`音源内核校验失败：${label} 的 SHA-256 与锁定值不一致`)
       allowedHosts = Array.isArray(m.allowedHosts)
-        ? m.allowedHosts.map((h) => String(h || '').toLowerCase()).filter(Boolean)
+        ? m.allowedHosts
+            .map(/** @type {(h: any) => any} */ ((h) => String(h || '').toLowerCase()))
+            .filter(Boolean)
         : []
       engine = buildEngine(m.script, String(m.filename || 'lx-engine.js'))
       process.parentPort.postMessage({
@@ -281,7 +333,7 @@ process.parentPort.on('message', async (event) => {
         platforms: engine.platforms,
         sources: engine.sources,
       })
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       process.parentPort.postMessage({ type: 'init-error', msg: (err && err.message) || String(err) })
       // 初始化失败后不再保留一个空转的宿主进程；父进程会按崩溃计数决定是否重试。
       setTimeout(() => shutdown(1), 50)

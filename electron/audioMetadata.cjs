@@ -9,6 +9,30 @@ const jschardet = require('jschardet')
 const { pinyin } = require('pinyin-pro')
 const { withTimeout } = require('./lib/with-timeout.cjs')
 
+/**
+ * @typedef {object} AudioFileInfo
+ * @property {string} path
+ * @property {string} name
+ * @property {string} title
+ * @property {string} artist
+ * @property {string[]} artists
+ * @property {string} album
+ * @property {string} albumArtist
+ * @property {string} genre
+ * @property {number | undefined} year
+ * @property {number | undefined} trackNo
+ * @property {number | undefined} discNo
+ * @property {number} duration
+ * @property {number} size
+ * @property {number} mtimeMs
+ * @property {string} codec
+ * @property {string} pinyin
+ * @property {string} pinyinInitials
+ */
+
+/** @typedef {{ encoding?: string | null, confidence?: number }} DetectResult */
+
+/** @type {Promise<typeof import('music-metadata')> | null} */
 let metadataModulePromise = null
 const METADATA_IMPORT_TIMEOUT_MS = 10000
 function loadMetadataModule() {
@@ -28,6 +52,9 @@ function loadMetadataModule() {
 
 const VARIOUS = new Set(['various artists', 'various', '群星', '合辑', '众艺人', 'va', '多人'])
 
+/**
+ * @param {unknown} value
+ */
 function cleanTitle(value) {
   return String(value == null ? '' : value)
     .replace(/&nbsp;/g, ' ')
@@ -41,6 +68,9 @@ function cleanTitle(value) {
     .trim()
 }
 
+/**
+ * @param {unknown} raw
+ */
 function splitArtists(raw) {
   if (!raw) return []
   // 只按明确分隔符拆：`;`、`；`、`、` 和 feat./ft.。
@@ -56,6 +86,10 @@ function splitArtists(raw) {
     .filter((s, i, arr) => arr.indexOf(s) === i)
 }
 
+/**
+ * @param {unknown} raw
+ * @param {string[]} [fallbackArtists]
+ */
 function normalizeAlbumArtist(raw, fallbackArtists = []) {
   const value = String(raw == null ? '' : raw).trim()
   if (!value) return fallbackArtists[0] || ''
@@ -63,6 +97,9 @@ function normalizeAlbumArtist(raw, fallbackArtists = []) {
   return value
 }
 
+/**
+ * @param {string} text
+ */
 function buildPinyinIndex(text) {
   if (!text) return { full: '', initials: '' }
   if (!/[\u4e00-\u9fff]/.test(text)) {
@@ -85,12 +122,15 @@ function buildPinyinIndex(text) {
       .filter((char) => /[a-z0-9]/.test(char))
       .join('')
     return { full, initials }
-  } catch (_) {
+  } catch {
     return { full: '', initials: '' }
   }
 }
 
 // 字符类别统计：CJK / 拉丁扩展 / 其他可疑字符（西里尔、阿拉伯等）/ 替换符或控制符
+/**
+ * @param {string} text
+ */
 function classify(text) {
   let cjk = 0
   let latin = 0
@@ -120,6 +160,9 @@ function classify(text) {
   return { cjk, latin, script, suspicious, bad }
 }
 
+/**
+ * @param {string} text
+ */
 function looksLikeValidText(text) {
   if (!text) return true
   const s = classify(text)
@@ -129,14 +172,21 @@ function looksLikeValidText(text) {
   return s.cjk + s.script > 0 && (s.cjk + s.script) / (s.cjk + s.script + s.suspicious) > 0.8
 }
 
+/**
+ * @param {string} text
+ */
 function looksLikeChinese(text) {
   if (!text) return false
   const s = classify(text)
   return s.cjk > 0 && s.bad === 0
 }
 
-/** 探测文本编码并解码。严格 UTF-8 优先；Big5/Shift-JIS/CP949 等按探测器置信度优先，
- * 再看 GB18030，最后用候选编码评分兜底，避免把非中文标签一律当 GB 乱码。 */
+/**
+ * 探测文本编码并解码。严格 UTF-8 优先；Big5/Shift-JIS/CP949 等按探测器置信度优先，
+ * 再看 GB18030，最后用候选编码评分兜底，避免把非中文标签一律当 GB 乱码。
+ * @param {Buffer} buf
+ * @param {string} [fallback]
+ */
 function decodeChineseBuffer(buf, fallback = 'utf8') {
   if (!buf.length) return ''
   if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
@@ -146,7 +196,7 @@ function decodeChineseBuffer(buf, fallback = 'utf8') {
   try {
     const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(buf)
     if (looksLikeValidText(utf8)) return utf8
-  } catch (_) {
+  } catch {
     // 不是合法 UTF-8，继续探测
   }
 
@@ -159,13 +209,13 @@ function decodeChineseBuffer(buf, fallback = 'utf8') {
     try {
       const text = iconv.decode(buf, enc)
       if (looksLikeValidText(text)) return text
-    } catch (_) {}
+    } catch {}
   }
   if (iconv.encodingExists('gb18030')) {
     try {
       const text = iconv.decode(buf, 'gb18030')
       if (looksLikeChinese(text)) return text
-    } catch (_) {}
+    } catch {}
   }
   // 候选逐一评分：坏字符权重最高，可疑字符次之，命中的 CJK/日韩俄字符加分。
   const candidates = [...new Set([enc, 'big5', 'shift_jis', 'euc-kr', 'windows-1251', 'gb18030'])]
@@ -181,12 +231,15 @@ function decodeChineseBuffer(buf, fallback = 'utf8') {
         best = text
         bestScore = score
       }
-    } catch (_) {}
+    } catch {}
   }
   if (best && looksLikeValidText(best)) return best
   return buf.toString('utf8')
 }
 
+/**
+ * @param {unknown} fileOrName
+ */
 function parseNameFromFilename(fileOrName) {
   const base = path.basename(String(fileOrName || '')).replace(/\.[^.]+$/, '')
   const match = /^(.+?)\s*[-–—]\s*(.+)$/.exec(base)
@@ -197,6 +250,8 @@ function parseNameFromFilename(fileOrName) {
 /**
  * 修复 music-metadata 按 Latin-1 解出的 ID3v1 中文乱码。只在“原串已经是乱码”的形态下尝试，正常中文（含 CJK）直接跳过。依据：把字符串按 Latin-1 还原成原始字节，
  * 若探测器判为 GB18030/Big5，或原串含 Latin-1 控制符（UTF-8 被误读的典型特征），再交给 decodeChineseBuffer。
+ * @param {unknown} value
+ * @param {(bytes: Buffer) => DetectResult} [detect]
  */
 function repairMojibake(value, detect = jschardet.detect) {
   const s = String(value == null ? '' : value)
@@ -222,7 +277,7 @@ function repairMojibake(value, detect = jschardet.detect) {
     // GB 探测器命中一个字也可能是“Café”这类拉丁词的假阳性，至少要求一个完整汉字
     // 控制符形态通常是 UTF-8 整段被误读，两个汉字更稳。
     if (decoded !== s && (cjkCount >= 2 || (cjkCount >= 1 && /gb|big5/i.test(enc)))) return decoded
-  } catch (_) {
+  } catch {
     // 保留原串
   }
   return s
@@ -230,14 +285,19 @@ function repairMojibake(value, detect = jschardet.detect) {
 
 // 同一文件的多个标签字段往往来自同一编码；按字节指纹缓存一次探测结果，避免 title/artist/album/... 各自跑一遍全字节统计。
 function createDetectCache() {
+  /** @type {Map<string, DetectResult>} */
   const cache = new Map()
-  return (bytes) => {
+  return (/** @type {Buffer} */ bytes) => {
     const key = bytes.length + ':' + bytes.toString('base64')
     if (!cache.has(key)) cache.set(key, jschardet.detect(bytes))
-    return cache.get(key)
+    return cache.get(key) || {}
   }
 }
 
+/**
+ * @param {unknown} file
+ * @returns {AudioFileInfo}
+ */
 function fallbackFileInfo(file) {
   // 路径可能来自损坏的本地库/null；path.basename(null) 会直接 TypeError。
   const safeFile = typeof file === 'string' ? file : ''
@@ -269,6 +329,9 @@ function fallbackFileInfo(file) {
 /** 解析单个音频文件；任何读取/解析失败都降级为文件名信息，不阻断整批导入 */
 const PARSE_TIMEOUT_MS = 8000
 const DURATION_TIMEOUT_MS = 3000
+/**
+ * @param {string} label
+ */
 function timeoutError(label) {
   return Object.assign(new Error(label + ' 超时'), { code: 'ETIMEDOUT' })
 }
@@ -277,6 +340,14 @@ function timeoutError(label) {
  * parseFile 的超时只是 Promise.race，底层仍会继续读文件；大曲库连续超时
  * 会留下看不见的 I/O。这里改用可被 AbortController 取消的流式解析：超时时 abort 读流，parseStream 随之中断。少数需要随机访问的容器
  * （如 moov 在尾部的 MP4）不支持流式解析，单独回退到 parseFile。
+ */
+/**
+ * @param {typeof import('music-metadata')} mm
+ * @param {string} file
+ * @param {import('music-metadata').IOptions} options
+ * @param {number} ms
+ * @param {string} label
+ * @returns {Promise<import('music-metadata').IAudioMetadata>}
  */
 async function parseMetaWithTimeout(mm, file, options, ms, label) {
   const controller = new AbortController()
@@ -289,9 +360,9 @@ async function parseMetaWithTimeout(mm, file, options, ms, label) {
     }, ms)
   })
   try {
-    return await Promise.race([mm.parseStream(stream, options), timeout])
+    return await Promise.race([mm.parseStream(stream, undefined, options), timeout])
   } catch (err) {
-    if (err?.code === 'ETIMEDOUT') throw err
+    if (err instanceof Error && /** @type {{ code?: string }} */ (err).code === 'ETIMEDOUT') throw err
     // 流式解析失败：先停掉本轮计时器与读流，再走随机访问解析，避免两个句柄同时读同一文件，也避免旧计时器在回退期间再 abort 一次。
     clearTimeout(timer)
     stream.destroy()
@@ -302,16 +373,22 @@ async function parseMetaWithTimeout(mm, file, options, ms, label) {
   }
 }
 
+/**
+ * @param {string} file
+ * @returns {Promise<AudioFileInfo>}
+ */
 async function parseAudioFile(file) {
   // null/非字符串不是“坏标签”，而是调用方数据坏了；先降级为文件占位，不能让 path.basename 在这里抛 TypeError 穿透到批量导入。
   if (typeof file !== 'string' || !file) return fallbackFileInfo(file)
   const name = path.basename(file)
   const fallback = parseNameFromFilename(name)
+  /** @type {import('fs').Stats | null} */
   let stat = null
+  /** @type {import('music-metadata').IAudioMetadata | null} */
   let meta = null
   try {
     stat = await fs.promises.stat(file)
-  } catch (_) {
+  } catch {
     // 文件不存在时仍然返回文件名信息，由渲染层/播放器报路径失效
   }
   try {
@@ -334,12 +411,12 @@ async function parseAudioFile(file) {
         'duration',
       ).catch(() => meta)
     }
-  } catch (_) {
+  } catch {
     meta = null
   }
 
-  const common = (meta && meta.common) || {}
-  const format = (meta && meta.format) || {}
+  const common = /** @type {import('music-metadata').ICommonTagsResult} */ ((meta && meta.common) || {})
+  const format = /** @type {import('music-metadata').IFormat} */ ((meta && meta.format) || {})
   const detect = createDetectCache()
   const rawTitle = repairMojibake(common.title, detect)
   const rawArtists = repairMojibake(Array.isArray(common.artists) ? common.artists.join(';') : '', detect)
@@ -351,7 +428,9 @@ async function parseAudioFile(file) {
   const album = repairMojibake(common.album, detect).trim()
   const albumArtist = normalizeAlbumArtist(repairMojibake(common.albumArtist, detect), artists)
   const genre = repairMojibake(
-    (Array.isArray(common.genres) && common.genres[0]) || common.genre || '',
+    (Array.isArray(common.genres) && common.genres[0]) ||
+      /** @type {{ genre?: string }} */ (common).genre ||
+      '',
     detect,
   ).trim()
   const year = common.year || common.originalYear || undefined
@@ -384,7 +463,13 @@ async function parseAudioFile(file) {
   }
 }
 
-/** 批量解析，最多 6 路并发。结果保持输入顺序；单个文件失败用 fallbackFileInfo 补位。onProgress({ parsed, total }) 用于主进程向前端推送“读取标签”阶段。 */
+/**
+ * 批量解析，最多 6 路并发。结果保持输入顺序；单个文件失败用 fallbackFileInfo 补位。onProgress({ parsed, total }) 用于主进程向前端推送“读取标签”阶段。
+ * @param {unknown} files
+ * @param {(p: { parsed: number, total: number }) => void} onProgress
+ * @param {{ maxMs?: number }} [opts]
+ * @returns {Promise<AudioFileInfo[] & { metadataTruncated?: boolean }>}
+ */
 async function enrichAudioFiles(files, onProgress, { maxMs = 0 } = {}) {
   // IPC 边界不接受 null/非数组；返回空数组而不是让 .length 抛 TypeError。
   if (!Array.isArray(files)) return []
@@ -392,11 +477,13 @@ async function enrichAudioFiles(files, onProgress, { maxMs = 0 } = {}) {
   if (!total) return []
   const deadline = Number.isFinite(maxMs) && maxMs > 0 ? Date.now() + maxMs : Infinity
   let timedOut = false
-  const results = new Array(total)
+  /** @type {AudioFileInfo[] & { metadataTruncated?: boolean }} */
+  const results = /** @type {AudioFileInfo[] & { metadataTruncated?: boolean }} */ (new Array(total))
   let cursor = 0
   let parsed = 0
   let lastReportAt = 0
 
+  /** @param {boolean} force */
   const report = (force) => {
     if (!onProgress) return
     const now = Date.now()
@@ -410,7 +497,7 @@ async function enrichAudioFiles(files, onProgress, { maxMs = 0 } = {}) {
       const index = cursor
       cursor += 1
       if (index >= total) return
-      const file = files[index]
+      const file = /** @type {{ path?: unknown }} */ (files[index])
       // files[index] 可能是 null/字符串；先把 path 归一成字符串，catch 里再次访问也不会 TypeError。
       const filePath = file && typeof file.path === 'string' ? file.path : ''
       // 超大曲库不能一首首等 8s 解析超时；超过总预算后剩余曲目直接用品文件名占位。
@@ -424,7 +511,7 @@ async function enrichAudioFiles(files, onProgress, { maxMs = 0 } = {}) {
       try {
         // 解析结果为空也要用占位补位，保持结果与输入同序同长。
         results[index] = (await parseAudioFile(filePath)) || fallbackFileInfo(filePath)
-      } catch (_) {
+      } catch {
         results[index] = fallbackFileInfo(filePath)
       }
       parsed += 1

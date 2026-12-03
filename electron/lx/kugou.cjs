@@ -10,11 +10,18 @@ const KUGOU_QUALITY_ORDER = Object.freeze({
   lossless: ['sqhash', 'hash320', 'hash'],
 })
 
+/**
+ * @param {any} value
+ */
 function normalizeKugouHash(value) {
   const hash = String(value || '').trim()
   return /^[0-9a-f]{32}$/i.test(hash) ? hash : ''
 }
 
+/**
+ * @param {any} track
+ * @param {any} quality
+ */
 function kugouHashes(track, quality = 'standard') {
   const info = track?.musicInfo || {}
   const values = {
@@ -22,11 +29,11 @@ function kugouHashes(track, quality = 'standard') {
     hash320: normalizeKugouHash(info['320hash'] || info.hash320),
     sqhash: normalizeKugouHash(info.sqhash),
   }
-  const order = KUGOU_QUALITY_ORDER[quality] || KUGOU_QUALITY_ORDER.standard
+  const order = /** @type {Record<string, any>} */ (KUGOU_QUALITY_ORDER)[quality] || KUGOU_QUALITY_ORDER.standard
   const out = []
   const seen = new Set()
   for (const key of order) {
-    const hash = values[key]
+    const hash = /** @type {Record<string, any>} */ (values)[key]
     const keyLower = hash.toLowerCase()
     if (!hash || seen.has(keyLower)) continue
     seen.add(keyLower)
@@ -35,6 +42,9 @@ function kugouHashes(track, quality = 'standard') {
   return out
 }
 
+/**
+ * @param {any} hash
+ */
 function buildKugouTrackerUrl(hash) {
   const key = crypto.createHash('md5').update(String(hash) + 'kgcloudv2').digest('hex')
   return (
@@ -46,6 +56,9 @@ function buildKugouTrackerUrl(hash) {
   )
 }
 
+/**
+ * @param {any} body
+ */
 function qualityFromKugouTracker(body) {
   const format = String(body?.extName || '').trim().toLowerCase()
   const rawBitrate = Number(body?.bitRate) || 0
@@ -57,6 +70,9 @@ function qualityFromKugouTracker(body) {
 }
 
 /* tracker 返回的 CDN 是 http://fs*.tx.kugou.com；HTTPS 实测同样可用，统一升级可以避开 CSP 的 http 媒体限制，也避免混合内容被拦截。 */
+/**
+ * @param {any} raw
+ */
 function normalizeKugouPlayUrl(raw) {
   try {
     const u = new URL(String(raw || ''))
@@ -72,6 +88,9 @@ function normalizeKugouPlayUrl(raw) {
   }
 }
 
+/**
+ * @param {any} value
+ */
 function simplifyMatchText(value) {
   return String(value || '')
     .toLowerCase()
@@ -82,6 +101,9 @@ function simplifyMatchText(value) {
     .replace(/\]/g, '')
 }
 
+/**
+ * @param {any} value
+ */
 function artistTokens(value) {
   return String(value || '')
     .split(/\s*(?:\/|&|、|,|，|feat\.?)\s*/i)
@@ -92,6 +114,14 @@ function artistTokens(value) {
 /*
  * 酷狗无版权/付费曲目在官方接口常返回 status=2（所有 hash 都无直链）。这时用“歌名 + 歌手”精确匹配 QQ 官方曲库兜底，宁可放弃也不把另一首歌
  * 当成目标歌曲播放。
+ */
+/**
+ * @param {any} candidates
+ * @param {any} track
+ */
+/**
+ * @param {any} candidates
+ * @param {any} track
  */
 function pickQqMatch(candidates, track) {
   const title = simplifyMatchText(track?.title || track?.musicInfo?.name)

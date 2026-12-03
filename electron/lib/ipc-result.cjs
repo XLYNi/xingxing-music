@@ -16,7 +16,7 @@ function normalizeError(err) {
   try {
     const text = JSON.stringify(err)
     if (text && text !== '{}' && text !== 'null') return text
-  } catch (_) {}
+  } catch {}
   return 'IPC 调用失败'
 }
 
@@ -39,7 +39,7 @@ function installIpcResultContract(ipcMain, { isTrustedSender } = {}) {
       }
       try {
         return await listener(event, ...args)
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         console.error(`[星星Music] IPC ${channel} 失败:`, normalizeError(err))
         return { ok: false, msg: normalizeError(err) }
       }

@@ -18,18 +18,18 @@ function writeFileAtomic(file, text) {
     // 先确保数据落到磁盘，再 rename；否则崩溃时可能 rename 成功但内容还在页缓存。
     try {
       fs.fsyncSync(fd)
-    } catch (_) {}
+    } catch {}
     fs.closeSync(fd)
     fd = null
     fs.renameSync(tmp, file)
     return true
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     try {
       if (fd != null) fs.closeSync(fd)
-    } catch (_) {}
+    } catch {}
     try {
       fs.unlinkSync(tmp)
-    } catch (_) {}
+    } catch {}
     console.error('[星星Music] 状态文件写入失败:', file, err instanceof Error ? err.message : String(err))
     return false
   }
@@ -51,24 +51,24 @@ async function writeFileAtomicAsync(file, text, { canCommit } = {}) {
     await fh.writeFile(text, 'utf8')
     try {
       await fh.sync()
-    } catch (_) {}
+    } catch {}
     await fh.close()
     fh = null
     if (canCommit && !canCommit()) {
       try {
         await fsp.unlink(tmp)
-      } catch (_) {}
+      } catch {}
       return true
     }
     await fsp.rename(tmp, file)
     return true
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     try {
       if (fh) await fh.close()
-    } catch (_) {}
+    } catch {}
     try {
       await fsp.unlink(tmp)
-    } catch (_) {}
+    } catch {}
     console.error('[星星Music] 状态文件异步写入失败:', file, err instanceof Error ? err.message : String(err))
     return false
   }

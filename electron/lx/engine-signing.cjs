@@ -8,6 +8,11 @@ const PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA13YcZq/V9x/QPUZIz2gF1rQHfYMrZwBTADFYTxhgRDQ=
 -----END PUBLIC KEY-----`
 
+/**
+ * @typedef {{ id?: string, version?: string, sha256?: string, signature?: string }} EngineEntry
+ */
+
+/** @param {EngineEntry} entry */
 function canonicalPayload(entry) {
   return JSON.stringify({
     id: String(entry?.id || ''),
@@ -16,6 +21,7 @@ function canonicalPayload(entry) {
   })
 }
 
+/** @param {EngineEntry} entry */
 function verifyEngineSignature(entry) {
   const signature = String(entry?.signature || '').trim()
   if (!signature) return false
@@ -34,6 +40,7 @@ function verifyEngineSignature(entry) {
   }
 }
 
+/** @param {EngineEntry} entry @param {string} privateKeyPem */
 function signEngineEntry(entry, privateKeyPem) {
   const sig = crypto.sign(null, Buffer.from(canonicalPayload(entry), 'utf8'), privateKeyPem)
   return sig.toString('base64')

@@ -16,8 +16,14 @@ const electronRoot = path.dirname(__dirname)
 
 // ---------- 沙箱宿主环境 ----------
 // 每个引擎独立一个 utilityProcess、独立的 broken / crashes 状态；一个引擎坏了不影响另一个。
+/** @typedef {{ promise: Promise<any> | null, child: any, broken: boolean, crashes: number }} EngineState */
+/** @type {Map<string, EngineState>} */
 const engineStates = new Map()
 const ISOLATED_MAX_CRASHES = 3
+/**
+ * @param {string} id
+ * @returns {EngineState}
+ */
 function getEngineState(id) {
   let state = engineStates.get(id)
   if (!state) {
@@ -31,6 +37,9 @@ function getEngineState(id) {
  * 替换脚本后必须丢掉旧子进程；等它真正退出再重新初始化，避免旧 process 的 exit
  * 回调把新引擎的 state.promise 清掉。
  */
+/**
+ * @param {string} id
+ */
 function resetEngine(id) {
   const state = getEngineState(id)
   const child = state.child
@@ -43,7 +52,9 @@ function resetEngine(id) {
   }
   return new Promise((resolve) => {
     let done = false
+    /** @type {any} */
     let forceTimer = null
+    /** @type {any} */
     let finalTimer = null
     const finish = () => {
       if (done) return
@@ -51,7 +62,7 @@ function resetEngine(id) {
       if (forceTimer) clearTimeout(forceTimer)
       if (finalTimer) clearTimeout(finalTimer)
       if (state.child === child) state.child = null
-      resolve()
+      resolve(undefined)
     }
     try {
       child.once('exit', finish)
@@ -65,7 +76,7 @@ function resetEngine(id) {
     forceTimer = setTimeout(() => {
       try {
         child.kill('SIGKILL')
-      } catch (_) {}
+      } catch {}
     }, 1000)
     finalTimer = setTimeout(finish, 3000)
   })
@@ -75,16 +86,24 @@ function resetEngine(id) {
  * 子进程只接收本进程构造的权限参数，不继承外部 NODE_OPTIONS。
  * 否则调用方环境里的 --require/--import 会绕过这里的权限模型。
  */
+/**
+ * @param {any} readRoots
+ */
 function buildEngineNodeOptions(readRoots) {
   return [
     '--permission',
-    ...readRoots.filter(Boolean).map((p) => `--allow-fs-read="${p}"`),
+    ...readRoots.filter(Boolean).map(/** @type {(p: any) => any} */ ((p) => `--allow-fs-read="${p}"`)),
   ].join(' ')
 }
 
 /*
  * 把第三方音源脚本放进 Electron utilityProcess 跑。子进程没有主进程的窗口/IPC 权限；即便脚本被替换，最坏也只影响这个子进程。初始化失败或连续崩溃到上限后只停用该引擎，不再退回主进程
  * vm（vm 不是安全边界）。
+ */
+/**
+ * @param {any} scriptText
+ * @param {Record<string, any>} config
+ * @param {EngineState} state
  */
 function createIsolatedEngine(scriptText, config, state) {
   return new Promise((resolve, reject) => {
@@ -102,7 +121,7 @@ function createIsolatedEngine(scriptText, config, state) {
         env: { ...process.env, NODE_OPTIONS: nodeOptions },
       })
       state.child = child
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       reject(err)
       return
     }
@@ -112,20 +131,20 @@ function createIsolatedEngine(scriptText, config, state) {
     let seq = 0
     let dead = false
     const pending = new Map()
-    const failPending = (err) => {
+    const failPending = /** @type {(err: unknown) => any} */ ((err) => {
       for (const [, entry] of pending) {
         clearTimeout(entry.timer)
         entry.reject(err)
       }
       pending.clear()
-    }
+    })
     const initTimer = setTimeout(() => {
       if (ready) return
       dead = true
       state.broken = true
       try {
         child.kill()
-      } catch (_) {}
+      } catch {}
       reject(new Error(`${config.label} 子进程初始化超时`))
     }, 30000)
     child.on('message', (msg) => {
@@ -144,6 +163,21 @@ function createIsolatedEngine(scriptText, config, state) {
           id: config.id,
           platforms: msg.platforms || [],
           sources: msg.sources || {},
+          /**
+ * @param {string} source
+ * @param {string} action
+ * @param {any} info
+ */
+          /**
+ * @param {string} source
+ * @param {string} action
+ * @param {any} info
+ */
+          /**
+ * @param {string} source
+ * @param {string} action
+ * @param {any} info
+ */
           call(source, action, info) {
             return new Promise((res, rej) => {
               if (dead) {
@@ -157,7 +191,7 @@ function createIsolatedEngine(scriptText, config, state) {
               pending.set(id, { resolve: res, reject: rej, timer })
               try {
                 child.postMessage({ type: 'call', id, source, action, info })
-              } catch (err) {
+              } catch (/** @type {any} */ err) {
                 clearTimeout(timer)
                 pending.delete(id)
                 rej(err)
@@ -208,7 +242,7 @@ function createIsolatedEngine(scriptText, config, state) {
         label: config.label,
         allowedHosts: config.allowedHosts || [],
       })
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       dead = true
       clearTimeout(initTimer)
       reject(err)
@@ -216,6 +250,9 @@ function createIsolatedEngine(scriptText, config, state) {
   })
 }
 
+/**
+ * @param {Record<string, any>} config
+ */
 async function assertScriptIntegrity(config) {
   const buf = await fs.promises.readFile(config.path)
   const hash = crypto.createHash('sha256').update(buf).digest('hex')
@@ -225,12 +262,19 @@ async function assertScriptIntegrity(config) {
   return buf
 }
 
+/** @type {any} */
 let primaryEnsurePromise = null
+/** @type {any} */
 let secondaryEnsurePromise = null
+/** @type {any} */
 let secondaryDownloadPromise = null
+/** @type {any} */
 let secondaryWarmupPromise = null
 
 /* 内置副本只作为首次安装来源；运行时读写 userData/lx。复制后仍按当前锁定哈希校验，避免内置文件被换掉。 */
+/**
+ * @param {Record<string, any>} config
+ */
 async function copyBundledScript(config) {
   if (!config?.bundledPath) throw new Error(`${config?.label || '引擎'} 缺少内置脚本路径`)
   const buf = await fs.promises.readFile(config.bundledPath)
@@ -243,12 +287,15 @@ async function copyBundledScript(config) {
   await fs.promises.writeFile(tmp, buf, { mode: 0o600 })
   try {
     await fs.promises.rename(tmp, config.path)
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {})
     throw err
   }
 }
 
+/**
+ * @param {Record<string, any>} config
+ */
 async function copyPrimaryScript(config) {
   return copyBundledScript(config)
 }
@@ -256,6 +303,9 @@ async function copyPrimaryScript(config) {
 /*
  * 只有“当前配置对应的那份”签名覆盖才算生效：旧版无签名状态、或签名指向别的
  * 版本/哈希，都不能阻止内置副本覆盖运行目录里的旧脚本。
+ */
+/**
+ * @param {Record<string, any>} config
  */
 function hasActivePrimaryOverride(config) {
   const entry = getEngineOverride(config?.id)
@@ -270,6 +320,9 @@ function hasActivePrimaryOverride(config) {
 
 /*
  * 运行目录里的 CCNET 可能来自旧版本安装包，哈希已与当前锁定值不同。没有生效的签名覆盖时，用内置副本原位修复；有签名覆盖时保持文件不动，交给 assertScriptIntegrity 决定是否放行。
+ */
+/**
+ * @param {Record<string, any>} config
  */
 async function ensurePrimaryScript(config) {
   if (!config?.enabled) throw new Error(`${config?.label || '主引擎'} 未启用`)
@@ -294,6 +347,9 @@ async function ensurePrimaryScript(config) {
 }
 
 /* 星海优先从内置副本复制；没有内置副本时才下载到 userData/lx。已存在的文件不覆盖：本地被改坏、或源站版本变了，都宁可拒绝加载，也不静默换脚本。 */
+/**
+ * @param {Record<string, any>} config
+ */
 async function downloadSecondaryScript(config) {
   if (!config?.sourceUrl) throw new Error('星海脚本缺少下载地址')
   const { body } = await requestAsync(config.sourceUrl, {
@@ -313,12 +369,15 @@ async function downloadSecondaryScript(config) {
   await fs.promises.writeFile(tmp, buf, { mode: 0o600 })
   try {
     await fs.promises.rename(tmp, config.path)
-  } catch (err) {
+  } catch (/** @type {any} */ err) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {})
     throw err
   }
 }
 
+/**
+ * @param {Record<string, any>} config
+ */
 async function ensureSecondaryScript(config) {
   if (!config?.enabled) throw new Error(`${config?.label || '第二引擎'} 未启用`)
   if (fs.existsSync(config.path)) return
@@ -338,6 +397,9 @@ async function ensureSecondaryScript(config) {
   return secondaryDownloadPromise
 }
 
+/**
+ * @param {Record<string, any>} config
+ */
 async function ensureEngineFile(config) {
   if (fs.existsSync(config.path)) return
   if (config.role === 'primary') return ensurePrimaryScript(config)
@@ -366,11 +428,17 @@ function warmup() {
   return secondaryWarmupPromise
 }
 
+/**
+ * @param {any} input
+ */
 function resolveEngineConfig(input) {
   if (input && typeof input === 'object') return input
   return getEngineConfig(input)
 }
 
+/**
+ * @param {any} input
+ */
 function getEngine(input = 'ccnet') {
   const config = resolveEngineConfig(input)
   if (!config) return Promise.reject(new Error('未知音源引擎'))

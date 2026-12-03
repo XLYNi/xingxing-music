@@ -362,7 +362,7 @@ async function usableDirectory(dir) {
     if (!st.isDirectory()) return false
     await fsp.access(raw, require('fs').constants.W_OK)
     return true
-  } catch (_) {
+  } catch {
     return false
   }
 }
@@ -448,7 +448,7 @@ function createSettings({
     try {
       const parsed = JSON.parse(await fsp.readFile(APP_SETTINGS_FILE, 'utf8'))
       if (parsed && typeof parsed === 'object') raw = /** @type {Record<string, unknown>} */ (parsed)
-    } catch (_) {}
+    } catch {}
     // 设置文件只收白名单键；未知键不进入内存，也不回写，避免 schema 漂移。
     const allowedKeys = [
       'closeAction',
@@ -553,7 +553,7 @@ function createSettings({
         const win = getMainWindow()
         if (win && !win.isDestroyed()) win.webContents.send('close-action-changed', action)
         return { ok: true }
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         // 写盘失败必须回滚内存值，否则界面提示失败但行为已变。
         appSettings.closeAction = prevAction
         console.error('[星星Music] 关窗行为写入失败:', errorMessage(err))
@@ -575,11 +575,11 @@ function createSettings({
           const win = getMainWindow()
           try {
             if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(patch.theme))
-          } catch (_) {}
+          } catch {}
           const lw = getLyricsWindow()
           try {
             if (lw && !lw.isDestroyed()) lw.setBackgroundColor('#00000000')
-          } catch (_) {}
+          } catch {}
         }
         if (typeof patch.fontScale === 'number' && [0.9, 1, 1.1, 1.2].includes(patch.fontScale)) {
           appSettings.fontScale = patch.fontScale
@@ -649,16 +649,16 @@ function createSettings({
             ok: true,
             settings: publicSettings(),
           }
-        } catch (err) {
+        } catch (/** @type {any} */ err) {
           appSettings = prev
           // 磁盘可能已写成功（写盘之后的步骤才失败）；把旧值重新原子写回，避免重启后新值复活。
           try {
             writeAppSettings()
-          } catch (_) {}
+          } catch {}
           const win = getMainWindow()
           try {
             if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(prev.theme))
-          } catch (_) {}
+          } catch {}
           // 内存与磁盘回滚后，系统注册项/监听器也要回到旧值。
           try {
             if (typeof systemPatch.autoLaunch === 'boolean')
@@ -669,7 +669,7 @@ function createSettings({
             if (patch.downloads) await onDownloadSettingsChanged?.(prev.downloads)
             if (patch.cache) await onCacheSettingsChanged?.(prev.cache)
             if (patch.libraryWatch) await onLibraryWatchChanged?.(prev.libraryWatch.folders)
-          } catch (_) {}
+          } catch {}
           console.error('[星星Music] UI 设置写入失败:', errorMessage(err))
           return { ok: false, msg: errorMessage(err) || '设置保存失败' }
         }
@@ -710,11 +710,11 @@ function createSettings({
         await onCacheSettingsChanged?.(appSettings.cache)
         await onLibraryWatchChanged?.(appSettings.libraryWatch.folders)
         writeAppSettings()
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         appSettings = prev
         try {
           writeAppSettings()
-        } catch (_) {}
+        } catch {}
         try {
           await onCloseActionChanged?.(prev.closeAction)
           await onMediaKeysChanged?.(prev.mediaKeys)
@@ -723,7 +723,7 @@ function createSettings({
           await onDownloadSettingsChanged?.(prev.downloads)
           await onCacheSettingsChanged?.(prev.cache)
           await onLibraryWatchChanged?.(prev.libraryWatch.folders)
-        } catch (_) {}
+        } catch {}
         console.error('[星星Music] 重置设置写入失败:', errorMessage(err))
         return { ok: false, msg: '设置保存失败' }
       }
@@ -735,7 +735,7 @@ function createSettings({
           lw.setAlwaysOnTop(appSettings.lyrics.pin, 'screen-saver')
           lw.webContents.send('desktop-lyrics-settings', appSettings.lyrics)
         }
-      } catch (_) {}
+      } catch {}
       return { ok: true, settings: publicSettings() }
     })
 
@@ -755,7 +755,7 @@ function createSettings({
         appSettings.lyrics = next
         try {
           writeAppSettings()
-        } catch (err) {
+        } catch (/** @type {any} */ err) {
           appSettings.lyrics = prev
           console.error('[星星Music] 桌面歌词设置写入失败:', errorMessage(err))
           return { ok: false, msg: '设置保存失败' }
@@ -765,7 +765,7 @@ function createSettings({
           const lw = getLyricsWindow()
           try {
             if (lw && !lw.isDestroyed()) lw.setAlwaysOnTop(next.pin, 'screen-saver')
-          } catch (_) {}
+          } catch {}
         }
         broadcastLyricsPrefs()
         return { ok: true, lyrics: next }
@@ -788,7 +788,7 @@ function createSettings({
     appSettings.cache = next
     try {
       writeAppSettings()
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       appSettings.cache = prev
       return { ok: false, msg: errorMessage(err) || '设置保存失败' }
     }
@@ -801,7 +801,7 @@ function createSettings({
     appSettings.cache = { ...prev, dir: '' }
     try {
       writeAppSettings()
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       appSettings.cache = prev
       return { ok: false, msg: errorMessage(err) || '设置保存失败' }
     }
@@ -820,12 +820,12 @@ function createSettings({
       await onMediaKeysChanged?.(next.mediaKeys)
       await onCloseActionChanged?.(next.closeAction)
       writeAppSettings()
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       appSettings = prev
       try {
         await onMediaKeysChanged?.(prev.mediaKeys)
         await onCloseActionChanged?.(prev.closeAction)
-      } catch (_) {}
+      } catch {}
       return { ok: false, msg: errorMessage(err) || '设置保存失败' }
     }
     const win = getMainWindow()

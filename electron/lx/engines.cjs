@@ -21,6 +21,11 @@ const SECONDARY_SOURCE_URL = 'https://zrcdy.dpdns.org/lx/xinghai-music-sourcev3.
 const SECONDARY_SCRIPT_PATH = path.resolve(process.env.XINGXING_LX_SECONDARY_SCRIPT || DEFAULT_SECONDARY_PATH)
 const STATE_PATH = path.join(DATA_DIR, 'lx', 'engine-state.json')
 
+/** @typedef {{ id: string, label: string, labelBase: string, version: string, defaultVersion: string, file: string, path: string, bundledPath?: string, sha256: string, defaultSha256: string, role: string, enabled: boolean, license: string, ackEnv: string, allowedHosts: string[], maxCrashes: number, sourceUrl?: string }} EngineConfig */
+/** @typedef {{ version?: string, sha256?: string, signature?: string, updatedAt?: string }} EngineOverride */
+
+/** @type {EngineConfig[]} */
+
 const ENGINES = [
   {
     id: 'ccnet',
@@ -96,10 +101,12 @@ const ENGINES = [
   },
 ]
 
+/** @param {unknown} value */
 function isVersion(value) {
   return /^\d+(?:\.\d+)+$/.test(String(value || ''))
 }
 
+/** @returns {Record<string, EngineOverride>} */
 function readState() {
   try {
     const raw = fs.readFileSync(STATE_PATH, 'utf8')
@@ -110,6 +117,7 @@ function readState() {
   }
 }
 
+/** @param {EngineConfig} engine @param {EngineOverride | undefined} entry */
 function applyOverride(engine, entry) {
   if (!entry || typeof entry !== 'object') return
   const version = String(entry.version || '').trim()
@@ -125,6 +133,7 @@ function applyOverride(engine, entry) {
 const overrides = readState()
 for (const engine of ENGINES) applyOverride(engine, overrides[engine.id])
 
+/** @param {unknown} id @returns {EngineConfig | null} */
 function getEngineConfig(id) {
   const key = String(id || '')
   return ENGINES.find((engine) => engine.id === key) || null
@@ -138,6 +147,7 @@ function getPrimaryEngine() {
   return getEngineConfig('ccnet')
 }
 
+/** @param {unknown} id @returns {EngineOverride | null} */
 function getEngineOverride(id) {
   return readState()[String(id || '')] || null
 }
@@ -147,26 +157,30 @@ function getSecondaryEngine() {
 }
 
 /* 更新器在替换脚本后调用：先写状态，再让配置指向新版本。状态文件写失败就保持旧配置，调用方负责恢复旧脚本。 */
+/** @param {unknown} id @param {EngineOverride | undefined} entry */
 function setEngineOverride(id, entry) {
-  const engine = getEngineConfig(id)
+  const key = String(id || '')
+  const engine = getEngineConfig(key)
   if (!engine) throw new Error('未知音源引擎')
   const version = String(entry?.version || '').trim()
   const sha256 = String(entry?.sha256 || '').trim().toLowerCase()
   const signature = String(entry?.signature || '').trim()
   if (!isVersion(version) || !isSha256(sha256)) throw new Error('更新版本或哈希格式不正确')
-  if (!verifyEngineSignature({ id, version, sha256, signature })) throw new Error('引擎更新签名无效，拒绝写入')
+  if (!verifyEngineSignature({ id: key, version, sha256, signature })) throw new Error('引擎更新签名无效，拒绝写入')
   const state = readState()
-  state[id] = { version, sha256, signature, updatedAt: new Date().toISOString() }
+  state[key] = { version, sha256, signature, updatedAt: new Date().toISOString() }
   fs.mkdirSync(path.dirname(STATE_PATH), { recursive: true })
   if (!writeFileAtomic(STATE_PATH, JSON.stringify(state, null, 2))) throw new Error('引擎状态写入失败')
-  applyOverride(engine, state[id])
+  applyOverride(engine, state[key])
 }
 
+/** @param {unknown} id */
 function clearEngineOverride(id) {
-  const engine = getEngineConfig(id)
+  const key = String(id || '')
+  const engine = getEngineConfig(key)
   if (!engine) throw new Error('未知音源引擎')
   const state = readState()
-  delete state[id]
+  delete state[key]
   fs.mkdirSync(path.dirname(STATE_PATH), { recursive: true })
   if (!writeFileAtomic(STATE_PATH, JSON.stringify(state, null, 2))) throw new Error('引擎状态写入失败')
   engine.version = engine.defaultVersion
