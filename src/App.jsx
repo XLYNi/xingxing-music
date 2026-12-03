@@ -4,42 +4,29 @@
  * 组装全局状态、播放内核、资料库与界面上下文，由 AppShell 渲染页面外壳。
  * 页面通过按领域拆分的 Context 读取数据；播放、歌词、搜索等重逻辑分别放在 hooks 中。
  */
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import AppShell from './ui/AppShell.jsx'
 import buildAppShellProps from './ui/appShellModel.js'
 import { publishTime } from './lib/timeStore.ts'
-import {
-  usePlaybackSnapshot,
-  playlistRef,
-  currentIndexRef,
-  setPlaybackPlaylist as setPlaylist,
-  setPlaybackIndex as setCurrentIndex,
-} from './lib/playbackStore.js'
+import { usePlaybackSnapshot } from './lib/playbackStore.js'
 import usePlayerSettingsMorph from './hooks/usePlayerSettingsMorph.js'
-import useAudioQualitySwitch from './hooks/useAudioQualitySwitch.js'
-import useTrackContextMenu from './hooks/useTrackContextMenu.js'
-import useSearchDomain from './hooks/useSearchDomain.js'
-import useLyrics from './hooks/useLyrics.js'
 import useLyricsPreferences from './hooks/useLyricsPreferences.js'
 import useStageMorph from './hooks/useStageMorph.js'
 import useWallpaper from './hooks/useWallpaper.js'
 import useLoginSession from './hooks/useLoginSession.js'
-import useLocalLibraryActions from './hooks/useLocalLibraryActions.js'
-import useDiscoverDomain from './hooks/useDiscoverDomain.js'
 import useAppChrome from './hooks/useAppChrome.js'
-import useEndlessFeed from './hooks/useEndlessFeed.js'
 import useAppShortcuts from './hooks/useAppShortcuts.js'
 import useAppNotifications from './hooks/useAppNotifications.js'
 import useOverlayExclusivity from './hooks/useOverlayExclusivity.js'
 import useModalFocus from './hooks/useModalFocus.js'
 import useWindowMaximized from './hooks/useWindowMaximized.js'
 import useLibraryDomain from './hooks/useLibraryDomain.js'
-import useDownloadsDomain from './hooks/useDownloadsDomain.js'
 import usePlaybackHistory from './hooks/usePlaybackHistory.js'
 import usePlaybackUiState from './hooks/usePlaybackUiState.js'
 import useAppSettings from './hooks/useAppSettings.js'
 import useAppRefs from './hooks/useAppRefs.js'
 import usePlayerDomain from './hooks/usePlayerDomain.js'
+import useAppMusicDomains from './hooks/useAppMusicDomains.js'
 import useAppContextValues from './hooks/useAppContextValues.js'
 
 /**
@@ -59,13 +46,9 @@ export default function App() {
     fadeInMsRef,
     crossfadeMsRef,
     restoredRef,
-    lyricRef,
     searchInputRef,
     focusSearch,
-    importBusyRef,
-    playContextRef,
     contextListsRef,
-    shuffleBagRef,
   } = refs
   // 队列与当前索引以 lib/playbackStore.js 为唯一来源。
   const snap = usePlaybackSnapshot()
@@ -80,7 +63,7 @@ export default function App() {
    * 和歌词（useLyrics 内部订阅）。
    */
   const playbackUi = usePlaybackUiState({ audioRef, playlist })
-  const { isPlaying, volumeRef, changeVolume, setMuted, setVolHint, setPlayMode, audioEpoch } = playbackUi
+  const { volumeRef, changeVolume, setMuted, setVolHint, setPlayMode, audioEpoch } = playbackUi
   /* 快捷键 / 换歌词条件渲染弹层的焦点容器（见 hooks/useModalFocus.js）；登录层的焦点在 useLoginSession 内。 */
   const shortcutsRef = useRef(null)
   const lyricDialogRef = useRef(null)
@@ -98,15 +81,7 @@ export default function App() {
     applyDefaultPlayMode: setPlayMode,
     setToast,
   })
-  const {
-    audioQuality,
-    audioQualityRef,
-    changeAudioQuality,
-    playbackPrefs,
-    settingsReady,
-    shortcutsPrefs,
-    theme,
-  } = settingsDomain
+  const { audioQualityRef, playbackPrefs, settingsReady, shortcutsPrefs, theme } = settingsDomain
 
   // 输出设备：Chromium 的 setSinkId 在切换音频元素（EQ 重建）后要重新应用。
   // 整窗壁纸与动态壁纸弹层已拆到 useWallpaper；这里只消费状态与动作。
@@ -130,9 +105,6 @@ export default function App() {
   const libraryDomain = useLibraryDomain({ setToast })
   const {
     localLibrary,
-    localLibraryRef,
-    localLibraryLoadedRef,
-    persistLocalLibrary,
     moveTrackInPlaylist,
     likedKeys,
     toggleTrackLike,
@@ -164,7 +136,7 @@ export default function App() {
 
   // 歌词偏移、桌面歌词开关与浮窗偏好统一由 useLyricsPreferences 持有。
   const lyricsPrefsDomain = useLyricsPreferences({ setToast })
-  const { lyricOffset, setLyricOffset, desktopLyrics } = lyricsPrefsDomain
+  const { setLyricOffset } = lyricsPrefsDomain
   // 手动歌词覆盖（本地 .lrc / 手动换源）。{ key, lines, label }，只对 key 匹配曲目生效。
   const [showLyricDialog, setShowLyricDialog] = useState(false)
 
@@ -173,7 +145,7 @@ export default function App() {
   useModalFocus(showShortcuts, shortcutsRef)
   // 登录会话（状态、扫码轮询、退出）整体拆到 hook；内部自带登录弹层焦点。
   const loginSession = useLoginSession()
-  const { statuses, showLogin, closeLogin } = loginSession
+  const { showLogin, closeLogin } = loginSession
   useModalFocus(showLyricDialog, lyricDialogRef)
   useModalFocus(!!liveDialog, liveWallDialogRef)
   useModalFocus(!!playlistDialog, playlistDialogRef)
@@ -200,139 +172,43 @@ export default function App() {
     currentIndex,
   })
   // 会话动作仍按名字落到局部：页面与上下文值不用改取用路径。
-  const {
-    play,
-    retryPlay,
-    reloadCurrent,
-    resetCurrentAfterRemoval,
-    removeFromQueue,
-    enqueueTracks,
-    addAndPlay,
-    playFromList,
-    nextTrack,
-    prevTrack,
-    togglePlay,
-    current,
-  } = player
+  const { retryPlay, nextTrack, prevTrack, togglePlay } = player
 
-  // 下载领域状态、任务机与 DownloadContext 值统一由 useDownloadsDomain 持有；
-  // 下载完成后的入队直接交给内核的 enqueueTracks，不再直写 playbackStore。
+  const music = useAppMusicDomains({
+    player,
+    settings: settingsDomain,
+    library: libraryDomain,
+    refs,
+    ui: playbackUi,
+    lyricsPrefs: lyricsPrefsDomain,
+    session: loginSession,
+    playlist,
+    nav,
+    view,
+    setNav,
+    setView,
+    setDetailList,
+    showLyricDialog,
+    setShowLyricDialog,
+    setToast,
+  })
   const {
-    refreshDownloads,
-    downloading,
-    downloadProgress,
-    downloadTrack,
     downloadsTracks,
     downloadErr,
     retryDownload,
     downloadContextValue,
-  } = useDownloadsDomain({
-    audioQuality,
-    localLibraryRef,
-    localLibraryLoadedRef,
-    persistLocalLibrary,
-    setToast,
-    appendToQueue: enqueueTracks,
-  })
-
-  // 音质设置落盘之外，当前曲目若正好来自同一声源，就按新档位重新取流。
-  const changeAudioQualityNow = useAudioQualitySwitch({
-    audioQualityRef,
-    changeAudioQuality,
-    current,
-    reloadCurrent,
-    setToast,
-  })
-
-  // ---------- 本地曲库动作（hooks/useLocalLibraryActions.js） ----------
-  const localActions = useLocalLibraryActions({
-    localLibrary,
-    localLibraryRef,
-    localLibraryLoadedRef,
-    persistLocalLibrary,
-    importBusyRef,
-    setToast,
-    addAndPlay,
-    contextListsRef,
-    playContextRef,
-    playlistRef,
-    currentIndexRef,
-    shuffleBagRef,
-    setPlaylist,
-    setCurrentIndex,
-    resetCurrentAfterRemoval,
-  })
-
-  // ---------- 搜索（hooks/useSearchDomain.js） ----------
-  const searchDomain = useSearchDomain({ statuses, localLibrary, setNav, setView })
-  const { keyword, lxPlatform, setLxPlatform, searchRows, selectSource, searchContextValue } = searchDomain
-  const selectNav = useCallback(
-    (/** @type {string} */ key) => {
-      setNav(key)
-      setView('browse')
-      setDetailList(null)
-      // 所有导航项统一清空搜索态/错误态，切到网易云不会残留全源搜索结果挡住卡片。
-      if (key === 'qq' || key === 'lx' || key === 'netease' || key === 'qishui') {
-        selectSource(key)
-      }
-      if (key === 'downloads') refreshDownloads()
-    },
-    [refreshDownloads, selectSource],
-  )
-
-  // ---------- 发现页（hooks/useDiscoverDomain.js） ----------
-  const { discover, setDiscover, exploreContextValue } = useDiscoverDomain({
-    nav,
-    view,
-    statuses,
-    keyword,
-    lxPlatform,
-    setLxPlatform,
-  })
-
-  // ---------- QQ 电台/雷达无限流：播到队尾自动续拉新歌（hooks/useEndlessFeed.js） ----------
-  useEndlessFeed({
-    current,
-    playlist,
-    playContextRef,
-    shuffleBagRef,
-    enqueueTracks,
-    setDiscover,
-    discover,
-  })
-
-  // ---------- 歌词（hooks/useLyrics.js） ----------
-  const lyricsDomain = useLyrics({
-    current,
-    lyricOffset,
-    view,
-    lyricRef,
-    desktopLyrics,
-    isPlaying,
-    showLyricDialog,
-    setShowLyricDialog,
-    theme,
-  })
-
-  // 列表播放、右键菜单与菜单动作统一由 useTrackContextMenu 持有。
-  const menu = useTrackContextMenu({
-    play,
-    playFromList,
-    setView,
-    playlistRef,
-    currentIndexRef,
-    shuffleBagRef,
-    contextListsRef,
-    setPlaylist,
-    setCurrentIndex,
-    setAddToPlaylistFor,
-    enqueueTracks,
-    downloadTrack,
-    removeFromQueue,
-    downloading,
-    downloadProgress,
-  })
-  const { ctxMenu, setCtxMenu } = menu
+    changeAudioQualityNow,
+    localActions,
+    searchDomain,
+    searchRows,
+    selectNav,
+    exploreContextValue,
+    searchContextValue,
+    lyricsDomain,
+    menu,
+    ctxMenu,
+    setCtxMenu,
+  } = music
 
   // 浮层互斥与 Esc 关闭顺序统一在 useOverlayExclusivity。
   const { overlayOpen, closeTopOverlay } = useOverlayExclusivity({
