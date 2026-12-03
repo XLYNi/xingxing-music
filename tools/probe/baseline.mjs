@@ -440,7 +440,9 @@ for (let attempt = 0; attempt < 6; attempt++) {
 }
 if (!hidpiShot) throw new Error(`s19 视口尺寸持续抖动：最后两次 ${lastSize} / 已放弃`)
 if (hidpiShot.width !== 1620) throw new Error(`s19 宽度异常：${hidpiShot.width}`)
-shots.push(hidpiShot)
+// 2 倍 DPR 下同一处合成器侧高光（侧栏高亮胶囊）的通道差也翻倍，实测 96–182，
+// 故单状态放宽块级阈值；尺寸仍由上面的连续两次一致来保证。
+shots.push({ ...hidpiShot, blockThreshold: 200 })
 await send('Emulation.clearDeviceMetricsOverride')
 await sleep(700)
 
