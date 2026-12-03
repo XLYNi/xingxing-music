@@ -1,5 +1,5 @@
 {
-  "config": "src/**/*.{js,jsx,ts,tsx} + electron/**/*.cjs",
+  "config": "src/**/*.{js,jsx,ts,tsx} + electron/**/*.{cjs,js}（排除第三方 vendor：electron/lx/CCNET.js、electron/lx/xinghai-music-sourcev3.2.22.js）",
   "metric": "explicit-any-lines",
   "total": 0,
   "files": {}

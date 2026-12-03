@@ -1,30 +1,38 @@
 // 桌面歌词窗的渲染脚本（从 desktop-lyrics.html 内联块抽出）
 // 抽出的目的：CSP 不再需要 script-src 'unsafe-inline'。
+/** @param {string} id @returns {HTMLElement} */
+const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id))
+
 const root = document.documentElement
-const view = document.getElementById('view')
-const playBtn = document.getElementById('playToggle')
-const lockBtn = document.getElementById('lock')
-const unlockBtn = document.getElementById('unlock')
-const lockRow = document.getElementById('lockRow')
-const pinRow = document.getElementById('pinRow')
-const controls = document.getElementById('controls')
-const settingsBtn = document.getElementById('settingsBtn')
-const menu = document.getElementById('menu')
-const fontDownMenu = document.getElementById('fontDownMenu')
-const fontUpMenu = document.getElementById('fontUpMenu')
-const fontValue = document.getElementById('fontValue')
-const scaleValue = document.getElementById('scaleValue')
-const layoutSeg = document.getElementById('layoutSeg')
-const paletteSwatches = document.getElementById('paletteSwatches')
-const closeBtn = document.getElementById('close')
-const closeBottom = document.getElementById('closeBottom')
+const view = byId('view')
+const playBtn = byId('playToggle')
+const lockBtn = byId('lock')
+const unlockBtn = byId('unlock')
+const lockRow = byId('lockRow')
+const pinRow = byId('pinRow')
+const controls = byId('controls')
+const settingsBtn = byId('settingsBtn')
+const menu = byId('menu')
+const fontDownMenu = /** @type {HTMLButtonElement} */ (byId('fontDownMenu'))
+const fontUpMenu = /** @type {HTMLButtonElement} */ (byId('fontUpMenu'))
+const fontValue = byId('fontValue')
+const scaleValue = byId('scaleValue')
+const layoutSeg = byId('layoutSeg')
+const paletteSwatches = byId('paletteSwatches')
+const closeBtn = byId('close')
+const closeBottom = byId('closeBottom')
 // HTML 文本/属性统一转义，含单引号，避免未来改用单引号属性时被注入。
-const esc = (s) =>
-  String(s == null ? '' : s).replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-  )
-const escAttr = (s) => esc(s)
+const ESC_MAP = /** @type {Record<string, string>} */ ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+})
+/** @param {unknown} s @returns {string} */
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC_MAP[c])
+/** @type {(s: unknown) => string} */
+const escAttr = esc
 
 const PLAY_ICON = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5 13 8 4 13.5z"/></svg>'
 const PAUSE_ICON =
@@ -33,6 +41,8 @@ const STYLE_KEY = 'xingxing-desktop-lyrics-style'
 
 /* 三套配色只改文字层，不碰整窗材质。暮光对应 QQ 的冷蓝下一句与金黄当前句；
    晚樱对应网易云的整句粉；月白使用白字与暖金进度。文字统一加一层深色硬描边。 */
+/** @typedef {{ next: string, base: string, fill: string, trans: string, stroke: string, nextShadow: string, curShadow: string, transShadow: string }} LyricPalette */
+/** @type {Record<string, LyricPalette>} */
 const PALETTES = {
   dusk: {
     next: '#9bd8ff',
@@ -71,8 +81,8 @@ let lastIndex = -2
 let lastProgress = 0
 let lastTime = -1
 // 当前句的逐字时间轴。有真实逐字轴就按字上色；没有时按整行时长均分近似。
-let charEls = null
-let charTimes = null
+let charEls = /** @type {HTMLElement[] | null} */ (null)
+let charTimes = /** @type {LyricsChar[] | null} */ (null)
 let clockBase = -1
 let clockAt = 0
 let clockPlaying = false
@@ -89,23 +99,25 @@ let layout = 'double'
 let palette = 'dusk'
 let pin = true
 let opacity = 1
-let charPct = null // 上一帧每个字的描红百分比，用来跳掉没变化的 style 写入
+let charPct = /** @type {number[] | null} */ (null) // 上一帧每个字的描红百分比，用来跳掉没变化的 style 写入
 // 拖动中：逐字上色、换句重建、尺寸重算一律挂起，只让窗口跟手。
 // 这几件都是主线程上的 DOM 写入，和主进程 8ms 一拍的移动抢同一个渲染管线，表现出来就是"拖一下卡一下"。
 let dragging = false
-let pendingData = null
+let pendingData = /** @type {DesktopLyricsData | null} */ (null)
 
 /* 首帧先用默认值渲染，拿到主进程偏好后覆盖。
    历史版本只把设置存在本地，首次升级时迁移到主进程并删除旧记录。 */
+/** @returns {DesktopLyricsPrefs | null} */
 function legacyStylePatch() {
   try {
     const style = JSON.parse(localStorage.getItem(STYLE_KEY) || '{}')
     if (!style || typeof style !== 'object') return null
+    /** @type {DesktopLyricsPrefs} */
     const patch = {}
     if (Number.isInteger(style.fontLevel)) patch.fontLevel = style.fontLevel
     if (typeof style.locked === 'boolean') patch.locked = style.locked
-    if (LAYOUTS.includes(style.layout)) patch.layout = style.layout
-    if (PALETTES[style.palette]) patch.palette = style.palette
+    if (typeof style.layout === 'string' && LAYOUTS.includes(style.layout)) patch.layout = style.layout
+    if (typeof style.palette === 'string' && PALETTES[style.palette]) patch.palette = style.palette
     if (typeof style.pin === 'boolean') patch.pin = style.pin
     return Object.keys(patch).length ? patch : null
   } catch {
@@ -114,6 +126,7 @@ function legacyStylePatch() {
 }
 
 async function loadPrefs() {
+  /** @type {DesktopLyricsPrefs | null} */
   let prefs = null
   try {
     const r = await window.lyricsAPI?.getSettings?.()
@@ -136,6 +149,7 @@ async function loadPrefs() {
   applyPrefs(prefs || {})
 }
 
+/** @param {DesktopLyricsPrefs} patch */
 function savePrefs(patch) {
   try {
     const p = window.lyricsAPI?.setSettings?.(patch)
@@ -155,14 +169,18 @@ function applyPalette() {
   root.style.setProperty('--next-shadow', p.nextShadow)
   root.style.setProperty('--cur-shadow', p.curShadow)
   root.style.setProperty('--trans-shadow', p.transShadow)
-  paletteSwatches.querySelectorAll('[data-palette]').forEach((el) => {
+  const swatches = /** @type {HTMLElement[]} */ (
+    Array.from(paletteSwatches.querySelectorAll('[data-palette]'))
+  )
+  swatches.forEach((el) => {
     el.setAttribute('aria-pressed', el.dataset.palette === palette ? 'true' : 'false')
   })
 }
 
 function applyLayout() {
   view.dataset.layout = layout
-  layoutSeg.querySelectorAll('[data-layout]').forEach((el) => {
+  const segButtons = /** @type {HTMLElement[]} */ (Array.from(layoutSeg.querySelectorAll('[data-layout]')))
+  segButtons.forEach((el) => {
     el.setAttribute('aria-pressed', el.dataset.layout === layout ? 'true' : 'false')
   })
   fitAll()
@@ -174,13 +192,14 @@ function applyOpacity() {
 }
 
 /* 主进程广播的偏好是唯一真相源：浮窗自己改的、设置页改的都回到这里应用。每一项都幂等，重复应用不会造成可见跳动（fit 有迟滞）。 */
+/** @param {DesktopLyricsPrefs} p */
 function applyPrefs(p) {
   if (!p || typeof p !== 'object') return
-  fontLevel = Number.isInteger(p.fontLevel) ? Math.max(-2, Math.min(4, p.fontLevel)) : fontLevel
-  scale = Number.isFinite(p.scale) ? Math.min(2, Math.max(0.7, p.scale)) : scale
-  layout = LAYOUTS.includes(p.layout) ? p.layout : layout
-  palette = PALETTES[p.palette] ? p.palette : palette
-  opacity = Number.isFinite(p.opacity) ? Math.min(1, Math.max(0.35, p.opacity)) : opacity
+  fontLevel = Number.isInteger(p.fontLevel) ? Math.max(-2, Math.min(4, Number(p.fontLevel))) : fontLevel
+  scale = Number.isFinite(p.scale) ? Math.min(2, Math.max(0.7, Number(p.scale))) : scale
+  layout = typeof p.layout === 'string' && LAYOUTS.includes(p.layout) ? p.layout : layout
+  palette = typeof p.palette === 'string' && PALETTES[p.palette] ? p.palette : palette
+  opacity = Number.isFinite(p.opacity) ? Math.min(1, Math.max(0.35, Number(p.opacity))) : opacity
   const nextLocked = typeof p.locked === 'boolean' ? p.locked : locked
   const nextPin = typeof p.pin === 'boolean' ? p.pin : pin
   applyPalette()
@@ -217,6 +236,7 @@ function currentTransSize() {
  * 长句不靠省略号截断：当前句从 36px 逐档降到 16px，下一句和译文也跟着降一点。桌面歌词被截掉半句比字号小一点难看得多。avail 是“目标窗口宽度下的正文宽度”，不是当前 DOM 宽度：窗口
  * resize 要走 IPC，用旧宽度收字会先缩一次、等 resize 回来再弹回原字号，每换一句闪一下。
  */
+/** @param {HTMLElement | null} el @param {number} max @param {number} min @param {number} avail */
 function fitLine(el, max, min, avail) {
   if (!el) return
   // 显式给宽度：父容器此刻可能还是旧宽度，按 max-width 收字会被父容器二次夹住。
@@ -230,11 +250,14 @@ function fitLine(el, max, min, avail) {
   }
 }
 
+/** @param {number} [availPx] */
 function fitAll(availPx) {
-  const avail = Math.round(availPx > 0 ? availPx : view.clientWidth - padX() * 2)
-  const cur = view.querySelector('.cur')
-  const next = view.querySelector('.next')
-  const trans = view.querySelector('.trans')
+  const avail = Math.round(
+    typeof availPx === 'number' && availPx > 0 ? availPx : view.clientWidth - padX() * 2,
+  )
+  const cur = /** @type {HTMLElement | null} */ (view.querySelector('.cur'))
+  const next = /** @type {HTMLElement | null} */ (view.querySelector('.next'))
+  const trans = /** @type {HTMLElement | null} */ (view.querySelector('.trans'))
   fitLine(cur, currentFontSize(), Math.max(10, Math.round(16 * scale)), avail)
   fitLine(next, currentNextSize(), Math.max(9, Math.round(14 * scale)), avail)
   fitLine(trans, currentTransSize(), Math.max(8, Math.round(10 * scale)), avail)
@@ -253,6 +276,7 @@ function applyFont() {
 
 // 没有逐字轴的老歌/其他平台：按当前句到下一句的时间均分到每个字。
 // 这是近似节奏，至少不会整行一次性扫完；有逐字轴时永远优先用真实字时间。
+/** @param {unknown} text @param {number} start @param {number} end @returns {LyricsChar[]} */
 function estimateChars(text, start, end) {
   const chars = Array.from(String(text || ''))
   if (!chars.length) return []
@@ -265,13 +289,15 @@ function estimateChars(text, start, end) {
   }))
 }
 
+/** @param {unknown} v */
 function setProgress(v) {
   lastProgress = Math.max(0, Math.min(1, Number(v) || 0))
-  const el = view.querySelector('.cur')
+  const el = /** @type {HTMLElement | null} */ (view.querySelector('.cur'))
   if (el) el.style.setProperty('--p', (lastProgress * 100).toFixed(2) + '%')
 }
 
 /* 逐字描红：以主窗发来的绝对歌词时间为准，rAF 在 4 Hz 包之间做外推。每个字按自己的起唱时间开始、在自己的时值内从左到右描满，长音不会一跳到整字全金。 */
+/** @param {number} t @returns {boolean} */
 function paintChars(t) {
   if (!charEls || !charTimes) return false
   const now = Number(t)
@@ -317,6 +343,7 @@ function tickChars() {
   if (clockPlaying && charEls) paintRaf = requestAnimationFrame(tickChars)
 }
 
+/** @param {unknown} t */
 function setClock(t) {
   const raw = Number(t)
   if (!Number.isFinite(raw)) return
@@ -340,11 +367,13 @@ function clearCharState() {
   lastTime = -1
 }
 
+/** @param {boolean} playing */
 function setPlayIcon(playing) {
   playBtn.innerHTML = playing ? PAUSE_ICON : PLAY_ICON
   playBtn.setAttribute('aria-label', playing ? '暂停' : '播放')
 }
 
+/** @param {DesktopLyricsData | null | undefined} d */
 function render(d) {
   if (!d) return
   // 老数据里可能没有 theme 字段（比如主进程补推的是本次改动之前的缓存），这时候保持当前配色，别把已同步好的主题硬刷回深色。
@@ -384,7 +413,7 @@ function render(d) {
     fitWindow()
     return
   }
-  const cur = lines[i] || {}
+  const cur = /** @type {LyricsLine} */ (lines[i] || {})
   const next = i + 1 < lines.length ? lines[i + 1] : null
   const hasNext = !!(next && next.text)
   const hasTrans = !!(cur.trans && String(cur.trans).trim())
@@ -396,8 +425,9 @@ function render(d) {
   // 有逐字轴时用真实字时间；没有时按本句到下一句的时间均分近似，仍然逐字上色，不再让整行从左到右一口气扫完。
   const lineStart = Number(cur.time)
   const lineEnd = Number(cur.end ?? next?.time)
+  /** @type {LyricsChar[]} */
   const chars = exactChars
-    ? cur.chars
+    ? /** @type {LyricsChar[]} */ (cur.chars)
     : estimateChars(
         cur.text,
         Number.isFinite(lineStart) ? lineStart : 0,
@@ -442,7 +472,7 @@ function render(d) {
     transHtml +
     '</div>'
   setPlayIcon(!!d.playing)
-  charEls = hasChars ? Array.from(view.querySelectorAll('.cur .ch')) : null
+  charEls = hasChars ? /** @type {HTMLElement[]} */ (Array.from(view.querySelectorAll('.cur .ch'))) : null
   charTimes = hasChars ? chars : null
   charPct = hasChars ? new Array(chars.length).fill(-1) : null
   stopCharClock()
@@ -467,6 +497,7 @@ function syncInteractionState() {
   }
 }
 
+/** @param {unknown} v @param {boolean} [persist] */
 function setLocked(v, persist = true) {
   locked = !!v
   lockBtn.setAttribute('aria-pressed', locked ? 'true' : 'false')
@@ -478,12 +509,8 @@ function setLocked(v, persist = true) {
   document.body.classList.toggle('is-locked', locked)
   if (locked) {
     setMenu(false)
-    if (
-      controls.contains(document.activeElement) ||
-      menu.contains(document.activeElement) ||
-      document.activeElement === closeBtn
-    )
-      document.activeElement.blur()
+    const active = /** @type {HTMLElement | null} */ (document.activeElement)
+    if (active && (controls.contains(active) || menu.contains(active) || active === closeBtn)) active.blur()
   } else if (document.activeElement === unlockBtn) {
     unlockBtn.blur()
   }
@@ -500,6 +527,7 @@ function setLocked(v, persist = true) {
   if (persist) savePrefs({ locked })
 }
 
+/** @param {unknown} v @param {boolean} [persist] */
 function setPin(v, persist = true) {
   if (!pinRow) return
   pin = !!v
@@ -513,8 +541,9 @@ function setPin(v, persist = true) {
   if (persist) savePrefs({ pin })
 }
 
+/** @param {string | undefined} v */
 function setLayout(v) {
-  if (!LAYOUTS.includes(v)) return
+  if (!v || !LAYOUTS.includes(v)) return
   layout = v
   applyLayout()
   // 单行/居中/交错要算的句子不同，宽度得跟着重算。
@@ -522,13 +551,15 @@ function setLayout(v) {
   savePrefs({ layout })
 }
 
+/** @param {string | undefined} v */
 function setPalette(v) {
-  if (!PALETTES[v]) return
+  if (!v || !PALETTES[v]) return
   palette = v
   applyPalette()
   savePrefs({ palette })
 }
 
+/** @param {boolean} open */
 function setMenu(open) {
   menuOpen = !!open
   document.body.classList.toggle('menu-open', menuOpen)
@@ -560,7 +591,7 @@ const MENU_MIN_W = 300
 let lastFitW = 0
 let lastFitH = 0
 let dataSeen = false // 第一包歌词到达前不要先缩再涨
-let measureCtx = null
+let measureCtx = /** @type {CanvasRenderingContext2D | null} */ (null)
 // 当前这一组文字：窗口宽度按它们实测，换句即重算
 let curText = ''
 let nextText = ''
@@ -582,6 +613,7 @@ function barOffset() {
 }
 
 /* 用 canvas 量字宽：DOM 量法要先渲染一遍，而窗口宽度又要先定下来，会互相追。字号/字重/字距与 CSS 对齐（当前句 700 字重、.5px 字距、1px 硬描边）。 */
+/** @param {string} text @param {number} size @param {number} [weight] @returns {number} */
 function measureText(text, size, weight = 700) {
   if (!text) return 0
   if (!measureCtx) {
@@ -605,7 +637,7 @@ function pairTextWidth() {
 }
 
 function contentHeight() {
-  const el = view.querySelector('.pair') || view.querySelector('.empty')
+  const el = /** @type {HTMLElement | null} */ (view.querySelector('.pair') || view.querySelector('.empty'))
   // offsetHeight 取布局高度：入场动画的 scale(.992) 不该被算进窗口尺寸。
   const inner = el ? el.offsetHeight : Math.round(52 * scale)
   return Math.ceil(inner + padTop() + padBottom() + 2)
@@ -663,9 +695,9 @@ function forceFit() {
 }
 
 /* 尺寸由主进程改（fit）时也会触发 resize：之前按目标宽度收字只是预演，窗口真正到位后再量一次，把字号和高度对齐到实际宽度（2px 迟滞不会来回抖）。 */
-let rzTimer = null
+let rzTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
 window.addEventListener('resize', () => {
-  clearTimeout(rzTimer)
+  if (rzTimer) clearTimeout(rzTimer)
   rzTimer = setTimeout(() => fitWindow(), 80)
 })
 
@@ -699,7 +731,8 @@ window.lyricsAPI.onHover?.((d) => {
   }
 })
 
-document.querySelectorAll('[data-cmd]').forEach((btn) => {
+const cmdButtons = /** @type {HTMLElement[]} */ (Array.from(document.querySelectorAll('[data-cmd]')))
+cmdButtons.forEach((btn) => {
   btn.addEventListener('click', () => window.lyricsAPI.command(btn.dataset.cmd))
 })
 settingsBtn.addEventListener('click', (e) => {
@@ -721,9 +754,10 @@ fontUpMenu.addEventListener('click', () => {
   }
 })
 /* 面板里的缩放行：给"不知道能滚滚轮"的人一个看得见的入口，和滚轮走同一个 applyScalePatch。 */
-document.getElementById('scaleDownMenu').addEventListener('click', () => applyScalePatch(scale - 0.05))
-document.getElementById('scaleUpMenu').addEventListener('click', () => applyScalePatch(scale + 0.05))
+byId('scaleDownMenu').addEventListener('click', () => applyScalePatch(scale - 0.05))
+byId('scaleUpMenu').addEventListener('click', () => applyScalePatch(scale + 0.05))
 /* 整体缩放：Ctrl+滚轮直接改 scale（一档 5%），与字号档位相乘。锁定时整窗穿透、收不到滚轮事件，所以设置页也放了一条相同的滑杆。 */
+/** @param {number} next */
 function applyScalePatch(next) {
   const v = Math.round(Math.min(2, Math.max(0.7, Number(next) || scale)) * 100) / 100
   if (v === scale) return
@@ -733,8 +767,8 @@ function applyScalePatch(next) {
   showScaleHud()
 }
 /* 缩放的即时回执：透明窗里"变大一圈"很容易被当成错觉，中间闪一下百分比，确认是这个手势生效了，而不是窗后面那个窗口在动。 */
-let hudEl = null
-let hudTimer = null
+let hudEl = /** @type {HTMLElement | null} */ (null)
+let hudTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
 function showScaleHud() {
   if (!hudEl) {
     hudEl = document.createElement('div')
@@ -743,7 +777,7 @@ function showScaleHud() {
   }
   hudEl.textContent = Math.round(scale * 100) + '%'
   hudEl.classList.add('is-on')
-  clearTimeout(hudTimer)
+  if (hudTimer) clearTimeout(hudTimer)
   hudTimer = setTimeout(() => {
     if (hudEl) hudEl.classList.remove('is-on')
   }, 720)
@@ -769,10 +803,14 @@ lockBtn.addEventListener('click', () => setLocked(!locked))
 lockRow.addEventListener('click', () => setLocked(!locked))
 unlockBtn.addEventListener('click', () => setLocked(false))
 if (pinRow) pinRow.addEventListener('click', () => setPin(!pin))
-layoutSeg.querySelectorAll('[data-layout]').forEach((el) => {
+const layoutButtons = /** @type {HTMLElement[]} */ (Array.from(layoutSeg.querySelectorAll('[data-layout]')))
+layoutButtons.forEach((el) => {
   el.addEventListener('click', () => setLayout(el.dataset.layout))
 })
-paletteSwatches.querySelectorAll('[data-palette]').forEach((el) => {
+const paletteButtons = /** @type {HTMLElement[]} */ (
+  Array.from(paletteSwatches.querySelectorAll('[data-palette]'))
+)
+paletteButtons.forEach((el) => {
   el.addEventListener('click', () => setPalette(el.dataset.palette))
 })
 closeBtn.addEventListener('click', () => window.lyricsAPI.close())
@@ -780,8 +818,9 @@ closeBottom.addEventListener('click', () => window.lyricsAPI.close())
 
 // 未锁定时整窗都能拖动；不再交给系统 drag region，而是按住后让主进程跟着鼠标移动窗口。
 // 拖动结束后窗口位置由主进程落盘；这里只负责按下/松手和指针捕获。
-let dragPointerId = null
+let dragPointerId = /** @type {number | null} */ (null)
 /* 拖动期间停掉逐字 rAF：透明窗移动本来就要重合成整块，再叠一层 60fps 文字样式写入，在中低端机器上就是肉眼可见的掉帧。松手后按同一时钟续上，进度包会再校准。 */
+/** @param {boolean} v */
 function setDragging(v) {
   if (dragging === !!v) return
   dragging = !!v
@@ -790,7 +829,7 @@ function setDragging(v) {
    * 拖动中窗口会被系统一点点改大（1.5 倍 DPI 上实测 6 段来回宽了 48px）。歌词块是 width:100%，窗口一变宽它就跟着变宽：右对齐的下一句一路往右滑，
    * 左对齐的当前句不动——看上去就是"越拖两句离得越远，松手又回原位"。这里把歌词块钉在按下那一刻的宽度，并临时改成左对齐，窗口再变也不动排版；控制条是 fixed 居中，跟着窗口变宽会右移，一并钉住中心。
    */
-  const pairEl = view.querySelector('.pair')
+  const pairEl = /** @type {HTMLElement | null} */ (view.querySelector('.pair'))
   if (dragging) {
     if (pairEl) pairEl.style.width = Math.round(pairEl.getBoundingClientRect().width) + 'px'
     view.style.alignItems = 'flex-start'
@@ -848,6 +887,7 @@ function endWindowDrag() {
   }
   forceFit()
 }
+/** @param {PointerEvent} e */
 function startWindowDrag(e) {
   if (locked || menuOpen || e.button !== 0 || dragPointerId !== null) return
   if (e.target instanceof Element && e.target.closest('button')) return
@@ -874,7 +914,9 @@ window.addEventListener('blur', endWindowDrag)
 
 document.addEventListener('pointerdown', (e) => {
   if (!menuOpen) return
-  if (menu.contains(e.target) || settingsBtn.contains(e.target)) return
+  const target = /** @type {Node | null} */ (e.target)
+  if (!target) return
+  if (menu.contains(target) || settingsBtn.contains(target)) return
   setMenu(false)
 })
 window.addEventListener('keydown', (e) => {

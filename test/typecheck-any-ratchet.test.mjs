@@ -29,7 +29,19 @@ test('当前显式 any 未超出预算', () => {
 test('预算范围同时覆盖渲染层与主进程', () => {
   const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'))
   assert.match(baseline.config, /src\/\*\*/)
-  assert.match(baseline.config, /electron\/\*\*\/\*\.cjs/)
+  assert.match(baseline.config, /electron\/\*\*\/\*\.\{cjs,js\}/)
+  // 扫描器实际会扫 .js；配置口径不能只写 .cjs，否则桌面歌词等项目脚本被误认为在门禁外。
+  assert.match(baseline.config, /排除第三方 vendor/)
+  assert.match(baseline.config, /electron\/lx\/CCNET\.js/)
+  assert.match(baseline.config, /electron\/lx\/xinghai-music-sourcev3\.2\.22\.js/)
+})
+
+test('第三方单文件引擎被扫描器显式排除', () => {
+  const source = fs.readFileSync(path.join(root, 'scripts/typecheck-any-ratchet.cjs'), 'utf8')
+  assert.match(source, /const EXCLUDED = new Set/)
+  assert.match(source, /'electron\/lx\/CCNET\.js'/)
+  assert.match(source, /'electron\/lx\/xinghai-music-sourcev3\.2\.22\.js'/)
+  assert.match(source, /if \(EXCLUDED\.has\(rel\)\) continue/)
 })
 
 test('Electron 里新增显式 any 会被门禁拦下', () => {
