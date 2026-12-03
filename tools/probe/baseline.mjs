@@ -526,8 +526,12 @@ await send('Emulation.setEmulatedMedia', {
 })
 console.log('nav settings forced =', await clickNav('设置'))
 await waitFor('.settings-list', 5000)
+// 先让页面入场动画跑完再冻结：入场途中 pause 会把某一帧的不透明度锁进基线，
+// 每次暂停的时刻不同，块级差值就会在 40 上下抖。
+await sleep(1500)
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
 await ev(`document.getAnimations().forEach((a) => { try { a.pause() } catch (_) {} })`)
-await sleep(1000)
+await sleep(600)
 shots.push(await capture('s25-forced-colors-settings'))
 await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
 await send('Emulation.setEmulatedMedia', { features: [] })
