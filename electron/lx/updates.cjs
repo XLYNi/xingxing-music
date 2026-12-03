@@ -6,6 +6,8 @@
  */
 const { getPrimaryEngine, getSecondaryEngine } = require('./engines.cjs')
 const { isAllowedEngineHost } = require('./host-allowlist.cjs')
+const { errorMessage } = require('../lib/errors.cjs')
+const { sha256 } = require('../lib/sha256.cjs')
 const CCNET_REPO = 'chao921125/document'
 const CCNET_PATH = 'Source/lxmusic/CCNET.js'
 const CCNET_PAGE = `https://github.com/${CCNET_REPO}/blob/main/${CCNET_PATH}`
@@ -24,7 +26,7 @@ const GITHUB_HEADERS = {
 
 /** @param {unknown} err */
 function shortError(err) {
-  return String(err instanceof Error ? err.message : err || '未知错误').slice(0, 180)
+  return errorMessage(err, '未知错误').slice(0, 180)
 }
 
 /** @param {unknown} value */
@@ -107,13 +109,6 @@ function parseXinghaiVersPage(html) {
     updatedAt: row[3].trim(),
     downloadUrl: decodeHtml(row[4]),
   }
-}
-
-/**
- * @param {Buffer} buf
- */
-function sha256(buf) {
-  return require('crypto').createHash('sha256').update(buf).digest('hex')
 }
 
 /**

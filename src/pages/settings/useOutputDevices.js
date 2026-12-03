@@ -5,6 +5,7 @@
  * 播放层仍会退回系统默认输出。
  */
 import { useCallback, useEffect, useState } from 'react'
+import { errorText } from '../../lib/errorText.js'
 
 export default function useOutputDevices() {
   const [outputDevices, setOutputDevices] = useState(/** @type {MediaDeviceInfo[]} */ ([]))
@@ -22,7 +23,7 @@ export default function useOutputDevices() {
         setOutputDevices(list.filter((/** @type {MediaDeviceInfo} */ d) => d.kind === 'audiooutput'))
         setOutputError('')
       })
-      .catch((err) => setOutputError(err instanceof Error ? err.message : '读取输出设备失败'))
+      .catch((err) => setOutputError(errorText(err, '读取输出设备失败')))
   }, [])
 
   useEffect(() => {

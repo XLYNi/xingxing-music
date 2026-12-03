@@ -3,6 +3,7 @@
  */
 import { useEffect, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
+import { errorText } from '../../lib/errorText.js'
 
 /** @typedef {import('../../types/electronApi').AppInfoResult} AppInfoResult */
 
@@ -23,7 +24,7 @@ export default function useAppInfo() {
         if (r?.ok === false) throw new Error(r.msg || '读取应用信息失败')
         setAppInfo(r)
       })
-      .catch((err) => alive && setAppInfoError(err?.message || String(err)))
+      .catch((err) => alive && setAppInfoError(errorText(err)))
     return () => {
       alive = false
     }

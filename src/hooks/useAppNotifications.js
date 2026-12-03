@@ -5,12 +5,13 @@
  * 和未处理 Promise 也在这里转成可见提示，避免事件回调里静默失败。
  */
 import { useEffect, useState } from 'react'
+import { errorText } from '../lib/errorText.js'
 
 const TOAST_MS = 6000
 
 /** @param {unknown} err */
 function messageOf(err) {
-  const text = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err || '')
+  const text = errorText(err)
   return text.slice(0, 160)
 }
 

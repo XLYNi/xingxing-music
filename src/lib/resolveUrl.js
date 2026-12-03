@@ -1,6 +1,7 @@
 /* 统一播放地址解析：所有音源共用一条链路。纯搬运。 */
 import { ElectronAPI } from './trackUtils.js'
 import { withTimeout } from './withTimeout.js'
+import { errorText } from './errorText.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {Record<string, string>} AudioQuality */
@@ -172,7 +173,7 @@ async function resolveUrlInner(track, audioQuality, attempt = 0) {
     try {
       res = await api.neteasePlayUrl(track.mid, quality)
     } catch (err) {
-      res = { ok: false, msg: err instanceof Error ? err.message : String(err) }
+      res = { ok: false, msg: errorText(err) }
     }
     if (res?.ok && res.url) return { url: res.url, quality: res.quality || quality }
     // 官方接口对部分版权/下架曲目直接回“暂无可播放音源”，但落雪·网易仍能用

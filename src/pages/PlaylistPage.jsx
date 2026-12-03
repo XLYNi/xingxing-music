@@ -7,6 +7,7 @@ import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
 import { usePlayerState, usePlayerActions, useLibrary, useAppActions } from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
+import { errorText } from '../lib/errorText.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('react').DragEvent<Element>} DragEvent */
@@ -211,7 +212,7 @@ export default function PlaylistPage() {
       const dataUrl = await readCover(file)
       setPlaylistCover(active.id, dataUrl)
     } catch (err) {
-      setToast({ text: err instanceof Error ? err.message : '设置封面失败' })
+      setToast({ text: errorText(err, '设置封面失败') })
     }
   }
 
@@ -233,7 +234,7 @@ export default function PlaylistPage() {
       const created = importPlaylist(data)
       if (created) setDetailList({ kind: 'my-playlist', id: created.id })
     } catch (err) {
-      setToast({ text: '导入失败：' + (err instanceof Error ? err.message : err) })
+      setToast({ text: '导入失败：' + errorText(err) })
     }
   }
 

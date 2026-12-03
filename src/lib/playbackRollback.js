@@ -4,6 +4,8 @@
  * 从 usePlaybackKernel 的 play 状态机拆出，只处理“新曲彻底失败”后的音源、
  * 进度、索引、缓冲态、播放态与错误引用恢复；令牌失效时任何状态都不写回。
  */
+import { errorText } from './errorText.js'
+
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('../types/models').FailedTrack} FailedTrack */
 /** @typedef {{
@@ -133,8 +135,8 @@ export async function rollbackFailedPlay({
   }
   if (!valid()) return
   failedTrackRef.current = { track, index }
-  const errorText = lastErr instanceof Error ? lastErr.message : String(lastErr || '音频加载失败')
-  setPlayErr('播放失败：' + errorText)
+  const message = errorText(lastErr, '音频加载失败')
+  setPlayErr('播放失败：' + message)
   // 自动跳过：只在这种“完整重试后仍失败”的终态触发，避开音频 error 的闪报。
   // 最多连续跳 3 首，否则整队列无源时会对每一首循环重试。
   const chainRef = autoSkipChainRef

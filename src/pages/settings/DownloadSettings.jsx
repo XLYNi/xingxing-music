@@ -8,6 +8,7 @@ import SegLiquid from '../../ui/SegLiquid.jsx'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 import { useSettings, useAppActions } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
+import { errorText } from '../../lib/errorText.js'
 
 export default function DownloadSettings() {
   const { changeDownloadPrefs, changeLibraryWatch, downloadPrefs, libraryWatch } = useSettings()
@@ -49,7 +50,7 @@ export default function DownloadSettings() {
       if (!r?.ok) throw new Error(r?.msg || '缓存清理失败')
       setToast({ text: '缓存已清理，界面资源会在下次加载时重新获取' })
     } catch (err) {
-      setToast({ text: err instanceof Error ? err.message : '缓存清理失败' })
+      setToast({ text: errorText(err, '缓存清理失败') })
     } finally {
       setClearingCache(false)
     }

@@ -7,6 +7,7 @@
 const qqmusic = require('../qqmusic.cjs')
 const { requestAsync } = require('./http-client.cjs')
 const { cleanQuery } = require('./query.cjs')
+const { errorMessage } = require('../lib/errors.cjs')
 
 // ---------- 取歌词 ----------
 // 腾讯：直接复用 QQ 官方歌词接口；网易：官方歌词接口
@@ -78,7 +79,7 @@ async function getLyric(track) {
     const lyric = await searchLyricFallback(String(track.title || info.name || ''), String(track.artist || info.singer || ''))
     if (lyric) return { ok: true, ...lyric }
   } catch (e) {
-    return { ok: false, msg: e instanceof Error ? e.message : '未找到歌词' }
+    return { ok: false, msg: errorMessage(e, '未找到歌词') }
   }
   return { ok: false, msg: '未找到歌词' }
 }

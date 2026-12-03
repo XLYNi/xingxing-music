@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI, baseKey } from '../lib/trackUtils.js'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
+import { errorText } from '../lib/errorText.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('../types/models').Playlist} Playlist */
@@ -211,8 +212,7 @@ export default function usePlaylists({ setToast }) {
         if (cancelled) return
         playlistsLoadFailedRef.current = true
         playlistsLoadedRef.current = true
-        const err = e instanceof Error ? e : null
-        setToast?.({ text: '歌单读取失败，已阻止覆盖写盘：' + (err?.message || String(e)) })
+        setToast?.({ text: '歌单读取失败，已阻止覆盖写盘：' + errorText(e) })
       })
     return () => {
       cancelled = true

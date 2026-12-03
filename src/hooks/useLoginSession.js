@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI, PLATFORM } from '../lib/trackUtils.js'
 import useModalFocus from './useModalFocus.js'
+import { errorText } from '../lib/errorText.js'
 
 /** @typedef {{ loggedIn: boolean, ready: boolean, label: string, unknown?: boolean }} LoginStatus */
 /** @typedef {Record<'qq' | 'netease' | 'qishui', LoginStatus>} LoginStatuses */
@@ -241,7 +242,7 @@ export default function useLoginSession() {
     } catch (e) {
       if (epoch !== loginEpochRef.current) return
       setQrStatus('error')
-      setQrMsg(e instanceof Error ? e.message : '获取二维码失败')
+      setQrMsg(errorText(e, '获取二维码失败'))
     }
   }
 
@@ -274,7 +275,7 @@ export default function useLoginSession() {
       if (res && res.ok === false) return { ok: false, msg: res.msg || '退出登录失败' }
       return { ok: true }
     } catch (e) {
-      return { ok: false, msg: '退出登录失败：' + (e instanceof Error ? e.message : e) }
+      return { ok: false, msg: '退出登录失败：' + errorText(e) }
     } finally {
       // 退出失败也要刷新真实状态：不能让界面继续假装已登出/已登录。
       refreshLoginStatus(true)

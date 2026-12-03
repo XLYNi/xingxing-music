@@ -11,6 +11,7 @@
 const { call, isLoggedIn, isAuthError, errCode, currentUser } = require('./qishui-client.cjs')
 const { runLimited } = require('./lib/source-retry.cjs')
 const { withSearchRequest, abortError } = require('./lib/search-session.cjs')
+const { errorMessage } = require('./lib/errors.cjs')
 
 /**
  * @typedef {{
@@ -95,7 +96,7 @@ const { withSearchRequest, abortError } = require('./lib/search-session.cjs')
 
 /** @param {unknown} err @returns {string} */
 function qishuiErrorText(err) {
-  return String(errCode(err) || (err instanceof Error ? err.message : err) || '')
+  return String(errCode(err) || errorMessage(err) || '')
 }
 
 // 抖音图片服务：urls[0] + uri + ~tplv-<prefix>-crop-center:500:500.jpg

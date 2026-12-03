@@ -1,6 +1,7 @@
 const fs = require('fs')
 const fsp = require('fs').promises
 const crypto = require('crypto')
+const { errorMessage } = require('./errors.cjs')
 
 /** @param {string} file */
 function tempName(file) {
@@ -30,7 +31,7 @@ function writeFileAtomic(file, text) {
     try {
       fs.unlinkSync(tmp)
     } catch {}
-    console.error('[星星Music] 状态文件写入失败:', file, err instanceof Error ? err.message : String(err))
+    console.error('[星星Music] 状态文件写入失败:', file, errorMessage(err))
     return false
   }
 }
@@ -69,7 +70,7 @@ async function writeFileAtomicAsync(file, text, { canCommit } = {}) {
     try {
       await fsp.unlink(tmp)
     } catch {}
-    console.error('[星星Music] 状态文件异步写入失败:', file, err instanceof Error ? err.message : String(err))
+    console.error('[星星Music] 状态文件异步写入失败:', file, errorMessage(err))
     return false
   }
 }

@@ -14,6 +14,7 @@ const crypto = require('crypto')
 const https = require('https')
 const ne = require('./netease-login.cjs')
 const { withSourceRetry } = require('./lib/source-retry.cjs')
+const { errorMessage } = require('./lib/errors.cjs')
 const { withSearchRequest } = require('./lib/search-session.cjs')
 
 const _post = ne.post
@@ -117,16 +118,6 @@ const getCsrf = () => {
  * }} NeteasePlayResult
  */
 
-/** @param {unknown} err @returns {string} */
-function neteaseErrorMessage(err) {
-  if (err instanceof Error) return err.message
-  if (err && typeof err === 'object') {
-    const message = /** @type {{ message?: unknown }} */ (err).message
-    if (message) return String(message)
-  }
-  return String(err || '')
-}
-
 // weapi POST（返回已解析 json）—— 必须传登录 cookie，否则是游客身份
 // 响应若轮换 __csrf，先并回 cookie，再让下一次请求使用新值。
 // 网络超时/429/5xx 只重试一次；业务 code（版权、未登录等）立即返回，不重复打上游。
@@ -152,7 +143,7 @@ const post =
           maxDelay: 1200,
           label: `netease-${pathname}`,
           onRetry: (err, attempt) =>
-            console.warn('[netease] 请求失败，自动重试', pathname, attempt, neteaseErrorMessage(err)),
+            console.warn('[netease] 请求失败，自动重试', pathname, attempt, errorMessage(err)),
         },
       )
   )
@@ -260,7 +251,7 @@ function postEapi(pathname, obj) {
     maxDelay: 1200,
     label: `netease-eapi-${pathname}`,
     onRetry: (err, attempt) =>
-      console.warn('[netease] eapi 请求失败，自动重试', pathname, attempt, neteaseErrorMessage(err)),
+      console.warn('[netease] eapi 请求失败，自动重试', pathname, attempt, errorMessage(err)),
   })
 }
 
@@ -813,7 +804,7 @@ async function getRoaming(pulls = 20, excludeIds = []) {
         j = await post('/weapi/v1/radio/get', {})
       } catch (err) {
         failed = true
-        console.warn('[netease] 漫游单次拉取失败:', neteaseErrorMessage(err))
+        console.warn('[netease] 漫游单次拉取失败:', errorMessage(err))
         return
       }
       if (j.code !== 200 || !j.data?.length) return
@@ -923,7 +914,7 @@ function register(ipcMain) {
           return {
             ok: false,
             aborted: err instanceof Error && err.name === 'AbortError',
-            msg: neteaseErrorMessage(err),
+            msg: errorMessage(err),
             list: [],
           }
         }
@@ -937,7 +928,7 @@ function register(ipcMain) {
         try {
           return await getPlayUrl(String(id || ''), quality || 'exhigh')
         } catch (err) {
-          return { ok: false, msg: neteaseErrorMessage(err) }
+          return { ok: false, msg: errorMessage(err) }
         }
       }
     ),
@@ -949,7 +940,7 @@ function register(ipcMain) {
         try {
           return await getLyric(String(id || ''))
         } catch (err) {
-          return { ok: false, msg: neteaseErrorMessage(err) }
+          return { ok: false, msg: errorMessage(err) }
         }
       }
     ),
@@ -961,7 +952,7 @@ function register(ipcMain) {
         try {
           return await getFavorite(limit || 0)
         } catch (err) {
-          return { ok: false, msg: neteaseErrorMessage(err) }
+          return { ok: false, msg: errorMessage(err) }
         }
       }
     ),
@@ -973,7 +964,7 @@ function register(ipcMain) {
         try {
           return await getHeartbeat(count || 100, seedId || '')
         } catch (err) {
-          return { ok: false, msg: neteaseErrorMessage(err) }
+          return { ok: false, msg: errorMessage(err) }
         }
       }
     ),
@@ -985,7 +976,7 @@ function register(ipcMain) {
         try {
           return await getRoaming(pulls || 20, excludeIds || [])
         } catch (err) {
-          return { ok: false, msg: neteaseErrorMessage(err) }
+          return { ok: false, msg: errorMessage(err) }
         }
       }
     ),
@@ -994,7 +985,7 @@ function register(ipcMain) {
     try {
       return await getRadar()
     } catch (err) {
-      return { ok: false, msg: neteaseErrorMessage(err) }
+      return { ok: false, msg: errorMessage(err) }
     }
   })
 }

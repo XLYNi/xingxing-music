@@ -5,6 +5,7 @@ const fs = require('fs')
 const { dataFile } = require('../data-path.cjs')
 const { writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
 const { themeBackground } = require('../store/settings.cjs')
+const { errorMessage } = require('../lib/errors.cjs')
 
 /* 外部链接只放行到已知音源官网；不再对任意 https 调 shell.openExternal。应用内本身没有 window.open 的入口，这里收紧不会影响现有交互。 */
 const EXTERNAL_HOSTS = ['music.163.com', 'y.qq.com', 'music.qq.com', 'kuwo.cn', 'kugou.com', 'douyin.com']
@@ -92,12 +93,12 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
           writeFileAtomicAsync(WINDOW_STATE_FILE, text, { canCommit: () => version === windowStateVersion }),
         )
         .catch((err) => {
-          console.error('[星星Music] 窗口状态写入失败:', err instanceof Error ? err.message : String(err))
+          console.error('[星星Music] 窗口状态写入失败:', errorMessage(err))
           return false
         })
       return windowStateWriteChain
     } catch (err) {
-      console.error('[星星Music] 窗口状态写入失败:', err instanceof Error ? err.message : String(err))
+      console.error('[星星Music] 窗口状态写入失败:', errorMessage(err))
       return Promise.resolve(false)
     }
   }

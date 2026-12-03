@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { ElectronAPI } from '../lib/trackUtils.js'
+import { errorText } from '../lib/errorText.js'
 import Icon from '../ui/Icon.jsx'
 import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import {
@@ -349,7 +350,7 @@ export default function DownloadsPage() {
                       refreshDownloads()
                     } else setToast({ text: r?.msg || '删除失败，文件可能被占用' })
                   } catch (e) {
-                    setToast({ text: '删除失败：' + (e instanceof Error ? e.message : String(e)) })
+                    setToast({ text: '删除失败：' + errorText(e) })
                   }
                 }}
               >

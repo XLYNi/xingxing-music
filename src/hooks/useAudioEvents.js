@@ -10,6 +10,7 @@
 import { useEffect, useRef } from 'react'
 import { syncCrossfadeMuted } from '../lib/crossfade.js'
 import { cancelAudioFade } from '../lib/audioFade.js'
+import { errorText } from '../lib/errorText.js'
 
 /** @typedef {import('../types/settings').ToastMessage} ToastMessage */
 /** @typedef {import('../types/models').Track} Track */
@@ -110,7 +111,7 @@ export default function useAudioEvents({
           if (failedTrackRef && at.track) {
             failedTrackRef.current = { track: at.track, index: at.index, time: 0 }
           }
-          setPlayErr?.('播放失败：' + (e instanceof Error ? e.message : '单曲循环重播失败'))
+          setPlayErr?.('播放失败：' + errorText(e, '单曲循环重播失败'))
         })
       } else latest.nextTrack?.({ natural: true })
     }

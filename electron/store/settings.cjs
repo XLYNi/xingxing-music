@@ -3,6 +3,7 @@ const { errorMessage } = require('../lib/errors.cjs')
 const { writeFileAtomic } = require('../lib/atomic-write.cjs')
 const { dataFile } = require('../data-path.cjs')
 const trustedPaths = require('./trusted-paths.cjs')
+const { asRecord } = require('../lib/as-record.cjs')
 
 const path = require('path')
 const fsp = require('fs').promises
@@ -37,11 +38,6 @@ const fsp = require('fs').promises
  * @property {number} [schemaVersion]
  * @property {boolean} [reduceTransparency]
  */
-
-/** @param {unknown} value @returns {Record<string, unknown>} */
-function asRecord(value) {
-  return value && typeof value === 'object' ? /** @type {Record<string, unknown>} */ (value) : {}
-}
 
 const APP_SETTINGS_FILE = dataFile('xx-app-settings.json')
 const APP_SETTINGS_SCHEMA = 4

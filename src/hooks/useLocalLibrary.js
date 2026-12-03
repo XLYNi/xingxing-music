@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { toLocalTrack } from '../lib/trackParse.js'
+import { errorText } from '../lib/errorText.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('../types/settings').ToastMessage} ToastMessage */
@@ -79,7 +80,7 @@ export default function useLocalLibrary({ setToast }) {
             // 只有磁盘里就是当前这份列表时才清脏标记，避免覆盖并发的新修改。
             else if (localLibraryRef.current === list) localLibraryDirtyRef.current = false
           })
-          .catch((e) => setToast?.({ text: '本地曲库保存失败：' + (e?.message || e) }))
+          .catch((e) => setToast?.({ text: '本地曲库保存失败：' + errorText(e) }))
         return true
       }
       // 浏览器预览/旧环境兜底：仍写 localStorage，但明确告知配额风险
@@ -138,7 +139,7 @@ export default function useLocalLibrary({ setToast }) {
         localLibraryLoadedRef.current = true
         setLibraryReady(true)
         setToast?.({
-          text: '本地曲库读取失败，已阻止覆盖写盘：' + (e instanceof Error ? e.message : String(e)),
+          text: '本地曲库读取失败，已阻止覆盖写盘：' + errorText(e),
         })
       })
     return () => {

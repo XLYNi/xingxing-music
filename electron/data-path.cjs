@@ -5,6 +5,7 @@
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { errorMessage } = require('./lib/errors.cjs')
 /** @type {import('electron').App | null} */
 let app = null
 try {
@@ -70,7 +71,7 @@ function migrateLegacy(dir, name) {
       }
     }
   } catch (err) {
-    console.warn('[data-path] migrate failed:', name, err instanceof Error ? err.message : String(err))
+    console.warn('[data-path] migrate failed:', name, errorMessage(err))
   }
   return target
 }

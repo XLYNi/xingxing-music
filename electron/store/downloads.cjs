@@ -12,6 +12,7 @@ const neteaseSource = require('../netease-source.cjs')
 const qishuiSource = require('../qishui-source.cjs')
 const lxsource = require('../lxsource.cjs')
 const { downloadTo, isCancelledError, cancelledError } = require('../net/downloader.cjs')
+const { errorMessage } = require('../lib/errors.cjs')
 const { rememberLocalAudioPath } = require('../net/protocols.cjs')
 const trustedPaths = require('./trusted-paths.cjs')
 
@@ -36,13 +37,6 @@ const trustedPaths = require('./trusted-paths.cjs')
  * @typedef {{ url: string, msg?: string, preview?: boolean }} DownloadUrlResult
  * @typedef {{ name: string, path: string, size: number, mtime: number }} DownloadFileRow
  */
-
-/** @param {unknown} err @returns {string} */
-function downloadErrorMessage(err) {
-  if (err instanceof Error) return err.message
-  if (err && typeof err === 'object' && 'message' in err) return String(err.message)
-  return String(err || '')
-}
 
 // 最多 3 首并行；下载本体并发，最终重命名仍由 finalizeChain 串行收口。
 const MAX_CONCURRENT_DOWNLOADS = 3
@@ -245,9 +239,7 @@ function qualityForDownloadAttempt(source, requested, attempt) {
  */
 function isRetryableDownloadError(err) {
   if (isCancelledError(err)) return false
-  return !DEFINITIVE_DOWNLOAD_ERROR_RE.test(
-    String(/** @type {{ message?: unknown }} */ (err)?.message || err || ''),
-  )
+  return !DEFINITIVE_DOWNLOAD_ERROR_RE.test(errorMessage(err))
 }
 
 /**
@@ -508,7 +500,7 @@ function register(ipcMain, { isMainContentSender, getSettings, getMainWindow }) 
         return res
       } catch (err) {
         if (isCancelledError(err)) return { ok: false, cancelled: true, msg: '已取消下载' }
-        return { ok: false, msg: downloadErrorMessage(err) || '下载失败' }
+        return { ok: false, msg: errorMessage(err, '下载失败') }
       } finally {
         if (job.slotAcquired) releaseDownloadSlot()
         downloadJobs.delete(id)
@@ -621,7 +613,7 @@ function register(ipcMain, { isMainContentSender, getSettings, getMainWindow }) 
           await fsp.unlink(resolved)
           return { ok: true }
         } catch (e) {
-          return { ok: false, msg: '删除失败，文件可能被占用：' + (downloadErrorMessage(e) || e) }
+          return { ok: false, msg: '删除失败，文件可能被占用：' + errorMessage(e, '未知错误') }
         }
       }
     ),

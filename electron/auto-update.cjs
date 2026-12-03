@@ -2,6 +2,7 @@
 const { app } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const { isPrivateHost } = require('./net/remote-guard.cjs')
+const { errorMessage } = require('./lib/errors.cjs')
 
 /** @typedef {{ state: string, version: string, checkedAt: number, message: string, downloadProgress: number }} UpdateStatus */
 /** @typedef {UpdateStatus & { configured: boolean, packaged: boolean, feedHost: string, publisherPinned: boolean }} UpdateSnapshot */
@@ -89,7 +90,7 @@ function bindEvents() {
   })
   autoUpdater.on('error', (err) => {
     if (staleCheck()) return
-    settle({ state: 'error', message: String(err?.message || err || '检查失败') })
+    settle({ state: 'error', message: errorMessage(err, '检查失败') })
   })
 }
 
@@ -142,13 +143,13 @@ function setupAutoUpdate(windowGetter) {
     autoUpdater.autoInstallOnAppQuit = false
     checkDeadline = Date.now() + 20000
     autoUpdater.checkForUpdatesAndNotify().catch((err) => {
-      status = { ...status, state: 'error', message: String(err?.message || err) }
-      console.warn('[auto-update] 检查失败', err?.message || err)
+      status = { ...status, state: 'error', message: errorMessage(err) }
+      console.warn('[auto-update] 检查失败', errorMessage(err))
     })
     return true
   } catch (err) {
-    status = { ...status, state: 'error', message: err instanceof Error ? err.message : String(err) }
-    console.warn('[auto-update] 初始化失败', err instanceof Error ? err.message : err)
+    status = { ...status, state: 'error', message: errorMessage(err) }
+    console.warn('[auto-update] 初始化失败', errorMessage(err))
     return false
   }
 }
@@ -175,7 +176,7 @@ function checkForUpdatesNow() {
     status = { ...status, state: 'checking', message: '正在检查更新' }
     broadcast()
     Promise.resolve(autoUpdater.checkForUpdates()).catch((err) => {
-      settle({ state: 'error', message: String(err?.message || err || '检查失败') })
+      settle({ state: 'error', message: errorMessage(err, '检查失败') })
     })
   })
 }
@@ -192,7 +193,7 @@ async function downloadUpdateNow() {
     await autoUpdater.downloadUpdate()
     return { ok: true, ...snapshot() }
   } catch (err) {
-    settle({ state: 'error', message: err instanceof Error ? err.message : String(err || '下载更新失败') })
+    settle({ state: 'error', message: errorMessage(err, '下载更新失败') })
     return { ok: false, ...snapshot() }
   }
 }

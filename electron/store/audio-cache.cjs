@@ -16,6 +16,7 @@ const crypto = require('crypto')
 const { dataDir } = require('../data-path.cjs')
 const { writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
 const { downloadTo: defaultDownloadTo } = require('../net/downloader.cjs')
+const { asRecord } = require('../lib/as-record.cjs')
 
 const CACHE_VERSION = 1
 const CACHE_DIR_NAME = path.join('cache', 'audio')
@@ -35,11 +36,6 @@ const CACHE_SOURCES = new Set(['qq', 'netease', 'qishui', 'lx'])
  * @typedef {{ enabled: boolean, limitBytes: number }} CachePrefs
  * @typedef {{ dir?: string, migrateFrom?: string, getSettings?: () => { cache?: { enabled?: boolean, limitGb?: number } }, downloadTo?: typeof defaultDownloadTo, onCached?: (file: string) => void, onChanged?: () => void, maxBytes?: number }} AudioCacheOptions
  */
-
-/** @param {unknown} value @returns {Record<string, unknown>} */
-function asRecord(value) {
-  return value && typeof value === 'object' ? /** @type {Record<string, unknown>} */ (value) : {}
-}
 
 /** @param {unknown} err @param {string} code */
 function isErrno(err, code) {

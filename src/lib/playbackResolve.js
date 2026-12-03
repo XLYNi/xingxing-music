@@ -5,6 +5,7 @@
  * - 播放令牌是否仍属于当前起播。
  * 音频副作用仍留在 usePlaybackKernel，避免把 DOM/定时器搬进测试。
  */
+import { errorText } from './errorText.js'
 
 // 音源明确回复“没有可播地址/无版权/未登录”时，重试不会改变结果，只会把
 // 一次失败拖成 10 秒以上。只对媒体失败、超时、坏 CDN 节点继续换地址重试。
@@ -13,7 +14,7 @@ const DEFINITIVE_RESOLVE_ERROR =
 
 /** @param {unknown} error */
 export function isDefinitiveResolveError(error) {
-  const message = error instanceof Error ? error.message : String(error || '')
+  const message = errorText(error)
   return DEFINITIVE_RESOLVE_ERROR.test(message)
 }
 

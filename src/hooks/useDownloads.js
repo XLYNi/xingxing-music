@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { toLocalTrack } from '../lib/trackParse.js'
+import { errorText } from '../lib/errorText.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('../lib/audioQuality.ts').AudioQualityBySource} AudioQualityBySource */
@@ -268,7 +269,7 @@ export default function useDownloads({
       } catch (e) {
         if (!quiet) {
           failedDownloadRef.current = track
-          setDownloadErr('下载失败：' + (e instanceof Error ? e.message : String(e)))
+          setDownloadErr('下载失败：' + errorText(e))
         }
       } finally {
         downloadingRef.current.delete(key)
@@ -388,7 +389,7 @@ export default function useDownloads({
         const res = await api.cancelDownload(taskId)
         if (!res?.ok) setToast({ text: res?.msg || '取消失败，任务可能已经结束' })
       } catch (e) {
-        setToast({ text: '取消失败：' + (e instanceof Error ? e.message : String(e)) })
+        setToast({ text: '取消失败：' + errorText(e) })
       }
     },
     [setToast],

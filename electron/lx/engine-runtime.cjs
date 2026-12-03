@@ -10,6 +10,7 @@ const path = require('path')
 const { requestAsync, UA } = require('./http-client.cjs')
 const { getEngineConfig, getEngineOverride, getPrimaryEngine, getSecondaryEngine } = require('./engines.cjs')
 const { verifyEngineSignature } = require('./engine-signing.cjs')
+const { errorMessage } = require('../lib/errors.cjs')
 
 // 本文件在 electron/lx/ 下，worker 与权限根仍以 electron/ 为基准。
 const electronRoot = path.dirname(__dirname)
@@ -453,7 +454,7 @@ function warmup() {
     if (secondary?.enabled) tasks.push(ensureSecondaryScript(secondary))
     secondaryWarmupPromise = Promise.all(tasks)
       .then(() => ({ ok: true }))
-      .catch((err) => ({ ok: false, msg: err instanceof Error ? err.message : String(err) }))
+      .catch((err) => ({ ok: false, msg: errorMessage(err) }))
       .finally(() => {
         secondaryWarmupPromise = null
       })

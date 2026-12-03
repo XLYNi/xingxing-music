@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { ElectronAPI, PLAY_MODES } from '../lib/trackUtils.js'
 import { buildSnapshot, savedTime, snapshotFingerprint } from '../lib/playbackSnapshot.js'
+import { errorText } from '../lib/errorText.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {{ list?: Track[], ctxId?: string, id?: string, random?: boolean, bagKey?: string }} PlayContext */
@@ -139,7 +140,7 @@ export default function usePlaybackRestore({
         .catch((e) => {
           saveFailRef.current += 1
           retryAtRef.current = Date.now() + saveRetryDelay(saveFailRef.current)
-          console.error('[星星Music] 播放状态保存失败:', e?.message || e)
+          console.error('[星星Music] 播放状态保存失败:', errorText(e))
         })
     },
     [audioRef, playlistRef, currentIndexRef, restoreSeekRef, playContextRef, restoredRef, shuffleBagRef],

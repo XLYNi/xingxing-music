@@ -11,6 +11,7 @@ const { dataFile } = require('./data-path.cjs')
 const secureStore = require('./secure-store.cjs')
 const { withSourceRetry } = require('./lib/source-retry.cjs')
 const { abortError } = require('./lib/search-session.cjs')
+const { errorMessage } = require('./lib/errors.cjs')
 
 const SESSION_PATH = dataFile('qishui-session.json')
 const DEVICE_PATH = dataFile('qishui-car-device.txt')
@@ -177,7 +178,7 @@ async function call(operation, params = {}, options = {}) {
     label: `qishui-${operation}`,
     isRetryable: isQishuiTransient,
     onRetry: (err, attempt) =>
-      console.warn('[qishui] 只读请求失败，自动重试', operation, attempt, err?.code || err?.message || err),
+      console.warn('[qishui] 只读请求失败，自动重试', operation, attempt, err?.code || errorMessage(err)),
   })
 }
 

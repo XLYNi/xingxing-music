@@ -7,6 +7,7 @@
 import { useCallback, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 import { copyText } from './clipboard.js'
+import { errorText } from '../../lib/errorText.js'
 
 /** @typedef {import('../../types/electronApi').EngineUpdateResult} EngineUpdateResult */
 /** @typedef {import('../../types/electronApi').EngineUpdateInfo} EngineUpdateInfo */
@@ -30,7 +31,7 @@ export default function useEngineUpdates() {
       setUpdateResult(result)
     } catch (err) {
       setUpdateResult(null)
-      setUpdateError(err instanceof Error ? err.message : String(err))
+      setUpdateError(errorText(err))
     } finally {
       setCheckingUpdates(false)
     }
@@ -49,7 +50,7 @@ export default function useEngineUpdates() {
       setUpdateMessage(`已复制 ${engine.label || '音源引擎'} 的下载链接`)
     } catch (err) {
       setUpdateMessage('')
-      setUpdateError(`复制失败，请手动选中链接复制：${err instanceof Error ? err.message : String(err)}`)
+      setUpdateError(`复制失败，请手动选中链接复制：${errorText(err)}`)
     }
   }, [])
 

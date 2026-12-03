@@ -9,10 +9,10 @@
  * SHA-256，运行时仍按同一份字节校验，避免落盘后文件被替换却继续加载。
  */
 const { errorMessage } = require('../lib/errors.cjs')
+const { sha256 } = require('../lib/sha256.cjs')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const crypto = require('crypto')
 const vm = require('vm')
 const { writeFileAtomic } = require('../lib/atomic-write.cjs')
 const { isSha256 } = require('../lib/hash.cjs')
@@ -32,13 +32,6 @@ let corruptStateBackedUp = false
 
 /** @typedef {{ id: string, file: string, originalName: string, label: string, version: string, author: string, description: string, homepage: string, sha256: string, size: number, enabled: boolean, platforms: string[], importedAt: string }} CustomEngine */
 
-
-/**
- * @param {Buffer} buf
- */
-function sha256(buf) {
-  return crypto.createHash('sha256').update(buf).digest('hex')
-}
 
 function backupCorruptState() {
   if (corruptStateBackedUp) return

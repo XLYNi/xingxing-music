@@ -7,17 +7,13 @@ const fsp = require('fs').promises
 const path = require('path')
 const { dataFile } = require('../data-path.cjs')
 const { writeFileAtomic, writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
+const { asRecord } = require('../lib/as-record.cjs')
 
 const PLAYBACK_STATE_FILE = dataFile('xx-playback-state.json')
 const LOCAL_LIBRARY_FILE = dataFile('xx-local-library.json')
 const PLAYLISTS_FILE = dataFile('xx-playlists.json')
 const MB = 1024 * 1024
 /** @typedef {{ id: string, name: string, createdAt: number, tracks: Record<string, unknown>[] }} Playlist
-
-/** @param {unknown} value @returns {Record<string, unknown>} */
-function asRecord(value) {
-  return value && typeof value === 'object' ? /** @type {Record<string, unknown>} */ (value) : {}
-}
 
 /** @param {string} text */
 const byteLength = (text) => Buffer.byteLength(text, 'utf8')

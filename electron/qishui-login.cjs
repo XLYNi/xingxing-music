@@ -6,6 +6,7 @@
 const crypto = require('crypto')
 const { call, isLoggedIn, currentUser, errCode, clearSession } = require('./qishui-client.cjs')
 const secureStore = require('./secure-store.cjs')
+const { errorMessage } = require('./lib/errors.cjs')
 
 // 每次二维码建独立会话，旧弹窗的轮询不能作用到新码。
 /** @type {{ key: string, id: string, seq: number }|null} */
@@ -30,7 +31,7 @@ function register(ipcMain) {
       qrSession = { key, id: crypto.randomUUID(), seq }
       return { ok: true, qrimg: qr?.imageUrl || '', qrurl: '', sessionId: qrSession.id }
     } catch (err) {
-      return { ok: false, msg: String(errCode(err) || (err instanceof Error ? err.message : err)) }
+      return { ok: false, msg: String(errCode(err) || errorMessage(err)) }
     }
   })
 
@@ -72,7 +73,7 @@ function register(ipcMain) {
         return {
           ok: false,
           code: 500,
-          msg: String(errCode(err) || (err instanceof Error ? err.message : err)),
+          msg: String(errCode(err) || errorMessage(err)),
         }
       }
     },

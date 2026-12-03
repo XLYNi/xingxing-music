@@ -7,6 +7,7 @@ const { pathToFileURL } = require('url')
 const { dataFile } = require('../data-path.cjs')
 const { writeFileAtomic, writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
 const { createLyricsDragState, stepLyricsDrag } = require('../lib/lyrics-drag.cjs')
+const { errorMessage } = require('../lib/errors.cjs')
 
 const LYRICS_CLICK_BAND_H = 44 // 顶部控制条高度；锁定态的解锁胶囊落在这条带里
 /* 窗口不再常驻 800×190 的固定画布：渲染层按当前歌词实测文字尺寸后回报，这里只负责夹到工作区。初始值只用于第一帧和“还没量到内容”的兜底。 */
@@ -255,7 +256,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     lyricsLocked = false
     lyricsMenuOpen = false
     void lyricsWindow.loadFile(lyricsHtmlPath).catch((err) => {
-      console.warn('[lyrics-window] 加载桌面歌词页失败:', err instanceof Error ? err.message : String(err))
+      console.warn('[lyrics-window] 加载桌面歌词页失败:', errorMessage(err))
     })
     // 首次贴合的横向锚点 = 建窗位置的中心；之后只在拖动结束时更新。
     lyricsAnchorX = pos.x + LYRICS_W / 2

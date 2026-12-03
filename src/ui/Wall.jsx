@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { WALL_FS, VS } from './glass'
 import { getWall, subscribeWall } from './customWall'
 import { wallPresetById } from './wallPresets.js'
+import { errorText } from '../lib/errorText.js'
 
 /* 整窗壁纸层：用户壁纸或内置图铺满，程序化网格渐变兜底。
    面板通过 backdrop-filter 采集真实屏幕像素，壁纸层不再叠加封面，
@@ -63,7 +64,7 @@ export default function Wall({ dark = false }) {
       gl.deleteShader(vs)
       gl.deleteShader(fs)
     } catch (e) {
-      console.error('[Wall]', e instanceof Error ? e.message : String(e))
+      console.error('[Wall]', errorText(e))
       return
     }
 

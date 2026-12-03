@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
+import { errorText } from '../lib/errorText.js'
 
 const SEARCH_PAGE_SIZE = 20
 const SEARCH_MAX_PAGES = 8
@@ -201,9 +202,9 @@ export default function useSearch({
       }
     } catch (err) {
       if (token !== searchTokenRef.current) return
-      if (append) setSearchNotice('加载更多失败：' + (err instanceof Error ? err.message : String(err)))
+      if (append) setSearchNotice('加载更多失败：' + errorText(err))
       else {
-        setSearchErr('搜索失败：' + (err instanceof Error ? err.message : String(err)))
+        setSearchErr('搜索失败：' + errorText(err))
         setSearchResults([])
       }
     } finally {
@@ -464,9 +465,9 @@ export default function useSearch({
       if (append) {
         searchingMoreRef.current = false
         setSearchingMore(false)
-        setSearchNotice('加载更多失败：' + (err instanceof Error ? err.message : String(err)))
+        setSearchNotice('加载更多失败：' + errorText(err))
       } else {
-        setSearchErr('搜索失败：' + (err instanceof Error ? err.message : String(err)))
+        setSearchErr('搜索失败：' + errorText(err))
         setSearchResults([])
         setSearching(false)
       }

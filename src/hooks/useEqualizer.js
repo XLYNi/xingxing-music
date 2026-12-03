@@ -7,6 +7,7 @@
 import { useRef, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { canUseWebAudio } from '../lib/mediaCors.js'
+import { errorText } from '../lib/errorText.js'
 
 /** @typedef {{ low: number, mid: number, high: number }} EqBands */
 /** @typedef {'low' | 'mid' | 'high'} EqBand */
@@ -77,14 +78,10 @@ export default function useEqualizer({
         // 这里保留同步重建（play 紧接着要拿到新 audio），但把关闭失败显式记录。
         Promise.resolve(closing).then(
           () => {},
-          (/** @type {unknown} */ err) =>
-            console.warn(
-              '[星星Music] AudioContext 关闭失败:',
-              err instanceof Error ? err.message : String(err),
-            ),
+          (/** @type {unknown} */ err) => console.warn('[星星Music] AudioContext 关闭失败:', errorText(err)),
         )
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
+        const message = errorText(err)
         console.warn('[星星Music] 均衡器拆线失败:', message)
       }
       audioGraphRef.current = null
@@ -278,7 +275,7 @@ export default function useEqualizer({
       // 建图失败：重建无接管元素并恢复当前曲，避免永久静音。
       teardownEq(true)
       setEqOn(false)
-      setPlayErr('均衡器初始化失败：' + (e instanceof Error ? e.message : '音频上下文不可用'))
+      setPlayErr('均衡器初始化失败：' + errorText(e, '音频上下文不可用'))
     }
   }
 

@@ -11,6 +11,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { ElectronAPI, SOURCE_NAME } from '../lib/trackUtils.js'
 import { parseLrc } from '../lib/trackParse.js'
 import { getTime, subscribeTime } from '../lib/timeStore.ts'
+import { errorText } from '../lib/errorText.js'
 
 /*
  * 当前句的阅读线。歌词框从标题区下方开始，框内约 22% 对应整页约 42–45%，
@@ -369,8 +370,7 @@ export default function useLyrics({
       setLyricOverride({ key: targetKey, lines, label: res.name })
       setLyricMsg(`已加载本地歌词：${res.name}`)
     } catch (e) {
-      if (token === lyricTokenRef.current)
-        setLyricMsg('本地歌词读取失败：' + (e instanceof Error ? e.message : String(e)))
+      if (token === lyricTokenRef.current) setLyricMsg('本地歌词读取失败：' + errorText(e))
     }
   }
 

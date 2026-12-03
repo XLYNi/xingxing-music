@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
+import { errorText } from '../../lib/errorText.js'
 
 /** @typedef {{ id: string, label: string, enabled: boolean, platforms?: string[], description?: string, fileExists?: boolean, integrityOk?: boolean, sha256?: string, originalName?: string, version?: string, size?: number }} CustomEngine */
 
@@ -29,7 +30,7 @@ export default function useCustomEngines() {
       setError('')
       return result.engines || []
     } catch (err) {
-      setError(err instanceof Error ? err.message : '读取自定义音源失败')
+      setError(errorText(err, '读取自定义音源失败'))
       return []
     } finally {
       setLoading(false)

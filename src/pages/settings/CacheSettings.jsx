@@ -12,6 +12,7 @@ import { useAppActions } from '../../ui/AppContexts.jsx'
 import { useConfirm } from '../../ui/ConfirmDialog.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import SetSwitch from './SetSwitch.jsx'
+import { errorText } from '../../lib/errorText.js'
 
 const SOURCE_LABEL = { qq: 'QQ', netease: '网易云', qishui: '汽水', lx: '落雪' }
 
@@ -114,7 +115,7 @@ export default function CacheSettings() {
       refreshAll()
     } catch (err) {
       setPrefs(prev)
-      setToast({ text: err instanceof Error ? err.message : '缓存设置保存失败' })
+      setToast({ text: errorText(err, '缓存设置保存失败') })
     }
   }
 
@@ -136,7 +137,7 @@ export default function CacheSettings() {
       setToast({ text: r.removed ? `已清空 ${r.removed} 首缓存` : '缓存已经是空的' })
       refreshAll()
     } catch (err) {
-      setToast({ text: err instanceof Error ? err.message : '清空缓存失败' })
+      setToast({ text: errorText(err, '清空缓存失败') })
     } finally {
       setBusy('')
     }
@@ -152,7 +153,7 @@ export default function CacheSettings() {
       setToast({ text: '已删除这首缓存' })
       refreshAll()
     } catch (err) {
-      setToast({ text: err instanceof Error ? err.message : '删除缓存失败' })
+      setToast({ text: errorText(err, '删除缓存失败') })
     } finally {
       setBusy('')
     }
@@ -203,7 +204,7 @@ export default function CacheSettings() {
       setPrefs((prev) => ({ ...prev, dir: '' }))
       await ElectronAPI()?.relaunch?.()
     } catch (err) {
-      setToast({ text: err instanceof Error ? err.message : '恢复默认缓存目录失败' })
+      setToast({ text: errorText(err, '恢复默认缓存目录失败') })
     } finally {
       setBusy('')
     }

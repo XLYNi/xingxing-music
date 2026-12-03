@@ -304,7 +304,7 @@ function request(url, options = {}) {
     baseDelay: 350,
     maxDelay: 1200,
     label: 'qq-http',
-    onRetry: (err, attempt) => console.warn('[qqmusic] 请求失败，自动重试', attempt, err?.message || err),
+    onRetry: (err, attempt) => console.warn('[qqmusic] 请求失败，自动重试', attempt, errorMessage(err)),
   })
 }
 
@@ -382,7 +382,7 @@ function requestText(url) {
     baseDelay: 350,
     maxDelay: 1200,
     label: 'qq-http-text',
-    onRetry: (err, attempt) => console.warn('[qqmusic] 文本请求失败，自动重试', attempt, err?.message || err),
+    onRetry: (err, attempt) => console.warn('[qqmusic] 文本请求失败，自动重试', attempt, errorMessage(err)),
   })
 }
 
@@ -415,7 +415,7 @@ function requestCgi(api, module, method, param, options = {}, label = 'qq-cgi') 
       maxDelay: 1200,
       label,
       onRetry: (err, attempt) =>
-        console.warn('[qqmusic] CGI 失败，自动重试', label, attempt, err?.message || err),
+        console.warn('[qqmusic] CGI 失败，自动重试', label, attempt, errorMessage(err)),
     },
   )
 }
@@ -447,7 +447,7 @@ function callPackage(api, method, args = [], label = 'qq-package') {
       maxDelay: 1200,
       label,
       onRetry: (err, attempt) =>
-        console.warn('[qqmusic] 包接口失败，自动重试', label, attempt, err?.message || err),
+        console.warn('[qqmusic] 包接口失败，自动重试', label, attempt, errorMessage(err)),
     },
   )
 }

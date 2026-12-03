@@ -5,6 +5,7 @@ import { resolveLibraryTrack } from '../lib/libraryTarget.js'
 import { dedupeLibrarySnapshot } from '../lib/libraryDedupe.js'
 import { toLocalTrack } from '../lib/trackParse.js'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
+import { errorText } from '../lib/errorText.js'
 
 /** @template T @typedef {import('react').MutableRefObject<T>} MutableRef */
 /** @typedef {import('../types/models').Track} Track */
@@ -116,7 +117,7 @@ export default function useLocalLibraryActions({
         playContextRef.current = { list: wholeLib, ctxId: 'local', id: '', random: false, bagKey: '' }
       }
     } catch (err) {
-      setToast({ text: '导入失败：' + (err instanceof Error ? err.message : String(err)) })
+      setToast({ text: '导入失败：' + errorText(err) })
     } finally {
       try {
         unsub?.()

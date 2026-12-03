@@ -5,6 +5,7 @@ import AccountCard from '../components/AccountCard.jsx'
 import { useLibrary, useAppActions, useAccount } from '../ui/AppContexts.jsx'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { toOnlineTrack } from '../lib/trackParse.js'
+import { errorText } from '../lib/errorText.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {(limit?: number, start?: number) => Promise<import('../types/models').FeedResult>} FavoritePageFn */
@@ -30,7 +31,7 @@ export default function AccountPage() {
       const res = await doLogout(platform)
       if (res?.ok === false) setToast({ text: res.msg || '退出登录失败，请重试' })
     } catch (e) {
-      setToast({ text: '退出登录失败：' + (e instanceof Error ? e.message : String(e)) })
+      setToast({ text: '退出登录失败：' + errorText(e) })
     }
   }
   // QQ 收藏支持 start/limit：逐页取到 total 或 20000 首上限，避免固定 500 条静默截断。
@@ -101,7 +102,7 @@ export default function AccountPage() {
         tracks,
       })
     } catch (e) {
-      setToast({ text: '同步失败：' + (e instanceof Error ? e.message : String(e)) })
+      setToast({ text: '同步失败：' + errorText(e) })
     } finally {
       setSyncing('')
     }

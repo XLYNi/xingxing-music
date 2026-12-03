@@ -1,6 +1,7 @@
 /* 系统托盘、任务栏缩略图按钮、全局媒体键。主窗口只通过 getter 访问；托盘菜单与设置模块的回写通过 main 里注入的回调衔接。 */
 const { app, Menu, Tray, nativeImage, globalShortcut } = require('electron')
 const path = require('path')
+const { errorMessage } = require('../lib/errors.cjs')
 
 /**
  * @typedef {{ mediaKeys?: boolean, closeAction?: string }} TraySettingsPatch
@@ -72,7 +73,7 @@ function createTrayModule({
         { tooltip: '下一首', icon: icon('next'), click: () => sendMediaCommand('next') },
       ])
     } catch (err) {
-      console.error('[星星Music] 缩略图按钮设置失败:', err instanceof Error ? err.message : String(err))
+      console.error('[星星Music] 缩略图按钮设置失败:', errorMessage(err))
     }
   }
 
@@ -112,7 +113,7 @@ function createTrayModule({
     try {
       writeSettings()
     } catch (err) {
-      console.error('[星星Music] 托盘设置写入失败:', err instanceof Error ? err.message : String(err))
+      console.error('[星星Music] 托盘设置写入失败:', errorMessage(err))
     }
   }
 
@@ -145,7 +146,7 @@ function createTrayModule({
       })
       .catch((err) => {
         refreshMenu()
-        console.error('[星星Music] 托盘设置保存失败:', err instanceof Error ? err.message : String(err))
+        console.error('[星星Music] 托盘设置保存失败:', errorMessage(err))
       })
   }
 
@@ -226,7 +227,7 @@ function createTrayModule({
     try {
       tray = new Tray(TRAY_ICON)
     } catch (err) {
-      console.error('[星星Music] 托盘创建失败:', err instanceof Error ? err.message : String(err))
+      console.error('[星星Music] 托盘创建失败:', errorMessage(err))
       tray = null
       return
     }

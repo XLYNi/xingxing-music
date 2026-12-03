@@ -5,6 +5,7 @@ const crypto = require('crypto')
 const { dataFile } = require('./data-path.cjs')
 const secureStore = require('./secure-store.cjs')
 const { loadQqMusicApi } = require('./lib/qqmusic-package.cjs')
+const { errorMessage } = require('./lib/errors.cjs')
 
 const COOKIE_PATH = dataFile('qq-cookie.txt')
 
@@ -41,7 +42,7 @@ function clearCookie() {
   try {
     return secureStore.write(COOKIE_PATH, '')
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    return { ok: false, error: errorMessage(err) }
   }
 }
 
@@ -89,7 +90,7 @@ function register(ipcMain) {
           sessionId: session.id,
         }
       } catch (err) {
-        return { ok: false, msg: err instanceof Error ? err.message : String(err) }
+        return { ok: false, msg: errorMessage(err) }
       }
     },
   )
@@ -139,7 +140,7 @@ function register(ipcMain) {
           msg: body.message || (code === 802 ? '已扫码，请在手机上确认' : '等待扫码'),
         }
       } catch (err) {
-        return { ok: false, code: 500, msg: err instanceof Error ? err.message : String(err) }
+        return { ok: false, code: 500, msg: errorMessage(err) }
       }
     },
   )

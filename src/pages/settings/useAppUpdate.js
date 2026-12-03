@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
+import { errorText } from '../../lib/errorText.js'
 
 /**
  * @typedef {Object} AppUpdateState
@@ -48,7 +49,7 @@ export default function useAppUpdate() {
       setUpdateState(r || null)
       setAppUpdateMsg(r?.message || (r?.ok ? '检查完成' : '检查失败'))
     } catch (err) {
-      setAppUpdateMsg(err instanceof Error ? err.message : '检查更新失败')
+      setAppUpdateMsg(errorText(err, '检查更新失败'))
     } finally {
       setCheckingAppUpdate(false)
     }
