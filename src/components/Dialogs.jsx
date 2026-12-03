@@ -1,11 +1,14 @@
 /* 弹层内只有一个命名输入框：打开即聚焦是刻意行为，不是页面级自动抢焦点。 */
 /* eslint-disable jsx-a11y/no-autofocus */
 import ModalMask from './ModalMask.jsx'
+import ModalHead from './ModalHead.jsx'
 import SegLiquid from '../ui/SegLiquid.jsx'
-import { DEFAULT_SHORTCUTS, SHORTCUT_ITEMS, shortcutLabel } from '../lib/shortcutKeys.js'
 
 /* 轻量弹层集合：结构、类名与 aria 保持统一，依赖显式列为 props。
    播放设置弹层与播放条的 ref、几何测量绑定，单独实现。 */
+
+export { default as ShortcutsDialog } from './ShortcutsDialog.jsx'
+export { default as AddPlaylistDialog } from './AddPlaylistDialog.jsx'
 
 /** @typedef {import('../types/models').Playlist} Playlist */
 /** @typedef {import('../types/models').Track} Track */
@@ -73,28 +76,6 @@ import { DEFAULT_SHORTCUTS, SHORTCUT_ITEMS, shortcutLabel } from '../lib/shortcu
  *   onApply: (project: LiveProject) => void,
  *   currentLive: LiveProject | null,
  * }} LiveWallDialogProps */
-
-/* 六个弹层头逐字重复，标题层级、关闭键位置和 aria 各写一遍。收成一个组件后，标题行/返回键/关闭键只维护一处；返回键只在需要时传。 */
-/** @param {ModalHeadProps} props */
-function ModalHead({ title, onClose, closeLabel = '关闭', back = null, closeDisabled = false }) {
-  return (
-    <div className="modal-head">
-      <div className="modal-title-row">
-        {back}
-        <h3>{title}</h3>
-      </div>
-      <button
-        type="button"
-        className="modal-close"
-        onClick={onClose}
-        disabled={closeDisabled}
-        aria-label={closeLabel}
-      >
-        ×
-      </button>
-    </div>
-  )
-}
 
 /** @param {LoginDialogProps} props */
 export function LoginDialog({
@@ -168,41 +149,6 @@ export function LoginDialog({
             ]}
           />
         </div>
-      </div>
-    </ModalMask>
-  )
-}
-
-/** @param {ShortcutsDialogProps} props */
-export function ShortcutsDialog({ shortcutsRef, onClose, shortcuts }) {
-  /** @type {Record<string, string>} */
-  const keys = { ...DEFAULT_SHORTCUTS, ...(shortcuts || {}) }
-  const rows = SHORTCUT_ITEMS.map((item) => [shortcutLabel(keys[item.id]), item.label])
-  rows.push(['1–9', '跳到 10%–90% 进度'])
-  rows.push(['Esc', '关闭当前浮层（菜单 / 弹窗）'])
-  return (
-    <ModalMask onClose={onClose}>
-      <div
-        ref={shortcutsRef}
-        className="login-modal shortcuts-modal"
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label="快捷键说明"
-      >
-        <ModalHead title="快捷键说明" onClose={onClose} closeLabel="关闭快捷键说明" />
-        <div className="shortcuts-list">
-          {rows.map(([key, desc]) => (
-            <div className="shortcut-row" key={`${key}-${desc}`}>
-              <kbd>{key}</kbd>
-              <span>{desc}</span>
-            </div>
-          ))}
-        </div>
-        <p className="shortcuts-foot">
-          输入框聚焦时快捷键不生效；Esc 始终可关浮层。键位可在设置 →
-          系统中修改。键盘媒体键与系统「正在播放」浮层同样支持播放控制。
-        </p>
       </div>
     </ModalMask>
   )
@@ -326,60 +272,6 @@ export function PlaylistDialog({
             </button>
             <button type="button" className="soft-btn primary" onClick={onSubmit}>
               确定
-            </button>
-          </div>
-        </div>
-      </div>
-    </ModalMask>
-  )
-}
-
-/** @param {AddPlaylistDialogProps} props */
-export function AddPlaylistDialog({
-  addToPlaylistFor,
-  addPlaylistRef,
-  onClose,
-  myPlaylists,
-  addTracksToPlaylist,
-  onCreatePlaylist,
-}) {
-  return (
-    <ModalMask onClose={onClose}>
-      <div
-        ref={addPlaylistRef}
-        className="login-modal pl-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="加入歌单"
-      >
-        <ModalHead title="加入歌单" onClose={onClose} />
-        <div className="pl-dialog-body">
-          {myPlaylists.length === 0 ? (
-            <div className="pl-empty">还没有歌单，请先新建一个</div>
-          ) : (
-            <div className="pl-pick-list">
-              {myPlaylists.map((p) => (
-                <button
-                  type="button"
-                  key={p.id}
-                  className="pl-pick"
-                  onClick={() => {
-                    addTracksToPlaylist(p.id, addToPlaylistFor)
-                    onClose()
-                  }}
-                >
-                  <span>{p.name}</span>
-                  <span className="pl-pick-count">{p.tracks.length} 首</span>
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="pl-dialog-actions">
-            <button type="button" className="soft-btn" onClick={onClose}>
-              取消
-            </button>
-            <button type="button" className="soft-btn primary" onClick={onCreatePlaylist}>
-              ＋ 新建歌单
             </button>
           </div>
         </div>
