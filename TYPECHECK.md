@@ -1,13 +1,13 @@
 # 类型检查范围
 
-`npm run typecheck` 现在由六层渐进检查、两层 strict 棘轮和一层显式 any 预算组成。`src` 的 strict 与显式 any 都已清零；Electron 的 67 个 `.cjs` 已全部进入 strict 程序，其中 29 个文件为 0 诊断，其余 38 个文件的 1231 条存量诊断按文件与错误码冻结，只能减少不能新增。
+`npm run typecheck` 现在由六层渐进检查、两层 strict 棘轮和一层显式 any 预算组成。`src` 的 strict 与显式 any 都已清零；Electron 的 68 个 `.cjs` 已全部进入 strict 程序，其中 30 个文件为 0 诊断，其余 38 个文件的 1231 条存量诊断按文件与错误码冻结，只能减少不能新增。
 
 - `tsconfig.json`：真正做严格类型检查的是 `src/**/*.ts`（`prefs.ts`、`timeStore.ts`、`audioQuality.ts`）；`src/lib/**/*.js`、`src/hooks/**/*.js` 在第一层只被 `allowJs` 解析，`checkJs` 关闭；`src/lib` 的纯模块由下面的第三层补检。
 - `tsconfig.check.json`：覆盖 `src/**/*.jsx`、`src/**/*.js`、`electron/**/*.cjs`、`scripts/**/*.cjs`、`vite.config.js`、`eslint.config.js`，只做语法/模块解析级检查。
 - `tsconfig.checkjs.json`：`electron/net/**/*.cjs`、`electron/lib/**/*.cjs` 与 `src/lib/**/*.js`，开启 `checkJs: true`、`strict: true`、`noImplicitAny: true`。当前 0 错误。
 - `tsconfig.checkjs-store.json`：store/window 零诊断层，覆盖 `persistence`、`settings`、`audio-cache`、`trusted-paths`、`lyrics-window`、`main-window`、`tray` 七个文件；`checkJs: true`、`strict: true`。当前 0 错误。
 - `tsconfig.checkjs-ui.json`：UI 渐进层，覆盖 `src/components/**/*.jsx`、`src/hooks/**/*.js`、`src/pages/**/*.jsx`、`src/App.jsx` 与 `src/types/**/*.d.ts`；开启 `checkJs: true`、`allowImportingTsExtensions: true`、`strict: true`、`noImplicitAny: true`，并使用浏览器侧的 `vite/client` 类型。组件/hooks/页面导入到的 `src/ui` 文件会随依赖一并检查。当前 0 错误。
-- `tsconfig.checkjs-electron.json`：全量 Electron strict 层，覆盖 `electron/**/*.cjs`（67 个，含 `preload.cjs`、`main.cjs`、`store/*`、`lx/*` 与各音源适配器），`checkJs: true`、`strict: true`、`noImplicitAny: true`。`preload.cjs` 通过命名空间对象的 API typedef 取得上下文类型，当前 0 诊断；其余存量诊断由 `typecheck-electron-strict-baseline.json` 按文件/错误码冻结。
+- `tsconfig.checkjs-electron.json`：全量 Electron strict 层，覆盖 `electron/**/*.cjs`（68 个，含 `preload.cjs`、`main.cjs`、`store/*`、`lx/*` 与各音源适配器），`checkJs: true`、`strict: true`、`noImplicitAny: true`。`preload.cjs` 通过命名空间对象的 API typedef 取得上下文类型，当前 0 诊断；其余存量诊断由 `typecheck-electron-strict-baseline.json` 按文件/错误码冻结。
 
 `tsconfig.checkjs-ui.json` 解决的是 DOM/事件/导入路径/未定义字段这一层错误。共享边界（`EntryCard`/`ScenarioCard`/`AccountCard`/`PlayerBar`/`PlayerSettingsPopover`/`TrackRow`/`SettingsGroup`/`PlaybackArea` 与 `useSystemMedia`）已全部补具名 props typedef，`App` 的 `contextListsRef` 也从裸 `any` 收成索引类型。跨进程边界由 `src/types/electronApi.d.ts` 统一声明：按 preload 命名空间拆成 `LibraryApi`/`DownloadsApi`/`CacheApi`/`MediaApi`/`SearchApi`/`QqApi`/`NeteaseApi`/`QishuiApi`/`LxApi`/`AuthApi`/`PlaybackApi`/`LyricsFlatApi`/`WindowApi`/`DataApi`/`SettingsApi`/`DangerApi`，再用 `ElectronFlatApi` 交集合成 `ElectronAPI()` 的扁平返回类型；`window.electronAPI` 的命名空间形状由 `ElectronRawApi` 描述，不再靠 `Record<string, CallableFunction>` 动态字典猜方法。
 
