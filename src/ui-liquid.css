@@ -617,7 +617,8 @@
   .load-more-row {
     display: flex;
     justify-content: center;
-    padding: calc(var(--s-3) * var(--ui-scale)) 0 calc(var(--s-4) * var(--ui-scale));
+    /* 行在 .track-list 之外、贴着内容区底边；补播放岛安全区，避免按钮压到播放条上。 */
+    padding: calc(var(--s-3) * var(--ui-scale)) 0 calc(var(--s-4) * var(--ui-scale) + var(--bar-safe));
   }
   .library-filter-input {
     flex: 1 1 220px;
