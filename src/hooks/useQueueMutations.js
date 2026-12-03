@@ -18,6 +18,40 @@ import { appendShuffleBag } from '../lib/shuffleBag.js'
 import { cancelCrossfade } from '../lib/crossfade.js'
 import { cancelAudioFade } from '../lib/audioFade.js'
 
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/**
+ * @typedef {{
+ *   confirm: (options: any) => Promise<boolean>,
+ *   audioRef: MutableAnyRef,
+ *   playTokenRef: MutableAnyRef,
+ *   failedTrackRef: MutableAnyRef,
+ *   restoreSeekRef: MutableAnyRef,
+ *   bufferingRef: MutableAnyRef,
+ *   bufferingTokenRef: MutableAnyRef,
+ *   autoSkipChainRef: MutableAnyRef,
+ *   playlistRef: MutableAnyRef,
+ *   currentIndexRef: MutableAnyRef,
+ *   playContextRef: MutableAnyRef,
+ *   shuffleBagRef: any,
+ *   dragIndexRef: MutableAnyRef,
+ *   dragListIdRef: MutableAnyRef,
+ *   dragTrackRef: MutableAnyRef,
+ *   resetShuffleBag: () => void,
+ *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
+ *   setCurrentIndex: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setIsPlaying: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setIsBuffering: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setCurrentTime: (value: number) => void,
+ *   setDuration: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setPlayErr: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setQueueSelected: import('react').Dispatch<import('react').SetStateAction<Set<number>>>,
+ *   setQueueSelectMode: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   moveTrackInPlaylist: (id: string, from: number, to: number) => void,
+ * }} QueueMutationArgs
+ */
+
+/** @param {QueueMutationArgs} args */
 export default function useQueueMutations({
   confirm,
   audioRef,
@@ -92,12 +126,13 @@ export default function useQueueMutations({
 
   // 删除队列项时同步播放上下文。队列与上下文可能已经分叉（enqueue / playNext
   // 只动队列），因此不能拿队列下标直接删上下文，而要按歌曲 key 找到同一首再删。
+  /** @type {(track: Track) => void} */
   const dropCtxTrack = useCallback(
     (track) => {
       const ctx = playContextRef.current
       if (!ctx?.list?.length || !track?.key) return
       const k = baseKey(track.key)
-      const at = ctx.list.findIndex((t) => baseKey(t.key) === k)
+      const at = ctx.list.findIndex((/** @type {Track} */ t) => baseKey(t.key) === k)
       if (at < 0) return
       playContextRef.current = { ...ctx, list: [...ctx.list.slice(0, at), ...ctx.list.slice(at + 1)] }
     },
@@ -105,6 +140,7 @@ export default function useQueueMutations({
   )
 
   // 从队列移除指定曲目；正在播放的那首被移除时暂停并归零
+  /** @type {(i: number) => void} */
   const removeFromQueue = useCallback(
     (i) => {
       const result = removeQueueIndex(playlistRef.current, i)
@@ -185,6 +221,7 @@ export default function useQueueMutations({
 
   // 队列批量删除：按“实例下标”选中，重复曲目只删被选中的那一行。
   // 删除后按移除前后的数量重定位当前项，不依赖会漂移的 key。
+  /** @type {(indexes: number[] | null | undefined) => void} */
   const removeSelectedFromQueue = useCallback(
     (indexes) => {
       const list = playlistRef.current
@@ -232,6 +269,7 @@ export default function useQueueMutations({
   )
 
   // 队列拖拽排序：移动曲目并同步当前播放索引、上下文列表
+  /** @type {(from: number, to: number) => void} */
   const moveTrackInQueue = useCallback(
     (from, to) => {
       const result = moveQueueItem(playlistRef.current, from, to)
@@ -252,6 +290,7 @@ export default function useQueueMutations({
 
   // 稳定的拖拽/批量选择回调，供 TrackRow memo 比较器按引用判断，避免每次 App 重渲染都重建
   // 跨列表拖拽（批 6）：dragstart 同时记下曲目本体与来源列表，拖到别处才知道"拖来的是谁、从哪来"
+  /** @type {(_e: any, idx: number, track: Track | null, listId?: string) => void} */
   const onDragStartStable = useCallback(
     (_e, idx, track, listId) => {
       dragIndexRef.current = idx
@@ -262,12 +301,14 @@ export default function useQueueMutations({
     },
     [dragIndexRef, dragListIdRef, dragTrackRef],
   )
+  /** @type {() => void} */
   const onDragEndStable = useCallback(() => {
     dragIndexRef.current = null
     dragListIdRef.current = null
     dragTrackRef.current = null
   }, [dragIndexRef, dragListIdRef, dragTrackRef])
   // onDropQueue 见下方 enqueueTracks 之后（跨列表入队要用到它）
+  /** @type {(_e: any, idx: number) => void} */
   const onDropPlaylist = useCallback(
     (_e, idx) => {
       const from = dragIndexRef.current
@@ -277,6 +318,7 @@ export default function useQueueMutations({
     },
     [moveTrackInPlaylist, dragIndexRef, dragListIdRef],
   )
+  /** @type {(index: number) => void} */
   const toggleQueueSelect = useCallback(
     (index) =>
       setQueueSelected((prev) => {
@@ -289,6 +331,7 @@ export default function useQueueMutations({
     [setQueueSelected],
   )
   // 单行删除加二次确认，降低误触成本（批量删除走独立入口，不受影响）
+  /** @type {(idx: number) => Promise<void>} */
   const confirmRemoveFromQueue = useCallback(
     async (idx) => {
       const t = playlistRef.current[idx]
@@ -303,7 +346,7 @@ export default function useQueueMutations({
       ) {
         // 确认框期间队列可能已被别处增删/排序，不能继续用点击时的 idx。
         const key = baseKey(t.key)
-        const at = playlistRef.current.findIndex((x) => baseKey(x.key) === key)
+        const at = playlistRef.current.findIndex((/** @type {Track} */ x) => baseKey(x.key) === key)
         if (at >= 0) removeFromQueue(at)
       }
     },
@@ -311,6 +354,7 @@ export default function useQueueMutations({
   )
 
   // 纯入队——去重追加到队尾，绝不切歌。右键「加入队尾」用它，与文案一致。
+  /** @type {(tracks: Track[]) => number} */
   const enqueueTracks = useCallback(
     (tracks) => {
       const oldList = playlistRef.current
@@ -335,6 +379,7 @@ export default function useQueueMutations({
   // 跨列表拖拽。队列页行落点有两种语义——
   // 同队列内拖动 = 排序；从别的列表拖来 = 插到该行位置（纯入队、不切歌）。
   // 两者都必须带着"当前播放索引"一起走，否则拖完当前曲会莫名跳到别首。
+  /** @type {(_e: any, idx: number) => void} */
   const onDropQueue = useCallback(
     (_e, idx) => {
       const from = dragIndexRef.current
@@ -369,6 +414,7 @@ export default function useQueueMutations({
   )
 
   // 侧栏「播放队列」落点：纯入队到队尾，绝不切歌（与右键「加入队尾」同口径）
+  /** @type {() => number} */
   const dropOnQueue = useCallback(() => {
     const tr = dragTrackRef.current
     const srcList = dragListIdRef.current

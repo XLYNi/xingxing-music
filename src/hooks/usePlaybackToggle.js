@@ -8,6 +8,20 @@ import { useCallback } from 'react'
 import { cancelCrossfade } from '../lib/crossfade.js'
 import { cancelAudioFade } from '../lib/audioFade.js'
 
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/**
+ * @typedef {{
+ *   play: (track: Track, index: number, options?: { startAt?: number }) => Promise<boolean | undefined>,
+ *   audioRef: MutableAnyRef,
+ *   currentIndexRef: MutableAnyRef,
+ *   playlistRef: MutableAnyRef,
+ *   restoreSeekRef: MutableAnyRef,
+ *   setIsPlaying: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ * }} PlaybackToggleArgs
+ */
+
+/** @param {PlaybackToggleArgs} args */
 export default function usePlaybackToggle({
   play,
   audioRef,

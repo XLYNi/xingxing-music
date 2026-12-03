@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{ ok?: boolean, msg?: string, list?: Track[], partial?: boolean, total?: number, boards?: any[], [field: string]: any }} FeedResult */
+/** @typedef {Record<string, FeedResult | null>} DiscoverState */
+/** @typedef {{ key: string, epoch: number }} ScopeRecord */
+/** @typedef {Record<string, boolean>} RequestLocks */
+
 /*
  * 发现页与落雪榜单的首屏加载。负责 QQ / 网易云 / 汽水发现页的自动加载、
  * 落雪榜单首屏请求、按来源独立的请求锁与指数退避重试、退出登录后的清卡。
@@ -9,6 +15,7 @@ import { ElectronAPI } from '../lib/trackUtils.js'
 
 // 统一发现页响应形状：ok:true 却没有 list、list 里混入无标识对象时，
 // 不能把空数组当“成功空态”写进卡片，否则页面既不显示内容也不报错。
+/** @param {any} res @returns {FeedResult} */
 function normalizeFeedResult(res) {
   if (!res || typeof res !== 'object') return { ok: false, msg: '加载失败', list: [] }
   if (res.ok !== true) return res
@@ -16,19 +23,31 @@ function normalizeFeedResult(res) {
     return { ...res, ok: false, msg: res.msg || '接口返回格式异常', list: [] }
   }
   const list = res.list
-    .filter((t) => t && typeof t === 'object')
-    .map((t) => {
+    .filter((/** @type {any} */ t) => t && typeof t === 'object')
+    .map((/** @type {any} */ t) => {
       const id = t.key || t.mid || t.id || t.songmid
       return id ? (t.key ? t : { ...t, key: String(id) }) : null
     })
     .filter(Boolean)
-  return { ...res, list }
+  return { ...res, list: /** @type {Track[]} */ (list) }
 }
+/**
+ * @param {{
+ *   nav: string,
+ *   view: string,
+ *   statuses: Record<string, { loggedIn?: boolean }>,
+ *   setDiscover: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setLxToplists: import('react').Dispatch<import('react').SetStateAction<any>>,
+ * }} args
+ */
 export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, setLxToplists }) {
   // 发现页失败自动重试：按卡片/源独立计数，最多 3 次指数退避；切页时清零。
   const [discoverRetryTick, setDiscoverRetryTick] = useState(0)
+  /** @type {import('react').MutableRefObject<Record<string, number>>} */
   const discoverRetryRef = useRef({})
+  /** @type {import('react').MutableRefObject<ReturnType<typeof setTimeout> | 0>} */
   const discoverRetryTimerRef = useRef(0)
+  /** @type {(source: string) => void} */
   const scheduleDiscoverRetry = useCallback((source) => {
     const key = String(source || 'global')
     const count = (discoverRetryRef.current[key] || 0) + 1
@@ -51,14 +70,17 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
   }, [nav, view])
 
   // 请求作用域代次：nav/view/登录态变化才作废旧响应；重试 tick 不换代次，否则一个源失败触发的重试会丢弃另一个仍在途源的合法结果。
-  const scopeRefs = useRef({
-    qq: { key: '', epoch: 0 },
-    netease: { key: '', epoch: 0 },
-    qishui: { key: '', epoch: 0 },
-    // 汽水推荐流/场景电台是匿名内容流，只跟页面作用域绑定；登录态变化不能把它们
-    // 判成旧响应，否则登录状态一就绪就会把仍在途的首屏请求丢弃并重发一份，底层 feed 又是串行的，首屏会被硬生生拖成 30 秒以上。
-    qishuiPage: { key: '', epoch: 0 },
-  })
+  const scopeRefs = useRef(
+    /** @type {Record<string, ScopeRecord>} */ ({
+      qq: { key: '', epoch: 0 },
+      netease: { key: '', epoch: 0 },
+      qishui: { key: '', epoch: 0 },
+      // 汽水推荐流/场景电台是匿名内容流，只跟页面作用域绑定；登录态变化不能把它们
+      // 判成旧响应，否则登录状态一就绪就会把仍在途的首屏请求丢弃并重发一份，底层 feed 又是串行的，首屏会被硬生生拖成 30 秒以上。
+      qishuiPage: { key: '', epoch: 0 },
+    }),
+  )
+  /** @param {string} name @param {string} key @returns {number} */
   const enterScope = (name, key) => {
     const rec = scopeRefs.current[name]
     if (rec.key !== key) {
@@ -68,36 +90,41 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
     return rec.epoch
   }
   // 可选 API 统一包一层：方法缺失时返回 null，避免对 undefined 调用 .catch。
+  /** @param {any} fn @param {...any} args @returns {Promise<any>} */
   const optional = (fn, ...args) =>
     typeof fn === 'function'
       ? Promise.resolve(fn(...args))
       : Promise.resolve({ ok: false, msg: '当前版本不支持该接口' })
 
   // 三路请求去重锁：避免 effect 因其他卡片数据回填反复重跑而重复发起慢速请求
+  /** @type {import('react').MutableRefObject<RequestLocks>} */
   const qishuiReqRef = useRef({ liked: false, recent: false, feed: false, scene: false })
   // 记录上一次是否停留在汽水发现页；从其它页/详情页切回时解锁账号态卡片重拉，让手机上新收藏的歌在切回汽水页后立即可见（无需重载应用）。
   const qishuiWasInPageRef = useRef(false)
+  /** @type {import('react').MutableRefObject<RequestLocks>} */
   const neteaseReqRef = useRef({ favorite: false, heartbeat: false, roaming: false, radar: false })
+  /** @type {import('react').MutableRefObject<RequestLocks>} */
   const qqReqRef = useRef({ favorite: false, recommend: false, radio: false, hot: false })
   const lxExploreReqRef = useRef(false) // 落雪榜单请求去重
 
   // 后台补页：首屏先给一小批，剩下的慢请求回来后按 key 去重合并进同一个池。
   // 失败静默——补页只是把池子做大，失败不影响已经画出来的卡片。
   // base 是首屏那一次写进池子的响应对象本身：只有池子还是它（没被重拉/换账号覆盖）才合并，用对象身份判断而不是 epoch——effect 因登录态等依赖重跑会换代次，但那时不该丢掉在途补页。
+  /** @type {(key: string, base: FeedResult, run: () => Promise<any>) => void} */
   const mergeTracks = useCallback(
     (key, base, run) => {
       run()
         .then((res) => {
           res = normalizeFeedResult(res)
           if (!res?.ok || !Array.isArray(res.list) || !res.list.length) return
-          setDiscover((d) => {
+          setDiscover((/** @type {any} */ d) => {
             const cur = d[key]
             if (!cur || cur !== base) return d
-            const list = cur.list.filter(Boolean)
-            const seen = new Set(list.map((t) => String(t.key || t.mid || t.id || '')))
+            const list = cur.list || []
+            const seen = new Set(list.map((/** @type {any} */ t) => String(t.key || t.mid || t.id || '')))
             const add = res.list
               .filter(Boolean)
-              .filter((t) => !seen.has(String(t.key || t.mid || t.id || '')))
+              .filter((/** @type {any} */ t) => !seen.has(String(t.key || t.mid || t.id || '')))
             if (!add.length) return d
             const merged = list.concat(add)
             // total 保留首屏那次返回的真实总数（收藏 374 首），补页把它改小会显示成 100。
@@ -124,6 +151,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
     const api = ElectronAPI()
     if (!api?.qqGuess) return
     // 用请求锁保证每个接口只发一次，依赖数组不带 discover 自身字段，避免"失败 → 回填新对象 → 依赖变化 → 再次请求"的无限循环。
+    /** @param {string} key @param {any} res */
     const put = (key, res) => {
       res = normalizeFeedResult(res)
       if (epoch !== scopeRefs.current.qq.epoch) {
@@ -148,7 +176,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
           scheduleDiscoverRetry(key)
         } else delete discoverRetryRef.current[key]
       }
-      setDiscover((d) => ({ ...d, [key]: res }))
+      setDiscover((/** @type {any} */ d) => ({ ...d, [key]: res }))
     }
     const fail = () => ({ ok: false, msg: '加载失败' })
     const req = qqReqRef.current
@@ -160,7 +188,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
         .then((res) => {
           put('recommend', res)
           if (res?.ok && res.list?.length) {
-            const seen = res.list.map((t) => t.mid || t.id).filter(Boolean)
+            const seen = res.list.map((/** @type {any} */ t) => t.mid || t.id).filter(Boolean)
             mergeTracks('recommend', res, () => optional(api.qqGuess, 5, 0, 3, seen))
           }
         })
@@ -176,7 +204,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
         .then((res) => {
           put('radio', res)
           if (res?.ok && res.list?.length) {
-            const seen = res.list.map((t) => t.mid || t.id).filter(Boolean)
+            const seen = res.list.map((/** @type {any} */ t) => t.mid || t.id).filter(Boolean)
             mergeTracks('radio', res, () => optional(api.qqRadioTrack, 5, 0, 3, seen))
           }
         })
@@ -215,7 +243,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
       // 退出登录后清空收藏数据和请求标记，下次登录可重新拉取。
       // 用函数式 setState 读取最新值，不把 discover 放进依赖，也不依赖渲染期 ref。
       req.favorite = false
-      setDiscover((d) => (d.favorite ? { ...d, favorite: null } : d))
+      setDiscover((/** @type {any} */ d) => (d.favorite ? { ...d, favorite: null } : d))
     }
     // 只跟登录态走；数据清理由函数式更新完成，effect 不会因 discover 回填而重跑。
   }, [nav, view, statuses.qq.loggedIn, discoverRetryTick, scheduleDiscoverRetry, mergeTracks, setDiscover])
@@ -229,6 +257,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
     if (!api?.lxToplist || lxExploreReqRef.current) return
     lxExploreReqRef.current = true
     void (async () => {
+      /** @type {any[]} */
       let official = []
       try {
         const res = await api.lxToplist()
@@ -243,10 +272,10 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
           const peek = await api.lxToplistKwPeek()
           const cached = peek?.ok && Array.isArray(peek.boards) ? peek.boards : []
           if (cached.length) {
-            setLxToplists((prev) => {
+            setLxToplists((/** @type {any} */ prev) => {
               const base = Array.isArray(prev) ? prev : []
-              const seen = new Set(base.map((b) => b?.id))
-              const add = cached.filter((b) => b && !seen.has(b.id))
+              const seen = new Set(base.map((/** @type {any} */ b) => b?.id))
+              const add = cached.filter((/** @type {any} */ b) => b && !seen.has(b.id))
               return add.length ? [...base, ...add] : base
             })
           }
@@ -264,6 +293,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
     const api = ElectronAPI()
     if (!api?.neteaseHeartbeat) return
     // 数据回填只在同一请求作用域内生效：登出/切页后旧响应不能把卡片改回已登录数据。
+    /** @param {string} key @param {any} res */
     const put = (key, res) => {
       res = normalizeFeedResult(res)
       // 状态字段名和请求锁名不一致，释放锁必须映射回 favorite/heartbeat/roaming/radar。
@@ -298,7 +328,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
           scheduleDiscoverRetry(key)
         } else delete discoverRetryRef.current[key]
       }
-      setDiscover((d) => ({ ...d, [key]: res }))
+      setDiscover((/** @type {any} */ d) => ({ ...d, [key]: res }))
     }
     const fail = () => ({ ok: false, msg: '加载失败' })
     const req = neteaseReqRef.current
@@ -315,7 +345,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
       }
     } else {
       req.favorite = false
-      setDiscover((d) => (d.neteaseFavorite?.ok ? { ...d, neteaseFavorite: null } : d))
+      setDiscover((/** @type {any} */ d) => (d.neteaseFavorite?.ok ? { ...d, neteaseFavorite: null } : d))
     }
     // 心动模式 / 私人漫游 / 私人雷达（均需登录）
     if (statuses.netease.loggedIn) {
@@ -336,7 +366,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
           .then((res) => {
             put('neteaseRoaming', res)
             if (res?.ok && res.list?.length) {
-              const seen = res.list.map((t) => t.id || t.mid).filter(Boolean)
+              const seen = res.list.map((/** @type {any} */ t) => t.id || t.mid).filter(Boolean)
               mergeTracks('neteaseRoaming', res, () => optional(api.neteaseRoaming, 14, seen))
             }
           })
@@ -360,7 +390,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
       req.heartbeat = false
       req.roaming = false
       req.radar = false
-      setDiscover((d) =>
+      setDiscover((/** @type {any} */ d) =>
         d.neteaseHeartbeat || d.neteaseRoaming || d.neteaseRadar
           ? { ...d, neteaseHeartbeat: null, neteaseRoaming: null, neteaseRadar: null }
           : d,
@@ -399,6 +429,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
       req.liked = false
       req.recent = false
     }
+    /** @param {string} key @param {any} res */
     const put = (key, res) => {
       res = normalizeFeedResult(res)
       // 状态字段名（qishuiFeed/qishuiScene）和请求锁名（feed/scene）不是同一套，释放锁时必须映射回去，否则旧响应只会在 req 上新增 qishuiFeed=false，真正的
@@ -437,7 +468,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
           scheduleDiscoverRetry(key)
         } else delete discoverRetryRef.current[key]
       }
-      setDiscover((d) => ({ ...d, [key]: res }))
+      setDiscover((/** @type {any} */ d) => ({ ...d, [key]: res }))
     }
     const fail = () => ({ ok: false, msg: '加载失败', list: [] })
     if (statuses.qishui.loggedIn) {
@@ -485,7 +516,7 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
       // { ...req, liked:false, recent:false }，旧请求回填时释放的是旧对象上的锁，新 ref 仍带着 feed/scene=true，登录态随后就绪时会永远跳过推荐请求。
       req.liked = false
       req.recent = false
-      setDiscover((d) =>
+      setDiscover((/** @type {any} */ d) =>
         d.qishuiLiked || d.qishuiRecent ? { ...d, qishuiLiked: null, qishuiRecent: null } : d,
       )
     }

@@ -6,6 +6,40 @@
  */
 import { useMemo } from 'react'
 
+/** @typedef {import('../types/models').Track} Track */
+/**
+ * @typedef {{
+ *   allFilter: string,
+ *   clearSearchHistory: () => void,
+ *   doSearch: (
+ *     keyword: string,
+ *     src?: string,
+ *     platformOverride?: string,
+ *     page?: number,
+ *     append?: boolean,
+ *   ) => Promise<void>,
+ *   keyword: string,
+ *   loadMoreSearch: () => void,
+ *   runSearchFromHistory: (keyword: string) => void,
+ *   searchErr: string,
+ *   searchHasMore: boolean,
+ *   searchHistory: string[],
+ *   searchNotice: string,
+ *   searchResults: Track[],
+ *   searchRows: any[],
+ *   searchSort: string,
+ *   searchSources: any,
+ *   searching: boolean,
+ *   searchingMore: boolean,
+ *   setAllFilter: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setSearchErr: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setSearchResults: (value: any) => void,
+ *   setSearchSort: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setSearching: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ * }} SearchContextValueArgs
+ */
+
+/** @param {SearchContextValueArgs} args */
 export default function useSearchContextValue({
   allFilter,
   clearSearchHistory,

@@ -6,14 +6,21 @@ import useModalFocus from '../hooks/useModalFocus.js'
  * 统一确认弹层。取代 window.confirm：原生弹窗不受主题、字体缩放和玻璃层控制，在 Electron 里还会阻塞渲染线程；这里用同一个 Promise 接口，调用方照旧 `if (!(await
  * confirm({...}))) return`。
  */
-const ConfirmContext = createContext(null)
+/** @typedef {{ title?: string, message?: string, confirmText?: string, cancelText?: string, danger?: boolean }} ConfirmOptions */
+/** @typedef {(options: string | ConfirmOptions) => Promise<boolean>} ConfirmFn */
+/** @typedef {{ title: string, message: string, confirmText: string, cancelText: string, danger: boolean }} ConfirmRequest */
+/** @type {import('react').Context<ConfirmFn | null>} */
+const ConfirmContext = createContext(/** @type {ConfirmFn | null} */ (null))
 
+/** @param {{ children: import('react').ReactNode }} props */
 export function ConfirmProvider({ children }) {
-  const [request, setRequest] = useState(null)
-  const resolverRef = useRef(null)
+  const [request, setRequest] = useState(/** @type {ConfirmRequest | null} */ (null))
+  const resolverRef = useRef(/** @type {((value: boolean) => void) | null} */ (null))
+  /** @type {import('react').RefObject<HTMLDivElement | null>} */
   const panelRef = useRef(null)
-  const previousFocusRef = useRef(null)
+  const previousFocusRef = useRef(/** @type {HTMLElement | null} */ (null))
 
+  /** @type {(value: boolean) => void} */
   const close = useCallback((value) => {
     const resolve = resolverRef.current
     resolverRef.current = null
@@ -30,11 +37,13 @@ export function ConfirmProvider({ children }) {
   // 确认框也是模态层：背景必须 inert，但焦点/ Tab 由本组件自己管。
   useModalFocus(!!request, panelRef, { manageFocus: false })
 
+  /** @type {ConfirmFn} */
   const confirm = useCallback(
     (options) =>
       new Promise((resolve) => {
         // 连续触发时旧请求按“取消”收尾，避免两个 Promise 永远悬着。
-        if (!resolverRef.current) previousFocusRef.current = document.activeElement
+        if (!resolverRef.current)
+          previousFocusRef.current = /** @type {HTMLElement | null} */ (document.activeElement)
         resolverRef.current?.(false)
         resolverRef.current = resolve
         const opts = typeof options === 'string' ? { message: options } : options || {}
@@ -62,15 +71,19 @@ export function ConfirmProvider({ children }) {
     if (!request) return
     const panel = panelRef.current
     if (!panel) return
-    const focusables = () => [
-      ...panel.querySelectorAll(
-        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-      ),
-    ]
+    const focusables = () =>
+      /** @type {HTMLElement[]} */ ([
+        ...panel.querySelectorAll(
+          'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+      ])
     // 危险操作默认聚焦“取消”，避免 Enter 直接删除；非危险操作仍默认“确定”。
-    const first = panel.querySelector('[data-confirm-default]') || focusables()[0]
+    const first = /** @type {HTMLElement | null} */ (
+      panel.querySelector('[data-confirm-default]') || focusables()[0] || null
+    )
     first?.focus?.()
 
+    /** @param {KeyboardEvent} e */
     const onKeyDown = (e) => {
       // 确认框打开时，播放器快捷键不得穿透到底层。
       if (
@@ -94,7 +107,7 @@ export function ConfirmProvider({ children }) {
       if (e.key !== 'Tab') return
       const list = focusables()
       if (!list.length) return
-      const at = list.indexOf(document.activeElement)
+      const at = list.indexOf(/** @type {HTMLElement} */ (document.activeElement))
       const last = list.length - 1
       if (e.shiftKey && (at <= 0 || at === -1)) {
         e.preventDefault()

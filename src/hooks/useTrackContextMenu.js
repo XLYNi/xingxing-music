@@ -11,6 +11,31 @@ import { queuePlayNext } from '../lib/queueOps.js'
 import { resetShuffleBag } from '../lib/shuffleBag.js'
 import { SHUFFLE_LIST_IDS } from '../lib/scenes.js'
 
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{ x: number, y: number, track: Track, index: number, listId: string }} CtxMenu */
+/** @typedef {{ ctxId?: string, random?: boolean, bagKey?: string, replaceQueue?: boolean }} PlayContextOptions */
+/**
+ * @typedef {{
+ *   play: (track: Track, index: number, options?: { startAt?: number }) => Promise<boolean | undefined>,
+ *   playFromList: (list: Track[], index: number, options?: PlayContextOptions) => void,
+ *   setView: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   playlistRef: MutableAnyRef,
+ *   currentIndexRef: MutableAnyRef,
+ *   shuffleBagRef: MutableAnyRef,
+ *   contextListsRef: MutableAnyRef,
+ *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
+ *   setCurrentIndex: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setAddToPlaylistFor: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   enqueueTracks: (tracks: Track[]) => number,
+ *   downloadTrack: (track: Track) => void,
+ *   removeFromQueue: (index: number) => void,
+ *   downloading: any,
+ *   downloadProgress: any,
+ * }} TrackContextMenuArgs
+ */
+
+/** @param {TrackContextMenuArgs} args */
 export default function useTrackContextMenu({
   play,
   playFromList,
@@ -28,12 +53,14 @@ export default function useTrackContextMenu({
   downloading,
   downloadProgress,
 }) {
-  const [ctxMenu, setCtxMenu] = useState(null) // { x, y, track, index, listId }
-  const ctxMenuRef = useRef(null)
+  const [ctxMenu, setCtxMenu] = useState(/** @type {CtxMenu | null} */ (null)) // { x, y, track, index, listId }
+  const ctxMenuRef = useRef(/** @type {HTMLDivElement | null} */ (null))
 
   useEffect(() => {
     if (!ctxMenu) return
-    const first = ctxMenuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')
+    const first = /** @type {HTMLElement | null} */ (
+      ctxMenuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')
+    )
     first?.focus()
   }, [ctxMenu])
 
@@ -48,6 +75,7 @@ export default function useTrackContextMenu({
   }, [ctxMenu])
 
   // 稳定的点击回调：按 listId 取该页面登记的列表，从 index 首开始播放。
+  /** @type {(listId: string, index: number) => void} */
   const onTrackPlay = useCallback(
     (listId, index) => {
       const isShuffle = SHUFFLE_LIST_IDS.includes(listId)
@@ -60,16 +88,18 @@ export default function useTrackContextMenu({
     [playFromList, contextListsRef],
   )
 
+  /** @type {(ctx: CtxMenu) => number} */
   const resolveCtxIndex = useCallback(
     (ctx) => {
       const list = ctx.listId === 'queue' ? playlistRef.current : contextListsRef.current[ctx.listId]
       if (!Array.isArray(list) || !ctx.track) return -1
-      return list.findIndex((t) => baseKey(t.key) === baseKey(ctx.track.key))
+      return list.findIndex((/** @type {Track} */ t) => baseKey(t.key) === baseKey(ctx.track.key))
     },
     [contextListsRef, playlistRef],
   )
 
   // 下一首播放——把曲目插到当前播放项紧后面；已在队列则移动到该位置。
+  /** @type {(track: Track | null | undefined) => void} */
   const playNext = useCallback(
     (track) => {
       if (!track) return
@@ -84,31 +114,35 @@ export default function useTrackContextMenu({
     [currentIndexRef, playlistRef, setCurrentIndex, setPlaylist, shuffleBagRef],
   )
 
+  /** @type {(e: { clientX: number, clientY: number }, track: Track, index: number, listId: string) => void} */
   const onTrackContext = useCallback((e, track, index, listId) => {
     setCtxMenu({ x: e.clientX, y: e.clientY, track, index, listId })
   }, [])
 
   // 双击/右键详情——先把这首切为当前播放曲，再进舞台页。
+  /** @type {(track: Track, index?: number, listId?: string) => void} */
   const playThenStage = useCallback(
     (track, index, listId) => {
       const cur = playlistRef.current[currentIndexRef.current]
       if (!cur || baseKey(cur.key) !== baseKey(track?.key || '')) {
         if (listId != null && index != null) onTrackPlay(listId, index)
-        else if (track) play(track, currentIndexRef.current >= 0 ? currentIndexRef.current : 0)
+        else if (track) void play(track, currentIndexRef.current >= 0 ? currentIndexRef.current : 0)
       }
       setView('stage')
     },
     [currentIndexRef, onTrackPlay, play, playlistRef, setView],
   )
 
+  /** @type {(menu: CtxMenu) => void} */
   const onPlayNow = useCallback(
     (menu) => {
       const i = resolveCtxIndex(menu)
       if (i >= 0) onTrackPlay(menu.listId, i)
-      else if (menu.track) play(menu.track, currentIndexRef.current >= 0 ? currentIndexRef.current : 0)
+      else if (menu.track) void play(menu.track, currentIndexRef.current >= 0 ? currentIndexRef.current : 0)
     },
     [currentIndexRef, onTrackPlay, play, resolveCtxIndex],
   )
+  /** @type {(menu: CtxMenu) => void} */
   const onShowDetails = useCallback(
     (menu) => {
       const i = resolveCtxIndex(menu)
@@ -116,6 +150,7 @@ export default function useTrackContextMenu({
     },
     [playThenStage, resolveCtxIndex],
   )
+  /** @type {(menu: CtxMenu) => void} */
   const onRemoveFromQueue = useCallback(
     (menu) => {
       const i = resolveCtxIndex(menu)
@@ -131,8 +166,8 @@ export default function useTrackContextMenu({
       onClose: () => setCtxMenu(null),
       onPlayNow,
       onPlayNext: playNext,
-      onEnqueue: (track) => enqueueTracks([track]),
-      onAddToPlaylist: (track) => setAddToPlaylistFor([track]),
+      onEnqueue: (/** @type {Track} */ track) => enqueueTracks([track]),
+      onAddToPlaylist: (/** @type {Track} */ track) => setAddToPlaylistFor([track]),
       onShowDetails,
       onDownload: downloadTrack,
       onRemoveFromQueue,

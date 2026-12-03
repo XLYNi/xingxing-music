@@ -19,9 +19,17 @@ import { getTime, subscribeTime } from '../lib/timeStore.ts'
  */
 const LYRIC_ANCHOR = 0.22
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{ text: string, start: number, dur: number }} LyricChar */
+/** @typedef {{ time: number, end?: number, text: string, trans?: string, chars?: LyricChar[] }} LyricLine */
+/** @typedef {{ key: string, lines: LyricLine[], label?: string }} LyricOverride */
+/** @typedef {Track & { __source: 'qq' | 'netease' | 'lx', __trackKey?: string }} LyricCandidate */
+
 // 网易云 yrc：每行「[行开始,行时长]」+ 每字「(字开始,字时长,标记)字」。
 // 把逐字时间挂到标准 LRC 行上；没有逐字轴时保留整行 LRC。
+/** @param {string} yrc @returns {LyricLine[]} */
 function parseYrc(yrc) {
+  /** @type {LyricLine[]} */
   const out = []
   for (const raw of String(yrc || '').split(/\r?\n/)) {
     const head = raw.match(/^\[(\d+),(\d+)\](.*)$/)
@@ -30,6 +38,7 @@ function parseYrc(yrc) {
     const dur = Number(head[2]) / 1000
     if (!Number.isFinite(time) || time < 0 || !Number.isFinite(dur) || dur < 0) continue
     const end = time + dur
+    /** @type {LyricChar[]} */
     const chars = []
     const re = /\((\d+),(\d+),(-?\d+)\)([^()]*)/g
     let m
@@ -55,12 +64,14 @@ function parseYrc(yrc) {
   return out
 }
 
+/** @param {string} text @returns {string} */
 function yrcKey(text) {
   return String(text || '')
     .replace(/\s+/g, '')
     .replace(/[，。！？、,.!?：:；;（）()“”"']/g, '')
 }
 
+/** @param {LyricLine[]} lines @param {string} yrc @param {{ relative?: boolean }} [opts] @returns {LyricLine[]} */
 function attachYrc(lines, yrc, opts = {}) {
   if (!lines?.length || !yrc) return lines
   const timed = parseYrc(yrc)
@@ -68,6 +79,13 @@ function attachYrc(lines, yrc, opts = {}) {
   // 跨平台借来的逐字轴（例如网易云老歌借 QQ QRC）不能直接用绝对时间：两个平台的录音/行首可能差半秒到几秒。relative 模式保留当前 LRC 的行首，只借用 QRC 行内的字间节奏，
   // 避免整首歌被拽到另一个平台的时间轴。
   const relative = !!opts.relative
+  /**
+   * @param {LyricLine} line
+   * @param {LyricLine} startLine
+   * @param {LyricLine} endLine
+   * @param {LyricChar[]} chars
+   * @returns {LyricLine}
+   */
   const timing = (line, startLine, endLine, chars) => {
     if (!relative) return { ...line, time: startLine.time, end: endLine.end, chars }
     const shift = Number(line.time) - Number(startLine.time)
@@ -101,10 +119,11 @@ function attachYrc(lines, yrc, opts = {}) {
       }
     }
     if (start >= 0) {
+      /** @type {LyricChar[]} */
       let chars = []
       let acc = ''
       for (let j = start; j < timed.length; j++) {
-        chars = chars.concat(timed[j].chars)
+        chars = chars.concat(timed[j].chars || [])
         acc = yrcKey(chars.map((c) => c.text).join(''))
         if (acc === target) {
           cursor = j + 1
@@ -117,7 +136,7 @@ function attachYrc(lines, yrc, opts = {}) {
     // 文字顺序对不上时，只接受时间接近的精确行，避免把副歌里同名的下一段字贴到这一行
     const exactTime = byTime.get(Number(line.time).toFixed(2))
     const exact = exactTime && yrcKey(exactTime.text) === target ? exactTime : null
-    if (exact) return timing(line, exact, exact, exact.chars)
+    if (exact) return timing(line, exact, exact, exact.chars || [])
     // 不用 filter + sort 为每一行重建数组；单次扫描取时间最近者。
     let near = null
     let nearDiff = Infinity
@@ -129,7 +148,7 @@ function attachYrc(lines, yrc, opts = {}) {
         nearDiff = diff
       }
     }
-    if (near) return timing(line, near, near, near.chars)
+    if (near) return timing(line, near, near, near.chars || [])
     return line
   })
   // 借来的 yrc 行时间可能跳跃或倒退；对外输出必须保持单调递增，否则高亮会错行。
@@ -144,6 +163,7 @@ function attachYrc(lines, yrc, opts = {}) {
 }
 
 /* 当前时间落在哪一句：前奏返回 -1，最后一句一直保持到下一首。抽成纯函数便于单测。 */
+/** @param {LyricLine[]} lines @param {number} time @param {number} [offset] @returns {number} */
 export function findLyricIndex(lines, time, offset = 0) {
   if (!Array.isArray(lines) || !lines.length) return -1
   const offsetSec = Number(offset)
@@ -152,6 +172,19 @@ export function findLyricIndex(lines, time, offset = 0) {
   return lines.findIndex((line, i) => tt >= line.time && (i === lines.length - 1 || tt < lines[i + 1].time))
 }
 
+/**
+ * @param {{
+ *   current: Track | null,
+ *   lyricOffset: number,
+ *   view: string,
+ *   lyricRef: import('react').RefObject<HTMLElement | null>,
+ *   desktopLyrics: boolean,
+ *   isPlaying: boolean,
+ *   showLyricDialog: boolean,
+ *   setShowLyricDialog: (value: boolean) => void,
+ *   theme: string,
+ * }} args
+ */
 export default function useLyrics({
   current,
   lyricOffset,
@@ -163,10 +196,10 @@ export default function useLyrics({
   setShowLyricDialog,
   theme,
 }) {
-  const [lyrics, setLyrics] = useState([])
-  const [lyricOverride, setLyricOverride] = useState(null)
+  const [lyrics, setLyrics] = useState(/** @type {LyricLine[]} */ ([]))
+  const [lyricOverride, setLyricOverride] = useState(/** @type {LyricOverride | null} */ (null))
   const [lyricSearchKw, setLyricSearchKw] = useState('')
-  const [lyricCandidates, setLyricCandidates] = useState([])
+  const [lyricCandidates, setLyricCandidates] = useState(/** @type {LyricCandidate[]} */ ([]))
   const [lyricSearching, setLyricSearching] = useState(false)
   const [lyricMsg, setLyricMsg] = useState('')
   // 换源/自动匹配/本地歌词共用请求代际：任何旧结果回来都不能写新曲状态。
@@ -174,7 +207,7 @@ export default function useLyrics({
   // 候选搜索有独立的代际：关闭弹窗只该作废候选搜索，不能连正在加载的自动歌词一起取消。
   const lyricDialogTokenRef = useRef(0)
   // apply 的回调是 async，不能读渲染闭包里的 current；用 ref 拿最新曲目。
-  const currentRef = useRef(current)
+  const currentRef = useRef(/** @type {Track | null} */ (current))
   useEffect(() => {
     currentRef.current = current
   }, [current])
@@ -287,6 +320,7 @@ export default function useLyrics({
   ])
 
   // 把歌词接口结果解析成统一行结构（含翻译映射）
+  /** @param {any} res @returns {LyricLine[] | null} */
   const parseLyricResult = (res) => {
     if (!res?.ok || !res.lyric) return null
     const transMap = new Map(parseLrc(res.trans).map((t) => [t.time.toFixed(2), t.text]))
@@ -296,6 +330,7 @@ export default function useLyrics({
   }
 
   // 加载本地 .lrc 文件，作为当前曲目的手动歌词
+  /** @type {() => Promise<void>} */
   const loadLocalLyric = async () => {
     const api = ElectronAPI()
     if (!api?.openLyricFile) {
@@ -328,11 +363,13 @@ export default function useLyrics({
       setLyricOverride({ key: targetKey, lines, label: res.name })
       setLyricMsg(`已加载本地歌词：${res.name}`)
     } catch (e) {
-      if (token === lyricTokenRef.current) setLyricMsg('本地歌词读取失败：' + (e?.message || e))
+      if (token === lyricTokenRef.current)
+        setLyricMsg('本地歌词读取失败：' + (e instanceof Error ? e.message : String(e)))
     }
   }
 
   // 按当前曲名搜索候选歌词（各平台），供手动换源
+  /** @type {() => Promise<void>} */
   const searchLyricCandidates = async () => {
     const api = ElectronAPI()
     const target = currentRef.current
@@ -351,6 +388,7 @@ export default function useLyrics({
     setLyricCandidates([])
     // safe 接收的是函数而不是已求值的 Promise：实参位置的同步 throw 会逃逸出
     // safe，导致 setLyricSearching(false) 永远执行不到。
+    /** @param {() => any} fn */
     const safe = async (fn) => {
       try {
         return await fn()
@@ -370,17 +408,18 @@ export default function useLyrics({
       const qqList = Array.isArray(qq?.list) ? qq.list : []
       const neList = Array.isArray(ne?.list) ? ne.list : []
       const lxList = Array.isArray(lx?.list) ? lx.list : []
+      /** @type {LyricCandidate[]} */
       const list = []
       // 候选必须记住它属于哪首歌；应用时不能只信 currentRef 的“现在”。
       ;(qq?.ok ? qqList : [])
         .slice(0, 6)
-        .forEach((x) => list.push({ ...x, __source: 'qq', __trackKey: trackKey }))
+        .forEach((/** @type {any} */ x) => list.push({ ...x, __source: 'qq', __trackKey: trackKey }))
       ;(ne?.ok ? neList : [])
         .slice(0, 6)
-        .forEach((x) => list.push({ ...x, __source: 'netease', __trackKey: trackKey }))
+        .forEach((/** @type {any} */ x) => list.push({ ...x, __source: 'netease', __trackKey: trackKey }))
       ;(lx?.ok ? lxList : [])
         .slice(0, 8)
-        .forEach((x) => list.push({ ...x, __source: 'lx', __trackKey: trackKey }))
+        .forEach((/** @type {any} */ x) => list.push({ ...x, __source: 'lx', __trackKey: trackKey }))
       setLyricCandidates(list)
       if (!list.length) setLyricMsg('没有找到匹配的歌曲，可尝试加载本地 .lrc')
     } finally {
@@ -389,6 +428,7 @@ export default function useLyrics({
   }
 
   // 选中候选后按来源拉歌词并应用为手动歌词
+  /** @type {(cand: LyricCandidate) => Promise<void>} */
   const applyLyricCandidate = async (cand) => {
     const api = ElectronAPI()
     const target = currentRef.current
@@ -437,7 +477,7 @@ export default function useLyrics({
       setLyricOverride({
         key: targetKey,
         lines,
-        label: `${cand.title}（${SOURCE_NAME[cand.__source] || cand.__source}）`,
+        label: `${cand.title}（${/** @type {Record<string, string>} */ (SOURCE_NAME)[cand.__source] || cand.__source}）`,
       })
       setLyricMsg('歌词已切换')
       setShowLyricDialog(false)
@@ -482,7 +522,7 @@ export default function useLyrics({
     // 只补“能看见”的 100px 不够，最后一句会停在下方，像没滚动一样。
     const syncTail = () => {
       const lines = box.querySelectorAll('.lyric-line')
-      const last = lines[lines.length - 1]
+      const last = /** @type {HTMLElement | undefined} */ (lines[lines.length - 1])
       if (last) {
         const tail = Math.max(0, box.clientHeight * (1 - LYRIC_ANCHOR) - last.offsetHeight / 2)
         box.style.setProperty('--lyric-tail', `${tail.toFixed(2)}px`)
@@ -501,7 +541,9 @@ export default function useLyrics({
     if (!current || view !== 'stage' || !lyricRef.current || currentLyricIndex < 0) return
     const box = lyricRef.current
     // 按显式 data 属性取行，不假设容器 children 与 lyrics 数组一一对应。
-    const el = box.querySelector(`[data-lyric-index="${currentLyricIndex}"]`)
+    const el = /** @type {HTMLElement | null} */ (
+      box.querySelector(`[data-lyric-index="${currentLyricIndex}"]`)
+    )
     if (!el) return
     // 当前句落在歌词框上部的固定阅读线，而不是正中
     // 上方留两三句已唱作上下文，下方留更多待唱，不用每次都把视线拉回中心。

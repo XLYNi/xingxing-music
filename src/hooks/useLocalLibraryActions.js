@@ -6,9 +6,29 @@ import { dedupeLibrarySnapshot } from '../lib/libraryDedupe.js'
 import { toLocalTrack } from '../lib/trackParse.js'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 
-/* 本地曲库的导入、单条删除与去重。
-   显式接收播放内核与队列引用：导入后把整库设为切歌上下文；
-   删除时同步队列、随机袋与当前索引，不能只改曲库数组。 */
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/**
+ * @typedef {{
+ *   localLibrary: Track[],
+ *   localLibraryRef: MutableAnyRef,
+ *   localLibraryLoadedRef: MutableAnyRef,
+ *   persistLocalLibrary: (tracks: Track[]) => boolean | void,
+ *   importBusyRef: MutableAnyRef,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   addAndPlay: (tracks: Track[]) => void,
+ *   contextListsRef: MutableAnyRef,
+ *   playContextRef: MutableAnyRef,
+ *   playlistRef: MutableAnyRef,
+ *   currentIndexRef: MutableAnyRef,
+ *   shuffleBagRef: MutableAnyRef,
+ *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
+ *   setCurrentIndex: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   resetCurrentAfterRemoval: () => void,
+ * }} LocalLibraryActionsArgs
+ */
+
+/** @param {LocalLibraryActionsArgs} args */
 export default function useLocalLibraryActions({
   localLibrary,
   localLibraryRef,
@@ -27,6 +47,7 @@ export default function useLocalLibraryActions({
   resetCurrentAfterRemoval,
 }) {
   const confirm = useConfirm()
+  /** @type {(folder: boolean, options?: { play?: boolean }) => Promise<void>} */
   const importTracks = async (folder, options = {}) => {
     if (importBusyRef.current) return
     // 曲库 JSON 是异步加载的：加载完成前导入会拿空库覆盖磁盘上的旧曲库。
@@ -39,7 +60,7 @@ export default function useLocalLibraryActions({
     try {
       const api = ElectronAPI()
       unsub =
-        api?.onAudioScanProgress?.((info) => {
+        api?.onAudioScanProgress?.((/** @type {any} */ info) => {
           if (!info) return
           const text = info.done
             ? `扫描完成，找到 ${info.count} 首`
@@ -50,6 +71,7 @@ export default function useLocalLibraryActions({
         }) || null
       const picked = folder ? await api?.openAudioFolder?.() : await api?.openAudioFiles?.()
       const files = Array.isArray(picked) ? picked : picked?.files || []
+      /** @type {string[]} */
       const notices = []
       if (picked?.truncated) {
         notices.push(
@@ -63,11 +85,17 @@ export default function useLocalLibraryActions({
       if (picked?.metadataTruncated) notices.push('部分歌曲标签读取超时，已先用文件名导入')
       if (notices.length) setToast({ text: notices.join('；') })
       if (files.length) {
-        const tracks = files.map(toLocalTrack).filter((t) => t && t.key)
+        const tracks = /** @type {Track[]} */ (
+          files.map(toLocalTrack).filter((/** @type {any} */ t) => t && t.key)
+        )
         // 导入即落库持久化，重启后本地曲库仍然保留。
         // 合并后的整库供切歌上下文引用（此前只含本次导入批次，下一首只在那批里打转）
         // 同一路径再次导入时用新标签覆盖旧记录（老库里的文件名标题也能借此升级成 ID3 标签），不改变已有顺序，也不把重复 key 塞进整库。
-        const merged = new Map(localLibraryRef.current.map((t) => [t.key, t]))
+        const merged = new Map(
+          localLibraryRef.current.map(
+            (/** @type {Track} */ t) => /** @type {[string, Track]} */ ([t.key, t]),
+          ),
+        )
         for (const track of tracks) {
           merged.set(track.key, { ...(merged.get(track.key) || {}), ...track })
         }
@@ -83,7 +111,7 @@ export default function useLocalLibraryActions({
         playContextRef.current = { list: wholeLib, ctxId: 'local', id: '', random: false, bagKey: '' }
       }
     } catch (err) {
-      setToast({ text: '导入失败：' + (err?.message || err) })
+      setToast({ text: '导入失败：' + (err instanceof Error ? err.message : String(err)) })
     } finally {
       try {
         unsub?.()
@@ -95,19 +123,20 @@ export default function useLocalLibraryActions({
   // 批量删除本地曲库记录：一次落库、一次过滤队列。
   // DownloadsPage 一次删多个文件时必须走这里；循环调用单条删除会在同一个
   // 闭包里反复读旧 state，第二个下标开始就可能删错。
+  /** @type {(targets: any[]) => number} */
   const removeLocalTracksByKeys = useCallback(
     (targets) => {
       const wanted = new Set(
         (Array.isArray(targets) ? targets : [])
-          .map((t) => String(t || ''))
+          .map((/** @type {any} */ t) => String(t || ''))
           .filter(Boolean)
-          .map((t) => baseKey(t.startsWith('local:') ? t : 'local:' + t)),
+          .map((/** @type {string} */ t) => baseKey(t.startsWith('local:') ? t : 'local:' + t)),
       )
       if (!wanted.size) return 0
       const latest = localLibraryRef.current || []
-      const removedTracks = latest.filter((t) => wanted.has(baseKey(t.key)))
+      const removedTracks = latest.filter((/** @type {Track} */ t) => wanted.has(baseKey(t.key)))
       if (!removedTracks.length) return 0
-      const next = latest.filter((t) => !wanted.has(baseKey(t.key)))
+      const next = latest.filter((/** @type {Track} */ t) => !wanted.has(baseKey(t.key)))
       if (persistLocalLibrary(next) === false) return 0
       contextListsRef.current.local = next
       if (playContextRef.current?.ctxId === 'local') {
@@ -115,13 +144,13 @@ export default function useLocalLibraryActions({
       }
       const q = playlistRef.current || []
       const curKey = baseKey(q[currentIndexRef.current]?.key)
-      const qnext = q.filter((t) => !wanted.has(baseKey(t.key)))
+      const qnext = q.filter((/** @type {Track} */ t) => !wanted.has(baseKey(t.key)))
       if (qnext.length !== q.length) {
         setPlaylist(qnext)
         resetShuffleBag(shuffleBagRef.current)
         if (curKey && wanted.has(curKey)) resetCurrentAfterRemoval()
         else if (curKey) {
-          const at = qnext.findIndex((t) => baseKey(t.key) === curKey)
+          const at = qnext.findIndex((/** @type {Track} */ t) => baseKey(t.key) === curKey)
           if (at >= 0) setCurrentIndex(at)
         }
       }
@@ -143,6 +172,7 @@ export default function useLocalLibraryActions({
 
   // 从本地曲库删除单条：同步磁盘、队列与播放上下文；正在播的那首要停掉。
   // target 优先传 track.key（稳定身份）；旧调用方传数字时按全量曲库下标回退。
+  /** @type {(target: any, skipConfirm?: boolean) => Promise<void>} */
   const removeFromLibrary = useCallback(
     async (target, skipConfirm = false) => {
       const track =
@@ -163,12 +193,12 @@ export default function useLocalLibraryActions({
       // 确认框是异步的，期间曲库/队列都可能被导入或删除改变。
       // 不能在 await 之后继续用点击时的 index，必须从最新 ref 里按 key 重新定位。
       const latest = localLibraryRef.current
-      const latestIndex = latest.findIndex((t) => baseKey(t.key) === key)
+      const latestIndex = latest.findIndex((/** @type {Track} */ t) => baseKey(t.key) === key)
       if (latestIndex < 0) {
         setToast({ text: '曲目已不在曲库中，本次移除已取消' })
         return
       }
-      const next = latest.filter((_, i) => i !== latestIndex)
+      const next = latest.filter((/** @type {Track} */ _t, /** @type {number} */ i) => i !== latestIndex)
       if (persistLocalLibrary(next) === false) return
       contextListsRef.current.local = next
       if (playContextRef.current?.ctxId === 'local' && playContextRef.current.list?.length) {
@@ -179,8 +209,8 @@ export default function useLocalLibraryActions({
       const sameCurrent = currentIndexRef.current >= 0 && baseKey(q[currentIndexRef.current]?.key) === key
       const removedBefore = q
         .slice(0, Math.max(0, currentIndexRef.current))
-        .filter((t) => baseKey(t.key) === key).length
-      const qnext = q.filter((t) => baseKey(t.key) !== key)
+        .filter((/** @type {Track} */ t) => baseKey(t.key) === key).length
+      const qnext = q.filter((/** @type {Track} */ t) => baseKey(t.key) !== key)
       if (qnext.length !== q.length) {
         setPlaylist(qnext)
         // 队列内容已变，旧随机袋下标必须失效
@@ -211,6 +241,7 @@ export default function useLocalLibraryActions({
   )
 
   // 本地曲库去重：曲库与队列都按 baseKey 保留首次出现，当前播放下标跟着重映射，本地播放上下文同步换到去重后的列表，避免下一首又跳回重复项。
+  /** @type {() => void} */
   const dedupeLibrary = useCallback(() => {
     const q = playlistRef.current || []
     const result = dedupeLibrarySnapshot(localLibrary, q, currentIndexRef.current)
@@ -232,7 +263,7 @@ export default function useLocalLibraryActions({
         setCurrentIndex(result.currentIndex)
       }
     }
-    const parts = []
+    const parts = /** @type {string[]} */ ([])
     if (result.libraryRemoved) parts.push(`曲库 ${result.libraryRemoved} 首`)
     if (result.queueRemoved) parts.push(`队列 ${result.queueRemoved} 首`)
     setToast({ text: `已去除重复：${parts.join('，')}` })

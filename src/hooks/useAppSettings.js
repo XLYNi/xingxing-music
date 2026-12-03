@@ -22,6 +22,18 @@ import {
   normalizeSourcePrefs,
 } from '../lib/settingsNormalize.js'
 
+/**
+ * @typedef {{
+ *   autoSkipFailedRef: import('react').MutableRefObject<any>,
+ *   fadeInMsRef: import('react').MutableRefObject<any>,
+ *   crossfadeMsRef: import('react').MutableRefObject<any>,
+ *   restoredRef: import('react').MutableRefObject<any>,
+ *   applyDefaultPlayMode: (mode: string) => void,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ * }} AppSettingsArgs
+ */
+
+/** @param {AppSettingsArgs} args */
 export default function useAppSettings({
   autoSkipFailedRef,
   fadeInMsRef,
@@ -53,7 +65,7 @@ export default function useAppSettings({
   const [reduceMotion, setReduceMotion] = useState(false)
   const [settingsReady, setSettingsReady] = useState(false)
   const glassSaveTimerRef = useRef(0)
-  const glassSaveLevelRef = useRef(null)
+  const glassSaveLevelRef = useRef(/** @type {number | null} */ (null))
 
   useEffect(() => {
     autoSkipFailedRef.current = playbackPrefs.autoSkipFailed === true
@@ -71,13 +83,13 @@ export default function useAppSettings({
   useEffect(() => {
     ElectronAPI()
       ?.getCloseAction?.()
-      .then((a) => {
+      .then((/** @type {any} */ a) => {
         if (a === 'tray' || a === 'quit') setCloseActionState(a)
       })
       .catch(() => {})
-    const off = ElectronAPI()?.onCloseActionChanged?.((a) => setCloseActionState(a))
+    const off = ElectronAPI()?.onCloseActionChanged?.((/** @type {any} */ a) => setCloseActionState(a))
     // 托盘也能改媒体键开关：没有订阅时设置页会一直显示旧值。
-    const offMedia = ElectronAPI()?.onMediaKeysChanged?.((v) => setMediaKeys(v === true))
+    const offMedia = ElectronAPI()?.onMediaKeysChanged?.((/** @type {any} */ v) => setMediaKeys(v === true))
     return () => {
       try {
         off?.()
@@ -93,7 +105,7 @@ export default function useAppSettings({
     root.style.setProperty('--lg-level', String(DEFAULT_GLASS_LEVEL))
     ElectronAPI()
       ?.getUISettings?.()
-      .then((s) => {
+      .then((/** @type {any} */ s) => {
         const t = s?.theme === 'dark' ? 'dark' : 'light'
         const f = FONT_SCALES.includes(s?.fontScale) ? s.fontScale : DEFAULT_FONT_SCALE
         const storedLevel = Number.isFinite(s?.liquidGlass)
@@ -130,7 +142,8 @@ export default function useAppSettings({
         setMediaKeys(s?.mediaKeys === true)
         setReduceMotion(motion)
         // 续播快照稍后会覆盖 playMode；没有快照时，默认模式就是启动模式。
-        if (PLAY_MODES[pb.defaultMode] && !restoredRef.current) applyDefaultPlayMode(pb.defaultMode)
+        if (/** @type {Record<string, any>} */ (PLAY_MODES)[pb.defaultMode] && !restoredRef.current)
+          applyDefaultPlayMode(pb.defaultMode)
         root.setAttribute('data-theme', t)
         root.setAttribute('data-reduce-motion', motion ? 'true' : 'false')
         root.style.setProperty('--fs', String(f))
@@ -140,6 +153,7 @@ export default function useAppSettings({
       .catch(() => setSettingsReady(true))
   }, [applyDefaultPlayMode, restoredRef])
 
+  /** @type {(a: string) => Promise<void>} */
   const changeCloseAction = useCallback(
     async (a) => {
       const prev = closeAction
@@ -153,6 +167,7 @@ export default function useAppSettings({
     [closeAction, setToast],
   )
 
+  /** @type {(t: string) => Promise<void>} */
   const changeTheme = useCallback(
     async (t) => {
       const prev = theme
@@ -168,6 +183,7 @@ export default function useAppSettings({
     [theme, setToast],
   )
 
+  /** @type {(f: number) => Promise<void>} */
   const changeFontScale = useCallback(
     async (f) => {
       const prev = fontScale
@@ -184,6 +200,7 @@ export default function useAppSettings({
   )
 
   // 连续滑杆会每帧发值；界面立即跟手，落盘合并到 160ms 之后，避免拖一次写几十次设置文件。
+  /** @type {(v: any) => void} */
   const changeLiquidGlass = useCallback(
     (v) => {
       const level = Math.min(1, Math.max(0, Number(v) || 0))
@@ -225,6 +242,7 @@ export default function useAppSettings({
     }
   }, [])
 
+  /** @type {(source: string, value: any) => Promise<any>} */
   const changeAudioQuality = useCallback(
     (source, value) => {
       const next = normalizeAudioQuality({ ...audioQualityRef.current, [source]: value })
@@ -246,6 +264,7 @@ export default function useAppSettings({
   )
 
   // 播放 / 下载 / 系统偏好共用一条“先乐观更新，写盘失败再回滚”的保存路径。
+  /** @type {(patch: any, failMessage: string) => Promise<any>} */
   const saveSettingsPatch = useCallback(
     (patch, failMessage) =>
       Promise.resolve(ElectronAPI()?.setUISettings?.(patch))
@@ -260,6 +279,7 @@ export default function useAppSettings({
     [setToast],
   )
 
+  /** @type {(patch: any) => Promise<any>} */
   const changePlaybackPrefs = useCallback(
     async (patch) => {
       if (!patch || typeof patch !== 'object') return { ok: true }
@@ -277,6 +297,7 @@ export default function useAppSettings({
     [saveSettingsPatch],
   )
 
+  /** @type {(patch: any) => Promise<any>} */
   const changeDownloadPrefs = useCallback(
     async (patch) => {
       if (!patch || typeof patch !== 'object') return { ok: true }
@@ -294,6 +315,7 @@ export default function useAppSettings({
     [saveSettingsPatch],
   )
 
+  /** @type {(patch: any) => Promise<any>} */
   const changeSystemPrefs = useCallback(
     async (patch) => {
       if (!patch || typeof patch !== 'object') return { ok: true }
@@ -311,6 +333,7 @@ export default function useAppSettings({
     [saveSettingsPatch],
   )
 
+  /** @type {(next: any) => Promise<any>} */
   const changeSourcePrefs = useCallback(
     async (next) => {
       const prev = sourcePrefsRef.current
@@ -327,6 +350,7 @@ export default function useAppSettings({
     [saveSettingsPatch],
   )
 
+  /** @type {(folders: string[]) => Promise<any>} */
   const changeLibraryWatch = useCallback(
     async (folders) => {
       const prev = libraryWatch
@@ -339,6 +363,7 @@ export default function useAppSettings({
     [libraryWatch, saveSettingsPatch],
   )
 
+  /** @type {(next: any) => Promise<any>} */
   const changeShortcuts = useCallback(
     async (next) => {
       const prev = shortcutsPrefsRef.current
@@ -355,6 +380,7 @@ export default function useAppSettings({
     [saveSettingsPatch],
   )
 
+  /** @type {(on: boolean) => Promise<any>} */
   const changeMediaKeys = useCallback(
     async (on) => {
       const prev = mediaKeys
@@ -366,6 +392,7 @@ export default function useAppSettings({
     [mediaKeys, saveSettingsPatch],
   )
 
+  /** @type {(on: boolean) => Promise<any>} */
   const changeReduceMotion = useCallback(
     async (on) => {
       const prev = reduceMotion

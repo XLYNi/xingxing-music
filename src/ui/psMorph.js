@@ -22,12 +22,20 @@ const PS_ROOM_BASE = 42 // 抽丝段结束时的丝长
 const PS_ROOM_PAD = 22 // 口袋作画盒在最高点之上留的余量
 const PS_FILL_MIN = 0.05 // 口袋的料：一层薄膜（条的实测密度就是这么薄）
 
+/** @typedef {{ x: number, y: number }} Pt */
+/** @typedef {{ x: number, y: number, w: number, h: number, r: number }} Rect */
+/** @typedef {{ nw: number, footY: number }} Strand */
+/** @typedef {{ bl: number, bt: number, bw: number, bh: number, R: number }} Capsule */
+/** @typedef {Capsule & { bx: number, PR: Rect, offPouch: Pt, offDrop: Pt }} Morph */
+
 /*
  * 口袋作画盒（blob）要从条沿往上够多高：面板越大，种子越大 —— 写死 200 的话
  * 字号调大一档种子就会顶出盒子被裁掉。
  */
+/** @param {number} panelH */
 export const psPouchRoom = (panelH) => Math.ceil(PS_ROOM_BASE + panelH * PS_SEED + PS_ROOM_PAD)
 
+/** @param {number} x @param {number} y @param {Pt} off */
 const p2 = (x, y, off) => `${r2(x - off.x)} ${r2(y - off.y)}`
 
 /*
@@ -35,7 +43,9 @@ const p2 = (x, y, off) => `${r2(x - off.x)} ${r2(y - off.y)}`
  * 料的 clip）。两条都用同一组脚点，这样"条的边从哪里断开"和"口袋从哪里长出来"
  * 永远对得上。rect 是口袋本体；strand 给出丝宽和它落脚的 y（条上沿）。
  */
+/** @param {Rect} rect @param {Strand | null} strand @param {Pt} off */
 function pouchPaths(rect, strand, off) {
+  /** @param {number} x @param {number} y */
   const p = (x, y) => p2(x, y, off)
   const { x, y, w, h, r } = rect
   const x2 = x + w
@@ -93,10 +103,12 @@ function pouchPaths(rect, strand, off) {
  * 条的外轮廓：从左上圆角之后起步、沿上沿向右绕一整圈。起点固定 + 各段弧长已知，才能用 stroke-dasharray 把两只脚之间那段"挖掉" ——
  * 挖掉之后条沿在袋脚处是断开的，口袋那圈线接上去就是**同一根线**，读起来是"条的边被顶出去"，而不是"一只白包压在条上"。
  */
+/** @param {Capsule} g @param {Pt} off */
 function capsuleOutline(g, off) {
   const { bl: L, bt: T, bw, bh, R } = g
   const Rt = L + bw
   const B = T + bh
+  /** @param {number} x @param {number} y */
   const p = (x, y) => p2(x, y, off)
   const a1 = Math.max(1, Rt - R - (L + R))
   const s = Math.max(1, B - R - (T + R))
@@ -114,6 +126,7 @@ function capsuleOutline(g, off) {
    * 沿上某一点的弧长：落在上沿直线段上就是直线距离，落进右上圆角就换成圆心角 —
    * 口袋最窄的时候（6px）两只脚正好在圆角里，这一步不能省。
    */
+  /** @param {number} x */
   const at = (x) => {
     if (x <= Rt - R) return Math.max(0, x - (L + R))
     return a1 + R * Math.asin(Math.max(-1, Math.min(1, (x - (Rt - R)) / R)))
@@ -126,6 +139,7 @@ function capsuleOutline(g, off) {
  * offDrop:{x,y} }
  * 全部是窗口绝对像素，除了两条 clip 用的 off（各自元素的盒子原点）。
  */
+/** @param {number} t @param {Morph} m */
 export function psShape(t, m) {
   const PR = m.PR
   const bt = m.bt
@@ -207,6 +221,7 @@ export function psShape(t, m) {
 }
 
 /* 渲染用的那一层：形状（psShape）+ 派生出四条路径和面料数值。几何自检直接吃 psShape，免得它再把公式抄一遍。 */
+/** @param {number} t @param {Morph} m */
 export function psGeom(t, m) {
   const PR = m.PR
   const bt = m.bt
@@ -215,17 +230,23 @@ export function psGeom(t, m) {
   const P = on ? pouchPaths(rect, strand, m.offPouch) : null
   const PA = on ? pouchPaths(rect, strand, { x: 0, y: 0 }) : null
   const pouch = P ? P.closed : ''
-  const drop = on ? '' : roundRectD(rect.x, rect.y, rect.w, rect.h, rect.r, (x, y) => p2(x, y, m.offDrop))
+  const drop = on
+    ? ''
+    : roundRectD(rect.x, rect.y, rect.w, rect.h, rect.r, (/** @type {number} */ x, /** @type {number} */ y) =>
+        p2(x, y, m.offDrop),
+      )
   const dropAbs = on
     ? ''
-    : roundRectD(rect.x, rect.y, rect.w, rect.h, rect.r, (x, y) => p2(x, y, { x: 0, y: 0 }))
+    : roundRectD(rect.x, rect.y, rect.w, rect.h, rect.r, (/** @type {number} */ x, /** @type {number} */ y) =>
+        p2(x, y, { x: 0, y: 0 }),
+      )
   /*
    * 条的一整圈边：口袋挂着的时候，两只脚之间那段沿用 stroke-dasharray 挖掉 ——
    * 条沿在袋脚处是断开的，口袋那圈开口线接上去，整条边读起来是同一根线。
    */
   const base = capsuleOutline(m, { x: 0, y: 0 })
   let rimDash = ''
-  if (on) {
+  if (on && PA) {
     const sl = Math.max(0.2, base.at(PA.xl))
     const sr = Math.max(sl + 0.2, base.at(PA.xr))
     rimDash = `${r2(sl)} ${r2(sr - sl)} ${r2(base.P + 40)}` // 最后一段给足余量，图案不会绕回来再画一遍
@@ -254,7 +275,7 @@ export function psGeom(t, m) {
   return {
     on,
     ss,
-    rim: on ? PA.open : '', // 口袋那圈（开口，底边不画）
+    rim: PA ? PA.open : '', // 口袋那圈（开口，底边不画）
     rimBase: base.d, // 条的一整圈
     rimDash, // 口袋挂着时把两只脚之间那段沿挖掉
     pouch,

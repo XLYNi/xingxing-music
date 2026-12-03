@@ -11,6 +11,36 @@ import { useEffect, useRef } from 'react'
 import { syncCrossfadeMuted } from '../lib/crossfade.js'
 import { cancelAudioFade } from '../lib/audioFade.js'
 
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/**
+ * @typedef {{
+ *   audioRef: MutableAnyRef,
+ *   bufferingRef: MutableAnyRef,
+ *   seekingRef: MutableAnyRef,
+ *   sleepEndRef: MutableAnyRef,
+ *   volume: number,
+ *   muted: boolean,
+ *   playbackRate: number,
+ *   sleepMinutes: number,
+ *   audioEpoch: number,
+ *   repeat: boolean,
+ *   playMode: string,
+ *   nextTrack: (options?: { natural?: boolean }) => void,
+ *   setIsPlaying: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setCurrentTime: (value: number) => void,
+ *   setDuration: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setSleepMinutes: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setIsBuffering: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setPlayErr: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   failedTrackRef: MutableAnyRef,
+ *   currentTrack: Track | null,
+ *   currentIndex: number,
+ * }} AudioEventsArgs
+ */
+
+/** @param {AudioEventsArgs} args */
 export default function useAudioEvents({
   audioRef,
   bufferingRef,
@@ -36,7 +66,9 @@ export default function useAudioEvents({
   currentIndex,
 }) {
   // 中途错误要把“当前曲目 + 进度”记给重试按钮；用 ref 避免每次切歌重挂音频监听。
-  const currentRef = useRef({ track: null, index: -1 })
+  const currentRef = useRef(
+    /** @type {{ track: Track | null, index: number }} */ ({ track: null, index: -1 }),
+  )
   useEffect(() => {
     currentRef.current = { track: currentTrack || null, index: currentIndex ?? -1 }
   }, [currentTrack, currentIndex])
@@ -70,14 +102,14 @@ export default function useAudioEvents({
         // 新一轮重播先清掉上一轮的错误，否则成功重播后界面仍挂着红字。
         setPlayErr?.('')
         // 单曲循环重播失败不能静默：否则 UI 还停在“播放中”，用户以为卡死。
-        audio.play().catch((e) => {
+        audio.play().catch((/** @type {any} */ e) => {
           setIsPlaying(false)
           setIsBuffering?.(false)
           const at = currentRef.current
           if (failedTrackRef && at.track) {
             failedTrackRef.current = { track: at.track, index: at.index, time: 0 }
           }
-          setPlayErr?.('播放失败：' + (e?.message || '单曲循环重播失败'))
+          setPlayErr?.('播放失败：' + (e instanceof Error ? e.message : '单曲循环重播失败'))
         })
       } else latest.nextTrack?.({ natural: true })
     }

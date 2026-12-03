@@ -4,6 +4,35 @@
  * 从 usePlaybackKernel 的 play 状态机拆出，只处理“新曲彻底失败”后的音源、
  * 进度、索引、缓冲态、播放态与错误引用恢复；令牌失效时任何状态都不写回。
  */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{
+ *   audio: HTMLAudioElement,
+ *   prevSrc: string,
+ *   prevTime: number,
+ *   prevDuration: number,
+ *   prevPaused: boolean,
+ *   prevIndex: number,
+ *   crossfadeGhost: any,
+ *   bufferingRef: { current: boolean },
+ *   setIsBuffering: (value: boolean) => void,
+ *   setCurrentIndex: (value: number) => void,
+ *   setDuration: (value: number) => void,
+ *   setCurrentTime: (value: number) => void,
+ *   setIsPlaying: (value: boolean) => void,
+ *   valid: () => boolean,
+ *   cancelAudioFade: (audio: HTMLAudioElement) => void,
+ *   failedTrackRef: { current: any },
+ *   track: Track,
+ *   index: number,
+ *   lastErr: any,
+ *   setPlayErr: (value: string) => void,
+ *   autoSkipFailedRef?: { current: boolean } | null,
+ *   autoSkipChainRef?: { current: number } | null,
+ *   playlistRef: { current: any[] | null },
+ *   nextTrackRef?: { current: ((options?: any) => void) | null } | null,
+ * }} RollbackArgs */
+
+/** @param {RollbackArgs} args */
 export async function rollbackFailedPlay({
   audio,
   prevSrc,
@@ -81,7 +110,7 @@ export async function rollbackFailedPlay({
   if (restored && !prevPaused) {
     // 回滚时先等 metadata 把进度 seek 回去，再 play，避免先漏出 0 秒开头。
     if (Number.isFinite(prevTime) && prevTime > 0 && audio.readyState < 1) {
-      await new Promise((resolve) => {
+      await new Promise((/** @type {(value?: any) => void} */ resolve) => {
         let done = false
         const finish = () => {
           if (done) return
@@ -106,11 +135,12 @@ export async function rollbackFailedPlay({
   setPlayErr('播放失败：' + (lastErr?.message || lastErr || '音频加载失败'))
   // 自动跳过：只在这种“完整重试后仍失败”的终态触发，避开音频 error 的闪报。
   // 最多连续跳 3 首，否则整队列无源时会对每一首循环重试。
-  if (autoSkipFailedRef?.current && (playlistRef.current?.length || 0) > 1) {
-    if (autoSkipChainRef.current >= 3) {
-      autoSkipChainRef.current = 0
+  const chainRef = autoSkipChainRef
+  if (autoSkipFailedRef?.current && chainRef && (playlistRef.current?.length || 0) > 1) {
+    if (chainRef.current >= 3) {
+      chainRef.current = 0
     } else {
-      autoSkipChainRef.current += 1
+      chainRef.current += 1
       setTimeout(() => {
         if (!valid()) return
         nextTrackRef?.current?.({ autoSkip: true })

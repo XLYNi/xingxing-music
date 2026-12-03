@@ -10,6 +10,27 @@ import { baseKey, queueSignature } from '../lib/trackUtils.js'
 import { uniqueTracks, appendUniqueTracks } from '../lib/queueOps.js'
 import { ensureShuffleBag } from '../lib/shuffleBag.js'
 
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{ autoplay?: boolean, preserveProgress?: boolean, audioQuality?: string, startAt?: number }} PlayOptions */
+/** @typedef {{ ctxId?: string, random?: boolean, bagKey?: string, replaceQueue?: boolean }} PlayContextOptions */
+/**
+ * @typedef {{
+ *   play: (track: Track, index: number, options?: PlayOptions) => Promise<boolean | undefined>,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   audioRef: MutableAnyRef,
+ *   currentIndexRef: MutableAnyRef,
+ *   failedTrackRef: MutableAnyRef,
+ *   playlistRef: MutableAnyRef,
+ *   playContextRef: MutableAnyRef,
+ *   shuffleBagRef: any,
+ *   resetShuffleBag: () => void,
+ *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
+ *   setPlayMode: import('react').Dispatch<import('react').SetStateAction<string>>,
+ * }} PlaybackRequestsArgs
+ */
+
+/** @param {PlaybackRequestsArgs} args */
 export default function usePlaybackRequests({
   play,
   setToast,
@@ -24,6 +45,7 @@ export default function usePlaybackRequests({
   setPlaylist,
   setPlayMode,
 }) {
+  /** @type {(i: number) => void} */
   const playAt = useCallback(
     (i) => {
       const t = playlistRef.current[i]
@@ -44,6 +66,7 @@ export default function usePlaybackRequests({
 
   // 实时切音质：当前曲目按新档位重新解析、重新取流，但保留进度和播放/暂停态。
   // 只在当前音源与调用方匹配时由 App 触发；不改变队列，也不把"下一首"作为生效边界。
+  /** @type {(nextQuality: string) => Promise<boolean>} */
   const reloadCurrent = useCallback(
     async (nextQuality) => {
       const index = currentIndexRef.current
@@ -64,6 +87,7 @@ export default function usePlaybackRequests({
     [audioRef, currentIndexRef, play, playlistRef],
   )
 
+  /** @type {(tracks: Track[]) => void} */
   const addAndPlay = useCallback(
     (tracks) => {
       // 先对输入自身去重；已在队列的歌不重复追加，但仍要能定位并播放它。
@@ -76,17 +100,19 @@ export default function usePlaybackRequests({
       }
       // 语义是"播用户请求的第一首"，不是"播第一个新增项"。
       const requestedKey = baseKey(wanted[0].key)
-      const idx = playlistRef.current.findIndex((t) => baseKey(t.key) === requestedKey)
+      const idx = playlistRef.current.findIndex((/** @type {Track} */ t) => baseKey(t.key) === requestedKey)
       if (idx >= 0) playAt(idx)
     },
     [playAt, playlistRef, resetShuffleBag, setPlaylist],
   )
 
   // 播放全部 / 随机播放全部——整列表入列并从第一首开始，同时设为播放上下文。
+  /** @type {(tracks: Track[], random: boolean) => void} */
   const playAll = useCallback(
     (tracks, random) => {
       // 页面列表可能混入 null；同时按 baseKey 去掉列表自身的重复项。
       const seen = new Set()
+      /** @type {Track[]} */
       const list = (Array.isArray(tracks) ? tracks : []).filter((t) => {
         if (!t || !t.key) return false
         const k = baseKey(t.key)
@@ -110,16 +136,19 @@ export default function usePlaybackRequests({
     },
     [play, playContextRef, resetShuffleBag, setPlayMode, setPlaylist],
   )
+  /** @type {(tracks: Track[]) => void} */
   const shuffleAll = useCallback((tracks) => playAll(tracks, true), [playAll])
 
   // 从任意列表的某首歌开始播放：登记该列表为播放上下文，然后把歌入列并播放。
   // ctxList 为该列表的全部曲目（已转成 track），index 为点击的那首。
+  /** @type {(ctxList: Track[], index: number, options?: PlayContextOptions) => void} */
   const playFromList = useCallback(
     (ctxList, index, options) => {
       if (!Array.isArray(ctxList) || !ctxList.length || index < 0 || index >= ctxList.length) return
       const clicked = ctxList[index]
       if (!clicked || !clicked.key) return
       // 列表可能有重复/空 key。上下文和队列必须使用同一份按 key 去重后的列表，否则重复 key 会让队列 index 与上下文 index 分叉，切歌时找不到/切错。
+      /** @type {Track[]} */
       const list = []
       const seen = new Set()
       for (const t of ctxList) {
@@ -140,6 +169,7 @@ export default function usePlaybackRequests({
         random: !!options?.random,
         bagKey: options?.bagKey || '',
       }
+      /** @param {number} queueLength @param {number} atIndex @param {Track[]} [queue] */
       const primeShuffleBag = (queueLength, atIndex, queue) => {
         // 洗牌袋定位：让随机序列的游标始终跟随「本次真正要播的这首歌」。
         // 队列没变时只移动游标；重建/重置队列后才按最终实际队列重新洗牌。
@@ -161,9 +191,9 @@ export default function usePlaybackRequests({
         return
       }
       // 非替换入口保留旧行为：已存在则跳过，否则追加到队尾。
-      const existing = new Set(playlistRef.current.map((t) => baseKey(t.key)))
+      const existing = new Set(playlistRef.current.map((/** @type {Track} */ t) => baseKey(t.key)))
       if (existing.has(trackKey)) {
-        const idx = playlistRef.current.findIndex((t) => baseKey(t.key) === trackKey)
+        const idx = playlistRef.current.findIndex((/** @type {Track} */ t) => baseKey(t.key) === trackKey)
         if (idx >= 0) playAt(idx)
       } else {
         resetShuffleBag()

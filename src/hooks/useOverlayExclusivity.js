@@ -1,11 +1,28 @@
 import { useCallback, useEffect, useRef } from 'react'
 
-/*
- * 浮层互斥与关闭顺序的唯一真相源。
- * - 同一时刻只保留一个浮层：哪个 state 从关变开，就关掉其它所有浮层；
- * - 新建歌单与「加入歌单」是同一会话的两级，打开新建层不能丢弃原曲目载荷；
- * - Esc 只走 closeTopOverlay，按统一优先级关闭，快捷键 hook 不再各记一份 if/else。
+/**
+ * @typedef {{
+ *   showLogin: boolean,
+ *   closeLogin: () => void,
+ *   showPlayerSettings: boolean,
+ *   closePlayerSettings: () => void,
+ *   showShortcuts: boolean,
+ *   setShowShortcuts: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   showLyricDialog: boolean,
+ *   setShowLyricDialog: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   liveDialog: any,
+ *   liveBusy: boolean,
+ *   setLiveDialog: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   playlistDialog: any,
+ *   setPlaylistDialog: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   addToPlaylistFor: import('../types/models').Track[] | null,
+ *   setAddToPlaylistFor: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   ctxMenu: any,
+ *   setCtxMenu: import('react').Dispatch<import('react').SetStateAction<any>>,
+ * }} OverlayExclusivityArgs
  */
+
+/** @param {OverlayExclusivityArgs} args */
 export default function useOverlayExclusivity({
   showLogin,
   closeLogin,
@@ -26,7 +43,7 @@ export default function useOverlayExclusivity({
   setCtxMenu,
 }) {
   // 用 ref 记录上一帧快照，避免 setState 触发本 effect 反复执行。
-  const overlaysPrevRef = useRef({})
+  const overlaysPrevRef = useRef(/** @type {Record<string, boolean>} */ ({}))
   useEffect(() => {
     const now = {
       login: showLogin,
@@ -39,7 +56,9 @@ export default function useOverlayExclusivity({
       ctx: !!ctxMenu,
     }
     const prev = overlaysPrevRef.current
-    const opened = Object.keys(now).filter((k) => now[k] && !prev[k])
+    const opened = Object.keys(now).filter(
+      (/** @type {string} */ k) => /** @type {Record<string, boolean>} */ (now)[k] && !prev[k],
+    )
     overlaysPrevRef.current = now
     if (opened.length === 0) return
     const keep = opened[opened.length - 1]

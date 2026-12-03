@@ -8,6 +8,8 @@ import { installPsDevHooks } from '../ui/psDevHooks.js'
  * 逐帧写 clip-path；关闭走 closePlayerSettings，先倒放形状再 setState 卸载，
  * 避免退场结束后面板跳一下。
  */
+/** @typedef {{ w: number, pl: number, pr: number, W: number }} SideMetrics */
+/** @param {import('react').RefObject<HTMLElement | null>} playerBarRef */
 export default function usePlayerSettingsMorph(playerBarRef) {
   const [showPlayerSettings, setShowPlayerSettings] = useState(false) // 播放设置弹层
   const psClosingRef = useRef(false)
@@ -21,23 +23,33 @@ export default function usePlayerSettingsMorph(playerBarRef) {
     setShowPlayerSettings(true)
   }
 
+  /** @type {import('react').RefObject<HTMLButtonElement | null>} */
   const psBtnRef = useRef(null)
+  /** @type {import('react').RefObject<HTMLElement | null>} */
   const psPopRef = useRef(null)
+  /** @type {import('react').RefObject<HTMLElement | null>} */
   const psBlobRef = useRef(null)
+  /** @type {import('react').RefObject<HTMLElement | null>} */
   const psBlobBodyRef = useRef(null)
+  /** @type {import('react').RefObject<SVGPathElement | null>} */
   const psRimRef = useRef(null)
+  /** @type {import('react').RefObject<SVGPathElement | null>} */
   const psRimBaseRef = useRef(null)
+  /** @type {import('react').RefObject<SVGPathElement | null>} */
   const psDropRef = useRef(null)
   const psRafRef = useRef(0)
   const psGeoRef = useRef(/** @type {any} */ ({ PW: 0, PH: 0, ext: 0, W: 0, m: null }))
   const psPadRef = useRef(0)
+  /** @type {import('react').MutableRefObject<SideMetrics | null>} */
   const psSideRef = useRef(null)
   /*
    * 动画期间把盒子重新铺成一张"整条播放条宽、一直伸到条沿"的画布：- 竖向：面板静止在整页正中（top:50%），所以盒子要改成贴底 12 起算、
    * padding-bottom 补上 (面板底距窗底 − 12)，内容位置一动不动；- 横向：width 380→920、左右各补 (920−380)/2，内容仍是 380 宽、仍居中 ——
    * 只有把作画空间撑到条宽，口袋才能落在最右边那颗设置钮的正上方。原始值只记一次 —— 反复调用（钉帧 / 重开）不能叠着加，否则盒子会被撑爆。
    */
+  /** @type {import('react').MutableRefObject<HTMLElement | null>} */
   const psBarRef = useRef(null)
+  /** @type {(el: HTMLElement) => void} */
   const psBoxOn = useCallback(
     (el) => {
       const cs = getComputedStyle(el)
@@ -55,6 +67,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
       if (!psBarRef.current) psBarRef.current = playerBarRef?.current || null
       if (psBarRef.current) psBarRef.current.classList.add('ps-morphing')
       const s = psSideRef.current
+      if (!s) return
       const grow = Math.max(0, (s.W - s.w) / 2)
       el.style.top = 'auto'
       el.style.transform = 'translateX(-50%)'
@@ -73,6 +86,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
    * 一下（关闭播放设置时能看到）。退场沿用入场那份原始值，撑开与写 clip 落在同一
    * 次样式重算里，中间态就不存在。
    */
+  /** @type {(el: HTMLElement, keepSide?: boolean) => void} */
   const psBoxOff = useCallback((el, keepSide = false) => {
     el.style.top = ''
     el.style.transform = ''
@@ -92,7 +106,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
       psPadRef.current = 0
       psSideRef.current = null
     }
-    const inner = el.querySelector('.ps-inner')
+    const inner = /** @type {HTMLElement | null} */ (el.querySelector('.ps-inner'))
     if (inner) {
       inner.style.transform = ''
       inner.style.filter = ''
@@ -131,6 +145,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
     psPadRef.current = 0
     psSideRef.current = null
   }
+  /** @type {(el: HTMLElement) => any} */
   const psMeasure = useCallback(
     (el) => {
       const H = window.innerHeight
@@ -175,6 +190,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
     [playerBarRef],
   )
   /* 把一帧写到四个元素上：料（blob）、条边（svg）、面板、内容 */
+  /** @param {HTMLElement} el @param {any} s */
   const psApply = (el, s) => {
     const body = psBlobBodyRef.current
     if (body) {
@@ -197,7 +213,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
     el.style.setProperty('--ps-fill', s.sheetFill.toFixed(3))
     el.style.setProperty('--ps-line', s.lineOp.toFixed(3))
     el.style.setProperty('--ps-sh', s.shOp.toFixed(3))
-    const inner = el.querySelector('.ps-inner')
+    const inner = /** @type {HTMLElement | null} */ (el.querySelector('.ps-inner'))
     if (inner) {
       inner.style.opacity = s.on ? '0' : String(s.contentOp)
       inner.style.transform = `translate(${s.dx.toFixed(2)}px, ${s.dy.toFixed(2)}px) scale(${s.ss.toFixed(4)})`
@@ -211,6 +227,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
     }
   }
   /* 只吃 ref 与常量，引用恒定：这样依赖它的 effect 不会每次渲染重跑（重跑＝动画重播） */
+  /** @type {(el: HTMLElement, dir: number, done?: () => void) => void} */
   const psRun = useCallback((el, dir, done) => {
     const g = psGeoRef.current
     cancelAnimationFrame(psRafRef.current)
@@ -233,6 +250,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
      * 就会在那几帧里露一个大板 —— 所以第 0 帧不等 rAF。
      */
     psApply(el, psGeom(dir > 0 ? 0 : 1, g.m))
+    /** @param {number} now */
     const tick = (now) => {
       const p = Math.min(1, (now - t0) / dur)
       const t = dir > 0 ? p : 1 - p // 退场 = 同一条 t 倒放
@@ -319,6 +337,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
           cancelAnimationFrame(psRafRef.current)
           return 'stopped'
         },
+        /** @param {number} t */
         paint: (t) => {
           const g = psGeoRef.current
           if (!g.m) return 'no-geo'

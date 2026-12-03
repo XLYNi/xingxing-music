@@ -10,6 +10,8 @@
  */
 import { thumbUrl } from '../lib/trackUtils.js'
 
+/** @typedef {Record<string, any>} GhostTrack */
+
 const W = 228
 const H = 60
 const OFF_X = 16 // 卡片在指针右侧：侧栏落点在左边，天然不挡
@@ -20,6 +22,7 @@ const TAU = 18 // 逼近时间常数（ms）：约 1 帧滞后，既跟手又不
 
 const SOURCE_LABEL = { netease: '网易云', qishui: '汽水', qq: 'QQ' }
 
+/** @type {HTMLDivElement | null} */
 let el = null
 let alive = false
 let installed = false
@@ -33,8 +36,10 @@ let lastT = 0
 const reduceMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** @param {number} v @param {number} min @param {number} max */
 const clamp = (v, min, max) => (v < min ? min : v > max ? max : v)
 
+/** @param {GhostTrack | null | undefined} track */
 function subLabel(track) {
   const artist = track?.artist || ''
   const src = track?.source
@@ -44,12 +49,13 @@ function subLabel(track) {
         ? track.platform
           ? '落雪·' + String(track.platform).toUpperCase()
           : '落雪'
-        : SOURCE_LABEL[src] || ''
+        : /** @type {Record<string, string>} */ (SOURCE_LABEL)[src] || ''
     return tag ? tag + ' · ' + artist : artist
   }
   return artist || '本地曲目'
 }
 
+/** @param {GhostTrack} track @returns {HTMLDivElement} */
 function build(track) {
   const root = document.createElement('div')
   root.className = 'drag-ghost'
@@ -94,17 +100,20 @@ function placeholderCover() {
   return span
 }
 
+/** @param {number} x @param {number} y */
 function place(x, y) {
   if (!el) return
   el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
 }
 
+/** @param {number} x @param {number} y @returns {[number, number]} */
 function clampTarget(x, y) {
   const vw = window.innerWidth
   const vh = window.innerHeight
   return [clamp(x, EDGE, Math.max(EDGE, vw - W - EDGE)), clamp(y, EDGE, Math.max(EDGE, vh - H - EDGE))]
 }
 
+/** @param {number} t */
 function tick(t) {
   if (!alive || !el) return
   const dt = lastT ? Math.min(64, t - lastT) : 16.7
@@ -120,6 +129,7 @@ function tick(t) {
 }
 
 /* 开始拖动：传 dragstart 的指针位置，卡片就在指针边上原地长出，不从别处飞过来 */
+/** @param {GhostTrack} track @param {number} x @param {number} y */
 export function beginDragGhost(track, x, y) {
   if (typeof document === 'undefined') return
   endDragGhost(true)
@@ -141,6 +151,7 @@ export function beginDragGhost(track, x, y) {
   })
 }
 
+/** @param {number} x @param {number} y */
 export function moveDragGhost(x, y) {
   if (!alive || !el) return
   const [cx, cy] = clampTarget(x + OFF_X, y + OFF_Y)
@@ -169,6 +180,7 @@ export function endDragGhost(immediate = false) {
 }
 
 /* 关掉平台缩略图：1×1 全透明画布，平台画不出来任何东西 */
+/** @param {DataTransfer} dataTransfer */
 export function hideNativeDragImage(dataTransfer) {
   if (!dataTransfer || typeof document === 'undefined') return
   try {
@@ -184,6 +196,7 @@ export function hideNativeDragImage(dataTransfer) {
 export function installDragGhost() {
   if (typeof document === 'undefined' || installed) return
   installed = true
+  /** @param {DragEvent} e */
   const onDrag = (e) => {
     if (alive) moveDragGhost(e.clientX, e.clientY)
   }

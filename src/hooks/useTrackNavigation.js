@@ -15,6 +15,24 @@ import {
 } from '../lib/shuffleBag.js'
 import { cancelCrossfade } from '../lib/crossfade.js'
 
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{ autoplay?: boolean, preserveProgress?: boolean, audioQuality?: string, startAt?: number }} PlayOptions */
+/**
+ * @typedef {{
+ *   play: (track: Track, index: number, options?: PlayOptions) => Promise<boolean | undefined>,
+ *   playMode: string,
+ *   shuffle: boolean,
+ *   audioRef: MutableAnyRef,
+ *   currentIndexRef: MutableAnyRef,
+ *   playContextRef: MutableAnyRef,
+ *   playlistRef: MutableAnyRef,
+ *   setIsPlaying: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   shuffleBagRef: any,
+ * }} TrackNavigationArgs
+ */
+
+/** @param {TrackNavigationArgs} args */
 export default function useTrackNavigation({
   play,
   playMode,
@@ -26,6 +44,7 @@ export default function useTrackNavigation({
   setIsPlaying,
   shuffleBagRef,
 }) {
+  /** @type {(options?: { natural?: boolean }) => void} */
   const nextTrack = useCallback(
     (options) => {
       // 队列是播放顺序的唯一真相源。页面上下文列表只用于展示与来源描述，

@@ -11,6 +11,16 @@ import useDiscoverFeeds from './useDiscoverFeeds.js'
 import useExploreContextValue from './useExploreContextValue.js'
 import useLxExplore from './useLxExplore.js'
 
+/** @typedef {{
+ *   nav: string,
+ *   view: string,
+ *   statuses: Record<string, any>,
+ *   keyword: string,
+ *   lxPlatform: string,
+ *   setLxPlatform: (value: string) => void,
+ * }} DiscoverDomainArgs */
+
+/** @param {DiscoverDomainArgs} args */
 export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlatform, setLxPlatform }) {
   const [discover, setDiscover] = useState(() => ({
     favorite: null,
@@ -64,7 +74,7 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
     if (lxToplists == null || lxThemes == null || lxHot == null) return
     if (lxThemesLoading || lxHotLoading) return
     if (lxKwReqRef.current) return
-    if (lxToplists.some((b) => String(b?.id || '').startsWith('kw-'))) return
+    if (lxToplists.some((/** @type {any} */ b) => String(b?.id || '').startsWith('kw-'))) return
     lxKwReqRef.current = true
     const api = ElectronAPI()
     void (async () => {
@@ -83,8 +93,8 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
         // 追加在末尾、按 id 去重：官方榜单已渲染，酷我卡片只会在下方补进来。
         setLxToplists((prev) => {
           const base = Array.isArray(prev) ? prev : []
-          const seen = new Set(base.map((b) => b?.id))
-          const add = extra.filter((b) => b && !seen.has(b.id))
+          const seen = new Set(base.map((/** @type {any} */ b) => b?.id))
+          const add = extra.filter((/** @type {any} */ b) => b && !seen.has(b.id))
           return add.length ? [...base, ...add] : base
         })
       }

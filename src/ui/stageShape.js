@@ -4,12 +4,24 @@
  */
 import { STAGE } from './stageConstants.js'
 
+/** @param {number} a @param {number} b @param {number} x */
 const smooth = (a, b, x) => {
   const u = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return u * u * (3 - 2 * u)
 }
+/** @param {number} a @param {number} b @param {number} k */
 const lerpv = (a, b, k) => a + (b - a) * k
 
+/**
+ * @param {{
+ *   t: number,
+ *   geo: any,
+ *   sheetRect?: DOMRect | null,
+ *   W: number,
+ *   H: number,
+ *   dpr?: number,
+ * }} args
+ */
 export function shapeFrame({ t: tv, geo, sheetRect = null, W, H, dpr = 1 }) {
   /* 五段：鼓包 → 拉丝 → 断开 → 飞行 → 展开。鼓起点刻意避开封面正上方，否则泡看起来像"封面被提了起来"。 */
   const seedCX = geo.bl + 66

@@ -1,11 +1,30 @@
 import { useEffect } from 'react'
 import { DEFAULT_SHORTCUTS, matchesShortcut } from '../lib/shortcutKeys.js'
 
-/*
- * 全局键盘快捷键。把桌面专属键位（播放、方向键、音量、跳播、1–9）与 Esc
- * 分层关闭收在同一个监听里，避免多个 keydown 监听互相抢键。键位来自设置，
- * 匹配规则统一交给 shortcutKeys.js。
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/**
+ * @typedef {{
+ *   audioRef: MutableAnyRef,
+ *   volumeRef: MutableAnyRef,
+ *   searchInputRef: import('react').RefObject<HTMLInputElement | null>,
+ *   closeStageRef: MutableAnyRef,
+ *   selectNav: (view: string) => void,
+ *   togglePlay: () => void,
+ *   nextTrack: () => void,
+ *   prevTrack: () => void,
+ *   setVolume: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setMuted: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setVolHint: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   view: string,
+ *   overlayOpen: boolean,
+ *   closeTopOverlay: () => void,
+ *   showShortcuts: boolean,
+ *   setShowShortcuts: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   shortcuts: any,
+ * }} AppShortcutsArgs
  */
+
+/** @param {AppShortcutsArgs} args */
 export default function useAppShortcuts({
   audioRef,
   volumeRef,
@@ -28,17 +47,21 @@ export default function useAppShortcuts({
   useEffect(() => {
     const keys = { ...DEFAULT_SHORTCUTS, ...(shortcuts || {}) }
     /* 桌面专属：按秒快进快退 / 按百分比跳播。直接改 currentTime，useAudioEvents 的 timeupdate 会推进度条，不需要额外通知。 */
+    /** @param {number} delta */
     const seekBySeconds = (delta) => {
       const a = audioRef.current
       if (!a || !Number.isFinite(a.duration)) return
       a.currentTime = Math.max(0, Math.min(a.duration, a.currentTime + delta))
     }
+    /** @param {number} ratio */
     const seekToRatio = (ratio) => {
       const a = audioRef.current
       if (!a || !Number.isFinite(a.duration)) return
       a.currentTime = Math.max(0, Math.min(a.duration, a.duration * ratio))
     }
+    /** @param {KeyboardEvent} e @param {string} id */
     const hit = (e, id) => matchesShortcut(e, keys[id])
+    /** @param {KeyboardEvent} e */
     const onKey = (e) => {
       /* 浮层关闭顺序统一交给 useOverlayExclusivity：上层忙碌时不会穿透关掉下层。 */
       if (e.key === 'Escape') {
@@ -57,8 +80,9 @@ export default function useAppShortcuts({
         searchInputRef.current?.select()
         return
       }
-      const tag = e.target?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return
+      const target = /** @type {HTMLElement | null} */ (e.target)
+      const tag = target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return
       // 控件自己已经处理过这个键（比如 .bar-cover-btn 的空格），不再走全局快捷键，避免"开浮层 + 切播放"双触发
       if (e.defaultPrevented) return
       // 空格：焦点落在按钮上时归按钮自己，不抢播放/暂停
@@ -148,7 +172,7 @@ export default function useAppShortcuts({
         setVolHint(`音量 ${Math.round(n * 100)}%`)
       } else if (hit(e, 'mute')) {
         e.preventDefault()
-        setMuted((v) => !v)
+        setMuted((/** @type {boolean} */ v) => !v)
       }
     }
     window.addEventListener('keydown', onKey)

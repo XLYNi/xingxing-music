@@ -17,6 +17,69 @@ import useAudioEvents from './useAudioEvents.js'
 import useEqualizer from './useEqualizer.js'
 import useSystemMedia from './useSystemMedia.js'
 
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/**
+ * @typedef {{
+ *   audioRef: MutableAnyRef,
+ *   playTokenRef: MutableAnyRef,
+ *   failedTrackRef: MutableAnyRef,
+ *   restoreSeekRef: MutableAnyRef,
+ *   restoredRef: MutableAnyRef,
+ *   bufferingRef: MutableAnyRef,
+ *   seekingRef: MutableAnyRef,
+ *   sleepEndRef: MutableAnyRef,
+ *   playContextRef: MutableAnyRef,
+ *   contextListsRef: MutableAnyRef,
+ *   shuffleBag: any,
+ *   audioGraphRef: MutableAnyRef,
+ *   teardownEqRef: MutableAnyRef,
+ *   dragIndexRef: MutableAnyRef,
+ *   dragListIdRef: MutableAnyRef,
+ *   dragTrackRef: MutableAnyRef,
+ *   autoSkipFailedRef: MutableAnyRef,
+ *   fadeInMsRef: MutableAnyRef,
+ *   crossfadeMsRef: MutableAnyRef,
+ *   nextTrackRef: MutableAnyRef,
+ *   playlistRef: MutableAnyRef,
+ *   currentIndexRef: MutableAnyRef,
+ *   playlist: Track[],
+ *   currentIndex: number,
+ *   current: Track | null,
+ *   isPlaying: boolean,
+ *   volume: number,
+ *   muted: boolean,
+ *   playMode: string,
+ *   playbackRate: number,
+ *   sleepMinutes: number,
+ *   audioEpoch: number,
+ *   settingsReady: boolean,
+ *   playbackPrefs: { restoreSession?: boolean, defaultMode?: string, crossfadeMs?: number },
+ *   audioQualityRef: MutableAnyRef,
+ *   changeVolume: (value: number) => void,
+ *   moveTrackInPlaylist: (id: string, from: number, to: number) => void,
+ *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
+ *   setCurrentIndex: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setIsPlaying: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setIsBuffering: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setDuration: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setPlayErr: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setHistory: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
+ *   setPlayMode: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setPlaybackRate: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setQueueSelected: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setQueueSelectMode: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setSleepMinutes: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setAudioEpoch: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setEqBands: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setEqOn: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setMuted: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setLyricOffset: import('react').Dispatch<import('react').SetStateAction<number>>,
+ * }} PlaybackSessionArgs
+ */
+
+/** @param {PlaybackSessionArgs} args */
 export default function usePlaybackSession({
   audioRef,
   playTokenRef,
@@ -185,13 +248,24 @@ export default function usePlaybackSession({
 
   // 桌面歌词窗的上一首/播放/下一首、歌词提前/延后命令。浮窗不持有播放状态，只转发到这里执行。
   useEffect(() => {
-    const off = ElectronAPI()?.onDesktopLyricsCommand?.((cmd) => {
-      if (cmd === 'prev') prevTrack()
-      else if (cmd === 'next') nextTrack()
-      else if (cmd === 'toggle') togglePlay()
-      else if (cmd === 'offset-back') setLyricOffset((v) => stepLyricOffset(v, -0.5))
-      else if (cmd === 'offset-forward') setLyricOffset((v) => clampLyricOffset(stepLyricOffset(v, 0.5)))
-    })
+    const off = ElectronAPI()?.onDesktopLyricsCommand?.(
+      /** @param {string} cmd */
+      (cmd) => {
+        if (cmd === 'prev') prevTrack()
+        else if (cmd === 'next') nextTrack()
+        else if (cmd === 'toggle') togglePlay()
+        else if (cmd === 'offset-back')
+          setLyricOffset(
+            /** @param {number} v */
+            (v) => stepLyricOffset(v, -0.5),
+          )
+        else if (cmd === 'offset-forward')
+          setLyricOffset(
+            /** @param {number} v */
+            (v) => clampLyricOffset(stepLyricOffset(v, 0.5)),
+          )
+      },
+    )
     return () => off?.()
   }, [nextTrack, prevTrack, togglePlay, setLyricOffset])
 
@@ -238,12 +312,19 @@ export default function usePlaybackSession({
 
   // 系统级热键由主进程 globalShortcut 触发；动作与窗口内快捷键一致。
   useEffect(() => {
-    const off = ElectronAPI()?.onGlobalShortcut?.((action) => {
-      if (action === 'playPause') togglePlay()
-      else if (action === 'next') nextTrack()
-      else if (action === 'prev') prevTrack()
-      else if (action === 'mute') setMuted((v) => !v)
-    })
+    const off = ElectronAPI()?.onGlobalShortcut?.(
+      /** @param {string} action */
+      (action) => {
+        if (action === 'playPause') togglePlay()
+        else if (action === 'next') nextTrack()
+        else if (action === 'prev') prevTrack()
+        else if (action === 'mute')
+          setMuted(
+            /** @param {boolean} v */
+            (v) => !v,
+          )
+      },
+    )
     return () => off?.()
   }, [togglePlay, nextTrack, prevTrack, setMuted])
 
@@ -260,6 +341,7 @@ export default function usePlaybackSession({
   })
 
   const seek = useCallback(
+    /** @param {number | { target?: { value?: string } }} val */
     (val) => {
       const t = typeof val === 'number' ? val : Number(val?.target?.value)
       if (!Number.isFinite(t) || !audioRef.current) return

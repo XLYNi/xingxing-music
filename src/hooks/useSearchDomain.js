@@ -11,12 +11,21 @@ import useLocalStorageList from './useLocalStorageList.js'
 import useSearch from './useSearch.js'
 import useSearchContextValue from './useSearchContextValue.js'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{
+ *   statuses: Record<string, any>,
+ *   localLibrary: Track[],
+ *   setNav: (value: string) => void,
+ *   setView: (value: string) => void,
+ * }} SearchDomainArgs */
+
+/** @param {SearchDomainArgs} args */
 export default function useSearchDomain({ statuses, localLibrary, setNav, setView }) {
   const [source, setSource] = useState('qq') // 搜索使用的音源：qq | lx
   const [lxPlatform, setLxPlatform] = useState('')
   const [allFilter, setAllFilter] = useState('') // 全源搜索结果的来源筛选
   const [keyword, setKeyword] = useState('')
-  const [searchResults, setSearchResults] = useState([])
+  const [searchResults, setSearchResults] = useState(/** @type {Track[]} */ ([]))
   const [searching, setSearching] = useState(false)
   const [searchErr, setSearchErr] = useState('')
   const [searchNotice, setSearchNotice] = useState('') // 部分音源无结果时的温和提示（非错误）
@@ -58,7 +67,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
   }, [])
 
   const selectSource = useCallback(
-    (key) => {
+    (/** @type {string} */ key) => {
       setSource(key)
       setSearchResults([])
       setSearchErr('')
@@ -82,7 +91,9 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
   const searchPool = useMemo(
     () => [
       ...localSearchPool,
-      ...searchResults.map((item) => toOnlineTrack(item, item.__source)).filter(Boolean),
+      .../** @type {Track[]} */ (
+        searchResults.map((item) => toOnlineTrack(item, item.__source)).filter(Boolean)
+      ),
     ],
     [localSearchPool, searchResults],
   )

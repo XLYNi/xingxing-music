@@ -8,6 +8,20 @@ import { useRef, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { canUseWebAudio } from '../lib/mediaCors.js'
 
+/** @typedef {{ low: number, mid: number, high: number }} EqBands */
+/**
+ * @typedef {{
+ *   audioRef: import('react').MutableRefObject<any>,
+ *   audioGraphRef: import('react').MutableRefObject<any>,
+ *   setEqBands: import('react').Dispatch<import('react').SetStateAction<EqBands>>,
+ *   setEqOn: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setPlayErr: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setAudioEpoch: import('react').Dispatch<import('react').SetStateAction<number>>,
+ * }} EqualizerArgs
+ */
+
+/** @param {EqualizerArgs} args */
 export default function useEqualizer({
   audioRef,
   audioGraphRef,
@@ -22,9 +36,10 @@ export default function useEqualizer({
   // 避免 createMediaElementSource 把无 CORS 的跨域媒体静音。
   // 分频点（200/1000/4000）在建图时设置，见 toggleEq。
 
-  const eqGains = useRef({ low: 0, mid: 0, high: 0 })
+  const eqGains = useRef(/** @type {EqBands} */ ({ low: 0, mid: 0, high: 0 }))
   const eqEnabledRef = useRef(false)
   const eqBusyRef = useRef(false)
+  /** @param {string} band @param {any} value */
   const setEqGain = (band, value) => {
     // 只接受低/中/高三个频段，增益夹在 UI 的 ±12dB 内
     // 非法值会让 BiquadFilter 抛 IndexSizeError，NaN 还会把整条音频链静音。
@@ -32,13 +47,14 @@ export default function useEqualizer({
     const n = Number(value)
     const v = Number.isFinite(n) ? Math.max(-12, Math.min(12, n)) : 0
     eqGains.current[band] = v
-    setEqBands((b) => ({ ...b, [band]: v }))
+    setEqBands((/** @type {EqBands} */ b) => ({ ...b, [band]: v }))
     const g = audioGraphRef.current
     if (g && eqEnabledRef.current && g[band]) g[band].gain.value = v
   }
   // createMediaElementSource 会永久接管 audio 元素，disconnect 也回不到原生输出，因此关闭 EQ / 在线源不支持 CORS 时必须销毁图并用 key 重建一个全新的 <audio>
   // 元素。
   // restore=true 时把当前曲目在新元素上无损续播（进度/音量/倍速）。
+  /** @type {(restore: boolean) => void} */
   const teardownEq = useCallback(
     (restore) => {
       const g = audioGraphRef.current
@@ -58,12 +74,13 @@ export default function useEqualizer({
         if (closing && typeof closing.then === 'function') {
           closing.then(
             () => {},
-            (err) =>
-              console.warn('[星星Music] AudioContext 关闭失败:', err && err.message ? err.message : err),
+            (/** @type {any} */ err) =>
+              console.warn('[星星Music] AudioContext 关闭失败:', err?.message || String(err)),
           )
         }
       } catch (err) {
-        console.warn('[星星Music] 均衡器拆线失败:', err && err.message ? err.message : err)
+        const message = err instanceof Error ? err.message : String(err)
+        console.warn('[星星Music] 均衡器拆线失败:', message)
       }
       audioGraphRef.current = null
       const wasOn = eqEnabledRef.current
@@ -82,7 +99,7 @@ export default function useEqualizer({
             }
           : null
       // 同步重建元素，保证紧接着的 play 拿到的是未接管的全新 audio
-      flushSync(() => setAudioEpoch((e) => e + 1))
+      flushSync(() => setAudioEpoch((/** @type {number} */ e) => e + 1))
       const fresh = audioRef.current
       if (fresh && prev && prev.src) {
         fresh.volume = prev.volume
@@ -119,6 +136,7 @@ export default function useEqualizer({
   )
   // 在线源开启 EQ 时，媒体元素必须带 crossOrigin=anonymous 重新加载一次；
   // 否则已经加载的跨域资源仍会被 Web Audio 视为污染源。返回是否原本在播放。
+  /** @type {(audio: HTMLAudioElement) => Promise<any>} */
   const reloadWithCors = useCallback(async (audio) => {
     const src = audio.currentSrc || audio.src
     if (!src) return null
@@ -132,6 +150,7 @@ export default function useEqualizer({
         audio.removeEventListener('canplay', onReady)
         audio.removeEventListener('error', onError)
       }
+      /** @param {boolean} value */
       const finish = (value) => {
         if (settled) return
         settled = true
@@ -251,7 +270,7 @@ export default function useEqualizer({
       // 建图失败：重建无接管元素并恢复当前曲，避免永久静音。
       teardownEq(true)
       setEqOn(false)
-      setPlayErr('均衡器初始化失败：' + (e?.message || '音频上下文不可用'))
+      setPlayErr('均衡器初始化失败：' + (e instanceof Error ? e.message : '音频上下文不可用'))
     }
   }
 

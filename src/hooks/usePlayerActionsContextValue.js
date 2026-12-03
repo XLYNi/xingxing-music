@@ -6,6 +6,43 @@
  */
 import { useMemo } from 'react'
 
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/**
+ * @typedef {{
+ *   onTrackPlay: (listId: string, index: number) => void,
+ *   onTrackDouble: (track: Track, index?: number, listId?: string) => void,
+ *   onTrackContext: (e: { clientX: number, clientY: number }, track: Track, index: number, listId: string) => void,
+ *   onDragStartStable: (e: any, idx: number, track: Track | null, listId?: string) => void,
+ *   onDragEndStable: () => void,
+ *   onDropQueue: (e: any, idx: number) => void,
+ *   onDropPlaylist: (e: any, idx: number) => void,
+ *   contextListsRef: MutableAnyRef,
+ *   dragIndexRef: MutableAnyRef,
+ *   dragListIdRef: MutableAnyRef,
+ *   dragTrackRef: MutableAnyRef,
+ *   playAll: (tracks: Track[], random: boolean) => void,
+ *   shuffleAll: (tracks: Track[]) => void,
+ *   playFromList: (list: Track[], index: number, options?: any) => void,
+ *   nextTrack: (options?: { natural?: boolean }) => void,
+ *   prevTrack: () => void,
+ *   togglePlay: () => void,
+ *   clearQueue: () => void,
+ *   confirmRemoveFromQueue: (idx: number) => Promise<void>,
+ *   removeSelectedFromQueue: (indexes: number[] | null | undefined) => void,
+ *   toggleQueueSelect: (index: number) => void,
+ *   setQueueSelected: import('react').Dispatch<import('react').SetStateAction<Set<number>>>,
+ *   setQueueSelectMode: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   closeStage: () => void,
+ *   setCurrentTime: (value: number) => void,
+ *   setLyricCandidates: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setLyricMsg: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setLyricSearchKw: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setShowLyricDialog: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ * }} PlayerActionsContextValueArgs
+ */
+
+/** @param {PlayerActionsContextValueArgs} args */
 export default function usePlayerActionsContextValue({
   onTrackPlay,
   onTrackDouble,

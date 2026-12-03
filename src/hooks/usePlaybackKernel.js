@@ -31,6 +31,61 @@ import { resolveStreamWithRetry } from '../lib/streamResolver.js'
 import { rollbackFailedPlay } from '../lib/playbackRollback.js'
 import { commitPlaybackSuccess } from '../lib/playbackCommit.js'
 
+/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {Record<string, string>} AudioQuality */
+/** @typedef {{ preview?: boolean, clipStartMs?: number }} CacheWriteOptions */
+/** @typedef {{ autoplay?: boolean, preserveProgress?: boolean, audioQuality?: string, startAt?: number }} PlayOptions */
+/**
+ * @typedef {{
+ *   confirm: (options: any) => Promise<boolean>,
+ *   resolveUrl?: (track: Track, audioQuality?: AudioQuality, attempt?: number) => any,
+ *   invalidateResolvedUrl?: (track: Track | null) => void,
+ *   cacheResolvedAudio?: (
+ *     track: Track,
+ *     quality: string,
+ *     url: string,
+ *     options?: CacheWriteOptions,
+ *   ) => void,
+ *   audioRef: MutableAnyRef,
+ *   playTokenRef: MutableAnyRef,
+ *   failedTrackRef: MutableAnyRef,
+ *   restoreSeekRef: MutableAnyRef,
+ *   playlistRef: MutableAnyRef,
+ *   currentIndexRef: MutableAnyRef,
+ *   bufferingRef: MutableAnyRef,
+ *   playContextRef: MutableAnyRef,
+ *   contextListsRef: MutableAnyRef,
+ *   shuffleBagRef: any,
+ *   audioGraphRef: MutableAnyRef,
+ *   teardownEqRef: MutableAnyRef,
+ *   dragIndexRef: MutableAnyRef,
+ *   dragListIdRef: MutableAnyRef,
+ *   dragTrackRef: MutableAnyRef,
+ *   shuffle: boolean,
+ *   playMode: string,
+ *   audioQualityRef: MutableAnyRef,
+ *   autoSkipFailedRef: MutableAnyRef,
+ *   fadeInMsRef: MutableAnyRef,
+ *   crossfadeMsRef: MutableAnyRef,
+ *   nextTrackRef: MutableAnyRef,
+ *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
+ *   setCurrentIndex: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setIsPlaying: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setIsBuffering: import('react').Dispatch<import('react').SetStateAction<boolean>>,
+ *   setCurrentTime: (value: number) => void,
+ *   setDuration: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setPlayErr: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setHistory: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
+ *   setPlayMode: import('react').Dispatch<import('react').SetStateAction<string>>,
+ *   setQueueSelected: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setQueueSelectMode: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   moveTrackInPlaylist: (id: string, from: number, to: number) => void,
+ * }} PlaybackKernelArgs
+ */
+
+/** @param {PlaybackKernelArgs} args */
 export default function usePlaybackKernel({
   confirm,
   resolveUrl = resolveUrlDefault,
@@ -87,6 +142,7 @@ export default function usePlaybackKernel({
   // 语义：先解析地址 → 元数据立即提交（标题/进度归零，给用户即时反馈）→ 等 audio 真正
   // 可播（canplay）→ 才标记播放中、写历史。解析/起播失败则完整回滚（音源、索引、播放态），杜绝"标题切了声音没切""加载中点下一首被吞/重播当前""失败曲污染最近播放"。
   // 令牌 token 在每次点歌时递增，任何过期异步结果一律作废，互不串台。
+  /** @type {(track: Track, index: number, options?: PlayOptions) => Promise<boolean | undefined>} */
   const play = useCallback(
     async (track, index, options) => {
       if (!track) return
@@ -156,6 +212,7 @@ export default function usePlaybackKernel({
       bufferingRef.current = true
       bufferingTokenRef.current = token
 
+      /** @type {(() => void) | null} */
       let seekClip = null
       let succeeded = false
       // 在线音源第一次解析出的地址可能落在坏边缘节点或已过期；失败后必须重新解析，
@@ -165,6 +222,7 @@ export default function usePlaybackKernel({
       const maxAttempts = resolveAttemptLimit(track)
 
       // 单次装载：设置 src、处理 EQ/CORS、等 canplay，并提交成功态。
+      /** @param {any} cached */
       const loadAttempt = async (cached) => {
         // 均衡器接管期间，在线源必须带 CORS 才能出声；先由主进程看响应头，
         // 不支持就拆掉 EQ 再用干净元素播放，绝不让用户听到“静音的成功播放”。
@@ -222,10 +280,11 @@ export default function usePlaybackKernel({
         return true
       }
 
+      /** @type {any} */
       let outcome
       try {
         outcome = await resolveStreamWithRetry({
-          resolve: (attempt) => resolveUrl(track, requestedQuality, attempt),
+          resolve: (/** @type {number} */ attempt) => resolveUrl(track, requestedQuality, attempt),
           load: loadAttempt,
           isStale: stale,
           isLocal,

@@ -20,9 +20,17 @@ const K_LIVE = 'xx-wall-live'
 const MAX_SIDE = 2048
 export const MAX_VEIL = 0.72
 
+/** @typedef {'web' | 'live' | 'video'} WallLiveKind */
+/** @typedef {{ kind: WallLiveKind, url: string, poster: string | null, title: string, source: 'we' | 'local', lum: number }} WallLive */
+/** @typedef {{ src: string | null, preset: string, lum: number, veilLight: number, veilDark: number, live: WallLive | null }} WallState */
+/** @typedef {{ img: ImageBitmap | HTMLImageElement, dispose: () => void }} WallImage */
+
+/** @type {WallState | null} */
 let state = null
+/** @type {Set<(state: WallState) => void>} */
 const subs = new Set()
 
+/** @param {any} v */
 const clampVeil = (v) => {
   const n = Number(v)
   if (!Number.isFinite(n)) return 0
@@ -31,12 +39,15 @@ const clampVeil = (v) => {
 
 /* 只接受主进程产出的两种 URL；hostname 必须是 16 位 sha1 token。旧 localStorage 被手改也不会让渲染层去拉外网，结构不对的直接丢弃。 */
 const WALL_LIVE_URL = /^wall-(asset|project):\/\/[a-f0-9]{16}\//
+/** @param {any} v */
 const isWallLiveUrl = (v) => typeof v === 'string' && WALL_LIVE_URL.test(v)
 
+/** @param {any} raw @returns {WallLive | null} */
 function sanitizeLive(raw) {
   if (!raw || typeof raw !== 'object') return null
-  const kind =
+  const kind = /** @type {WallLiveKind | null} */ (
     raw.kind === 'web' ? 'web' : raw.kind === 'live' ? 'live' : raw.kind === 'video' ? 'video' : null
+  )
   if (!kind || !isWallLiveUrl(raw.url)) return null
   const lum = Number(raw.lum)
   return {
@@ -50,17 +61,20 @@ function sanitizeLive(raw) {
 }
 
 /* 浅色主题的默认雾量：按图平均亮度算，暗图多提、亮图不提。目标是壁纸亮度落在 ~0.56，再叠面板自身 22% 的膜，正文才压得住。 */
+/** @param {number} lum */
 export function autoVeil(lum) {
   const L = Math.min(1, Math.max(0, Number(lum) || 0))
   return Math.round(clampVeil(((0.56 - L) / Math.max(0.35, 1 - L)) * 1.25) * 100) / 100
 }
 
+/** @returns {WallState} */
 function read() {
   let src = null
   let preset = DEFAULT_WALL_PRESET
   let lum = 0.5
   let veilLight = 0
   let veilDark = 0.5
+  /** @type {WallLive | null} */
   let live = null
   try {
     // 历史遗留：早期用 CSS 遮罩压暗时留下的键，现在全部收进着色器了，启动清一次
@@ -100,21 +114,24 @@ function read() {
   return { src, preset, lum, veilLight, veilDark, live }
 }
 
+/** @returns {WallState} */
 export function getWall() {
   if (!state) state = read()
-  return state
+  return /** @type {WallState} */ (state)
 }
 
+/** @param {WallState} next */
 function commit(next) {
   state = next
   subs.forEach((fn) => {
     try {
-      fn(state)
+      fn(next)
     } catch (_) {}
   })
 }
 
 /* 0 表示恢复默认内置壁纸（星野） */
+/** @param {string | null} src @param {number} [lum] @returns {WallState} */
 export function setWallSrc(src, lum = 0.5) {
   if (!src) return setWallPreset(DEFAULT_WALL_PRESET, true)
   try {
@@ -136,6 +153,7 @@ export function setWallSrc(src, lum = 0.5) {
 }
 
 /* 选一张内置壁纸：清掉自定义图，保留当前"壁纸透明度"；只有 resetVeil 时（恢复默认）才回落到该壁纸自己的默认透明度。 */
+/** @param {string} id @param {boolean} [resetVeil] @returns {WallState} */
 export function setWallPreset(id, resetVeil = false) {
   const presetInfo = wallPresetById(id)
   const current = getWall()
@@ -163,6 +181,7 @@ export function setWallPreset(id, resetVeil = false) {
  * 动态壁纸：asset 由 preload 返回 {kind,url,poster,title,lum,source}。url 已是主进程的 wall-asset / wall-project，不再经过
  * dataURL，避免大视频塞满 localStorage。
  */
+/** @param {any} asset @returns {WallState} */
 export function setWallLive(asset) {
   const clean = sanitizeLive(asset)
   if (!clean) return setWallPreset(DEFAULT_WALL_PRESET, true)
@@ -191,6 +210,7 @@ export function setWallLive(asset) {
   return next
 }
 
+/** @param {boolean} darkTheme @param {any} v @returns {WallState} */
 export function setWallVeil(darkTheme, v) {
   const veil = clampVeil(v)
   try {
@@ -201,6 +221,7 @@ export function setWallVeil(darkTheme, v) {
   return next
 }
 
+/** @param {(state: WallState) => void} fn */
 export function subscribeWall(fn) {
   subs.add(fn)
   return () => {
@@ -210,10 +231,13 @@ export function subscribeWall(fn) {
 
 const MAX_DECODE_SIDE = 12000
 const MAX_DECODE_PIXELS = 48 * 1024 * 1024
+/** @param {Uint8Array} b @param {number} i */
 const readU16 = (b, i) => (b[i] << 8) | b[i + 1]
+/** @param {Uint8Array} b @param {number} i */
 const readU32 = (b, i) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3]
 
 /* 只读文件头拿像素尺寸：24MB 的 PNG 仍可能是 100MP，createImageBitmap 会按原尺寸解码。在解码前用宽高拦掉，避免用户只被"文件体积"骗过去。 */
+/** @param {File} file @returns {Promise<{ w: number, h: number } | null>} */
 async function readImageSize(file) {
   const head = new Uint8Array(await file.slice(0, Math.min(file.size, 4 * 1024 * 1024)).arrayBuffer())
   if (head.length < 30) return null
@@ -280,6 +304,7 @@ async function readImageSize(file) {
   return null
 }
 
+/** @param {File} file @returns {Promise<WallImage>} */
 function loadWallImage(file) {
   if (typeof createImageBitmap === 'function') {
     return createImageBitmap(file, { imageOrientation: 'from-image' })
@@ -288,6 +313,7 @@ function loadWallImage(file) {
   }
   return loadLegacyImage(file)
 }
+/** @param {File} file @returns {Promise<WallImage>} */
 function loadLegacyImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
@@ -305,6 +331,7 @@ function loadLegacyImage(file) {
  * 读文件 → 先按文件头拦超大像素 → 等比缩到长边 2048 → JPEG，同时算平均亮度。走 createImageBitmap({imageOrientation:'from-image'}) 是为了吃
  * EXIF 方向：手机竖拍的照片带 Orientation 标签，不解析的话会横躺着进壁纸。
  */
+/** @param {File} file @returns {Promise<{ dataUrl: string, lum: number }>} */
 export async function fileToWallDataUrl(file) {
   if (!file || !/^image\//.test(file.type)) throw new Error('不是图片')
   if (file.size > 24 * 1024 * 1024) throw new Error('图片超过 24MB，请先压缩后再选')
@@ -316,7 +343,7 @@ export async function fileToWallDataUrl(file) {
   const { img, dispose } = await loadWallImage(file)
   try {
     if (!img.width || !img.height) throw new Error('图片读不出来')
-    const draw = (maxSide, quality) => {
+    const draw = (/** @type {number} */ maxSide, /** @type {number} */ quality) => {
       const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
       const w = Math.max(1, Math.round(img.width * scale))
       const h = Math.max(1, Math.round(img.height * scale))
@@ -324,6 +351,7 @@ export async function fileToWallDataUrl(file) {
       c.width = w
       c.height = h
       const ctx = c.getContext('2d')
+      if (!ctx) throw new Error('画布不可用')
       ctx.drawImage(img, 0, 0, w, h)
       return { c, ctx, data: c.toDataURL('image/jpeg', quality) }
     }
@@ -335,6 +363,7 @@ export async function fileToWallDataUrl(file) {
     t.width = 64
     t.height = Math.max(1, Math.round((64 * img.height) / img.width))
     const tc = t.getContext('2d')
+    if (!tc) throw new Error('画布不可用')
     tc.drawImage(out.c, 0, 0, t.width, t.height)
     const px = tc.getImageData(0, 0, t.width, t.height).data
     let sum = 0

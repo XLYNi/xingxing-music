@@ -11,9 +11,9 @@ const AGGREGATE_WANT = 100 // 每个热词每平台最多取 100 首：默认加
 const AGGREGATE_PLATFORMS = ['tx', 'wy', 'kw', 'kg']
 
 export default function useLxExplore() {
-  const [lxHot, setLxHot] = useState(null) // null=加载中，[]=空/失败
-  const [lxToplists, setLxToplists] = useState(null) // null=加载中，[]=失败/空
-  const [lxThemes, setLxThemes] = useState(null) // null=加载中，[]=空/失败
+  const [lxHot, setLxHot] = useState(/** @type {any[] | null} */ (null)) // null=加载中，[]=空/失败
+  const [lxToplists, setLxToplists] = useState(/** @type {any[] | null} */ (null)) // null=加载中，[]=失败/空
+  const [lxThemes, setLxThemes] = useState(/** @type {any[] | null} */ (null)) // null=加载中，[]=空/失败
   const [lxHotLoading, setLxHotLoading] = useState(false)
   const [lxThemesLoading, setLxThemesLoading] = useState(false)
   const lxThemesReqRef = useRef(false) // 主题歌单加载去重
@@ -28,7 +28,7 @@ export default function useLxExplore() {
     // 刷新时保留旧卡直到新结果全回来，避免四张卡先缩成一张再长回去；首次加载才渐进上屏。
     const hadThemes = Array.isArray(lxThemes) && lxThemes.length > 0
     // 按主题串行、组内 3 词并发；每个词再固定 3 个平台，单组峰值 9 个请求。
-    const search = (w) =>
+    const search = (/** @type {string} */ w) =>
       Promise.all(
         AGGREGATE_PLATFORMS.map((platform) =>
           Promise.resolve()

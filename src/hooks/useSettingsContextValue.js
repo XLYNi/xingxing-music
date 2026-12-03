@@ -7,6 +7,34 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {{
+ *   audioQuality: any,
+ *   changeAudioQualityNow: (source: string, value: any) => Promise<any>,
+ *   changeDownloadPrefs: (value: any) => Promise<any>,
+ *   changeLibraryWatch: (value: any) => Promise<any>,
+ *   changeLyricsPrefs: (value: any) => Promise<any>,
+ *   changeMediaKeys: (value: any) => Promise<any>,
+ *   changePlaybackPrefs: (value: any) => Promise<any>,
+ *   changeShortcuts: (value: any) => Promise<any>,
+ *   changeSourcePrefs: (value: any) => Promise<any>,
+ *   changeSystemPrefs: (value: any) => Promise<any>,
+ *   desktopLyrics: any,
+ *   downloadPrefs: any,
+ *   libraryWatch: any,
+ *   lyricOffset: number,
+ *   lyricsPrefs: any,
+ *   mediaKeys: boolean,
+ *   playbackPrefs: any,
+ *   shortcutsPrefs: any,
+ *   sourcePrefs: any,
+ *   systemPrefs: any,
+ *   setLyricOffset: (value: number) => void,
+ *   toggleDesktopLyrics: () => void,
+ * }} SettingsContextValueArgs
+ */
+
+/** @param {SettingsContextValueArgs} args */
 export default function useSettingsContextValue({
   audioQuality,
   changeAudioQualityNow,

@@ -2,6 +2,10 @@
 import { ElectronAPI } from './trackUtils.js'
 import { withTimeout } from './withTimeout.js'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {Record<string, string>} AudioQuality */
+/** @typedef {{ preview?: boolean, clipStartMs?: number }} CacheWriteOptions */
+
 const RESOLVE_TIMEOUT_MS = 10000
 // 落雪可能要走 CCNET → 酷我官方 → 星海第二引擎；给 LX 单独放宽，其他源保持 10s。
 const LX_RESOLVE_TIMEOUT_MS = 15000
@@ -34,29 +38,36 @@ const QUALITY_FALLBACK = {
   },
 }
 
+/** @param {string | undefined} source @param {string | undefined} requested @param {number} attempt */
 function qualityForAttempt(source, requested, attempt) {
-  const chain = QUALITY_FALLBACK[source]?.[requested]
-  if (!chain?.length) return requested
-  return chain[Math.min(attempt, chain.length - 1)]
+  const chain = /** @type {Record<string, Record<string, string[]>>} */ (QUALITY_FALLBACK)[
+    String(source || '')
+  ]?.[String(requested || '')]
+  if (!chain?.length) return requested || 'standard'
+  return chain[Math.min(attempt, chain.length - 1)] || 'standard'
 }
 
 // 取流结果短缓存：同一首歌重复播放、上一首/下一首来回切时不重复打音源接口。
 // 只缓存第一次尝试的地址；重试（attempt>0）必须重新取流，避免把坏节点再喂回去。
 const URL_CACHE_TTL_MS = 5 * 60 * 1000
 const URL_CACHE_MAX = 64
+/** @type {Map<string, { at: number, value: any }>} */
 const urlCache = new Map()
+/** @type {Map<string, Promise<any>>} */
 const urlInflight = new Map()
 const AUDIO_CACHE_SOURCES = new Set(['qq', 'netease', 'qishui', 'lx'])
 
+/** @param {Track | null | undefined} track */
 export function canCacheTrack(track) {
   return Boolean(
     track &&
-    AUDIO_CACHE_SOURCES.has(track.source) &&
+    AUDIO_CACHE_SOURCES.has(String(track.source || '')) &&
     !track.path &&
     (track.mid || track.id || track.key || (track.title && track.artist)),
   )
 }
 
+/** @param {Track} track @param {string} quality */
 async function readAudioCache(track, quality) {
   if (!canCacheTrack(track)) return null
   const api = ElectronAPI()
@@ -72,6 +83,12 @@ async function readAudioCache(track, quality) {
 
 // 播放链路在 canplay 之后调用：只把完整远程音频交给主进程落盘。
 // 试听片段和本地文件不缓存；缓存失败不能影响正在播放的媒体元素。
+/**
+ * @param {Track} track
+ * @param {string} quality
+ * @param {string} url
+ * @param {CacheWriteOptions} [options]
+ */
 export function cacheResolvedAudio(track, quality, url, { preview = false, clipStartMs = 0 } = {}) {
   if (!canCacheTrack(track) || preview || Number(clipStartMs) > 0) return
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return
@@ -80,17 +97,20 @@ export function cacheResolvedAudio(track, quality, url, { preview = false, clipS
   Promise.resolve(api.putAudioCache(track, quality, url)).catch(() => {})
 }
 
+/** @param {Track | null | undefined} track */
 function cacheId(track) {
-  if (track?.source === 'local') return track?.path || ''
+  if (track?.source === 'local') return String(track?.path || '')
   const id = track?.mid || track?.id || track?.key || `${track?.title || ''}|${track?.artist || ''}`
   // 落雪同一 mid 可能在不同平台指向不同歌曲，平台必须进入缓存键。
-  return track?.source === 'lx' ? `${track?.platform || ''}|${id}` : id
+  return track?.source === 'lx' ? `${track?.platform || ''}|${String(id)}` : String(id)
 }
 
+/** @param {Track} track @param {string} quality */
 function cacheKey(track, quality) {
   return `${track?.source || 'local'}|${cacheId(track)}|${quality || 'auto'}`
 }
 
+/** @param {string} key */
 function readCached(key) {
   const hit = urlCache.get(key)
   if (!hit) return null
@@ -101,6 +121,7 @@ function readCached(key) {
   return hit.value
 }
 
+/** @param {string} key @param {any} value */
 function writeCached(key, value) {
   if (urlCache.size >= URL_CACHE_MAX) {
     const oldest = urlCache.keys().next().value
@@ -109,9 +130,14 @@ function writeCached(key, value) {
   urlCache.set(key, { at: Date.now(), value })
 }
 
+/**
+ * @param {Track} track
+ * @param {AudioQuality | undefined} audioQuality
+ * @param {number} [attempt]
+ */
 async function resolveUrlInner(track, audioQuality, attempt = 0) {
   const api = ElectronAPI()
-  const requested = audioQuality?.[track.source]
+  const requested = audioQuality?.[String(track.source || '')]
   const quality = qualityForAttempt(track.source, requested, attempt)
   if (track.source === 'qq') {
     const res = await api.qqPlayUrl(track.mid, quality)
@@ -143,7 +169,7 @@ async function resolveUrlInner(track, audioQuality, attempt = 0) {
     try {
       res = await api.neteasePlayUrl(track.mid, quality)
     } catch (err) {
-      res = { ok: false, msg: err?.message || String(err) }
+      res = { ok: false, msg: err instanceof Error ? err.message : String(err) }
     }
     if (res?.ok) return { url: res.url, quality: res.quality || quality }
     // 官方接口对部分版权/下架曲目直接回“暂无可播放音源”，但落雪·网易仍能用
@@ -179,6 +205,7 @@ async function resolveUrlInner(track, audioQuality, attempt = 0) {
 
 // 汽水车机可能直接给一段 30/60 秒试听文件（preview=true，clipStartMs 是整首歌里的位置）。
 // 这种文件的媒体时间轴从 0 开始，不能再跳到 clipStartMs，否则会被 clamp 到末尾直接 ended。
+/** @param {any} source @param {number} mediaDurationSec */
 export function isPreviewClip(source, mediaDurationSec) {
   const clipSec = Number(source?.clipStartMs) / 1000
   if (!(clipSec > 0)) return false
@@ -187,8 +214,13 @@ export function isPreviewClip(source, mediaDurationSec) {
   return Number.isFinite(mediaSec) && mediaSec > 0 && clipSec >= mediaSec - 1
 }
 
+/**
+ * @param {Track} track
+ * @param {AudioQuality | undefined} audioQuality
+ * @param {number} [attempt]
+ */
 export function resolveUrl(track, audioQuality, attempt = 0) {
-  const requested = audioQuality?.[track.source]
+  const requested = audioQuality?.[String(track.source || '')]
   const quality = qualityForAttempt(track.source, requested, attempt)
   const key = cacheKey(track, quality)
   if (attempt === 0) {
@@ -208,6 +240,12 @@ export function resolveUrl(track, audioQuality, attempt = 0) {
   return resolveWithNetwork(track, audioQuality, attempt, key)
 }
 
+/**
+ * @param {Track} track
+ * @param {AudioQuality | undefined} audioQuality
+ * @param {number} attempt
+ * @param {string} key
+ */
 function resolveWithNetwork(track, audioQuality, attempt, key) {
   const p = withTimeout(
     resolveUrlInner(track, audioQuality, attempt),
@@ -230,6 +268,7 @@ function resolveWithNetwork(track, audioQuality, attempt, key) {
 
 // 媒体加载失败时清掉这首歌的所有缓存档位：坏边缘节点的地址不能再被复用。
 // 同时让主进程删掉对应的音频缓存，避免下一次 attempt=0 又把坏文件喂回来。
+/** @param {Track | null | undefined} track */
 export function invalidateResolvedUrl(track) {
   if (!track) return
   const prefix = `${track.source || 'local'}|${cacheId(track)}|`

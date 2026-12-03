@@ -10,8 +10,17 @@ import {
 } from '../ui/customWall.js'
 import { DEFAULT_WALL_PRESET } from '../ui/wallPresets.js'
 
+/** @typedef {{ stage?: 'menu' | 'we', projects?: any[] | null, msg?: string, unsupported?: number }} LiveDialog */
+/**
+ * @typedef {{
+ *   theme: string,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ * }} WallpaperArgs
+ */
+
 /* 整窗壁纸、动态壁纸弹层与 Wallpaper Engine 扫描。
    这里只处理壁纸状态与主进程壁纸 IPC。 */
+/** @param {WallpaperArgs} args */
 export default function useWallpaper({ theme, setToast }) {
   // 自定义整窗背景：图片压成 dataURL 存 localStorage，壁纸层与设置页共用一套状态
   const [wall, setWall] = useState(() => getWall())
@@ -28,7 +37,8 @@ export default function useWallpaper({ theme, setToast }) {
     }
     api.wallpaperPruneAssets([...new Set(ids)]).catch(() => {})
   }, [liveUrl, livePoster])
-  const wallInputRef = useRef(null)
+  const wallInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
+  /** @param {any} e */
   const pickWall = async (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -38,22 +48,29 @@ export default function useWallpaper({ theme, setToast }) {
       setWall(setWallSrc(dataUrl, lum))
       setToast({ text: '壁纸已更换' })
     } catch (err) {
-      setToast({ text: err?.message === '不是图片' ? '请选择图片文件' : '这张图存不下，换一张小一点的' })
+      setToast({
+        text:
+          err instanceof Error && err.message === '不是图片'
+            ? '请选择图片文件'
+            : '这张图存不下，换一张小一点的',
+      })
     }
   }
   const resetWall = () => {
     setWall(setWallPreset(DEFAULT_WALL_PRESET, true))
     setToast({ text: '已恢复默认壁纸' })
   }
+  /** @param {string} id */
   const chooseWallPreset = (id) => {
     setWall(setWallPreset(id))
     setToast({ text: '壁纸已更换' })
   }
+  /** @param {number} v */
   const changeWallVeil = (v) => setWall(setWallVeil(theme === 'dark', v))
 
   // 动态壁纸弹层：本地视频 / 实况图 / Wallpaper Engine 工程共用一层。
   // 主进程负责复制素材、扫描工程并回 wall-asset / wall-project URL，渲染层只存 URL。
-  const [liveDialog, setLiveDialog] = useState(null)
+  const [liveDialog, setLiveDialog] = useState(/** @type {LiveDialog | null} */ (null))
   const [liveBusy, setLiveBusy] = useState(false)
   // 扫描/导入是跨秒异步；关闭弹层或重新扫描后，旧结果不能把弹层重新打开。
   const liveEpochRef = useRef(0)
@@ -157,6 +174,7 @@ export default function useWallpaper({ theme, setToast }) {
       if (epoch === liveEpochRef.current) setLiveBusy(false)
     }
   }
+  /** @param {any} project */
   const applyWeProject = (project) => {
     nextLiveEpoch()
     if (!project?.entryUrl || !project?.supported) {

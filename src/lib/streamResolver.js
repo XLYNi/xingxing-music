@@ -13,10 +13,24 @@ import { isDefinitiveResolveError } from './playbackResolve.js'
 
 const RETRY_DELAY_MS = 300
 
+/** @param {number} attempts @param {any} cached */
 function cancelled(attempts, cached) {
   return { status: 'cancelled', attempts, cached }
 }
 
+/**
+ * @param {{
+ *   resolve: (attempt: number) => any,
+ *   load: (cached: any, attempt: number) => any,
+ *   isStale?: () => boolean,
+ *   isLocal?: boolean,
+ *   maxAttempts?: number,
+ *   invalidate?: () => void,
+ *   onRetry?: ((context: { error: unknown, attempt: number, cached: any }) => void | Promise<void>) | null,
+ *   retryDelayMs?: number,
+ *   wait?: (ms: number) => Promise<void>,
+ * }} args
+ */
 export async function resolveStreamWithRetry({
   resolve,
   load,

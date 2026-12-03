@@ -10,6 +10,9 @@ import { toOnlineTrack } from '../lib/trackParse.js'
  */
 
 // bagKey → discover 字段 + 续拉 API + 机制类型 + 曲目来源
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{ field: string, api: string, mode: 'page' | 'feed', src: string }} PoolConfig */
+/** @type {Record<string, PoolConfig>} */
 const POOL = {
   'discover-radio': { field: 'radio', api: 'qqRadioTrack', mode: 'page', src: 'qq' },
   'discover-rec': { field: 'recommend', api: 'qqGuess', mode: 'page', src: 'qq' },
@@ -23,9 +26,15 @@ const TAIL_THRESHOLD = 8
 const PULL_PAGES = 6
 
 // 收集已在队列 / 场景池里的 mid，作为去重的 playedMedia。
+/**
+ * @param {any[] | undefined} list
+ * @param {Track[]} playlist
+ */
 function collectMids(list, playlist) {
   const seen = new Set()
+  /** @type {string[]} */
   const mids = []
+  /** @param {any} raw */
   const add = (raw) => {
     const m = String(raw || '')
     if (m && !seen.has(m)) {
@@ -39,16 +48,30 @@ function collectMids(list, playlist) {
 }
 
 // 发现流条目的稳定身份：优先真实平台 id，最后才退回 key，避免空 key 互相误杀。
+/** @param {any} t */
 function feedIdentity(t) {
   return String(t?.mid || t?.id || t?.songmid || baseKey(t?.key) || '')
 }
 
 // 同一份来源列表 + bag 才算同一续拉上下文；只看对象身份会在用户点同列表另一首歌时
 // 误判成“新上下文”，清掉锁并诱发并发重拉。
+/** @param {string} bag @param {any} ctx */
 function contextKey(bag, ctx) {
   return `${bag}|${ctx?.ctxId || ''}|${queueSignature(ctx?.list)}`
 }
 
+/**
+ * @typedef {{
+ *   current: Track | null,
+ *   playlist: Track[],
+ *   playContextRef: import('react').MutableRefObject<any>,
+ *   shuffleBagRef: import('react').MutableRefObject<any>,
+ *   enqueueTracks: (tracks: Track[]) => number,
+ *   setDiscover: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   discover: any,
+ * }} EndlessFeedArgs
+ */
+/** @param {EndlessFeedArgs} args */
 export default function useEndlessFeed({
   current,
   playlist,
@@ -59,10 +82,10 @@ export default function useEndlessFeed({
   discover,
 }) {
   // 每个池各自的续拉锁 + 上次凭据（QQ=nextPage / 汽水=list.length），防止同一批重复触发
-  const loadingRef = useRef({})
-  const lastTokenRef = useRef({})
-  const emptyStreakRef = useRef({})
-  const lastCtxRef = useRef({})
+  const loadingRef = useRef(/** @type {Record<string, number>} */ ({}))
+  const lastTokenRef = useRef(/** @type {Record<string, string>} */ ({}))
+  const emptyStreakRef = useRef(/** @type {Record<string, number>} */ ({}))
+  const lastCtxRef = useRef(/** @type {Record<string, string>} */ ({}))
   const reqSeqRef = useRef(0)
   // 响应回来时 playlist 闭包可能已经过期；去重必须看“此刻”的队列。
   const playlistRef = useRef(playlist)
@@ -71,7 +94,7 @@ export default function useEndlessFeed({
   useEffect(() => {
     if (!current) return
     const ctxAtStart = playContextRef.current
-    const bag = ctxAtStart?.bagKey
+    const bag = String(ctxAtStart?.bagKey || '')
     const cfg = POOL[bag]
     if (!cfg) return
     const ctxKey = contextKey(bag, ctxAtStart)
@@ -135,6 +158,7 @@ export default function useEndlessFeed({
         const latestSeen = new Set(
           [...(pool.list || []), ...(playlistRef.current || [])].map(feedIdentity).filter(Boolean),
         )
+        /** @type {any[]} */
         const fresh = []
         for (const x of res.list) {
           const id = feedIdentity(x)
@@ -142,13 +166,13 @@ export default function useEndlessFeed({
           latestSeen.add(id)
           fresh.push(x)
         }
-        const tracks = fresh.map((x) => toOnlineTrack(x, cfg.src)).filter(Boolean)
+        const tracks = /** @type {Track[]} */ (fresh.map((x) => toOnlineTrack(x, cfg.src)).filter(Boolean))
         if (tracks.length) {
           emptyStreakRef.current[bag] = 0
           enqueueTracks(tracks)
         }
 
-        setDiscover((d) => {
+        setDiscover((/** @type {any} */ d) => {
           const cur = d[cfg.field] || {}
           // 更新器里再按“当前池”过滤一次：两个响应交错时先落地的已经入列，
           // 后落地的 fresh 不能再把同一首追加一遍。

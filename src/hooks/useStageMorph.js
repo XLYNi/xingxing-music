@@ -11,17 +11,24 @@ import { setChromeGlassSuspended } from '../ui/glassSurfaces.js'
  * 浮层从播放条左端圆头鼓出，收回时同一套帧函数倒放。
  * 这里只负责形状；页面内容由 App 通过 renderStage 注入。
  */
+/**
+ * @typedef {{
+ *   view: string,
+ *   setView: import('react').Dispatch<import('react').SetStateAction<string>>,
+ * }} StageMorphArgs
+ */
+/** @param {StageMorphArgs} args */
 export default function useStageMorph({ view, setView }) {
-  const stageOriginRef = useRef(null)
-  const playerBarRef = useRef(null)
-  const stageGeoRef = useRef(null)
-  const sheetRef = useRef(null)
-  const blobWrapRef = useRef(null)
-  const blobRef = useRef(null)
-  const rimRef = useRef(null)
-  const sRimRef = useRef(null)
-  const archRimRef = useRef(null)
-  const shSheetRef = useRef(null)
+  const stageOriginRef = useRef(/** @type {Record<string, string> | null} */ (null))
+  const playerBarRef = useRef(/** @type {HTMLElement | null} */ (null))
+  const stageGeoRef = useRef(/** @type {any} */ (null))
+  const sheetRef = useRef(/** @type {HTMLElement | null} */ (null))
+  const blobWrapRef = useRef(/** @type {HTMLElement | null} */ (null))
+  const blobRef = useRef(/** @type {HTMLElement | null} */ (null))
+  const rimRef = useRef(/** @type {HTMLElement | null} */ (null))
+  const sRimRef = useRef(/** @type {HTMLElement | null} */ (null))
+  const archRimRef = useRef(/** @type {HTMLElement | null} */ (null))
+  const shSheetRef = useRef(/** @type {HTMLElement | null} */ (null))
   const [stageClosing, setStageClosing] = useState(false)
   const closeStageRef = useRef(() => {})
 
@@ -122,6 +129,7 @@ export default function useStageMorph({ view, setView }) {
     // applyStageFrame 写样式后强制布局，导致整个转场 layout thrash。这里只量一次。
     let sheetRect = sheet.getBoundingClientRect()
 
+    /** @param {number} tv */
     const frameOf = (tv) =>
       shapeFrame({
         t: tv,
@@ -132,6 +140,7 @@ export default function useStageMorph({ view, setView }) {
         dpr: window.devicePixelRatio || 1,
       })
 
+    /** @param {number} tv */
     const paint = (tv) => {
       applyStageFrame(els, tv, geo)
     }
@@ -178,6 +187,7 @@ export default function useStageMorph({ view, setView }) {
     }
     let raf = 0
     let start = 0
+    /** @param {number} now */
     const step = (now) => {
       if (!start) start = now
       const k = Math.min(1, (now - start) / dur)
@@ -197,10 +207,11 @@ export default function useStageMorph({ view, setView }) {
 
   const stageOriginStyle = view === 'stage' ? stageOriginRef.current : undefined
   // 下划收起：滚轮累计 + 触摸下滑。歌词区自己滚，不参与收起
-  const swipeY = useRef(null)
+  const swipeY = useRef(/** @type {number | null} */ (null))
   /* 滚轮下拉关闭：触控板一次轻扫会产生几十个 deltaY 仅 2~6 的小事件。
      若单帧 deltaY > 28 就关闭，轻微一蹭也会误触；改为 600ms 内累计 110 才关闭。 */
-  const wheelAccRef = useRef({ d: 0, t: 0 })
+  const wheelAccRef = useRef(/** @type {{ d: number, t: number }} */ ({ d: 0, t: 0 }))
+  /** @param {any} e */
   const onStageWheel = (e) => {
     if (e.target.closest?.('.stage-lyrics')) return
     if (stageClosing) return
@@ -214,9 +225,11 @@ export default function useStageMorph({ view, setView }) {
       closeStage()
     }
   }
+  /** @param {any} e */
   const onStageTouchStart = (e) => {
     swipeY.current = e.touches[0]?.clientY ?? null
   }
+  /** @param {any} e */
   const onStageTouchEnd = (e) => {
     const start = swipeY.current
     swipeY.current = null
