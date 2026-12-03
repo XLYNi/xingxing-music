@@ -12,7 +12,7 @@ function readList(key, limit) {
   }
 }
 
-/** @param {string} key @param {any[]} list */
+/** @param {string} key @param {unknown[]} list */
 function writeList(key, list) {
   try {
     localStorage.setItem(key, JSON.stringify(list))
@@ -22,12 +22,13 @@ function writeList(key, list) {
 }
 
 /**
+ * @template T
  * @param {string} key
  * @param {{ limit?: number }} [options]
- * @returns {[any[], import('react').Dispatch<import('react').SetStateAction<any[]>>]}
+ * @returns {[T[], import('react').Dispatch<import('react').SetStateAction<T[]>>]}
  */
 export default function useLocalStorageList(key, { limit = 0 } = {}) {
-  const [list, setList] = useState(() => readList(key, limit))
+  const [list, setList] = useState(/** @type {() => T[]} */ (() => /** @type {T[]} */ (readList(key, limit))))
   const keyRef = useRef(key)
   const listRef = useRef(list)
   listRef.current = list
@@ -62,7 +63,7 @@ export default function useLocalStorageList(key, { limit = 0 } = {}) {
     const previousKey = keyRef.current
     if (previousKey !== key) {
       keyRef.current = key
-      const next = readList(key, limit)
+      const next = /** @type {T[]} */ (readList(key, limit))
       listRef.current = next
       setList(next)
     }

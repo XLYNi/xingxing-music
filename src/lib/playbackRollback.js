@@ -5,6 +5,7 @@
  * 进度、索引、缓冲态、播放态与错误引用恢复；令牌失效时任何状态都不写回。
  */
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').FailedTrack} FailedTrack */
 /** @typedef {{
  *   audio: HTMLAudioElement,
  *   prevSrc: string,
@@ -12,7 +13,7 @@
  *   prevDuration: number,
  *   prevPaused: boolean,
  *   prevIndex: number,
- *   crossfadeGhost: any,
+ *   crossfadeGhost: { fadeOut?: (durationMs: number) => void } | null,
  *   bufferingRef: { current: boolean },
  *   setIsBuffering: (value: boolean) => void,
  *   setCurrentIndex: (value: number) => void,
@@ -21,15 +22,15 @@
  *   setIsPlaying: (value: boolean) => void,
  *   valid: () => boolean,
  *   cancelAudioFade: (audio: HTMLAudioElement) => void,
- *   failedTrackRef: { current: any },
+ *   failedTrackRef: { current: FailedTrack | null },
  *   track: Track,
  *   index: number,
- *   lastErr: any,
+ *   lastErr: unknown,
  *   setPlayErr: (value: string) => void,
  *   autoSkipFailedRef?: { current: boolean } | null,
  *   autoSkipChainRef?: { current: number } | null,
- *   playlistRef: { current: any[] | null },
- *   nextTrackRef?: { current: ((options?: any) => void) | null } | null,
+ *   playlistRef: { current: Track[] | null },
+ *   nextTrackRef?: { current: ((options?: { natural?: boolean, autoSkip?: boolean }) => void) | null } | null,
  * }} RollbackArgs */
 
 /** @param {RollbackArgs} args */
@@ -62,7 +63,7 @@ export async function rollbackFailedPlay({
   // 新曲彻底失败时，旧曲影子必须立刻收掉；否则回滚后的主音源会和影子
   // 同时播放同一首旧歌，出现回声。
   cancelAudioFade(audio)
-  crossfadeGhost?.cancel?.()
+  crossfadeGhost?.fadeOut?.(0)
   // 彻底失败：完整回滚到切歌前——音源、进度、索引、缓冲态、播放态、时长
   bufferingRef.current = false
   setIsBuffering(false)
@@ -110,13 +111,13 @@ export async function rollbackFailedPlay({
   if (restored && !prevPaused) {
     // 回滚时先等 metadata 把进度 seek 回去，再 play，避免先漏出 0 秒开头。
     if (Number.isFinite(prevTime) && prevTime > 0 && audio.readyState < 1) {
-      await new Promise((/** @type {(value?: any) => void} */ resolve) => {
+      await new Promise((resolve) => {
         let done = false
         const finish = () => {
           if (done) return
           done = true
           audio.removeEventListener('loadedmetadata', finish)
-          resolve()
+          resolve(undefined)
         }
         audio.addEventListener('loadedmetadata', finish)
         setTimeout(finish, 1000)
@@ -132,7 +133,8 @@ export async function rollbackFailedPlay({
   }
   if (!valid()) return
   failedTrackRef.current = { track, index }
-  setPlayErr('播放失败：' + (lastErr?.message || lastErr || '音频加载失败'))
+  const errorText = lastErr instanceof Error ? lastErr.message : String(lastErr || '音频加载失败')
+  setPlayErr('播放失败：' + errorText)
   // 自动跳过：只在这种“完整重试后仍失败”的终态触发，避开音频 error 的闪报。
   // 最多连续跳 3 首，否则整队列无源时会对每一首循环重试。
   const chainRef = autoSkipChainRef

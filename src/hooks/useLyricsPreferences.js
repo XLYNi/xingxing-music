@@ -8,6 +8,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { clampLyricOffset } from '../lib/lyricsOffset.js'
 
+/** @typedef {import('../types/settings').LyricsPrefs} LyricsPrefs */
+/** @typedef {import('../types/electronApi').LyricsSettingsResult} LyricsSettingsResult */
+
 /** @param {{ setToast: (toast: { text: string }) => void }} args */
 export default function useLyricsPreferences({ setToast }) {
   const [lyricOffset, setLyricOffset] = useState(0) // 歌词时间轴偏移（秒）
@@ -35,7 +38,8 @@ export default function useLyricsPreferences({ setToast }) {
     Promise.resolve(api.getUISettings())
       .then((s) => {
         if (!alive) return
-        if (Number.isFinite(s?.lyrics?.offset)) setLyricOffset(clampLyricOffset(s.lyrics.offset))
+        const offset = s?.lyrics?.offset
+        if (typeof offset === 'number' && Number.isFinite(offset)) setLyricOffset(clampLyricOffset(offset))
         lyricOffsetReadyRef.current = true
       })
       .catch(() => {
@@ -60,13 +64,13 @@ export default function useLyricsPreferences({ setToast }) {
     let alive = true
     api
       ?.desktopLyricsGetSettings?.()
-      .then((/** @type {any} */ r) => {
+      .then((/** @type {LyricsSettingsResult} */ r) => {
         if (!alive || !r || r.ok === false || !r.lyrics) return
         lyricsPrefsRef.current = { ...lyricsPrefsRef.current, ...r.lyrics }
         setLyricsPrefs(lyricsPrefsRef.current)
       })
       .catch(() => {})
-    const off = api?.onDesktopLyricsSettings?.((/** @type {any} */ p) => {
+    const off = api?.onDesktopLyricsSettings?.((/** @type {Partial<LyricsPrefs>} */ p) => {
       if (!p || typeof p !== 'object') return
       lyricsPrefsRef.current = { ...lyricsPrefsRef.current, ...p }
       setLyricsPrefs(lyricsPrefsRef.current)
@@ -82,32 +86,37 @@ export default function useLyricsPreferences({ setToast }) {
     return () => off?.()
   }, [])
 
+  /** @returns {Promise<import('../types/settings').SettingsSaveResult>} */
   const changeLyricsPrefs = useCallback(
-    (/** @type {any} */ patch) => {
+    (/** @type {Partial<LyricsPrefs>} */ patch) => {
       if (!patch || typeof patch !== 'object') return Promise.resolve({ ok: true })
+      const api = ElectronAPI()
+      if (!api?.desktopLyricsSetSettings) {
+        return Promise.resolve({ ok: false, msg: '当前环境不支持桌面歌词设置' })
+      }
       const prev = lyricsPrefsRef.current
       const next = { ...prev, ...patch }
       lyricsPrefsRef.current = next
       setLyricsPrefs(next)
-      return Promise.resolve(ElectronAPI()?.desktopLyricsSetSettings?.(patch))
+      return Promise.resolve(api.desktopLyricsSetSettings(patch))
         .then((r) => {
           if (r && r.ok === false) {
             lyricsPrefsRef.current = prev
             setLyricsPrefs(prev)
             setToast({ text: r.msg || '桌面歌词设置保存失败' })
-            return r
+            return { ok: false, msg: r.msg || '桌面歌词设置保存失败' }
           }
           if (r?.lyrics) {
             lyricsPrefsRef.current = { ...lyricsPrefsRef.current, ...r.lyrics }
             setLyricsPrefs(lyricsPrefsRef.current)
           }
-          return r
+          return { ok: r?.ok !== false, msg: r?.msg }
         })
         .catch(() => {
           lyricsPrefsRef.current = prev
           setLyricsPrefs(prev)
           setToast({ text: '桌面歌词设置保存失败' })
-          return { ok: false }
+          return { ok: false, msg: '桌面歌词设置保存失败' }
         })
     },
     [setToast],

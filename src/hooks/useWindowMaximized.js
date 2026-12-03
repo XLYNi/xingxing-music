@@ -12,9 +12,9 @@ export default function useWindowMaximized() {
     const api = ElectronAPI()
     api
       ?.isMaximized?.()
-      .then((/** @type {any} */ v) => setIsMaximized(!!v))
+      .then((v) => setIsMaximized(!!v))
       .catch(() => {})
-    return api?.onWindowMaximized?.((/** @type {any} */ v) => setIsMaximized(!!v))
+    return api?.onWindowMaximized?.((v) => setIsMaximized(!!v))
   }, [])
 
   return isMaximized

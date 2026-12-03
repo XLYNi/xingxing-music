@@ -4,10 +4,12 @@
  */
 import { baseKey } from './trackUtils.js'
 
-/** @param {any} library @param {any} queue @param {any} currentIndex */
+/** @typedef {import('../types/models').Track} Track */
+
+/** @param {Track[]} library @param {Track[]} queue @param {number} currentIndex */
 export function dedupeLibrarySnapshot(library, queue, currentIndex) {
-  const sourceLibrary = Array.isArray(library) ? library : []
-  const sourceQueue = Array.isArray(queue) ? queue : []
+  const sourceLibrary = /** @type {Track[]} */ (Array.isArray(library) ? library : [])
+  const sourceQueue = /** @type {Track[]} */ (Array.isArray(queue) ? queue : [])
   const cur = Number.isInteger(currentIndex) ? currentIndex : -1
 
   const seenLibrary = new Set()

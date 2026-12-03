@@ -1,13 +1,12 @@
 import { useEffect } from 'react'
 import { DEFAULT_SHORTCUTS, matchesShortcut } from '../lib/shortcutKeys.js'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
 /**
  * @typedef {{
- *   audioRef: MutableAnyRef,
- *   volumeRef: MutableAnyRef,
+ *   audioRef: import('react').RefObject<HTMLAudioElement | null>,
+ *   volumeRef: import('react').MutableRefObject<number>,
  *   searchInputRef: import('react').RefObject<HTMLInputElement | null>,
- *   closeStageRef: MutableAnyRef,
+ *   closeStageRef: import('react').MutableRefObject<() => void>,
  *   selectNav: (view: string) => void,
  *   togglePlay: () => void,
  *   nextTrack: () => void,
@@ -20,7 +19,7 @@ import { DEFAULT_SHORTCUTS, matchesShortcut } from '../lib/shortcutKeys.js'
  *   closeTopOverlay: () => void,
  *   showShortcuts: boolean,
  *   setShowShortcuts: import('react').Dispatch<import('react').SetStateAction<boolean>>,
- *   shortcuts: any,
+ *   shortcuts: Record<string, string>,
  * }} AppShortcutsArgs
  */
 
@@ -45,7 +44,7 @@ export default function useAppShortcuts({
   shortcuts,
 }) {
   useEffect(() => {
-    const keys = { ...DEFAULT_SHORTCUTS, ...(shortcuts || {}) }
+    const keys = /** @type {Record<string, string>} */ ({ ...DEFAULT_SHORTCUTS, ...(shortcuts || {}) })
     /* 桌面专属：按秒快进快退 / 按百分比跳播。直接改 currentTime，useAudioEvents 的 timeupdate 会推进度条，不需要额外通知。 */
     /** @param {number} delta */
     const seekBySeconds = (delta) => {

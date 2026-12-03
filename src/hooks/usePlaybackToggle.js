@@ -8,15 +8,14 @@ import { useCallback } from 'react'
 import { cancelCrossfade } from '../lib/crossfade.js'
 import { cancelAudioFade } from '../lib/audioFade.js'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
 /** @typedef {import('../types/models').Track} Track */
 /**
  * @typedef {{
  *   play: (track: Track, index: number, options?: { startAt?: number }) => Promise<boolean | undefined>,
- *   audioRef: MutableAnyRef,
- *   currentIndexRef: MutableAnyRef,
- *   playlistRef: MutableAnyRef,
- *   restoreSeekRef: MutableAnyRef,
+ *   audioRef: import('react').RefObject<HTMLAudioElement | null>,
+ *   currentIndexRef: import('react').MutableRefObject<number>,
+ *   playlistRef: import('react').MutableRefObject<Track[]>,
+ *   restoreSeekRef: import('react').MutableRefObject<number>,
  *   setIsPlaying: import('react').Dispatch<import('react').SetStateAction<boolean>>,
  * }} PlaybackToggleArgs
  */
@@ -32,7 +31,7 @@ export default function usePlaybackToggle({
 }) {
   const togglePlay = useCallback(() => {
     const audio = audioRef.current
-    if (!audio.src) {
+    if (!audio || !audio.src) {
       // 续播：恢复后 audio 尚未解析，从保存的曲目索引与进度起播
       if (playlistRef.current.length) {
         const i = currentIndexRef.current >= 0 ? currentIndexRef.current : 0

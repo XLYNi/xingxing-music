@@ -6,6 +6,10 @@ import TrackRow from '../components/TrackRow.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
 import { usePlayerState, usePlayerActions, useLibrary } from '../ui/AppContexts.jsx'
+
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').TrackRowExtra} TrackRowExtra */
+
 export default function LibraryPage() {
   const { current, isPlaying } = usePlayerState()
   const {
@@ -25,7 +29,7 @@ export default function LibraryPage() {
   const tracks = useMemo(() => {
     const q = query.trim().toLowerCase()
     const filtered = q
-      ? localLibrary.filter((/** @type {any} */ t) =>
+      ? localLibrary.filter((/** @type {Track} */ t) =>
           `${t.title || ''} ${t.artist || ''} ${t.album || ''}`.toLowerCase().includes(q),
         )
       : localLibrary
@@ -41,7 +45,7 @@ export default function LibraryPage() {
   const groups = useMemo(() => {
     if (groupBy === 'none') return []
     const key = groupBy === 'artist' ? 'artist' : 'album'
-    const buckets = new Map(/** @type {[string, any[]][]} */ ([]))
+    const buckets = new Map(/** @type {[string, Track[]][]} */ ([]))
     for (const track of tracks) {
       const name = String(track[key] || '').trim() || (key === 'artist' ? '未知歌手' : '未知专辑')
       if (!buckets.has(name)) buckets.set(name, [])
@@ -53,11 +57,15 @@ export default function LibraryPage() {
     if (!focus) return []
     const key = focus.type === 'artist' ? 'artist' : 'album'
     return tracks.filter(
-      (/** @type {any} */ track) =>
+      (/** @type {Track} */ track) =>
         (String(track[key] || '').trim() || (key === 'artist' ? '未知歌手' : '未知专辑')) === focus.name,
     )
   }, [tracks, focus])
-  const renderRow = (/** @type {any} */ track, /** @type {number} */ i, /** @type {any} */ extra) => (
+  const renderRow = (
+    /** @type {Track} */ track,
+    /** @type {number} */ i,
+    /** @type {TrackRowExtra} */ extra,
+  ) => (
     <TrackRow
       key={trackUid(track, i)}
       track={track}
@@ -191,7 +199,7 @@ export default function LibraryPage() {
               <div className="library-group-tracks">
                 {group.tracks
                   .slice(0, 6)
-                  .map((/** @type {any} */ track, /** @type {number} */ i) => renderRow(track, i, undefined))}
+                  .map((/** @type {Track} */ track, /** @type {number} */ i) => renderRow(track, i, {}))}
               </div>
             </section>
           ))}

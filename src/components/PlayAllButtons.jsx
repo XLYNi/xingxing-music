@@ -4,9 +4,9 @@ import { useDownload } from '../ui/AppContexts.jsx'
 
 /**
  * @typedef {Object} PlayAllButtonsProps
- * @property {any[]} tracks
- * @property {(tracks: any[]) => void} onPlayAll
- * @property {(tracks: any[]) => void} onShuffleAll
+ * @property {import('../types/models').Track[]} tracks
+ * @property {(tracks: import('../types/models').Track[]) => void} onPlayAll
+ * @property {(tracks: import('../types/models').Track[]) => void} onShuffleAll
  */
 
 /** @param {PlayAllButtonsProps} props */

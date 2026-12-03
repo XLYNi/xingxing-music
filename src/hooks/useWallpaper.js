@@ -10,11 +10,12 @@ import {
 } from '../ui/customWall.js'
 import { DEFAULT_WALL_PRESET } from '../ui/wallPresets.js'
 
-/** @typedef {{ stage?: 'menu' | 'we', projects?: any[] | null, msg?: string, unsupported?: number }} LiveDialog */
+/** @typedef {import('../types/models').LiveProject} LiveProject */
+/** @typedef {{ stage?: 'menu' | 'we', projects?: LiveProject[] | null, msg?: string, unsupported?: number }} LiveDialog */
 /**
  * @typedef {{
  *   theme: string,
- *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<import('../types/settings').ToastMessage | null>>,
  * }} WallpaperArgs
  */
 
@@ -38,7 +39,7 @@ export default function useWallpaper({ theme, setToast }) {
     api.wallpaperPruneAssets([...new Set(ids)]).catch(() => {})
   }, [liveUrl, livePoster])
   const wallInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
-  /** @param {any} e */
+  /** @param {import('react').ChangeEvent<HTMLInputElement>} e */
   const pickWall = async (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -90,11 +91,12 @@ export default function useWallpaper({ theme, setToast }) {
     setLiveDialog({ stage: 'menu', projects: null, msg: '', unsupported: 0 })
   }
   const chooseLocalLive = async () => {
-    if (!hasElectron()) return
+    const api = ElectronAPI()
+    if (!api || !hasElectron()) return
     const epoch = nextLiveEpoch()
     setLiveBusy(true)
     try {
-      const r = await ElectronAPI().wallpaperPickDynamic()
+      const r = await api.wallpaperPickDynamic()
       if (epoch !== liveEpochRef.current) return
       if (r?.ok) {
         setWall(setWallLive(r))
@@ -117,7 +119,8 @@ export default function useWallpaper({ theme, setToast }) {
       setLiveDialog((d) => ({ ...(d || {}), stage: 'menu', projects: null, msg: '', unsupported: 0 }))
       return
     }
-    if (!hasElectron()) return
+    const api = ElectronAPI()
+    if (!api || !hasElectron()) return
     const epoch = nextLiveEpoch()
     setLiveBusy(true)
     setLiveDialog((d) => ({
@@ -128,7 +131,7 @@ export default function useWallpaper({ theme, setToast }) {
       unsupported: 0,
     }))
     try {
-      const r = await ElectronAPI().wallpaperScanWe()
+      const r = await api.wallpaperScanWe()
       if (epoch !== liveEpochRef.current) return
       setLiveDialog((d) => ({
         ...(d || {}),
@@ -145,11 +148,12 @@ export default function useWallpaper({ theme, setToast }) {
     }
   }
   const chooseWeFolder = async () => {
-    if (!hasElectron()) return
+    const api = ElectronAPI()
+    if (!api || !hasElectron()) return
     const epoch = nextLiveEpoch()
     setLiveBusy(true)
     try {
-      const r = await ElectronAPI().wallpaperPickWeFolder()
+      const r = await api.wallpaperPickWeFolder()
       if (epoch !== liveEpochRef.current) return
       if (r?.projects?.length) {
         setLiveDialog((d) => ({
@@ -174,7 +178,7 @@ export default function useWallpaper({ theme, setToast }) {
       if (epoch === liveEpochRef.current) setLiveBusy(false)
     }
   }
-  /** @param {any} project */
+  /** @param {LiveProject} project */
   const applyWeProject = (project) => {
     nextLiveEpoch()
     if (!project?.entryUrl || !project?.supported) {

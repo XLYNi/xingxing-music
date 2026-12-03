@@ -30,3 +30,79 @@ export interface Playlist {
   isDefault?: boolean
   [field: string]: unknown
 }
+
+export interface FeedBoard {
+  id?: string
+  name?: string
+  title?: string
+  sub?: string
+  platform?: string
+  cover?: string
+  icon?: string
+  tone?: string
+  tracks?: Track[]
+  [field: string]: unknown
+}
+
+export interface DetailList {
+  kind: string
+  title?: string
+  sub?: string
+  listId?: string
+  id?: string
+  tracks?: Track[]
+  [field: string]: unknown
+}
+
+export interface TrackRowExtra {
+  tabIndex?: number
+  onNavigate?: (to: number | 'start' | 'end') => void
+  onRowFocus?: (index: number) => void
+  rowRef?: import('react').Ref<HTMLDivElement>
+  setSize?: number
+}
+
+export interface FeedResult {
+  ok?: boolean
+  msg?: string
+  name?: string
+  needLogin?: boolean
+  aborted?: boolean
+  list?: Track[]
+  partial?: boolean
+  total?: number
+  nextPage?: number | null
+  hasMore?: boolean
+  scene?: string
+  sceneId?: string | number
+  boards?: FeedBoard[]
+  platforms?: string[]
+  failedBatches?: number
+}
+
+export type DiscoverState = Record<string, FeedResult | null>
+
+/** 播放失败后用于重试的现场：曲目、队列下标与失败时的进度。 */
+export interface FailedTrack {
+  track: Track
+  index: number
+  time?: number
+}
+
+/** 换歌词弹层里的候选：歌词源返回的完整曲目，附带来源标识。 */
+export interface LyricCandidate extends Track {
+  __source: 'qq' | 'netease' | 'lx'
+  __trackKey?: string
+}
+
+/** Wallpaper Engine 扫描到的可用工程。 */
+export interface LiveProject {
+  id?: string
+  entryUrl?: string
+  previewUrl?: string
+  title?: string
+  type?: string
+  supported?: boolean
+  reason?: string
+  [field: string]: unknown
+}

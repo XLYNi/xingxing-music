@@ -7,8 +7,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  */
 /**
  * @typedef {Object} PlaybackUiStateArgs
- * @property {{ current: any }} audioRef
- * @property {any[]} playlist
+ * @property {{ current: HTMLAudioElement | null }} audioRef
+ * @property {import('../types/models').Track[]} playlist
  */
 
 /** @param {PlaybackUiStateArgs} args */

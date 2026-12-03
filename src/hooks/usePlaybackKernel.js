@@ -31,44 +31,49 @@ import { resolveStreamWithRetry } from '../lib/streamResolver.js'
 import { rollbackFailedPlay } from '../lib/playbackRollback.js'
 import { commitPlaybackSuccess } from '../lib/playbackCommit.js'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @template T @typedef {{ current: T }} MutableRef */
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').FailedTrack} FailedTrack */
 /** @typedef {Record<string, string>} AudioQuality */
 /** @typedef {{ preview?: boolean, clipStartMs?: number }} CacheWriteOptions */
-/** @typedef {{ autoplay?: boolean, preserveProgress?: boolean, audioQuality?: string, startAt?: number }} PlayOptions */
+/** @typedef {{ url: string, quality?: string, preview?: boolean, clipStartMs?: number, cached?: boolean }} CachedStream */
+/** @typedef {{ key: string, order: number[], pos: number, signature: string, history: number[] }} ShuffleBag */
+/** @typedef {{ list: Track[], id?: string, ctxId?: string, bagKey?: string, random?: boolean }} PlayContext */
+/** @typedef {{ status: 'ok' | 'failed' | 'cancelled', result?: unknown, error?: unknown, cached?: CachedStream, attempts: number, definitive?: boolean }} ResolveOutcome */
+/** @typedef {{ autoplay?: boolean, preserveProgress?: boolean, audioQuality?: AudioQuality, startAt?: number }} PlayOptions */
 /**
  * @typedef {{
- *   confirm: (options: any) => Promise<boolean>,
- *   resolveUrl?: (track: Track, audioQuality?: AudioQuality, attempt?: number) => any,
+ *   confirm: import('../types/settings').ConfirmFn,
+ *   resolveUrl?: (track: Track, audioQuality?: AudioQuality, attempt?: number) => Promise<CachedStream>,
  *   invalidateResolvedUrl?: (track: Track | null) => void,
  *   cacheResolvedAudio?: (
  *     track: Track,
- *     quality: string,
+ *     quality: string | undefined,
  *     url: string,
  *     options?: CacheWriteOptions,
  *   ) => void,
- *   audioRef: MutableAnyRef,
- *   playTokenRef: MutableAnyRef,
- *   failedTrackRef: MutableAnyRef,
- *   restoreSeekRef: MutableAnyRef,
- *   playlistRef: MutableAnyRef,
- *   currentIndexRef: MutableAnyRef,
- *   bufferingRef: MutableAnyRef,
- *   playContextRef: MutableAnyRef,
- *   contextListsRef: MutableAnyRef,
- *   shuffleBagRef: any,
- *   audioGraphRef: MutableAnyRef,
- *   teardownEqRef: MutableAnyRef,
- *   dragIndexRef: MutableAnyRef,
- *   dragListIdRef: MutableAnyRef,
- *   dragTrackRef: MutableAnyRef,
+ *   audioRef: MutableRef<HTMLAudioElement | null>,
+ *   playTokenRef: MutableRef<number>,
+ *   failedTrackRef: MutableRef<FailedTrack | null>,
+ *   restoreSeekRef: MutableRef<number>,
+ *   playlistRef: MutableRef<Track[]>,
+ *   currentIndexRef: MutableRef<number>,
+ *   bufferingRef: MutableRef<boolean>,
+ *   playContextRef: MutableRef<PlayContext>,
+ *   contextListsRef: MutableRef<Record<string, Track[]>>,
+ *   shuffleBagRef: ShuffleBag,
+ *   audioGraphRef: MutableRef<unknown>,
+ *   teardownEqRef: MutableRef<((restore: boolean) => void) | null>,
+ *   dragIndexRef: MutableRef<number | null>,
+ *   dragListIdRef: MutableRef<string | null>,
+ *   dragTrackRef: MutableRef<Track | null>,
  *   shuffle: boolean,
  *   playMode: string,
- *   audioQualityRef: MutableAnyRef,
- *   autoSkipFailedRef: MutableAnyRef,
- *   fadeInMsRef: MutableAnyRef,
- *   crossfadeMsRef: MutableAnyRef,
- *   nextTrackRef: MutableAnyRef,
+ *   audioQualityRef: MutableRef<AudioQuality>,
+ *   autoSkipFailedRef: MutableRef<boolean>,
+ *   fadeInMsRef: MutableRef<number>,
+ *   crossfadeMsRef: MutableRef<number>,
+ *   nextTrackRef: MutableRef<((options?: { natural?: boolean, autoSkip?: boolean }) => void) | null>,
  *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
  *   setCurrentIndex: import('react').Dispatch<import('react').SetStateAction<number>>,
  *   setIsPlaying: import('react').Dispatch<import('react').SetStateAction<boolean>>,
@@ -76,11 +81,11 @@ import { commitPlaybackSuccess } from '../lib/playbackCommit.js'
  *   setCurrentTime: (value: number) => void,
  *   setDuration: import('react').Dispatch<import('react').SetStateAction<number>>,
  *   setPlayErr: import('react').Dispatch<import('react').SetStateAction<string>>,
- *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<import('../types/settings').ToastMessage | null>>,
  *   setHistory: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
  *   setPlayMode: import('react').Dispatch<import('react').SetStateAction<string>>,
- *   setQueueSelected: import('react').Dispatch<import('react').SetStateAction<any>>,
- *   setQueueSelectMode: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setQueueSelected: import('react').Dispatch<import('react').SetStateAction<Set<number>>>,
+ *   setQueueSelectMode: import('react').Dispatch<import('react').SetStateAction<boolean>>,
  *   moveTrackInPlaylist: (id: string, from: number, to: number) => void,
  * }} PlaybackKernelArgs
  */
@@ -222,7 +227,7 @@ export default function usePlaybackKernel({
       const maxAttempts = resolveAttemptLimit(track)
 
       // 单次装载：设置 src、处理 EQ/CORS、等 canplay，并提交成功态。
-      /** @param {any} cached */
+      /** @param {CachedStream} cached */
       const loadAttempt = async (cached) => {
         // 均衡器接管期间，在线源必须带 CORS 才能出声；先由主进程看响应头，
         // 不支持就拆掉 EQ 再用干净元素播放，绝不让用户听到“静音的成功播放”。
@@ -280,29 +285,31 @@ export default function usePlaybackKernel({
         return true
       }
 
-      /** @type {any} */
+      /** @type {ResolveOutcome} */
       let outcome
       try {
-        outcome = await resolveStreamWithRetry({
-          resolve: (/** @type {number} */ attempt) => resolveUrl(track, requestedQuality, attempt),
-          load: loadAttempt,
-          isStale: stale,
-          isLocal,
-          maxAttempts,
-          invalidate: () => {
-            if (!isLocal) invalidateResolvedUrl(track)
-          },
-          onRetry: async () => {
-            // 每次重试前摘掉试听段 seek 监听并停掉当前坏源，否则旧 src 的监听/错误态会残留。
-            if (seekClip) {
-              dropClipSeek(audio, seekClip)
-              seekClip = null
-            }
-            try {
-              audio.pause()
-            } catch (_) {}
-          },
-        })
+        outcome = /** @type {ResolveOutcome} */ (
+          await resolveStreamWithRetry({
+            resolve: (/** @type {number} */ attempt) => resolveUrl(track, requestedQuality, attempt),
+            load: loadAttempt,
+            isStale: stale,
+            isLocal,
+            maxAttempts,
+            invalidate: () => {
+              if (!isLocal) invalidateResolvedUrl(track)
+            },
+            onRetry: async () => {
+              // 每次重试前摘掉试听段 seek 监听并停掉当前坏源，否则旧 src 的监听/错误态会残留。
+              if (seekClip) {
+                dropClipSeek(audio, seekClip)
+                seekClip = null
+              }
+              try {
+                audio?.pause()
+              } catch (_) {}
+            },
+          })
+        )
         succeeded = outcome.status === 'ok' && outcome.result === true
       } finally {
         // 令牌可能已被新一次切歌作废，但监听函数是本次闭包自己的引用，一律摘掉都不误伤。

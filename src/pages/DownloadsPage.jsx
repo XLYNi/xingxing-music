@@ -207,7 +207,11 @@ export default function DownloadsPage() {
         <VirtualTrackList
           tracks={downloads}
           className="downloads-track-list"
-          renderRow={(/** @type {DownloadFile} */ f, /** @type {number} */ i, /** @type {any} */ extra) => (
+          renderRow={(
+            /** @type {DownloadFile} */ f,
+            /** @type {number} */ i,
+            /** @type {import('../types/models').TrackRowExtra} */ extra,
+          ) => (
             // 复合行：内含两个原生按钮，故用 group + roving tabindex（仅首行入 Tab 序）
             // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
             <div
@@ -344,8 +348,8 @@ export default function DownloadsPage() {
                       setToast({ text: '已删除下载文件' })
                       refreshDownloads()
                     } else setToast({ text: r?.msg || '删除失败，文件可能被占用' })
-                  } catch (/** @type {any} */ e) {
-                    setToast({ text: '删除失败：' + (e?.message || e) })
+                  } catch (e) {
+                    setToast({ text: '删除失败：' + (e instanceof Error ? e.message : String(e)) })
                   }
                 }}
               >

@@ -43,12 +43,16 @@ export default function AboutSettings({ appInfo, appInfoError }) {
     setBackupBusy(true)
     try {
       const r = await ElectronAPI()?.exportBackup?.()
-      if (r?.canceled) return
-      if (r?.ok === false) {
+      if (!r) {
+        setToast({ text: '备份失败：当前环境不支持' })
+        return
+      }
+      if (r.canceled) return
+      if (r.ok === false) {
         setToast({ text: r.msg || '备份失败' })
         return
       }
-      setToast({ text: `已备份 ${r.count} 项数据` })
+      setToast({ text: `已备份 ${Number(r.count) || 0} 项数据` })
     } finally {
       setBackupBusy(false)
     }

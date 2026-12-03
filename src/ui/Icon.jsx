@@ -321,13 +321,13 @@ const SOLID = {
 }
 
 /**
- * @typedef {Object} IconProps
- * @property {string} name
- * @property {number} [size]
- * @property {string} [className]
- * @property {number} [strokeWidth]
- * @property {boolean} [filled]
- * @property {any} [rest]
+ * @typedef {Omit<import('react').SVGProps<SVGSVGElement>, 'name' | 'strokeWidth'> & {
+ *   name: string,
+ *   size?: number,
+ *   className?: string,
+ *   strokeWidth?: number,
+ *   filled?: boolean,
+ * }} IconProps
  */
 
 /** @param {IconProps} props */
@@ -339,8 +339,8 @@ export default function Icon({
   filled = false,
   ...rest
 }) {
-  const solids = /** @type {Record<string, any>} */ (SOLID)
-  const paths = /** @type {Record<string, any>} */ (P)
+  const solids = /** @type {Record<string, import('react').ReactNode>} */ (SOLID)
+  const paths = /** @type {Record<string, import('react').ReactNode>} */ (P)
   const solidBody = filled ? solids[name] : null
   const body = solidBody || paths[name] || P.music
   /*

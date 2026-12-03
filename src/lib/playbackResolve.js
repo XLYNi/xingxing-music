@@ -11,17 +11,18 @@
 const DEFINITIVE_RESOLVE_ERROR =
   /暂无可播放音源|无版权|需要登录|请先登录|不支持平台|缺少文件路径|缺少可用|落雪聚合只接受完整音频|试听片段/
 
-/** @param {any} error */
+/** @param {unknown} error */
 export function isDefinitiveResolveError(error) {
-  return DEFINITIVE_RESOLVE_ERROR.test(String(error?.message || ''))
+  const message = error instanceof Error ? error.message : String(error || '')
+  return DEFINITIVE_RESOLVE_ERROR.test(message)
 }
 
-/** @param {any} track */
+/** @param {import('../types/models').Track | null | undefined} track */
 export function isLocalTrack(track) {
   return track?.source === 'local' || (!track?.source && Boolean(track?.path))
 }
 
-/** @param {any} track */
+/** @param {import('../types/models').Track | null | undefined} track */
 export function resolveAttemptLimit(track) {
   if (isLocalTrack(track)) return 2
   // 汽水车机 CDN 的坏边缘节点比例更高，给到 7 次；其它在线源 5 次。

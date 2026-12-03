@@ -6,10 +6,13 @@ import { useLibrary, useAppActions, useAccount } from '../ui/AppContexts.jsx'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { toOnlineTrack } from '../lib/trackParse.js'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {(limit?: number, start?: number) => Promise<import('../types/models').FeedResult>} FavoritePageFn */
+
 const SYNC_PLATFORMS = [
-  { id: 'qq', label: 'QQ 音乐', method: 'qqFavorite', args: [500, 0], page: true },
-  { id: 'netease', label: '网易云音乐', method: 'neteaseFavorite', args: [20000] },
-  { id: 'qishui', label: '汽水音乐', method: 'qishuiLiked', args: [] },
+  { id: 'qq', label: 'QQ 音乐', method: 'qqFavorite', page: true },
+  { id: 'netease', label: '网易云音乐', method: 'neteaseFavorite' },
+  { id: 'qishui', label: '汽水音乐', method: 'qishuiLiked' },
 ]
 // 单个平台一次最多同步的曲目：与网易云主进程的 20000 上限保持一致。
 const MAX_SYNC_TRACKS = 20000
@@ -31,8 +34,9 @@ export default function AccountPage() {
     }
   }
   // QQ 收藏支持 start/limit：逐页取到 total 或 20000 首上限，避免固定 500 条静默截断。
-  /** @param {any} fn */
+  /** @param {FavoritePageFn} fn */
   const fetchQqFavorite = async (fn) => {
+    /** @type {Track[]} */
     const all = []
     const seen = new Set()
     let total = 0
@@ -54,24 +58,28 @@ export default function AccountPage() {
     }
     return { ok: true, list: all.slice(0, MAX_SYNC_TRACKS), total: total || all.length }
   }
-  /** @param {any} platform */
+  /** @param {typeof SYNC_PLATFORMS[number]} platform */
   const syncFavorite = async (platform) => {
     if (syncing) return
     const api = ElectronAPI()
-    const fn = api?.[platform.method]
-    if (typeof fn !== 'function') {
+    if (!api) {
       setToast({ text: '当前版本不支持同步该平台歌单' })
       return
     }
     setSyncing(platform.id)
     try {
-      const res = platform.page ? await fetchQqFavorite(fn) : await fn(...platform.args)
+      const res =
+        platform.id === 'qq'
+          ? await fetchQqFavorite(api.qqFavorite)
+          : platform.id === 'netease'
+            ? await api.neteaseFavorite(MAX_SYNC_TRACKS)
+            : await api.qishuiLiked()
       if (!res?.ok) {
         setToast({ text: res?.msg || (res?.needLogin ? '请先登录该平台' : '同步失败，请稍后重试') })
         return
       }
       const tracks = (Array.isArray(res.list) ? res.list : [])
-        .map((/** @type {any} */ track) => toOnlineTrack(track, platform.id))
+        .map((/** @type {Track} */ track) => toOnlineTrack(track, platform.id))
         .filter(Boolean)
       if (!tracks.length) {
         setToast({ text: `${platform.label}「我喜欢」里没有可同步的歌曲` })
@@ -98,7 +106,7 @@ export default function AccountPage() {
       setSyncing('')
     }
   }
-  /** @param {string} platform */
+  /** @param {'qq' | 'netease' | 'qishui'} platform */
   const card = (platform) => (
     <AccountCard
       key={platform}

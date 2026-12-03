@@ -7,18 +7,24 @@
 import { useMemo } from 'react'
 
 /**
+ * @typedef {import('../types/models').Track} Track
+ * @typedef {{ time: number, end?: number, text: string, trans?: string, chars?: unknown[] }} LyricLine
+ * @typedef {{ key: string, lines: LyricLine[], label?: string }} LyricOverride
+ */
+
+/**
  * @typedef {Object} PlayerStateContextArgs
- * @property {any} audioRef
- * @property {any} current
+ * @property {import('react').RefObject<HTMLAudioElement | null>} audioRef
+ * @property {Track | null} current
  * @property {boolean} isPlaying
- * @property {any[]} playlist
- * @property {Set<any>} queueSelected
+ * @property {Track[]} playlist
+ * @property {Set<number>} queueSelected
  * @property {boolean} queueSelectMode
  * @property {number} lyricOffset
- * @property {any} lyricOverride
- * @property {any} lyricRef
- * @property {any[]} lyrics
- * @property {any} meta
+ * @property {LyricOverride | null} lyricOverride
+ * @property {import('react').RefObject<HTMLDivElement | null>} lyricRef
+ * @property {LyricLine[]} lyrics
+ * @property {{ title: string, artist: string, image?: string | null }} meta
  */
 
 /** @param {PlayerStateContextArgs} args */

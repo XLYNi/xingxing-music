@@ -45,7 +45,7 @@ export default function useLoginSession() {
     }
     const epoch = ++statusEpochRef.current
     // 调用层异常/接口缺失也按“未知”处理，不能伪装成“未登录”。
-    /** @param {any} fn */
+    /** @type {(fn: (() => import('../types/electronApi').LoginStatusResult | Promise<import('../types/electronApi').LoginStatusResult>) | null | undefined) => Promise<import('../types/electronApi').LoginStatusResult>} */
     const call = (fn) =>
       typeof fn === 'function'
         ? Promise.resolve(fn()).catch(() => ({ __statusUnknown: true }))
@@ -163,9 +163,14 @@ export default function useLoginSession() {
       return
     }
     try {
-      const createFn = api[platformInfo.create]
-      const checkFn = api[platformInfo.check]
-      const res = p === 'qq' ? await createFn(type) : await createFn()
+      const res =
+        p === 'netease'
+          ? await api.neteaseQrCreate()
+          : p === 'qishui'
+            ? await api.qishuiQrCreate()
+            : await api.loginQrCreate(type)
+      const checkFn =
+        p === 'netease' ? api.neteaseQrCheck : p === 'qishui' ? api.qishuiQrCheck : api.loginQrCheck
       // 二维码创建是异步的：期间用户切了平台/关了弹窗，旧结果不能再覆盖新状态
       if (epoch !== loginEpochRef.current) return
       if (!res?.ok) {
@@ -176,7 +181,7 @@ export default function useLoginSession() {
       // QQ 扫码把创建时拿到的 sessionId 带到每次轮询，旧弹窗不能串查新会话。
       // QQ/网易都必须把创建时的 sessionId 带回轮询，旧弹窗不能串查新会话。
       const qrSessionId = p === 'qq' || p === 'netease' || p === 'qishui' ? res.sessionId : undefined
-      setQrimg(res.qrimg)
+      setQrimg(String(res.qrimg || ''))
       setQrStatus('waiting')
       setQrMsg(platformInfo.scanHint)
       // 用"上一次返回后再排下一次"的链式 setTimeout：检查接口慢于 2s 时不会叠加并发请求
@@ -185,7 +190,7 @@ export default function useLoginSession() {
         // 换平台 / 关弹层 / 重开登录：旧轮询立即停止，避免上一个平台的二维码状态串到新弹窗
         if (epoch !== loginEpochRef.current) return
         try {
-          const check = await checkFn(qrSessionId)
+          const check = await checkFn(qrSessionId || '')
           if (epoch !== loginEpochRef.current) return
           if (check.code === 802) {
             setQrStatus('scanned')

@@ -8,7 +8,8 @@ import { baseKey, trackUid } from '../lib/trackUtils.js'
 import { usePlayerState, usePlayerActions, useLibrary, useAppActions } from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 
-/** @typedef {Record<string, any>} Track */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('react').DragEvent<Element>} DragEvent */
 /** @typedef {{ id: string, name: string, isDefault?: boolean, cover?: string, tracks: Track[] }} Playlist */
 
 /** @param {Track} track @param {number} i */
@@ -315,7 +316,7 @@ export default function PlaylistPage() {
               icon="♡"
               title={pl.name}
               sub={`${pl.tracks.length} 首 · 自建`}
-              cover={pl.cover || pl.tracks[0]?.image}
+              cover={pl.cover || pl.tracks[0]?.image || undefined}
               badge={{ text: `${pl.tracks.length} 首`, tone: 'badge-hot' }}
               onOpen={() => setDetailList({ kind: 'my-playlist', id: pl.id })}
             />
@@ -433,7 +434,11 @@ export default function PlaylistPage() {
         ) : (
           <VirtualTrackList
             tracks={active.tracks}
-            renderRow={(/** @type {Track} */ track, /** @type {number} */ i, /** @type {any} */ extra) => (
+            renderRow={(
+              /** @type {Track} */ track,
+              /** @type {number} */ i,
+              /** @type {import('../types/models').TrackRowExtra} */ extra,
+            ) => (
               <TrackRow
                 key={trackUid(track, i)}
                 track={track}

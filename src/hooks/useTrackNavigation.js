@@ -15,20 +15,22 @@ import {
 } from '../lib/shuffleBag.js'
 import { cancelCrossfade } from '../lib/crossfade.js'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
 /** @typedef {import('../types/models').Track} Track */
-/** @typedef {{ autoplay?: boolean, preserveProgress?: boolean, audioQuality?: string, startAt?: number }} PlayOptions */
+/** @typedef {Record<string, string>} AudioQuality */
+/** @typedef {{ autoplay?: boolean, preserveProgress?: boolean, audioQuality?: AudioQuality, startAt?: number }} PlayOptions */
+/** @typedef {{ list: Track[], id?: string, ctxId?: string, bagKey?: string, random?: boolean }} PlayContext */
+/** @typedef {{ key: string, signature: string, order: number[], pos: number, history: number[] }} ShuffleBag */
 /**
  * @typedef {{
  *   play: (track: Track, index: number, options?: PlayOptions) => Promise<boolean | undefined>,
  *   playMode: string,
  *   shuffle: boolean,
- *   audioRef: MutableAnyRef,
- *   currentIndexRef: MutableAnyRef,
- *   playContextRef: MutableAnyRef,
- *   playlistRef: MutableAnyRef,
+ *   audioRef: import('react').RefObject<HTMLAudioElement | null>,
+ *   currentIndexRef: import('react').MutableRefObject<number>,
+ *   playContextRef: import('react').MutableRefObject<PlayContext>,
+ *   playlistRef: import('react').MutableRefObject<Track[]>,
  *   setIsPlaying: import('react').Dispatch<import('react').SetStateAction<boolean>>,
- *   shuffleBagRef: any,
+ *   shuffleBagRef: ShuffleBag,
  * }} TrackNavigationArgs
  */
 
@@ -67,7 +69,7 @@ export default function useTrackNavigation({
         setIsPlaying(false)
         return
       }
-      const ctx = playContextRef.current || {}
+      const ctx = /** @type {PlayContext} */ (playContextRef.current || {})
       let nextPos
       if (ctx.random && ctx.bagKey && list.length > 1) {
         // “猜你想听”这类不放回洗牌：袋子必须与当前队列完全匹配。
@@ -105,7 +107,7 @@ export default function useTrackNavigation({
     if (!Array.isArray(list) || !list.length) return
     const cur = currentIndexRef.current
     const bag = shuffleBagRef
-    const ctx = playContextRef.current || {}
+    const ctx = /** @type {PlayContext} */ (playContextRef.current || {})
     let prevPos = null
     // “猜你想听”不放回洗牌：沿袋子往前退一格。
     if (ctx.random && ctx.bagKey) {

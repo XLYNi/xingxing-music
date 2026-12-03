@@ -9,25 +9,39 @@
  */
 
 /* preload 按用途暴露 namespaced API；这里合成一份扁平视图，
-   现有调用点（api.qqSearch 等）保持不变。 */
-/** @type {any} */
+   现有调用点（api.qqSearch 等）保持不变。
+   逐方法签名集中在 src/types/electronApi.d.ts，preload 与渲染层共用同一份契约；
+   新增/改名 IPC 时先改契约，编译期就能发现调用点漏改。 */
+/** @typedef {import('../types/electronApi').ElectronRawApi} ElectronRawApi */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/electronApi').ElectronFlatApi} ElectronFlatApi */
+/** @typedef {import('../types/electronApi').SearchNamespaceApi} SearchNamespaceApi */
+/** @typedef {import('../types/electronApi').LyricsNamespaceApi} LyricsNamespaceApi */
+/** @typedef {import('../types/electronApi').WindowApi} WindowApi */
+/** @type {ElectronRawApi | null} */
 let flatRaw = null
-/** @type {any} */
+/** @type {ElectronFlatApi | null} */
 let flatApi = null
 export const ElectronAPI = () => {
   if (typeof window === 'undefined') return null
-  const raw = /** @type {any} */ (window).electronAPI
+  const raw = /** @type {Window & { electronAPI?: ElectronRawApi }} */ (window).electronAPI
   if (!raw) return null
-  if (raw.openAudioFiles) return raw
+  if (raw.openAudioFiles) return /** @type {ElectronFlatApi} */ (/** @type {unknown} */ (raw))
   if (flatRaw === raw) return flatApi
   const lib = raw.library || {}
   const dl = raw.downloads || {}
   const cache = raw.cache || {}
   const media = raw.media || {}
   const src = raw.sources || {}
-  const win = raw.window || {}
-  const lyr = raw.lyrics || {}
-  flatApi = {
+  const win = /** @type {WindowApi} */ (raw.window || {})
+  const lyr = /** @type {LyricsNamespaceApi} */ (raw.lyrics || {})
+  const search = /** @type {SearchNamespaceApi} */ (raw.search || {})
+  const auth = raw.auth || {}
+  const playback = raw.playback || {}
+  const data = raw.data || {}
+  const settings = raw.settings || {}
+  const danger = raw.danger || {}
+  flatApi = /** @type {ElectronFlatApi} */ ({
     ...lib,
     ...dl,
     ...cache,
@@ -36,12 +50,12 @@ export const ElectronAPI = () => {
     ...(src.netease || {}),
     ...(src.qishui || {}),
     ...(src.lx || {}),
-    searchCancel: raw.search?.cancel,
-    ...(raw.auth || {}),
-    ...(raw.playback || {}),
-    ...(raw.data || {}),
-    ...(raw.settings || {}),
-    ...(raw.danger || {}),
+    searchCancel: search.cancel,
+    ...auth,
+    ...playback,
+    ...data,
+    ...settings,
+    ...danger,
     desktopLyricsOpen: lyr.open,
     desktopLyricsClose: lyr.close,
     desktopLyricsUpdate: lyr.update,
@@ -56,7 +70,7 @@ export const ElectronAPI = () => {
     isMaximized: win.isMaximized,
     onWindowMaximized: win.onMaximized,
     close: win.close,
-  }
+  })
   flatRaw = raw
   return flatApi
 }
@@ -77,9 +91,11 @@ export const shuffleBagRef = { key: '', order: [], pos: -1 }
 // 每个播放器实例持有自己的洗牌袋，避免测试或多实例共享可变状态。
 export const createShuffleBag = () => ({ key: '', signature: '', order: [], pos: -1, history: [] })
 // 随机袋只认「同一份队列内容」：长度相同但顺序/曲目变化时，旧下标会指到别的歌。
-/** @param {any} list */
-export const queueSignature = (list) =>
-  (Array.isArray(list) ? list : []).map((track) => baseKey(track?.key)).join('\u0001')
+/** @param {unknown} list */
+export const queueSignature = (list) => {
+  const tracks = /** @type {{ key?: string }[]} */ (Array.isArray(list) ? list : [])
+  return tracks.map((track) => baseKey(track?.key)).join('\u0001')
+}
 
 export const PLATFORM = {
   qq: {
@@ -114,13 +130,13 @@ export const SOURCE_NAME = {
 }
 // 搜索结果筛选栏：本地曲库 + 落雪聚合（全部落雪免费源）+ 纯官方平台（只含该平台官方源，不混入落雪）。
 export const SOURCE_FILTER_ORDER = ['local', 'lx', 'qq', 'netease', 'qishui']
-export const LX_PLATFORMS = [
+export const LX_PLATFORMS = /** @type {[string, string][]} */ ([
   ['', '全部'],
   ['tx', 'QQ'],
   ['wy', '网易'],
   ['kw', '酷我'],
   ['kg', '酷狗'],
-]
+])
 // 榜单卡片来源徽标：区分官方榜（按平台着色）与主题歌单（搜索热度）
 export const LX_BOARD_BADGE = {
   wy: { text: '网易', tone: 'badge-wy' },
@@ -167,15 +183,17 @@ export const LX_THEMES = [
 // 搜索热度排序：按搜索排名加权，结果越靠前（平台判定越相关、越热）权重越高，
 // 跨平台或跨词重复出现时累加。避免标题沾边但只在末尾出现的歌靠命中次数霸榜。
 // 权重为 1/(1+idx/15)：第 1 名约 1，第 15 名约 0.5，第 250 名约 0.06。
-/** @param {any[]} results */
+/** @param {unknown[]} results */
 export function heatRank(results) {
-  /** @type {Map<string, { item: any, score: number }>} */
+  /** @type {Map<string, { item: { platform?: string, mid?: string, title?: string }, score: number }>} */
   const map = new Map() // key -> { item, score }
-  for (const res of results) {
+  for (const raw of results) {
+    const res =
+      /** @type {{ ok?: boolean, list?: { platform?: string, mid?: string, title?: string }[] }} */ (raw)
     if (!res?.ok || !Array.isArray(res.list)) continue
     /** @type {Set<string>} */
     const seen = new Set() // 单个词结果内先去重，防止翻页重叠重复计分
-    res.list.forEach((/** @type {any} */ item, /** @type {number} */ idx) => {
+    res.list.forEach((item, idx) => {
       const key = (item.platform || 'tx') + ':' + (item.mid || item.title)
       if (seen.has(key)) return
       seen.add(key)
@@ -187,11 +205,11 @@ export function heatRank(results) {
       entry.score += 1 / (1 + idx / 15)
     })
   }
-  return [...map.values()].sort((a, b) => b.score - a.score).map((x) => x.item)
+  return [...map.values()].sort((a, b) => b.score - a.score).map((x) => /** @type {Track} */ (x.item))
 }
 
 // "歌手 - 歌名.mp3" → { artist, title }
-/** @param {any} fileName */
+/** @param {unknown} fileName */
 export function parseName(fileName) {
   const base = String(fileName).replace(/\.[^/.]+$/, '')
   const parts = base.split(' - ')
@@ -216,10 +234,10 @@ export function fmtTime(sec) {
 /** @type {WeakMap<object, number>} */
 const trackUidMap = new WeakMap()
 let trackUidSeq = 0
-/** @param {any} track @param {number} [index] */
+/** @param {unknown} track @param {number} [index] */
 export function trackUid(track, index) {
   // 曲目自带的 key 已经是稳定业务 ID（路径 / 平台 ID）；优先用它，避免歌单从磁盘重载后整列新对象、WeakMap 生成新 id 导致整列重挂载。
-  if (track && typeof track.key === 'string' && track.key) {
+  if (track && typeof track === 'object' && 'key' in track && typeof track.key === 'string' && track.key) {
     const base = 'k:' + track.key
     return index == null ? base : `${base}#${index}`
   }
@@ -231,12 +249,12 @@ export function trackUid(track, index) {
 }
 
 // 给列表里的曲目加页面前缀 key，便于跨页判断"同一首"
-/** @param {any[]} list @param {string} listId */
+/** @template {{ key?: string }} T @param {(T | null | undefined)[]} list @param {string} listId @returns {(T & { key: string })[]} */
 export const withListKey = (list, listId) =>
-  list.filter(Boolean).map((/** @type {any} */ t) => ({ ...t, key: listId + '|' + t.key }))
+  list.filter((t) => t != null).map((t) => ({ ...t, key: listId + '|' + String(t.key || '') }))
 // 取回列表前缀之前的原始 key：用于"同一首歌"去高亮/去重判断
 // 只去掉第一个 `|` 之前的前缀；key 自身再含 `|`（如平台名里的竖线）时不会被截断。
-/** @param {any} key */
+/** @param {unknown} key */
 export const baseKey = (key) => {
   const s = String(key || '')
   const at = s.indexOf('|')
@@ -266,7 +284,7 @@ export const onImgError = (e) => {
 /** @type {Map<string, string>} */
 const thumbCache = new Map()
 const THUMB_CACHE_MAX = 400
-/** @param {any} url @param {number} [side] */
+/** @param {unknown} url @param {number} [side] */
 export const thumbUrl = (url, side = 96) => {
   const u = String(url || '')
   if (!/^https?:/i.test(u)) return u
@@ -313,7 +331,7 @@ const computeThumbUrl = (u, side) => {
 }
 
 // MediaSession artwork 的 MIME 得跟真实格式一致：写死 image/png 时系统媒体面板会不显示封面
-/** @param {any} url */
+/** @param {unknown} url */
 export const artType = (url) => {
   const u = String(url || '')
   // 主进程把远端封面转成 data URL 后，扩展名已经不存在；必须读 data: 的 MIME。

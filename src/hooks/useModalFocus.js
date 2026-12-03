@@ -33,7 +33,7 @@ export default function useModalFocus(open, ref, { manageFocus = true } = {}) {
     // 几何矩形，不能只靠它。这里统一剔除不可见、禁用和 fieldset 内的控件。
     /** @param {HTMLElement} n */
     const isUsable = (n) => {
-      if (!n || !n.isConnected || /** @type {any} */ (n).disabled) return false
+      if (!n || !n.isConnected || ('disabled' in n && Boolean(n.disabled))) return false
       if (n.closest('[hidden], fieldset[disabled], [inert]')) return false
       if (n.getAttribute('aria-hidden') === 'true') return false
       if (n.getClientRects().length === 0) return false
@@ -156,8 +156,8 @@ export default function useModalFocus(open, ref, { manageFocus = true } = {}) {
         active !== document.body &&
         active.closest?.('[role="dialog"], [aria-modal="true"], .modal-panel, .stage-sheet')
       )
-      const prevEl = /** @type {any} */ (prev)
-      if (!anotherModalOpen && prev && typeof prevEl.focus === 'function' && prev.isConnected) {
+      const prevEl = prev instanceof HTMLElement ? prev : null
+      if (!anotherModalOpen && prevEl && prevEl.isConnected) {
         try {
           prevEl.focus({ preventScroll: true })
         } catch (_) {}

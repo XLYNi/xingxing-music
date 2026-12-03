@@ -32,7 +32,7 @@ export default function AccountCard({ platform, status = {}, onLogin, onLogout }
   const confirm = useConfirm()
   // 退出是异步动作，按钮在请求期间要禁用并显示进行中，避免连点重复退出。
   const [loggingOut, setLoggingOut] = useState(false)
-  const meta = /** @type {Record<string, any>} */ (PLATFORM)[platform] || PLATFORM_FALLBACK
+  const meta = /** @type {Record<string, { name: string }>} */ (PLATFORM)[platform] || PLATFORM_FALLBACK
   const icon = /** @type {Record<string, string>} */ (PLATFORM_ICON)[platform]
   return (
     <div className="account-card">

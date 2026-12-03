@@ -10,20 +10,24 @@ import { baseKey, queueSignature } from '../lib/trackUtils.js'
 import { uniqueTracks, appendUniqueTracks } from '../lib/queueOps.js'
 import { ensureShuffleBag } from '../lib/shuffleBag.js'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
 /** @typedef {import('../types/models').Track} Track */
-/** @typedef {{ autoplay?: boolean, preserveProgress?: boolean, audioQuality?: string, startAt?: number }} PlayOptions */
+/** @typedef {import('../types/settings').ToastMessage} ToastMessage */
+/** @typedef {Record<string, string>} AudioQuality */
+/** @typedef {{ autoplay?: boolean, preserveProgress?: boolean, audioQuality?: AudioQuality, startAt?: number }} PlayOptions */
+/** @typedef {import('../types/models').FailedTrack} FailedTrack */
 /** @typedef {{ ctxId?: string, random?: boolean, bagKey?: string, replaceQueue?: boolean }} PlayContextOptions */
+/** @typedef {{ list: Track[], id?: string, ctxId?: string, bagKey?: string, random?: boolean }} PlayContext */
+/** @typedef {{ key: string, signature: string, order: number[], pos: number, history: number[] }} ShuffleBag */
 /**
  * @typedef {{
  *   play: (track: Track, index: number, options?: PlayOptions) => Promise<boolean | undefined>,
- *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
- *   audioRef: MutableAnyRef,
- *   currentIndexRef: MutableAnyRef,
- *   failedTrackRef: MutableAnyRef,
- *   playlistRef: MutableAnyRef,
- *   playContextRef: MutableAnyRef,
- *   shuffleBagRef: any,
+ *   setToast: (toast: ToastMessage) => void,
+ *   audioRef: import('react').RefObject<HTMLAudioElement | null>,
+ *   currentIndexRef: import('react').MutableRefObject<number>,
+ *   failedTrackRef: import('react').MutableRefObject<FailedTrack | null>,
+ *   playlistRef: import('react').MutableRefObject<Track[]>,
+ *   playContextRef: import('react').MutableRefObject<PlayContext>,
+ *   shuffleBagRef: ShuffleBag,
  *   resetShuffleBag: () => void,
  *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
  *   setPlayMode: import('react').Dispatch<import('react').SetStateAction<string>>,
@@ -61,12 +65,17 @@ export default function usePlaybackRequests({
       setToast({ text: '当前没有可重试的播放' })
       return
     }
-    void play(f.track, f.index, Number.isFinite(f.time) && f.time > 0 ? { startAt: f.time } : undefined)
+    const at = f.time
+    void play(
+      f.track,
+      f.index,
+      typeof at === 'number' && Number.isFinite(at) && at > 0 ? { startAt: at } : undefined,
+    )
   }, [play, failedTrackRef, setToast])
 
   // 实时切音质：当前曲目按新档位重新解析、重新取流，但保留进度和播放/暂停态。
   // 只在当前音源与调用方匹配时由 App 触发；不改变队列，也不把"下一首"作为生效边界。
-  /** @type {(nextQuality: string) => Promise<boolean>} */
+  /** @type {(nextQuality: AudioQuality) => Promise<boolean>} */
   const reloadCurrent = useCallback(
     async (nextQuality) => {
       const index = currentIndexRef.current
@@ -107,7 +116,7 @@ export default function usePlaybackRequests({
   )
 
   // 播放全部 / 随机播放全部——整列表入列并从第一首开始，同时设为播放上下文。
-  /** @type {(tracks: Track[], random: boolean) => void} */
+  /** @type {(tracks: Track[], random?: boolean) => void} */
   const playAll = useCallback(
     (tracks, random) => {
       // 页面列表可能混入 null；同时按 baseKey 去掉列表自身的重复项。

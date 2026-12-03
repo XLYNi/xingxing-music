@@ -61,7 +61,7 @@ function hasNextPage(res, page, listLength) {
  *   searchTokenRef: import('react').MutableRefObject<number>,
  *   setSearching: (value: boolean) => void,
  *   setSearchErr: (value: string) => void,
- *   setSearchResults: (value: any) => void,
+ *   setSearchResults: (value: SearchTrack[]) => void,
  *   setSearchNotice: (value: string) => void,
  *   setNav: (value: string) => void,
  *   setView: (value: string) => void,
@@ -155,7 +155,7 @@ export default function useSearch({
         timer = setTimeout(() => resolve({ __timeout: true }), 20000)
       })
       // 落雪平台筛选接回搜索链路，platformOverride 优先于 state（避免 setState 异步导致用旧平台）
-      /** @type {() => any} */
+      /** @type {() => Promise<SearchResponse>} */
       let call
       const offset = (at - 1) * SEARCH_PAGE_SIZE
       if (src === 'lx')
@@ -252,7 +252,7 @@ export default function useSearch({
     setSearchResults,
     setSearching,
   ])
-  /** @type {(event: { preventDefault?: () => void } | null, kwOverride?: string, page?: number, append?: boolean) => Promise<void>} */
+  /** @type {(event?: { preventDefault?: () => void } | null, kwOverride?: string, page?: number, append?: boolean) => Promise<void>} */
   const handleGlobalSearch = async (e, kwOverride, page = 1, append = false) => {
     e?.preventDefault?.()
     const kw = (kwOverride ?? keyword).trim()
@@ -300,10 +300,11 @@ export default function useSearch({
     try {
       // safe 必须捕获"同步 throw"——函数体在 Promise.resolve 参数位置执行，同步抛错会逃逸出 Promise 链、击穿整个搜索。用 async 包装把同步异常转成 rejected
       // Promise。
-      /** @param {any} p */
+      /** @param {unknown} p @returns {Promise<SearchResponse | null>} */
       const safe = async (p) => {
+        if (typeof p !== 'function') return null
         try {
-          return await (typeof p === 'function' ? p() : null)
+          return await /** @type {() => Promise<SearchResponse>} */ (p)()
         } catch (_) {
           return null
         }
@@ -386,7 +387,7 @@ export default function useSearch({
           pending--
           if (timedOut || token !== searchTokenRef.current) return
           const list = res?.ok && Array.isArray(res.list) ? res.list : []
-          if (list.length && hasNextPage(res, at, list.length)) fullAny = true
+          if (res && list.length && hasNextPage(res, at, list.length)) fullAny = true
           if (list.length) put(list)
           else failedSources.push(name)
           const merged = flush()

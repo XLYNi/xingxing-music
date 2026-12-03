@@ -6,8 +6,8 @@
  * 本地源不需要 CORS，直接清掉 crossorigin 即可。
  */
 /**
- * @param {any} audio
- * @param {{ url?: string, isLocal?: boolean, eqActive?: boolean, canUseWebAudio?: (url?: string) => Promise<boolean> | boolean, getAudio?: () => any, teardownEq?: (restore?: boolean) => void, onEqUnsupported?: () => void, isStale?: () => boolean }} [options]
+ * @param {HTMLAudioElement | null} audio
+ * @param {{ url?: string, isLocal?: boolean, eqActive?: boolean, canUseWebAudio?: (url?: string) => Promise<boolean> | boolean, getAudio?: () => HTMLAudioElement | null, teardownEq?: (restore?: boolean) => void, onEqUnsupported?: () => void, isStale?: () => boolean }} [options]
  */
 export async function prepareAudioOutput(
   audio,

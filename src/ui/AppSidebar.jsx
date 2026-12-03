@@ -7,13 +7,14 @@
 import Sidebar from '../components/Sidebar.jsx'
 
 /**
+ * @typedef {import('react').ComponentProps<typeof Sidebar>} SidebarProps
  * @typedef {Object} AppSidebarProps
- * @property {any} chrome
- * @property {any} search
- * @property {any} navigation
- * @property {any} drag
- * @property {any} playlists
- * @property {any} status
+ * @property {{ navLift: SidebarProps['navLift'], onToast: SidebarProps['setToast'] }} chrome
+ * @property {{ keyword: SidebarProps['keyword'], setKeyword: SidebarProps['setKeyword'], onSearch: SidebarProps['handleGlobalSearch'], onClear: SidebarProps['clearGlobalSearch'], searching: SidebarProps['searching'], inputRef: SidebarProps['searchInputRef'] }} search
+ * @property {{ nav: SidebarProps['nav'], view: SidebarProps['view'], selectNav: SidebarProps['selectNav'] }} navigation
+ * @property {{ trackRef: SidebarProps['dragTrackRef'], onDrop: SidebarProps['dropOnQueue'], indexRef: SidebarProps['dragIndexRef'] }} drag
+ * @property {{ items: SidebarProps['myPlaylists'], onAddToPlaylist: SidebarProps['setAddToPlaylistFor'] }} playlists
+ * @property {{ statuses: SidebarProps['statuses'], toast: SidebarProps['toast'], playErr: SidebarProps['playErr'], onRetryPlay: SidebarProps['retryPlay'], downloadErr: SidebarProps['downloadErr'], onRetryDownload: SidebarProps['retryDownload'] }} status
  */
 
 /** @param {AppSidebarProps} props */

@@ -7,7 +7,7 @@
 export const LYRIC_OFFSET_LIMIT = 30
 export const LYRIC_OFFSET_STEP = 0.5
 
-/** @param {any} value */
+/** @param {unknown} value */
 export function clampLyricOffset(value) {
   const n = Number(value)
   if (!Number.isFinite(n)) return 0
@@ -15,7 +15,7 @@ export function clampLyricOffset(value) {
   return Math.max(-LYRIC_OFFSET_LIMIT, Math.min(LYRIC_OFFSET_LIMIT, rounded))
 }
 
-/** @param {any} value @param {any} delta */
+/** @param {unknown} value @param {unknown} delta */
 export function stepLyricOffset(value, delta) {
   return clampLyricOffset((Number(value) || 0) + (Number(delta) || 0))
 }

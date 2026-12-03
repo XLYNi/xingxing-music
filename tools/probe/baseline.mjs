@@ -1,33 +1,45 @@
 /* 静态截图基线：只跑「页面级」状态，不碰动画、不钉帧。给 CSS 去重提供像素比对参照：改前存一份，改后逐状态算 MAE。侧栏项一律按 .side-nav 里的文字定位，避免坐标落到歌单行。 */
 import fs from 'node:fs'
 import crypto from 'node:crypto'
+import { fingerprintPng } from './visualFingerprint.mjs'
 
 const outDir = process.argv[2] || '_probe/baseline'
 fs.mkdirSync(outDir, { recursive: true })
 
 const list = await (await fetch('http://127.0.0.1:9222/json/list')).json()
 const page = list.find((t) => t.type === 'page' && String(t.url).includes('5173'))
-const ws = new WebSocket(page.webSocketDebuggerUrl)
-let seq = 0
-const pending = new Map()
-ws.addEventListener('message', (e) => {
-  const m = JSON.parse(e.data)
-  if (m.id && pending.has(m.id)) {
-    pending.get(m.id)(m)
-    pending.delete(m.id)
-  }
-})
-const send = (method, params) =>
-  new Promise((r) => {
-    const id = ++seq
-    pending.set(id, r)
-    ws.send(JSON.stringify({ id, method, params }))
+
+/**
+ * 每个页面 target 一个独立 CDP 连接；主窗和桌面歌词窗共用截图/求值辅助。
+ * @param {string} url
+ */
+async function connect(url) {
+  const ws = new WebSocket(url)
+  let seq = 0
+  const pending = new Map()
+  ws.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data)
+    if (m.id && pending.has(m.id)) {
+      pending.get(m.id)(m)
+      pending.delete(m.id)
+    }
   })
-await new Promise((r) => ws.addEventListener('open', r, { once: true }))
-const ev = async (expr) => {
-  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })
-  return r.result?.result?.value
+  const send = (method, params) =>
+    new Promise((r) => {
+      const id = ++seq
+      pending.set(id, r)
+      ws.send(JSON.stringify({ id, method, params }))
+    })
+  await new Promise((r) => ws.addEventListener('open', r, { once: true }))
+  const ev = async (expr) => {
+    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })
+    return r.result?.result?.value
+  }
+  return { ws, send, ev }
 }
+
+const main = await connect(page.webSocketDebuggerUrl)
+const { send, ev } = main
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function clickRect(rect) {
@@ -129,24 +141,25 @@ async function setTheme(theme) {
   }
 }
 
-async function capture(name) {
+/** @param {string} name @param {{ send: (method: string, params?: unknown) => Promise<any> }} [client] */
+async function capture(name, client = main) {
   // 等画面稳定：连拍两张，hash 相同才落盘（避免动画残影/旋转相位混进基线）
   let prev = null
   for (let i = 0; i < 8; i++) {
     await sleep(260)
-    const a = await send('Page.captureScreenshot', { format: 'png' })
+    const a = await client.send('Page.captureScreenshot', { format: 'png' })
     const buf = Buffer.from(a.result.data, 'base64')
     const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)
     if (prev && prev.hash === hash) {
       fs.writeFileSync(`${outDir}/${name}.png`, prev.buf)
       console.log(name, hash, prev.buf.length, 'stable')
-      return { name, hash, bytes: prev.buf.length }
+      return { name, hash, bytes: prev.buf.length, ...fingerprintPng(prev.buf) }
     }
     prev = { hash, buf }
   }
   fs.writeFileSync(`${outDir}/${name}.png`, prev.buf)
   console.log(name, prev.hash, prev.buf.length, 'UNSTABLE')
-  return { name, hash: prev.hash, bytes: prev.buf.length }
+  return { name, hash: prev.hash, bytes: prev.buf.length, ...fingerprintPng(prev.buf) }
 }
 
 const shots = []
@@ -205,6 +218,65 @@ await waitFor('.scenario-card, .entry-cover, .src-card', 8000)
 await sleep(900)
 shots.push(await capture('s7-netease'))
 
+async function pressEscape() {
+  for (const type of ['keyDown', 'keyUp']) {
+    await send('Input.dispatchKeyEvent', {
+      type,
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+      nativeVirtualKeyCode: 27,
+    })
+  }
+  await sleep(350)
+}
+
+async function rightClickSel(sel) {
+  const r = await ev(
+    `(() => { const e = document.querySelector('${sel}'); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [Math.round(b.left + Math.min(180, b.width / 2)), Math.round(b.top + b.height / 2)] })()`,
+  )
+  if (!r) return false
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await send('Input.dispatchMouseEvent', { type, x: r[0], y: r[1], button: 'right', clickCount: 1 })
+  }
+  await sleep(500)
+  return true
+}
+
+// 8 播放设置弹层：玻璃口袋、滑杆和分段胶囊只在展开时出现
+console.log('nav library popover =', await clickNav('本地曲库'))
+await sleep(700)
+const popoverOpen = await clickSel('.bar-icon-btn[aria-label="播放设置"]')
+const popoverReady = popoverOpen && (await waitFor('.player-settings-pop', 4000))
+if (!popoverReady) throw new Error('播放设置弹层没有展开，无法建立 popover 基线')
+await sleep(700)
+shots.push(await capture('s8-player-popover'))
+// 播放设置是独立 modal（Escape 不负责关闭），必须点它自己的关闭键，
+// 否则遮罩会吃掉下一步右键，context menu 永远等不到。
+const popoverClosed = await clickSel('.player-settings-pop .modal-close')
+if (!popoverClosed) throw new Error('播放设置弹层没有关闭按钮')
+await sleep(500)
+
+// 9 右键菜单：portal 到 body 的独立功能玻璃，不能被主列表裁切
+const menuOpened = await rightClickSel('.track-row')
+const menuReady = menuOpened && (await waitFor('.ctx-menu', 4000))
+if (!menuReady) throw new Error('右键菜单没有展开，无法建立 context menu 基线')
+await sleep(500)
+shots.push(await capture('s9-context-menu'))
+await pressEscape()
+
+// 10 窄窗：900px 触发 max-width:980px 的窄布局，检查侧栏/播放条/内容区重排
+await send('Emulation.setDeviceMetricsOverride', {
+  width: 900,
+  height: 700,
+  deviceScaleFactor: 1,
+  mobile: false,
+})
+await sleep(900)
+shots.push(await capture('s10-narrow-library'))
+await send('Emulation.clearDeviceMetricsOverride')
+await sleep(700)
+
 // 深色巡检：token 计算值相等不代表逐屏没有漏底；库页、舞台、设置页各拍一张。
 await setTheme('dark')
 console.log('nav library dark =', await clickNav('本地曲库'))
@@ -225,6 +297,50 @@ await sleep(600)
 shots.push(await capture('d3-settings-dark'))
 await setTheme('light')
 
-fs.writeFileSync(`${outDir}/baseline.json`, JSON.stringify({ at: new Date().toISOString(), shots }, null, 2))
+// 桌面歌词是独立 BrowserWindow：单独连它的 CDP target，固定 720×160 视口，
+// 避免字体度量让窗口按文字自适应后宽高比漂移。
+console.log('nav library lyrics =', await clickNav('本地曲库'))
+await sleep(700)
+const lyricsOpened = await ev('window.electronAPI?.lyrics?.open?.()')
+console.log('lyrics open =', lyricsOpened)
+if (lyricsOpened) {
+  let lyricsTarget = null
+  for (let i = 0; i < 40; i++) {
+    const targets = await (await fetch('http://127.0.0.1:9222/json/list')).json()
+    lyricsTarget = targets.find((t) => t.type === 'page' && String(t.url).includes('desktop-lyrics.html'))
+    if (lyricsTarget) break
+    await sleep(250)
+  }
+  if (!lyricsTarget) throw new Error('桌面歌词窗已请求打开，但 CDP 没有找到 desktop-lyrics.html target')
+  const lyrics = await connect(lyricsTarget.webSocketDebuggerUrl)
+  await lyrics.send('Emulation.setDeviceMetricsOverride', {
+    width: 720,
+    height: 160,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  await ev(`window.electronAPI?.lyrics?.update?.({
+    title: 'Smoke Tone',
+    theme: 'light',
+    playing: true,
+    index: 1,
+    offset: 0,
+    lines: [
+      { text: '夜色落在玻璃上', time: 0, end: 5 },
+      { text: '让光慢慢流过去', trans: 'Let the light drift by', time: 5, end: 10 },
+      { text: '把星星留在掌心', time: 10, end: 15 },
+    ],
+  })`)
+  await sleep(1200)
+  shots.push(await capture('l1-lyrics-light', lyrics))
+  lyrics.ws.close()
+  await ev('window.electronAPI?.lyrics?.close?.()')
+  await sleep(500)
+}
+
+fs.writeFileSync(
+  `${outDir}/baseline.json`,
+  JSON.stringify({ at: new Date().toISOString(), algorithm: 'block-rgb-64', shots }, null, 2),
+)
 console.log('saved', outDir)
-ws.close()
+main.ws.close()

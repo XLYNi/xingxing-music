@@ -6,11 +6,13 @@
  */
 import { useMemo } from 'react'
 
+/** @typedef {Record<'qq' | 'netease' | 'qishui', { loggedIn: boolean, ready: boolean, label: string, unknown?: boolean }>} LoginStatuses */
+
 /**
  * @typedef {Object} AccountContextArgs
- * @property {any} statuses
- * @property {any} startLogin
- * @property {any} doLogout
+ * @property {LoginStatuses} statuses
+ * @property {(platform?: string, type?: string) => Promise<void>} startLogin
+ * @property {(platform: string) => Promise<{ ok: boolean, msg?: string }>} doLogout
  */
 
 /** @param {AccountContextArgs} args */

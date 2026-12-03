@@ -11,7 +11,9 @@
  * 实现要点：质量固定 1，所有 spring 共用一个 rAF，空闲即停，不空转耗电。
  */
 
-/** @type {Set<any>} */
+/** @typedef {{ step: (dt: number) => void }} SpringLike */
+
+/** @type {Set<SpringLike>} */
 const active = new Set()
 let raf = 0
 let last = 0
@@ -38,7 +40,7 @@ function tick(now) {
   raf = active.size ? requestAnimationFrame(tick) : 0
 }
 
-/** @param {any} s */
+/** @param {SpringLike} s */
 function schedule(s) {
   active.add(s)
   if (!raf) {

@@ -6,18 +6,22 @@
  */
 import { useMemo } from 'react'
 
+/** @typedef {import('../types/models').DiscoverState} DiscoverState */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').FeedBoard} FeedBoard */
+
 /**
  * @typedef {Object} ExploreContextArgs
- * @property {any} discover
+ * @property {DiscoverState} discover
  * @property {string} keyword
  * @property {() => void} loadLxHot
  * @property {() => void} loadLxThemes
- * @property {any[]} lxHot
+ * @property {Track[]} lxHot
  * @property {boolean} lxHotLoading
  * @property {string | null} lxPlatform
- * @property {any[]} lxThemes
+ * @property {FeedBoard[]} lxThemes
  * @property {boolean} lxThemesLoading
- * @property {any[]} lxToplists
+ * @property {FeedBoard[]} lxToplists
  * @property {(platform: string) => void} setLxPlatform
  */
 

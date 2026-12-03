@@ -14,13 +14,65 @@ import {
 } from '../components/Dialogs.jsx'
 
 /**
+ * @typedef {import('react').ComponentProps<typeof LiveWallDialog>} LiveWallDialogProps
+ * @typedef {import('react').ComponentProps<typeof ShortcutsDialog>} ShortcutsDialogProps
+ * @typedef {import('react').ComponentProps<typeof LyricDialog>} LyricDialogProps
+ * @typedef {import('react').ComponentProps<typeof PlaylistDialog>} PlaylistDialogProps
+ * @typedef {import('react').ComponentProps<typeof AddPlaylistDialog>} AddPlaylistDialogProps
+ * @typedef {import('react').ComponentProps<typeof TrackContextMenu>} TrackContextMenuProps
+ */
+
+/**
  * @typedef {Object} AppOverlaysProps
- * @property {any} liveWall
- * @property {any} shortcuts
- * @property {any} lyricDialog
- * @property {any} playlistDialogs
- * @property {any} contextMenu
- * @property {{ epoch: number, audioRef: any }} audio
+ * @property {{
+ *   dialog: LiveWallDialogProps['liveDialog'] | null,
+ *   dialogRef: LiveWallDialogProps['liveDialogRef'],
+ *   busy: boolean,
+ *   onClose: LiveWallDialogProps['onClose'],
+ *   onPickLocal: LiveWallDialogProps['onPickLocal'],
+ *   onScanWe: LiveWallDialogProps['onScanWe'],
+ *   onPickFolder: LiveWallDialogProps['onPickFolder'],
+ *   onApply: LiveWallDialogProps['onApply'],
+ *   current: LiveWallDialogProps['currentLive'],
+ * }} liveWall
+ * @property {{
+ *   open: boolean,
+ *   dialogRef: ShortcutsDialogProps['shortcutsRef'],
+ *   prefs: ShortcutsDialogProps['shortcuts'],
+ *   onClose: ShortcutsDialogProps['onClose'],
+ * }} shortcuts
+ * @property {{
+ *   open: boolean,
+ *   dialogRef: LyricDialogProps['lyricDialogRef'],
+ *   onClose: LyricDialogProps['onClose'],
+ *   keyword: LyricDialogProps['lyricSearchKw'],
+ *   setKeyword: LyricDialogProps['setLyricSearchKw'],
+ *   onSearch: LyricDialogProps['searchLyricCandidates'],
+ *   searching: LyricDialogProps['lyricSearching'],
+ *   onLoadLocal: LyricDialogProps['loadLocalLyric'],
+ *   message: LyricDialogProps['lyricMsg'],
+ *   candidates: LyricDialogProps['lyricCandidates'],
+ *   onApply: LyricDialogProps['applyLyricCandidate'],
+ *   sourceName?: LyricDialogProps['sourceName'],
+ *   override: LyricDialogProps['lyricOverride'],
+ *   onResetOverride: LyricDialogProps['resetLyricOverride'],
+ * }} lyricDialog
+ * @property {{
+ *   dialog: PlaylistDialogProps['playlistDialog'] | null,
+ *   dialogRef: PlaylistDialogProps['playlistDialogRef'],
+ *   onCloseDialog: PlaylistDialogProps['onClose'],
+ *   name: PlaylistDialogProps['playlistName'],
+ *   setName: PlaylistDialogProps['setPlaylistName'],
+ *   onSubmit: PlaylistDialogProps['onSubmit'],
+ *   addTarget: AddPlaylistDialogProps['addToPlaylistFor'] | null,
+ *   addRef: AddPlaylistDialogProps['addPlaylistRef'],
+ *   onCloseAdd: AddPlaylistDialogProps['onClose'],
+ *   myPlaylists: AddPlaylistDialogProps['myPlaylists'],
+ *   onAddTracks: AddPlaylistDialogProps['addTracksToPlaylist'],
+ *   onCreate: AddPlaylistDialogProps['onCreatePlaylist'],
+ * }} playlistDialogs
+ * @property {TrackContextMenuProps} contextMenu
+ * @property {{ epoch: number, audioRef: import('react').RefObject<HTMLAudioElement | null> }} audio
  */
 
 /** @param {AppOverlaysProps} props */

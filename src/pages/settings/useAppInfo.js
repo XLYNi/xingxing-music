@@ -4,8 +4,10 @@
 import { useEffect, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 
+/** @typedef {import('../../types/electronApi').AppInfoResult} AppInfoResult */
+
 export default function useAppInfo() {
-  const [appInfo, setAppInfo] = useState(null)
+  const [appInfo, setAppInfo] = useState(/** @type {AppInfoResult | null} */ (null))
   const [appInfoError, setAppInfoError] = useState('')
 
   useEffect(() => {

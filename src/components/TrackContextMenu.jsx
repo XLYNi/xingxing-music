@@ -7,23 +7,26 @@
 import Icon from '../ui/Icon.jsx'
 import ModalMask from './ModalMask.jsx'
 
-/** @param {any} track */
+/** @typedef {import('../types/models').Track} MenuTrack */
+/** @typedef {{ track: MenuTrack, x: number, y: number, index: number, listId: string }} MenuState */
+
+/** @param {MenuTrack} track */
 function trackKey(track) {
-  return track?.key || track?.mid || track?.title
+  return track?.key || track?.mid || track?.title || ''
 }
 
 /**
  * @typedef {Object} TrackContextMenuArgs
- * @property {{ track: any, x: number, y: number, listId?: string } | null} menu
+ * @property {MenuState | null} menu
  * @property {import('react').RefObject<HTMLDivElement | null>} menuRef
  * @property {() => void} onClose
- * @property {(menu: any) => void} onPlayNow
- * @property {(track: any) => void} onPlayNext
- * @property {(track: any) => void} onEnqueue
- * @property {(track: any) => void} onAddToPlaylist
- * @property {(menu: any) => void} onShowDetails
- * @property {(track: any) => void} onDownload
- * @property {(menu: any) => void} onRemoveFromQueue
+ * @property {(menu: MenuState) => void} onPlayNow
+ * @property {(track: MenuTrack) => void} onPlayNext
+ * @property {(track: MenuTrack) => void} onEnqueue
+ * @property {(track: MenuTrack) => void} onAddToPlaylist
+ * @property {(menu: MenuState) => void} onShowDetails
+ * @property {(track: MenuTrack) => void} onDownload
+ * @property {(menu: MenuState) => void} onRemoveFromQueue
  * @property {Set<string>} downloading
  * @property {Map<string, number>} downloadProgress
  */

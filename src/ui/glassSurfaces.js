@@ -59,7 +59,9 @@ let pending = 0
  * 100ms 内全部就位，肉眼是一层层贴上去，不是卡一下。
  */
 const BATCH = 4
-/** @type {Array<{ el: HTMLElement, opts: any, geo: any }>} */
+/** @typedef {{ radius?: number, band?: number, strength?: number, outward?: boolean, curve?: number, chroma?: number, squircle?: number, diffuse?: number, priority?: number }} SurfaceOpts */
+/** @typedef {{ w: number, h: number, radius: number }} SurfaceGeo */
+/** @type {Array<{ el: HTMLElement, opts: SurfaceOpts, geo: SurfaceGeo }>} */
 let queue = []
 let cursor = 0
 let pumpRaf = 0

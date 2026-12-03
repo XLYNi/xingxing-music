@@ -14,7 +14,7 @@ import { onImgError, thumbUrl } from '../lib/trackUtils.js'
  * @property {string} [icon]
  * @property {string} title
  * @property {string} [sub]
- * @property {string} [cover]
+ * @property {string | null} [cover]
  * @property {string} [tone]
  * @property {() => void} [onOpen]
  * @property {EntryCardBadge} [badge]
@@ -84,7 +84,7 @@ export const EntryCard = memo(function EntryCard(/** @type {EntryCardProps} */ p
  * @property {string} title
  * @property {string} [sub]
  * @property {import('react').ReactNode} [children]
- * @property {string} [cover]
+ * @property {string | null} [cover]
  */
 
 /** @param {ContentHeadProps} props */

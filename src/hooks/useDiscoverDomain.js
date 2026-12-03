@@ -11,10 +11,12 @@ import useDiscoverFeeds from './useDiscoverFeeds.js'
 import useExploreContextValue from './useExploreContextValue.js'
 import useLxExplore from './useLxExplore.js'
 
+/** @typedef {import('../types/models').FeedBoard} FeedBoard */
+/** @typedef {import('../types/electronApi').LoginStatusResult} LoginStatusResult */
 /** @typedef {{
  *   nav: string,
  *   view: string,
- *   statuses: Record<string, any>,
+ *   statuses: Record<string, LoginStatusResult>,
  *   keyword: string,
  *   lxPlatform: string,
  *   setLxPlatform: (value: string) => void,
@@ -22,22 +24,24 @@ import useLxExplore from './useLxExplore.js'
 
 /** @param {DiscoverDomainArgs} args */
 export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlatform, setLxPlatform }) {
-  const [discover, setDiscover] = useState(() => ({
-    favorite: null,
-    recommend: null,
-    radio: null,
-    hot: null,
-    neteaseFavorite: null,
-    neteaseHeartbeat: null,
-    neteaseRoaming: null,
-    neteaseRadar: null,
-    qishuiLiked: null,
-    qishuiRecent: null,
-    qishuiFeed: null,
-    qishuiScene: null,
-    // 首屏先用上次的快照把卡片画出来（只含内容流，不含私人歌单）。
-    ...loadDiscoverCache(),
-  }))
+  const [discover, setDiscover] = useState(
+    /** @type {import('../types/models').DiscoverState} */ ({
+      favorite: null,
+      recommend: null,
+      radio: null,
+      hot: null,
+      neteaseFavorite: null,
+      neteaseHeartbeat: null,
+      neteaseRoaming: null,
+      neteaseRadar: null,
+      qishuiLiked: null,
+      qishuiRecent: null,
+      qishuiFeed: null,
+      qishuiScene: null,
+      // 首屏先用上次的快照把卡片画出来（只含内容流，不含私人歌单）。
+      ...loadDiscoverCache(),
+    }),
+  )
 
   const {
     lxHot,
@@ -50,7 +54,11 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
     loadLxHot,
   } = useLxExplore()
 
-  useDiscoverFeeds({ nav, view, statuses, setDiscover, setLxToplists })
+  /** @param {import('react').SetStateAction<import('../types/models').FeedBoard[]>} action */
+  const updateLxToplists = (action) =>
+    setLxToplists((prev) => (typeof action === 'function' ? action(prev || []) : action))
+
+  useDiscoverFeeds({ nav, view, statuses, setDiscover, setLxToplists: updateLxToplists })
 
   const lxAutoSectionsRef = useRef(false)
   useEffect(() => {
@@ -74,12 +82,13 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
     if (lxToplists == null || lxThemes == null || lxHot == null) return
     if (lxThemesLoading || lxHotLoading) return
     if (lxKwReqRef.current) return
-    if (lxToplists.some((/** @type {any} */ b) => String(b?.id || '').startsWith('kw-'))) return
+    if (lxToplists.some((b) => String(b?.id || '').startsWith('kw-'))) return
     lxKwReqRef.current = true
     const api = ElectronAPI()
     void (async () => {
       // 主题歌单刚打完四平台搜索，酷我可能还在限流窗口；隔 1.2s 再发聚合榜。
       await new Promise((resolve) => setTimeout(resolve, 1200))
+      /** @type {FeedBoard[]} */
       let extra = []
       try {
         if (typeof api?.lxToplistKw === 'function') {
@@ -93,8 +102,8 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
         // 追加在末尾、按 id 去重：官方榜单已渲染，酷我卡片只会在下方补进来。
         setLxToplists((prev) => {
           const base = Array.isArray(prev) ? prev : []
-          const seen = new Set(base.map((/** @type {any} */ b) => b?.id))
-          const add = extra.filter((/** @type {any} */ b) => b && !seen.has(b.id))
+          const seen = new Set(base.map((b) => b?.id))
+          const add = extra.filter((b) => b && !seen.has(b.id))
           return add.length ? [...base, ...add] : base
         })
       }

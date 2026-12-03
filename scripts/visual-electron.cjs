@@ -14,6 +14,7 @@ const electronPath = require('electron')
 
 const root = path.join(__dirname, '..')
 const outDir = process.env.XINGXING_VISUAL_OUT || path.join('_probe', 'baseline')
+const updateBaseline = process.argv.includes('--update')
 const dataDir = path.join(os.tmpdir(), `xingxing-visual-data-${process.pid}`)
 fs.mkdirSync(dataDir, { recursive: true })
 const npmCli = process.env.npm_execpath
@@ -82,7 +83,20 @@ function runBaseline() {
     windowsHide: true,
   })
   children.add(child)
-  child.on('close', (code) => stop(code == null ? 1 : code))
+  child.on('close', (code) => {
+    if (code) return stop(code == null ? 1 : code)
+    // 截图只是本次结果；和版本库里的指纹基线比对后，才决定视觉门是否通过。
+    const args = [path.join(root, 'tools/probe/compare-visual.mjs'), outDir]
+    if (updateBaseline) args.push('--update')
+    const compare = spawn(process.execPath, args, {
+      cwd: root,
+      stdio: 'inherit',
+      env: { ...process.env },
+      windowsHide: true,
+    })
+    children.add(compare)
+    compare.on('close', (compareCode) => stop(compareCode == null ? 1 : compareCode))
+  })
 }
 
 const timer = setTimeout(() => {

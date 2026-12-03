@@ -12,20 +12,38 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { toLocalTrack } from '../lib/trackParse.js'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/settings').ToastMessage} ToastMessage */
+/** @typedef {{ ok?: boolean, data?: Track[] | null, msg?: string }} LibraryLoadResult */
+/** @typedef {{ files?: import('../types/electronApi').LocalAudioFile[], removed?: string[] }} LibraryWatchPayload */
+
 const STORAGE_KEY = 'xx-local-library'
-/** @param {any} t */
-const isUsableLocalTrack = (t) => !!t && t.source === 'local' && !!t.path
+/** @param {unknown} t @returns {t is Track} */
+const isUsableLocalTrack = (t) => {
+  const v = /** @type {{ source?: unknown, path?: unknown }} */ (t || {})
+  return !!t && v.source === 'local' && !!v.path
+}
+
+/** @param {Track | null} t @returns {t is Track} */
+const hasTrackKey = (t) => !!t && !!t.key
+
+/**
+ * @param {unknown} value
+ * @returns {Track[]}
+ */
+function normalizeLibrary(value) {
+  return Array.isArray(value) ? value.filter(isUsableLocalTrack) : []
+}
 
 function readCachedLibrary() {
   try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
-    return Array.isArray(value) ? value.filter(isUsableLocalTrack) : []
+    return normalizeLibrary(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'))
   } catch {
     return []
   }
 }
 
-/** @param {{ setToast?: (toast: { text: string }) => void }} args */
+/** @param {{ setToast?: (toast: ToastMessage) => void }} args */
 export default function useLocalLibrary({ setToast }) {
   const [localLibrary, setLocalLibrary] = useState(readCachedLibrary)
   const [libraryReady, setLibraryReady] = useState(false)
@@ -35,7 +53,7 @@ export default function useLocalLibrary({ setToast }) {
   const localLibraryLoadFailedRef = useRef(false)
 
   const persistLocalLibrary = useCallback(
-    (/** @type {any} */ next) => {
+    (/** @type {Track[]} */ next) => {
       const list = Array.isArray(next) ? next : []
       const api = ElectronAPI()
       // 读盘完成前任何写都会用内存里的空/旧列表覆盖磁盘
@@ -86,7 +104,7 @@ export default function useLocalLibrary({ setToast }) {
     let cancelled = false
     api
       .loadLocalLibrary()
-      .then((/** @type {any} */ res) => {
+      .then((/** @type {LibraryLoadResult} */ res) => {
         if (cancelled) return
         if (res?.ok && Array.isArray(res.data)) {
           // 加载完成前用户已经导入/删除：以用户刚才的操作为准，不用旧磁盘快照覆盖。
@@ -114,7 +132,7 @@ export default function useLocalLibrary({ setToast }) {
         localLibraryLoadedRef.current = true
         setLibraryReady(true)
       })
-      .catch((/** @type {any} */ e) => {
+      .catch((/** @type {unknown} */ e) => {
         if (cancelled) return
         localLibraryLoadFailedRef.current = true
         localLibraryLoadedRef.current = true
@@ -133,13 +151,13 @@ export default function useLocalLibrary({ setToast }) {
     const api = ElectronAPI()
     if (!api?.onLibraryWatchFiles) return undefined
     let alive = true
-    const unsubFiles = api.onLibraryWatchFiles((/** @type {any} */ payload) => {
+    const unsubFiles = api.onLibraryWatchFiles((/** @type {LibraryWatchPayload} */ payload) => {
       if (!alive || !localLibraryLoadedRef.current) return
       const files = Array.isArray(payload?.files) ? payload.files : []
       const removed = Array.isArray(payload?.removed) ? payload.removed.filter(Boolean) : []
       if (!files.length && !removed.length) return
-      const tracks = files.map(toLocalTrack).filter((/** @type {any} */ t) => t && t.key)
-      const merged = new Map(localLibraryRef.current.map((/** @type {any} */ t) => [t.key, t]))
+      const tracks = files.map(toLocalTrack).filter(hasTrackKey)
+      const merged = new Map(localLibraryRef.current.map((t) => /** @type {[string, Track]} */ ([t.key, t])))
       let added = 0
       for (const track of tracks) {
         const old = merged.get(track.key)
@@ -164,7 +182,7 @@ export default function useLocalLibrary({ setToast }) {
         setToast?.({ text: `监听目录已${parts.join('，')}` })
       }
     })
-    const unsubStatus = api.onLibraryWatchStatus?.((/** @type {any} */ info) => {
+    const unsubStatus = api.onLibraryWatchStatus?.((/** @type {{ error?: string } | null} */ info) => {
       if (!alive || !info?.error) return
       setToast?.({ text: info.error })
     })

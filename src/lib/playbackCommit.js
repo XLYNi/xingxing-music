@@ -6,15 +6,21 @@
  */
 import { baseKey } from './trackUtils.js'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {Record<string, string>} AudioQuality */
+/** @typedef {{ preview?: boolean, clipStartMs?: number }} CacheWriteOptions */
+/** @typedef {{ targetVolume?: number, durationMs?: number, isCurrent?: () => boolean }} AudioFadeOptions */
+/** @typedef {{ quality?: string, url: string, preview?: boolean, clipStartMs?: number, cached?: boolean }} CachedStream */
+
 /**
  * @typedef {Object} CommitPlaybackArgs
  * @property {HTMLAudioElement} audio
- * @property {Record<string, any>} track
+ * @property {Track} track
  * @property {number} index
  * @property {boolean} autoplay
  * @property {boolean} isLocal
- * @property {{ quality?: string, url: string, preview?: boolean, clipStartMs?: number }} cached
- * @property {Record<string, any>} [requestedQuality]
+ * @property {CachedStream} cached
+ * @property {AudioQuality} [requestedQuality]
  * @property {{ fadeOut?: (ms: number) => void } | null} [crossfadeGhost]
  * @property {number} crossfadeMs
  * @property {{ current: HTMLAudioElement | null }} audioRef
@@ -22,14 +28,14 @@ import { baseKey } from './trackUtils.js'
  * @property {{ current: number }} autoSkipChainRef
  * @property {{ current: number }} restoreSeekRef
  * @property {{ current: number } | null} [fadeInMsRef]
- * @property {{ current: any[] | null }} playlistRef
+ * @property {{ current: Track[] | null }} playlistRef
  * @property {(v: boolean) => void} setIsBuffering
  * @property {(v: boolean) => void} setIsPlaying
  * @property {(v: string) => void} setPlayErr
- * @property {(updater: (prev: any[]) => any[]) => void} setHistory
- * @property {(audio: HTMLAudioElement, opts: any) => void} startAudioFade
- * @property {(track: any, quality: any, url: string, opts: any) => void} cacheResolvedAudio
- * @property {(track: any, quality: any, attempt: number) => Promise<any>} resolveUrl
+ * @property {(updater: (prev: Track[]) => Track[]) => void} setHistory
+ * @property {(audio: HTMLAudioElement, opts: AudioFadeOptions) => void} startAudioFade
+ * @property {(track: Track, quality: string | undefined, url: string, opts?: CacheWriteOptions) => void} cacheResolvedAudio
+ * @property {(track: Track, quality: AudioQuality | undefined, attempt: number) => Promise<CachedStream>} resolveUrl
  */
 
 /** @param {CommitPlaybackArgs} args */
@@ -79,12 +85,10 @@ export function commitPlaybackSuccess({
   setPlayErr('')
   // 断点已被消费，清掉旧值，避免之后清空队列/删除当前曲再点播放时把上一首的断点套到新曲上。
   restoreSeekRef.current = 0
-  setHistory((/** @type {any[]} */ h) =>
-    [track, ...h.filter((/** @type {any} */ t) => baseKey(t.key) !== baseKey(track.key))].slice(0, 100),
-  )
+  setHistory((h) => [track, ...h.filter((t) => baseKey(t.key) !== baseKey(track.key))].slice(0, 100))
   // 真正起播后才把完整远程文件交给缓存：试听片段、本地文件和失败的地址都不落盘。
   if (!isLocal) {
-    cacheResolvedAudio(track, cached.quality || requestedQuality?.[track.source], cached.url, {
+    cacheResolvedAudio(track, cached.quality || requestedQuality?.[track.source || ''], cached.url, {
       preview: cached.preview,
       clipStartMs: cached.clipStartMs,
     })

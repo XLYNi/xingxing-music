@@ -7,14 +7,18 @@
 import useDownloads from './useDownloads.js'
 import useDownloadContextValue from './useDownloadContextValue.js'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../lib/audioQuality.ts').AudioQualityBySource} AudioQualityBySource */
+/** @typedef {import('../types/settings').ToastMessage} ToastMessage */
+
 /**
  * @typedef {Object} DownloadsDomainArgs
- * @property {Record<string, any>} audioQuality
- * @property {{ current: any[] }} localLibraryRef
- * @property {{ current: boolean }} localLibraryLoadedRef
- * @property {(next: any) => any} persistLocalLibrary
- * @property {(toast: { text: string }) => void} setToast
- * @property {(tracks: any[]) => void} appendToQueue
+ * @property {AudioQualityBySource} audioQuality
+ * @property {import('react').MutableRefObject<Track[]>} localLibraryRef
+ * @property {import('react').MutableRefObject<boolean>} localLibraryLoadedRef
+ * @property {(next: Track[]) => boolean | void} persistLocalLibrary
+ * @property {(toast: ToastMessage) => void} setToast
+ * @property {(tracks: Track[]) => void} appendToQueue
  */
 
 /** @param {DownloadsDomainArgs} args */

@@ -9,14 +9,17 @@ import { flushSync } from 'react-dom'
 import { canUseWebAudio } from '../lib/mediaCors.js'
 
 /** @typedef {{ low: number, mid: number, high: number }} EqBands */
+/** @typedef {'low' | 'mid' | 'high'} EqBand */
+/** @typedef {import('../types/settings').ToastMessage} ToastMessage */
+/** @typedef {{ ctx: AudioContext, src: MediaElementAudioSourceNode, low: BiquadFilterNode | null, mid: BiquadFilterNode | null, high: BiquadFilterNode | null }} AudioGraph */
 /**
  * @typedef {{
- *   audioRef: import('react').MutableRefObject<any>,
- *   audioGraphRef: import('react').MutableRefObject<any>,
+ *   audioRef: import('react').RefObject<HTMLAudioElement | null>,
+ *   audioGraphRef: import('react').MutableRefObject<AudioGraph | null>,
  *   setEqBands: import('react').Dispatch<import('react').SetStateAction<EqBands>>,
  *   setEqOn: import('react').Dispatch<import('react').SetStateAction<boolean>>,
  *   setPlayErr: import('react').Dispatch<import('react').SetStateAction<string>>,
- *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<ToastMessage | null>>,
  *   setAudioEpoch: import('react').Dispatch<import('react').SetStateAction<number>>,
  * }} EqualizerArgs
  */
@@ -39,7 +42,7 @@ export default function useEqualizer({
   const eqGains = useRef(/** @type {EqBands} */ ({ low: 0, mid: 0, high: 0 }))
   const eqEnabledRef = useRef(false)
   const eqBusyRef = useRef(false)
-  /** @param {string} band @param {any} value */
+  /** @param {string} band @param {unknown} value */
   const setEqGain = (band, value) => {
     // 只接受低/中/高三个频段，增益夹在 UI 的 ±12dB 内
     // 非法值会让 BiquadFilter 抛 IndexSizeError，NaN 还会把整条音频链静音。
@@ -49,7 +52,8 @@ export default function useEqualizer({
     eqGains.current[band] = v
     setEqBands((/** @type {EqBands} */ b) => ({ ...b, [band]: v }))
     const g = audioGraphRef.current
-    if (g && eqEnabledRef.current && g[band]) g[band].gain.value = v
+    const node = g?.[band]
+    if (g && eqEnabledRef.current && node) node.gain.value = v
   }
   // createMediaElementSource 会永久接管 audio 元素，disconnect 也回不到原生输出，因此关闭 EQ / 在线源不支持 CORS 时必须销毁图并用 key 重建一个全新的 <audio>
   // 元素。
@@ -71,13 +75,14 @@ export default function useEqualizer({
         const closing = g.ctx?.close?.()
         // close 是异步的；未接 rejection 时，重复 teardown 会冒 unhandledrejection。
         // 这里保留同步重建（play 紧接着要拿到新 audio），但把关闭失败显式记录。
-        if (closing && typeof closing.then === 'function') {
-          closing.then(
-            () => {},
-            (/** @type {any} */ err) =>
-              console.warn('[星星Music] AudioContext 关闭失败:', err?.message || String(err)),
-          )
-        }
+        Promise.resolve(closing).then(
+          () => {},
+          (/** @type {unknown} */ err) =>
+            console.warn(
+              '[星星Music] AudioContext 关闭失败:',
+              err instanceof Error ? err.message : String(err),
+            ),
+        )
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         console.warn('[星星Music] 均衡器拆线失败:', message)
@@ -136,7 +141,7 @@ export default function useEqualizer({
   )
   // 在线源开启 EQ 时，媒体元素必须带 crossOrigin=anonymous 重新加载一次；
   // 否则已经加载的跨域资源仍会被 Web Audio 视为污染源。返回是否原本在播放。
-  /** @type {(audio: HTMLAudioElement) => Promise<any>} */
+  /** @type {(audio: HTMLAudioElement) => Promise<{ wasPlaying: boolean } | null>} */
   const reloadWithCors = useCallback(async (audio) => {
     const src = audio.currentSrc || audio.src
     if (!src) return null
@@ -205,11 +210,14 @@ export default function useEqualizer({
     }
     const src = audio.currentSrc || audio.src
     const online = /^https?:/i.test(src)
-    const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext
+    const AC =
+      window.AudioContext ||
+      /** @type {{ webkitAudioContext?: typeof AudioContext }} */ (window).webkitAudioContext
     if (!AC) {
       setToast({ text: '当前环境不支持均衡器' })
       return
     }
+    /** @type {AudioContext | null} */
     let ctx = null
     let wasPlaying = !audio.paused
     try {

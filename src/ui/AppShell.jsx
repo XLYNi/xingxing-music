@@ -33,28 +33,39 @@ import StagePage from '../pages/StagePage.jsx'
 // 全屏播放页不参与导航路由，只由舞台层按 view 挂载；memo 避免播放进度重渲染整页。
 const StagePageMemo = memo(StagePage)
 
+/** @typedef {import('react').ComponentProps<typeof PlaybackArea>} PlaybackAreaProps */
+/** @typedef {Omit<import('react').ComponentProps<typeof LoginDialog>, 'platforms'> & { show: boolean }} LoginGroup */
+
+/**
+ * @typedef {Object} PlaybackGroup
+ * @property {Omit<NonNullable<PlaybackAreaProps['stage']>, 'children'>} stage
+ * @property {NonNullable<PlaybackAreaProps['playerBar']>} playerBar
+ * @property {LoginGroup} login
+ * @property {NonNullable<PlaybackAreaProps['settings']>} settings
+ */
+
 /**
  * 组合层 props：各 Context 值由 App 计算后原样透传，这里只负责 Provider 顺序与布局。
  * @typedef {Object} AppShellProps
- * @property {any} liked
- * @property {any} appActions
- * @property {any} playerState
- * @property {any} playerActions
- * @property {any} lyrics
- * @property {any} library
- * @property {any} download
- * @property {any} history
- * @property {any} search
- * @property {any} explore
- * @property {any} navigation
- * @property {any} settings
- * @property {any} appearance
- * @property {any} account
- * @property {{ isMaximized: boolean, theme: string, contentClassName?: string, contentRef: any }} frame
- * @property {any} sidebar
- * @property {any} playback
- * @property {any} overlays
- * @property {{ epoch: number, audioRef: any }} audio
+ * @property {import('../types/contexts').LikedValue} liked
+ * @property {import('../types/contexts').AppActionsValue} appActions
+ * @property {import('../types/contexts').PlayerStateValue} playerState
+ * @property {import('../types/contexts').PlayerActionsValue} playerActions
+ * @property {import('../types/contexts').LyricsValue} lyrics
+ * @property {import('../types/contexts').LibraryValue} library
+ * @property {import('../types/contexts').DownloadValue} download
+ * @property {import('../types/contexts').HistoryValue} history
+ * @property {import('../types/contexts').SearchValue} search
+ * @property {import('../types/contexts').ExploreValue} explore
+ * @property {import('../types/contexts').NavigationValue} navigation
+ * @property {import('../types/contexts').SettingsValue} settings
+ * @property {import('../types/contexts').AppearanceValue} appearance
+ * @property {import('../types/contexts').AccountValue} account
+ * @property {Pick<import('react').ComponentProps<typeof AppFrame>, 'isMaximized' | 'theme' | 'contentClassName' | 'contentRef'>} frame
+ * @property {import('react').ComponentProps<typeof AppSidebar>} sidebar
+ * @property {PlaybackGroup} playback
+ * @property {Omit<import('react').ComponentProps<typeof AppOverlays>, 'audio'>} overlays
+ * @property {import('react').ComponentProps<typeof AppOverlays>['audio']} audio
  */
 
 /** @param {AppShellProps} props */

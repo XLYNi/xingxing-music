@@ -8,30 +8,29 @@
 import { useMemo } from 'react'
 
 /**
- * @typedef {{
- *   audioQuality: any,
- *   changeAudioQualityNow: (source: string, value: any) => Promise<any>,
- *   changeDownloadPrefs: (value: any) => Promise<any>,
- *   changeLibraryWatch: (value: any) => Promise<any>,
- *   changeLyricsPrefs: (value: any) => Promise<any>,
- *   changeMediaKeys: (value: any) => Promise<any>,
- *   changePlaybackPrefs: (value: any) => Promise<any>,
- *   changeShortcuts: (value: any) => Promise<any>,
- *   changeSourcePrefs: (value: any) => Promise<any>,
- *   changeSystemPrefs: (value: any) => Promise<any>,
- *   desktopLyrics: any,
- *   downloadPrefs: any,
- *   libraryWatch: any,
- *   lyricOffset: number,
- *   lyricsPrefs: any,
- *   mediaKeys: boolean,
- *   playbackPrefs: any,
- *   shortcutsPrefs: any,
- *   sourcePrefs: any,
- *   systemPrefs: any,
- *   setLyricOffset: (value: number) => void,
- *   toggleDesktopLyrics: (show: boolean) => void,
- * }} SettingsContextValueArgs
+ * @typedef {Object} SettingsContextValueArgs
+ * @property {import('../lib/audioQuality.ts').AudioQualityBySource} audioQuality
+ * @property {(source: string, value: string) => Promise<import('../types/settings').SettingsSaveResult | void>} changeAudioQualityNow
+ * @property {(value: Partial<import('../types/settings').DownloadPrefs>) => Promise<import('../types/settings').SettingsSaveResult>} changeDownloadPrefs
+ * @property {(folders: string[]) => Promise<import('../types/settings').SettingsSaveResult>} changeLibraryWatch
+ * @property {(value: Partial<import('../types/settings').LyricsPrefs>) => Promise<import('../types/settings').SettingsSaveResult>} changeLyricsPrefs
+ * @property {(on: boolean) => Promise<import('../types/settings').SettingsSaveResult>} changeMediaKeys
+ * @property {(value: Partial<import('../types/settings').PlaybackPrefs>) => Promise<import('../types/settings').SettingsSaveResult>} changePlaybackPrefs
+ * @property {(value: Record<string, string>) => Promise<import('../types/settings').SettingsSaveResult>} changeShortcuts
+ * @property {(value: import('../types/settings').SourcePrefs) => Promise<import('../types/settings').SettingsSaveResult>} changeSourcePrefs
+ * @property {(value: Partial<import('../types/settings').SystemPrefs>) => Promise<import('../types/settings').SettingsSaveResult>} changeSystemPrefs
+ * @property {boolean} desktopLyrics
+ * @property {import('../types/settings').DownloadPrefs} downloadPrefs
+ * @property {import('../types/settings').LibraryWatch} libraryWatch
+ * @property {number} lyricOffset
+ * @property {import('../types/settings').LyricsPrefs} lyricsPrefs
+ * @property {boolean} mediaKeys
+ * @property {import('../types/settings').PlaybackPrefs} playbackPrefs
+ * @property {Record<string, string>} shortcutsPrefs
+ * @property {import('../types/settings').SourcePrefs} sourcePrefs
+ * @property {import('../types/settings').SystemPrefs} systemPrefs
+ * @property {(value: number) => void} setLyricOffset
+ * @property {(show: boolean) => void} toggleDesktopLyrics
  */
 
 /** @param {SettingsContextValueArgs} args */

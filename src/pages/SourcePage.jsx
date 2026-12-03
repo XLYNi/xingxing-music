@@ -29,12 +29,17 @@ import {
   useAccount,
   useAppActions,
 } from '../ui/AppContexts.jsx'
+/** @typedef {import('../types/models').DetailList} DetailList */
+/** @typedef {import('../types/models').Track} Track */
 // total 缺失/非数字时统一显示占位，不能拼出“共 undefined 首”。
-/** @param {any} v */
-const totalOf = (v) => (Number.isFinite(Number(v?.total)) ? v.total : '—')
+/** @param {{ total?: unknown } | null | undefined} v */
+const totalOf = (v) => {
+  const total = Number(v?.total)
+  return Number.isFinite(total) ? total : '—'
+}
 // 汽水车机 /playlist/detail/ 对红心歌单只回可播曲目，但歌单元数据仍有 track_cnt。
 // 有 expected 且大于实际列表时明确显示“当前可播 N 首”，不把截断后的 4 首当成全部。
-/** @param {any} v */
+/** @param {{ total?: unknown, expected?: unknown } | null | undefined} v */
 const qishuiLikedSub = (v) => {
   const total = Number(v?.total)
   const expected = Number(v?.expected)
@@ -98,21 +103,21 @@ export default function SourcePage() {
   const qsPending = statuses.qishui?.ready === false
   // 账号态卡片的加载态：登录态未知，或者已登录但歌单还没回来 → 骨架。
   // 只有「确认没登录」才配显示「扫码登录后可查看」，否则会先亮登录提示再翻成曲目数。
-  /** @param {string} src @param {string} key */
+  /** @param {'qq' | 'netease' | 'qishui'} src @param {string} key */
   const feedPending = (src, key) => {
-    const st = statuses[src] || {}
+    const st = /** @type {{ ready?: boolean, loggedIn?: boolean }} */ (statuses[src] || {})
     return st.ready === false || (!!st.loggedIn && discover[key] == null)
   }
 
   // 汽水官方「不感兴趣」：回传歌曲 id + 歌手给算法做负反馈。
   const handleQishuiDislike = useCallback(
-    (/** @type {any} */ track) => {
+    (/** @type {Track} */ track) => {
       if (!track) return
       const api = ElectronAPI()
       if (!api?.qishuiDislike) return
       api
         .qishuiDislike(track.mid || track.id)
-        .then((/** @type {any} */ res) => {
+        .then((/** @type {{ ok?: boolean, msg?: string }} */ res) => {
           setToast?.({ text: res?.ok ? '已减少此类推荐' : res?.msg || '操作失败' })
         })
         .catch(() => setToast?.({ text: '操作失败，请重试' }))
@@ -125,7 +130,7 @@ export default function SourcePage() {
   const homeScrollRef = useRef(/** @type {{ nav: string, top: number } | null} */ (null))
   const restoreHomeScrollRef = useRef(false)
   const changeDetail = useCallback(
-    (/** @type {any} */ next) => {
+    (/** @type {DetailList | null} */ next) => {
       if (next) {
         const home = sourceHomeScroller()
         if (home) {
@@ -226,7 +231,8 @@ export default function SourcePage() {
     const source = isLxDetail
       ? { listId: detailList.listId, list: lxDetailTracks || detailList.tracks }
       : resolveDetailSource(detailList.kind, detailSource)
-    const { listId } = source
+    const { listId: rawListId } = source
+    const listId = rawListId || 'source-detail'
     // 空态要区分「没登录」与「已登录但接口失败」。只按 ok=false 判断，
     // 已登录用户遇到网络失败时会被错误地提示去扫码。
     const needsLogin =
@@ -251,7 +257,7 @@ export default function SourcePage() {
     const list = visibleDetailList(source, needsLogin)
     return (
       <>
-        <ContentHead title={detailList.title} sub={detailList.sub}>
+        <ContentHead title={detailList.title || ''} sub={detailList.sub || ''}>
           <button type="button" className="soft-btn" onClick={() => changeDetail(null)}>
             <Icon name="chevronLeft" size={14} />
             返回
@@ -290,7 +296,7 @@ export default function SourcePage() {
           />
         ) : (
           <div className="track-list">
-            {list.map((/** @type {any} */ track, /** @type {number} */ i) => (
+            {list.map((track, i) => (
               <TrackRow
                 key={trackUid(track, i)}
                 track={track}
@@ -330,7 +336,7 @@ export default function SourcePage() {
         <div className="filter-row">
           <span>平台</span>
           <SegLiquid
-            value={lxPlatform}
+            value={lxPlatform || ''}
             onChange={(v) => {
               setLxPlatform(v)
               // 平台切换等同关闭详情：走统一入口，保留滚动恢复与转场。
@@ -592,12 +598,12 @@ export default function SourcePage() {
                         key={board.id}
                         icon="♬"
                         tone="hot"
-                        title={board.name}
-                        sub={`${board.sub} · ${count} 首`}
+                        title={board.name || ''}
+                        sub={`${board.sub || ''} · ${count} 首`}
                         cover={cover}
                         badge={
                           /** @type {Record<string, { text: string, tone: string }>} */ (LX_BOARD_BADGE)[
-                            board.platform
+                            board.platform || ''
                           ] || { text: '榜单', tone: 'badge-hot' }
                         }
                         onOpen={open}
@@ -638,10 +644,10 @@ export default function SourcePage() {
                       {lxThemeCards.map(({ theme, count, cover, open }) => (
                         <EntryCard
                           key={theme.id}
-                          icon={theme.icon}
-                          tone={theme.tone}
-                          title={theme.title}
-                          sub={`${theme.sub} · ${count} 首`}
+                          icon={theme.icon || ''}
+                          tone={theme.tone || ''}
+                          title={theme.title || ''}
+                          sub={`${theme.sub || ''} · ${count} 首`}
                           cover={cover}
                           badge={{ text: '热度', tone: 'badge-hot' }}
                           onOpen={open}

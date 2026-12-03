@@ -11,7 +11,7 @@ import { formatFileSize } from '../lib/audioQuality.ts'
 /** @typedef {{ bytes?: number }} QualitySize */
 /**
  * @typedef {Object} QualityMenuProps
- * @property {any} anchorRef
+ * @property {import('react').RefObject<HTMLElement | null>} anchorRef
  * @property {boolean} open
  * @property {string} sourceName
  * @property {readonly QualityItem[]} items
@@ -64,8 +64,8 @@ export default function QualityMenu({
     if (!open) return
     /** @param {PointerEvent} e */
     const onPointerDown = (e) => {
-      if (menuRef.current?.contains(/** @type {Node} */ (e.target)) || anchorRef.current?.contains(e.target))
-        return
+      const target = e.target instanceof Node ? e.target : null
+      if (target && (menuRef.current?.contains(target) || anchorRef.current?.contains(target))) return
       onClose()
     }
     /** @param {KeyboardEvent} e */

@@ -8,7 +8,8 @@ import { useCallback, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 import { copyText } from './clipboard.js'
 
-/** @typedef {{ engines?: any[] }} EngineUpdateResult */
+/** @typedef {import('../../types/electronApi').EngineUpdateResult} EngineUpdateResult */
+/** @typedef {import('../../types/electronApi').EngineUpdateInfo} EngineUpdateInfo */
 
 export default function useEngineUpdates() {
   const [checkingUpdates, setCheckingUpdates] = useState(false)
@@ -35,7 +36,7 @@ export default function useEngineUpdates() {
     }
   }, [checkingUpdates])
 
-  const copyEngineDownload = useCallback(async (/** @type {any} */ engine) => {
+  const copyEngineDownload = useCallback(async (/** @type {EngineUpdateInfo} */ engine) => {
     const url = String(engine?.downloadUrl || '')
     if (!url) {
       setUpdateMessage('')

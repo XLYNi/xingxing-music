@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
  * @property {(event: import('react').FormEvent<HTMLFormElement>, keyword: string) => void} onSearch
  * @property {() => void} [onClear]
  * @property {boolean} [searching]
- * @property {import('react').RefObject<HTMLInputElement | null>} inputRef
+ * @property {import('react').RefObject<HTMLInputElement | null>} [inputRef]
  * @property {boolean} [active]
  */
 

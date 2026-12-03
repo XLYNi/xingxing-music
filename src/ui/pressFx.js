@@ -41,8 +41,10 @@ const SELECTOR = [
 ].join(',')
 
 /** @typedef {HTMLElement & { __pressX?: number, __pressT?: number }} PressEl */
+/** @typedef {{ stop: () => void, to: (value: number) => void }} PressSpring */
+/** @typedef {{ press: number, stretch: number, ax: number, ay: number, pressSpring: PressSpring, stretchSpring: PressSpring }} PressState */
 
-/** @type {WeakMap<PressEl, any>} */
+/** @type {WeakMap<PressEl, PressState>} */
 const state = new WeakMap()
 /* 记住"这一次按下的是谁"。不能用 pointerup 的 e.target 反推：按下后把指针移出元素再松手，target 已经是别的元素，形变会卡在按下态 —— 桌面鼠标非常容易出现。 */
 /** @type {PressEl | null} */
@@ -68,31 +70,37 @@ function profileOf(el) {
 
 /** @param {PressEl} el */
 function ensure(el) {
-  let s = state.get(el)
-  if (s) return s
-  s = { press: 0, stretch: 0, ax: 0, ay: 0, sx: null, sy: null, sk: null }
+  const prev = state.get(el)
+  if (prev) return prev
+  /** @type {PressState} */
+  const s = /** @type {PressState} */ ({
+    press: 0,
+    stretch: 0,
+    ax: 0,
+    ay: 0,
+    pressSpring: createSpring({
+      stiffness: PRESS.stiffness,
+      damping: PRESS.damping,
+      onFrame: (v) => {
+        s.press = v
+        write()
+      },
+    }),
+    stretchSpring: createSpring({
+      stiffness: 220,
+      damping: 22,
+      onFrame: (v) => {
+        s.stretch = v
+        write()
+      },
+    }),
+  })
   const write = () => {
     if (!el.isConnected) return
     const px = 1 + s.ax * s.press + s.stretch
     const py = 1 + s.ay * s.press
     el.style.scale = `${px.toFixed(4)} ${py.toFixed(4)}`
   }
-  s.pressSpring = createSpring({
-    stiffness: PRESS.stiffness,
-    damping: PRESS.damping,
-    onFrame: (v) => {
-      s.press = v
-      write()
-    },
-  })
-  s.stretchSpring = createSpring({
-    stiffness: 220,
-    damping: 22,
-    onFrame: (v) => {
-      s.stretch = v
-      write()
-    },
-  })
   state.set(el, s)
   return s
 }

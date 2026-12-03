@@ -19,16 +19,22 @@ import { setChromeGlassSuspended } from '../ui/glassSurfaces.js'
  */
 /** @param {StageMorphArgs} args */
 export default function useStageMorph({ view, setView }) {
-  const stageOriginRef = useRef(/** @type {Record<string, string> | null} */ (null))
+  const stageOriginRef = useRef(
+    /** @type {(import('react').CSSProperties & Record<string, string>) | null} */ (null),
+  )
   const playerBarRef = useRef(/** @type {HTMLElement | null} */ (null))
-  const stageGeoRef = useRef(/** @type {any} */ (null))
-  const sheetRef = useRef(/** @type {HTMLElement | null} */ (null))
-  const blobWrapRef = useRef(/** @type {HTMLElement | null} */ (null))
-  const blobRef = useRef(/** @type {HTMLElement | null} */ (null))
-  const rimRef = useRef(/** @type {HTMLElement | null} */ (null))
-  const sRimRef = useRef(/** @type {HTMLElement | null} */ (null))
-  const archRimRef = useRef(/** @type {HTMLElement | null} */ (null))
-  const shSheetRef = useRef(/** @type {HTMLElement | null} */ (null))
+  const stageGeoRef = useRef(
+    /** @type {{ bl: number, bt: number, bw: number, bh: number, R: number, iw: number, ih: number, coverCx?: number } | null} */ (
+      null
+    ),
+  )
+  const sheetRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const blobWrapRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const blobRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const rimRef = useRef(/** @type {SVGPathElement | null} */ (null))
+  const sRimRef = useRef(/** @type {SVGPathElement | null} */ (null))
+  const archRimRef = useRef(/** @type {SVGPathElement | null} */ (null))
+  const shSheetRef = useRef(/** @type {SVGPathElement | null} */ (null))
   const [stageClosing, setStageClosing] = useState(false)
   const closeStageRef = useRef(() => {})
 
@@ -86,7 +92,6 @@ export default function useStageMorph({ view, setView }) {
       bw: br ? br.width : window.innerWidth,
       bh: br ? br.height : 76,
       R,
-      cx,
       iw: window.innerWidth,
       ih: window.innerHeight,
       coverCx: cr ? cr.left + cr.width / 2 : br ? br.left + 40 : window.innerWidth / 2,
@@ -117,7 +122,7 @@ export default function useStageMorph({ view, setView }) {
       sRim: sRimRef.current,
       archRim: archRimRef.current,
       shSheet: shSheetRef.current,
-      content: sheet.querySelector('.stage'),
+      content: /** @type {HTMLElement | null} */ (sheet.querySelector('.stage')),
       // 鼓包那块料要跟着主题走：和浮层同一个 --surface
       tone: root.getPropertyValue('--surface').trim() || '255, 255, 255',
     }
@@ -205,15 +210,15 @@ export default function useStageMorph({ view, setView }) {
     // 转场中读取的 --surface 只是当下的料色，重新开播放页时会重新取。
   }, [view, stageClosing])
 
-  const stageOriginStyle = view === 'stage' ? stageOriginRef.current : undefined
+  const stageOriginStyle = view === 'stage' ? stageOriginRef.current || undefined : undefined
   // 下划收起：滚轮累计 + 触摸下滑。歌词区自己滚，不参与收起
   const swipeY = useRef(/** @type {number | null} */ (null))
   /* 滚轮下拉关闭：触控板一次轻扫会产生几十个 deltaY 仅 2~6 的小事件。
      若单帧 deltaY > 28 就关闭，轻微一蹭也会误触；改为 600ms 内累计 110 才关闭。 */
   const wheelAccRef = useRef(/** @type {{ d: number, t: number }} */ ({ d: 0, t: 0 }))
-  /** @param {any} e */
+  /** @param {import('react').WheelEvent<HTMLElement>} e */
   const onStageWheel = (e) => {
-    if (e.target.closest?.('.stage-lyrics')) return
+    if (e.target instanceof Element && e.target.closest('.stage-lyrics')) return
     if (stageClosing) return
     const now = performance.now()
     const acc = wheelAccRef.current
@@ -225,11 +230,11 @@ export default function useStageMorph({ view, setView }) {
       closeStage()
     }
   }
-  /** @param {any} e */
+  /** @param {import('react').TouchEvent<HTMLElement>} e */
   const onStageTouchStart = (e) => {
     swipeY.current = e.touches[0]?.clientY ?? null
   }
-  /** @param {any} e */
+  /** @param {import('react').TouchEvent<HTMLElement>} e */
   const onStageTouchEnd = (e) => {
     const start = swipeY.current
     swipeY.current = null

@@ -9,6 +9,11 @@ import { installPsDevHooks } from '../ui/psDevHooks.js'
  * 避免退场结束后面板跳一下。
  */
 /** @typedef {{ w: number, pl: number, pr: number, W: number }} SideMetrics */
+/** @typedef {{ x: number, y: number }} Pt */
+/** @typedef {{ x: number, y: number, w: number, h: number }} Box */
+/** @typedef {{ x: number, y: number, w: number, h: number, r: number }} Rect */
+/** @typedef {{ bl: number, bt: number, bw: number, bh: number, R: number, bx: number, PR: Rect, offPouch: Pt, offDrop: Pt }} Morph */
+/** @typedef {{ PW: number, PH: number, W: number, ext: number, pouchBox?: Box, m: Morph | null }} PsGeo */
 /** @param {import('react').RefObject<HTMLElement | null>} playerBarRef */
 export default function usePlayerSettingsMorph(playerBarRef) {
   const [showPlayerSettings, setShowPlayerSettings] = useState(false) // 播放设置弹层
@@ -25,11 +30,11 @@ export default function usePlayerSettingsMorph(playerBarRef) {
 
   /** @type {import('react').RefObject<HTMLButtonElement | null>} */
   const psBtnRef = useRef(null)
-  /** @type {import('react').RefObject<HTMLElement | null>} */
+  /** @type {import('react').RefObject<HTMLDivElement | null>} */
   const psPopRef = useRef(null)
-  /** @type {import('react').RefObject<HTMLElement | null>} */
+  /** @type {import('react').RefObject<HTMLDivElement | null>} */
   const psBlobRef = useRef(null)
-  /** @type {import('react').RefObject<HTMLElement | null>} */
+  /** @type {import('react').RefObject<HTMLDivElement | null>} */
   const psBlobBodyRef = useRef(null)
   /** @type {import('react').RefObject<SVGPathElement | null>} */
   const psRimRef = useRef(null)
@@ -38,7 +43,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
   /** @type {import('react').RefObject<SVGPathElement | null>} */
   const psDropRef = useRef(null)
   const psRafRef = useRef(0)
-  const psGeoRef = useRef(/** @type {any} */ ({ PW: 0, PH: 0, ext: 0, W: 0, m: null }))
+  const psGeoRef = useRef(/** @type {PsGeo} */ ({ PW: 0, PH: 0, ext: 0, W: 0, m: null }))
   const psPadRef = useRef(0)
   /** @type {import('react').MutableRefObject<SideMetrics | null>} */
   const psSideRef = useRef(null)
@@ -145,7 +150,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
     psPadRef.current = 0
     psSideRef.current = null
   }
-  /** @type {(el: HTMLElement) => any} */
+  /** @type {(el: HTMLElement) => PsGeo} */
   const psMeasure = useCallback(
     (el) => {
       const H = window.innerHeight
@@ -158,7 +163,13 @@ export default function usePlayerSettingsMorph(playerBarRef) {
       const br = bar.getBoundingClientRect()
       const R = parseFloat(getComputedStyle(bar).borderTopLeftRadius) || 38
       const pr = el.getBoundingClientRect() // 静止态面板（整页正中）
-      const PR = { x: pr.left, y: pr.top, w: pr.width, h: pr.height }
+      const PR = {
+        x: pr.left,
+        y: pr.top,
+        w: pr.width,
+        h: pr.height,
+        r: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 28,
+      }
       const brc = btn.getBoundingClientRect()
       const bx = brc.left + brc.width / 2
       /* 盒子（动画期间）= 条那么宽、贴底 12；它的原点用来把绝对路径换算成 clip 坐标 */
@@ -190,7 +201,7 @@ export default function usePlayerSettingsMorph(playerBarRef) {
     [playerBarRef],
   )
   /* 把一帧写到四个元素上：料（blob）、条边（svg）、面板、内容 */
-  /** @param {HTMLElement} el @param {any} s */
+  /** @param {HTMLElement} el @param {ReturnType<typeof psGeom>} s */
   const psApply = (el, s) => {
     const body = psBlobBodyRef.current
     if (body) {
@@ -231,7 +242,8 @@ export default function usePlayerSettingsMorph(playerBarRef) {
   const psRun = useCallback((el, dir, done) => {
     const g = psGeoRef.current
     cancelAnimationFrame(psRafRef.current)
-    if (!g.m) {
+    const morph = g.m
+    if (!morph) {
       done?.()
       return
     }
@@ -249,12 +261,12 @@ export default function usePlayerSettingsMorph(playerBarRef) {
      * 起始那一帧同步写上去：盒子刚撑成 920 宽、面板那一刻还是整块不透明的大板，要等到下一次 rAF 才藏起来。窗口被遮挡时 rAF 会被节流到几帧每秒，中间那段
      * 就会在那几帧里露一个大板 —— 所以第 0 帧不等 rAF。
      */
-    psApply(el, psGeom(dir > 0 ? 0 : 1, g.m))
+    psApply(el, psGeom(dir > 0 ? 0 : 1, morph))
     /** @param {number} now */
     const tick = (now) => {
       const p = Math.min(1, (now - t0) / dur)
       const t = dir > 0 ? p : 1 - p // 退场 = 同一条 t 倒放
-      psApply(el, psGeom(t, g.m))
+      psApply(el, psGeom(t, morph))
       if (p < 1) psRafRef.current = requestAnimationFrame(tick)
       else done?.()
     }

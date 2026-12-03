@@ -11,7 +11,10 @@ import { queuePlayNext } from '../lib/queueOps.js'
 import { resetShuffleBag } from '../lib/shuffleBag.js'
 import { SHUFFLE_LIST_IDS } from '../lib/scenes.js'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('react').MutableRefObject<Track[]>} PlaylistRef */
+/** @typedef {import('react').MutableRefObject<number>} IndexRef */
+/** @typedef {import('react').MutableRefObject<{ key: string, signature: string, order: number[], pos: number, history: number[] }>} ShuffleRef */
+/** @typedef {import('react').MutableRefObject<Record<string, Track[]>>} ContextListsRef */
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {{ x: number, y: number, track: Track, index: number, listId: string }} CtxMenu */
 /** @typedef {{ ctxId?: string, random?: boolean, bagKey?: string, replaceQueue?: boolean }} PlayContextOptions */
@@ -20,18 +23,18 @@ import { SHUFFLE_LIST_IDS } from '../lib/scenes.js'
  *   play: (track: Track, index: number, options?: { startAt?: number }) => Promise<boolean | undefined>,
  *   playFromList: (list: Track[], index: number, options?: PlayContextOptions) => void,
  *   setView: import('react').Dispatch<import('react').SetStateAction<string>>,
- *   playlistRef: MutableAnyRef,
- *   currentIndexRef: MutableAnyRef,
- *   shuffleBagRef: MutableAnyRef,
- *   contextListsRef: MutableAnyRef,
+ *   playlistRef: PlaylistRef,
+ *   currentIndexRef: IndexRef,
+ *   shuffleBagRef: ShuffleRef,
+ *   contextListsRef: ContextListsRef,
  *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
  *   setCurrentIndex: import('react').Dispatch<import('react').SetStateAction<number>>,
- *   setAddToPlaylistFor: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setAddToPlaylistFor: import('react').Dispatch<import('react').SetStateAction<Track[] | null>>,
  *   enqueueTracks: (tracks: Track[]) => number,
  *   downloadTrack: (track: Track) => void,
  *   removeFromQueue: (index: number) => void,
- *   downloading: any,
- *   downloadProgress: any,
+ *   downloading: Set<string>,
+ *   downloadProgress: Map<string, number>,
  * }} TrackContextMenuArgs
  */
 

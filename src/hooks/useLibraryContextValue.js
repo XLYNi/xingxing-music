@@ -6,24 +6,28 @@
  */
 import { useMemo } from 'react'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').Playlist} Playlist */
+/** @typedef {import('../types/models').DetailList} DetailList */
+
 /**
  * @typedef {Object} LibraryContextArgs
- * @property {any[]} localLibrary
- * @property {{ current: any[] }} localLibraryRef
- * @property {(...args: any[]) => any} importTracks
- * @property {(...args: any[]) => any} removeFromLibrary
- * @property {(...args: any[]) => any} removeLocalTracksByKeys
- * @property {(...args: any[]) => any} dedupeLibrary
- * @property {any[]} myPlaylists
- * @property {(...args: any[]) => any} addTracksToPlaylist
- * @property {(...args: any[]) => any} deletePlaylist
- * @property {(...args: any[]) => any} removeTrackFromPlaylist
- * @property {(...args: any[]) => any} removeTracksFromPlaylist
- * @property {(...args: any[]) => any} setPlaylistCover
- * @property {(...args: any[]) => any} importPlaylist
- * @property {any} detailList
- * @property {(value: any) => void} setDetailList
- * @property {(...args: any[]) => any} setPlaylistName
+ * @property {Track[]} localLibrary
+ * @property {import('react').MutableRefObject<Track[]>} localLibraryRef
+ * @property {(folder: boolean, options?: { play?: boolean }) => Promise<void>} importTracks
+ * @property {(target: Track | string, skipConfirm?: boolean) => Promise<void>} removeFromLibrary
+ * @property {(targets: unknown[]) => number} removeLocalTracksByKeys
+ * @property {() => void} dedupeLibrary
+ * @property {Playlist[]} myPlaylists
+ * @property {(id: string, tracks: Track[]) => void} addTracksToPlaylist
+ * @property {(id: string) => void} deletePlaylist
+ * @property {(id: string, target: string | number) => Promise<boolean>} removeTrackFromPlaylist
+ * @property {(id: string, targets: (string | number)[]) => number} removeTracksFromPlaylist
+ * @property {(id: string, cover: unknown) => boolean} setPlaylistCover
+ * @property {(raw: unknown) => Playlist | null} importPlaylist
+ * @property {DetailList | null} detailList
+ * @property {import('react').Dispatch<import('react').SetStateAction<DetailList | null>>} setDetailList
+ * @property {(value: string) => void} setPlaylistName
  */
 
 /** @param {LibraryContextArgs} args */

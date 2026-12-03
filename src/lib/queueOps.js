@@ -9,15 +9,15 @@
 
 import { baseKey } from './trackUtils.js'
 
-/** @param {any} track */
+/** @template {{ key?: string }} T @param {T} track */
 const keyOf = (track) => baseKey(track?.key)
 
-/** @param {any} input */
+/** @template {{ key?: string }} T @param {T[] | null | undefined} input @returns {T[]} */
 export function uniqueTracks(input) {
   const list = Array.isArray(input) ? input : []
   /** @type {Set<string>} */
   const seen = new Set()
-  /** @type {any[]} */
+  /** @type {T[]} */
   const out = []
   for (const track of list) {
     if (!track?.key) continue
@@ -30,11 +30,11 @@ export function uniqueTracks(input) {
 }
 
 // 追加去重：输入自身重复与队列已存在都要过滤，返回新增项供调用方更新洗牌袋。
-/** @param {any} list @param {any} tracks */
+/** @template {{ key?: string }} T @param {T[] | null | undefined} list @param {T[] | null | undefined} tracks @returns {{ list: T[], fresh: T[] }} */
 export function appendUniqueTracks(list, tracks) {
   const current = Array.isArray(list) ? list : []
   const existing = new Set(current.map(keyOf))
-  /** @type {any[]} */
+  /** @type {T[]} */
   const fresh = []
   for (const track of uniqueTracks(tracks)) {
     const key = keyOf(track)
@@ -46,7 +46,7 @@ export function appendUniqueTracks(list, tracks) {
 }
 
 // 插到指定位置；已在队列时不重复插入，也不移动原位置（跨列表拖拽的既有语义）。
-/** @param {any} list @param {any} track @param {number} at */
+/** @template {{ key?: string }} T @param {T[] | null | undefined} list @param {T} track @param {number} at */
 export function insertUniqueAt(list, track, at) {
   const current = Array.isArray(list) ? list : []
   const key = keyOf(track)
@@ -62,11 +62,11 @@ export function insertUniqueAt(list, track, at) {
   return { list: next, inserted: true, exists: false, at: index }
 }
 
-/** @param {any} list @param {number} index */
+/** @template T @param {T[] | null | undefined} list @param {number} index */
 export function removeIndex(list, index) {
   const current = Array.isArray(list) ? list : []
   if (!Number.isInteger(index) || index < 0 || index >= current.length) {
-    return { list: current, removed: null, changed: false }
+    return { list: current, removed: /** @type {T | null} */ (null), changed: false }
   }
   return {
     list: current.filter((_, i) => i !== index),
@@ -75,7 +75,7 @@ export function removeIndex(list, index) {
   }
 }
 
-/** @param {any} list @param {any} indexes */
+/** @template T @param {T[] | null | undefined} list @param {unknown[] | null | undefined} indexes */
 export function removeIndexes(list, indexes) {
   const current = Array.isArray(list) ? list : []
   const del = new Set(
@@ -83,7 +83,7 @@ export function removeIndexes(list, indexes) {
       .map((index) => Number(index))
       .filter((index) => Number.isInteger(index) && index >= 0 && index < current.length),
   )
-  if (!del.size) return { list: current, removed: [], changed: false }
+  if (!del.size) return { list: current, removed: /** @type {T[]} */ ([]), changed: false }
   return {
     list: current.filter((_, i) => !del.has(i)),
     removed: current.filter((_, i) => del.has(i)),
@@ -91,7 +91,7 @@ export function removeIndexes(list, indexes) {
   }
 }
 
-/** @param {any} list @param {number} from @param {number} to */
+/** @template T @param {T[] | null | undefined} list @param {number} from @param {number} to */
 export function moveItem(list, from, to) {
   const current = Array.isArray(list) ? list : []
   if (
@@ -113,7 +113,7 @@ export function moveItem(list, from, to) {
 
 // 删除若干实例下标后，把选择集里更大的下标整体前移；无效下标直接丢弃。
 // 返回原 Set 表示没有变化，方便 React setState 直接复用旧引用。
-/** @param {any} selected @param {any} removedIndexes */
+/** @param {Set<number>} selected @param {unknown[] | null | undefined} removedIndexes @returns {Set<number>} */
 export function adjustSelectedIndexes(selected, removedIndexes) {
   if (!(selected instanceof Set) || !selected.size) return selected
   const rawList = Array.isArray(removedIndexes) ? removedIndexes : []
@@ -123,6 +123,7 @@ export function adjustSelectedIndexes(selected, removedIndexes) {
     ),
   ].sort((a, b) => a - b)
   if (!removed.length) return selected
+  /** @type {Set<number>} */
   const next = new Set()
   let changed = false
   for (const raw of selected) {
@@ -149,7 +150,7 @@ export function adjustSelectedIndexes(selected, removedIndexes) {
 
 // 「下一首播放」：已在队列则移到当前项之后；不在则插到当前项之后（无当前项则队首）。
 // 返回新的当前索引：被移动项在当前项之前时，原当前项会前移一位。
-/** @param {any} list @param {any} track @param {number} currentIndex */
+/** @template {{ key?: string }} T @param {T[] | null | undefined} list @param {T} track @param {number} currentIndex */
 export function queuePlayNext(list, track, currentIndex) {
   const current = Array.isArray(list) ? list : []
   const key = keyOf(track)

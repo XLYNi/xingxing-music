@@ -54,7 +54,7 @@ export function normalizeShortcut(input) {
 
 /** @param {unknown} input */
 export function normalizeShortcuts(input) {
-  const src = /** @type {Record<string, any>} */ (input && typeof input === 'object' ? input : {})
+  const src = /** @type {Record<string, unknown>} */ (input && typeof input === 'object' ? input : {})
   /** @type {Record<string, string>} */
   const out = { ...DEFAULT_SHORTCUTS }
   for (const { id } of SHORTCUT_ITEMS) {

@@ -17,9 +17,17 @@ const GHOST_KEY = '__xxCrossfadeGhost'
  */
 
 /**
+ * @typedef {HTMLAudioElement & {
+ *   __xxCrossfadeGhost?: GhostHandle | null,
+ *   sinkId?: string,
+ *   setSinkId?: (id: string) => Promise<void>,
+ * }} GhostSource
+ */
+
+/**
  * @typedef {Object} GhostHandle
  * @property {HTMLAudioElement} audio
- * @property {any} source
+ * @property {GhostSource} source
  * @property {boolean} disposed
  * @property {number} raf
  * @property {ReturnType<typeof setTimeout> | 0} timer
@@ -53,7 +61,7 @@ export function shouldAutoCrossfade({
   return remain > 0.05 && remain <= sec
 }
 
-/** @param {any} sourceAudio @param {GhostHandle} handle */
+/** @param {GhostSource | null} sourceAudio @param {GhostHandle} handle */
 function disposeGhost(sourceAudio, handle) {
   if (!handle || handle.disposed) return
   handle.disposed = true
@@ -73,7 +81,7 @@ function disposeGhost(sourceAudio, handle) {
   }
 }
 
-/** @param {any} sourceAudio */
+/** @param {GhostSource | null} sourceAudio */
 export function cancelCrossfade(sourceAudio) {
   if (!sourceAudio) return
   const handle = sourceAudio[GHOST_KEY]
@@ -81,14 +89,14 @@ export function cancelCrossfade(sourceAudio) {
 }
 
 /** 静音切换时让正在淡出的旧曲影子跟随，避免主音源静音后尾巴还在响。 */
-/** @param {any} sourceAudio @param {boolean} muted */
+/** @param {GhostSource | null} sourceAudio @param {boolean} muted */
 export function syncCrossfadeMuted(sourceAudio, muted) {
   const handle = sourceAudio?.[GHOST_KEY]
   if (!handle || handle.disposed) return
   handle.audio.muted = muted === true
 }
 
-/** @param {any} sourceAudio @returns {GhostHandle | null} */
+/** @param {GhostSource | null} sourceAudio @returns {GhostHandle | null} */
 export function startCrossfadeGhost(sourceAudio) {
   if (!sourceAudio || sourceAudio.paused) return null
   if (typeof Audio === 'undefined') return null

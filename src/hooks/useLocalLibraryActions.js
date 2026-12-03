@@ -6,22 +6,28 @@ import { dedupeLibrarySnapshot } from '../lib/libraryDedupe.js'
 import { toLocalTrack } from '../lib/trackParse.js'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @template T @typedef {import('react').MutableRefObject<T>} MutableRef */
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/settings').ToastMessage} ToastMessage */
+/** @typedef {{ list: Track[], id?: string, ctxId?: string, bagKey?: string, random?: boolean }} PlayContext */
+/** @typedef {{ key: string, order: number[], pos: number, signature: string, history: number[] }} ShuffleBag */
+/** @typedef {{ done?: boolean, count?: number, parsing?: boolean, parsed?: number, total?: number }} ScanProgress */
+/** @param {Track | null} t @returns {t is Track} */
+const hasTrackKey = (t) => !!t && !!t.key
 /**
  * @typedef {{
  *   localLibrary: Track[],
- *   localLibraryRef: MutableAnyRef,
- *   localLibraryLoadedRef: MutableAnyRef,
+ *   localLibraryRef: MutableRef<Track[]>,
+ *   localLibraryLoadedRef: MutableRef<boolean>,
  *   persistLocalLibrary: (tracks: Track[]) => boolean | void,
- *   importBusyRef: MutableAnyRef,
- *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   importBusyRef: MutableRef<boolean>,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<ToastMessage | null>>,
  *   addAndPlay: (tracks: Track[]) => void,
- *   contextListsRef: MutableAnyRef,
- *   playContextRef: MutableAnyRef,
- *   playlistRef: MutableAnyRef,
- *   currentIndexRef: MutableAnyRef,
- *   shuffleBagRef: MutableAnyRef,
+ *   contextListsRef: MutableRef<Record<string, Track[]>>,
+ *   playContextRef: MutableRef<PlayContext | null>,
+ *   playlistRef: MutableRef<Track[]>,
+ *   currentIndexRef: MutableRef<number>,
+ *   shuffleBagRef: MutableRef<ShuffleBag | null>,
  *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
  *   setCurrentIndex: import('react').Dispatch<import('react').SetStateAction<number>>,
  *   resetCurrentAfterRemoval: () => void,
@@ -60,7 +66,7 @@ export default function useLocalLibraryActions({
     try {
       const api = ElectronAPI()
       unsub =
-        api?.onAudioScanProgress?.((/** @type {any} */ info) => {
+        api?.onAudioScanProgress?.((/** @type {ScanProgress | null} */ info) => {
           if (!info) return
           const text = info.done
             ? `扫描完成，找到 ${info.count} 首`
@@ -73,7 +79,7 @@ export default function useLocalLibraryActions({
       const files = Array.isArray(picked) ? picked : picked?.files || []
       /** @type {string[]} */
       const notices = []
-      if (picked?.truncated) {
+      if (!Array.isArray(picked) && picked?.truncated) {
         notices.push(
           picked.reason === 'deadline'
             ? '扫描超时，已导入已找到的曲目'
@@ -82,12 +88,11 @@ export default function useLocalLibraryActions({
               : '文件夹曲目过多，已只导入前 20000 首',
         )
       }
-      if (picked?.metadataTruncated) notices.push('部分歌曲标签读取超时，已先用文件名导入')
+      if (!Array.isArray(picked) && picked?.metadataTruncated)
+        notices.push('部分歌曲标签读取超时，已先用文件名导入')
       if (notices.length) setToast({ text: notices.join('；') })
       if (files.length) {
-        const tracks = /** @type {Track[]} */ (
-          files.map(toLocalTrack).filter((/** @type {any} */ t) => t && t.key)
-        )
+        const tracks = /** @type {Track[]} */ (files.map(toLocalTrack).filter(hasTrackKey))
         // 导入即落库持久化，重启后本地曲库仍然保留。
         // 合并后的整库供切歌上下文引用（此前只含本次导入批次，下一首只在那批里打转）
         // 同一路径再次导入时用新标签覆盖旧记录（老库里的文件名标题也能借此升级成 ID3 标签），不改变已有顺序，也不把重复 key 塞进整库。
@@ -123,13 +128,13 @@ export default function useLocalLibraryActions({
   // 批量删除本地曲库记录：一次落库、一次过滤队列。
   // DownloadsPage 一次删多个文件时必须走这里；循环调用单条删除会在同一个
   // 闭包里反复读旧 state，第二个下标开始就可能删错。
-  /** @type {(targets: any[]) => number} */
+  /** @type {(targets: unknown[]) => number} */
   const removeLocalTracksByKeys = useCallback(
     (targets) => {
       const wanted = new Set(
         (Array.isArray(targets) ? targets : [])
-          .map((/** @type {any} */ t) => String(t || ''))
-          .filter(Boolean)
+          .map((t) => String(t || ''))
+          .filter((t) => !!t)
           .map((/** @type {string} */ t) => baseKey(t.startsWith('local:') ? t : 'local:' + t)),
       )
       if (!wanted.size) return 0
@@ -172,11 +177,13 @@ export default function useLocalLibraryActions({
 
   // 从本地曲库删除单条：同步磁盘、队列与播放上下文；正在播的那首要停掉。
   // target 优先传 track.key（稳定身份）；旧调用方传数字时按全量曲库下标回退。
-  /** @type {(target: any, skipConfirm?: boolean) => Promise<void>} */
+  /** @type {(target: string | number | Track, skipConfirm?: boolean) => Promise<void>} */
   const removeFromLibrary = useCallback(
     async (target, skipConfirm = false) => {
+      const targetKey = typeof target === 'string' || typeof target === 'number' ? target : target.key
       const track =
-        resolveLibraryTrack(localLibraryRef.current, target) || resolveLibraryTrack(localLibrary, target)
+        resolveLibraryTrack(localLibraryRef.current, targetKey) ||
+        resolveLibraryTrack(localLibrary, targetKey)
       if (!track) return
       // 可恢复性：删除本地曲库记录/队列项前先确认（原实现点一下就没）
       if (

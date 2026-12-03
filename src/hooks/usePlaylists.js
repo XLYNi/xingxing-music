@@ -13,6 +13,7 @@ import { useConfirm } from '../ui/ConfirmDialog.jsx'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('../types/models').Playlist} Playlist */
+/** @typedef {import('../types/electronApi').PlaylistLoadResult} PlaylistLoadResult */
 
 /** @param {unknown} p @returns {p is Playlist} */
 const isPlaylistShape = (p) =>
@@ -140,10 +141,10 @@ export default function usePlaylists({ setToast }) {
       return
     }
     let cancelled = false
-    api
+    void api
       .loadPlaylists()
       .then(
-        /** @param {any} res */
+        /** @param {Playlist[] | PlaylistLoadResult} res */
         (res) => {
           if (cancelled) return
           // 主进程返回 { ok, data, msg }；兼容旧数组返回
@@ -204,17 +205,15 @@ export default function usePlaylists({ setToast }) {
           }
         },
       )
-      .then(
-        /** @param {any} e */
-        (e) => {
-          // IPC 直接 reject 时同样要进入“不可保存”状态，不能只把 loaded 置 true
-          // 让下一次空列表把磁盘上的歌单覆盖掉。
-          if (cancelled) return
-          playlistsLoadFailedRef.current = true
-          playlistsLoadedRef.current = true
-          setToast?.({ text: '歌单读取失败，已阻止覆盖写盘：' + (e?.message || e) })
-        },
-      )
+      .catch((/** @type {unknown} */ e) => {
+        // IPC 直接 reject 时同样要进入“不可保存”状态，不能只把 loaded 置 true
+        // 让下一次空列表把磁盘上的歌单覆盖掉。
+        if (cancelled) return
+        playlistsLoadFailedRef.current = true
+        playlistsLoadedRef.current = true
+        const err = e instanceof Error ? e : null
+        setToast?.({ text: '歌单读取失败，已阻止覆盖写盘：' + (err?.message || String(e)) })
+      })
     return () => {
       cancelled = true
     }
@@ -418,19 +417,20 @@ export default function usePlaylists({ setToast }) {
   )
 
   // 从 JSON 导入歌单：名称冲突自动加序号，曲目按 baseKey 去重，封面只接受图片 data URL / https。
-  /** @type {(raw: any) => Playlist | null} */
+  /** @type {(raw: unknown) => Playlist | null} */
   const importPlaylist = useCallback(
     (raw) => {
       if (!raw || typeof raw !== 'object') {
         setToast?.({ text: '歌单文件格式不正确' })
         return null
       }
+      const src = /** @type {Record<string, unknown>} */ (raw)
       if (myPlaylistsRef.current.length >= MAX_PLAYLISTS) {
         setToast?.({ text: `歌单数量已达上限（${MAX_PLAYLISTS}）` })
         return null
       }
       let name =
-        String(raw.name || '导入的歌单')
+        String(src.name || '导入的歌单')
           .trim()
           .slice(0, 60) || '导入的歌单'
       if (name === DEFAULT_PLAYLIST_NAME) name = '导入的歌单'
@@ -438,7 +438,7 @@ export default function usePlaylists({ setToast }) {
       let candidate = name
       for (let n = 2; names.has(candidate); n += 1) candidate = `${name} (${n})`
       const seen = new Set()
-      const tracks = (Array.isArray(raw.tracks) ? raw.tracks : []).filter(
+      const tracks = (Array.isArray(src.tracks) ? src.tracks : []).filter(
         /** @param {unknown} track */
         (track) => {
           if (!isTrackShape(track)) return false
@@ -452,7 +452,7 @@ export default function usePlaylists({ setToast }) {
         id: 'pl-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
         name: candidate,
         tracks,
-        cover: cleanCover(raw.cover),
+        cover: cleanCover(src.cover),
         createdAt: Date.now(),
       }
       if (totalTrackCount(myPlaylistsRef.current) + tracks.length > MAX_PLAYLIST_TRACKS) {

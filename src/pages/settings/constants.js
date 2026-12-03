@@ -4,10 +4,14 @@
 import { AUDIO_QUALITY_OPTIONS } from '../../lib/audioQuality.ts'
 
 export const QUALITY_ITEMS = {
-  qq: AUDIO_QUALITY_OPTIONS.qq.map(({ value, label }) => [value, label]),
-  netease: AUDIO_QUALITY_OPTIONS.netease.map(({ value, label }) => [value, label]),
-  lx: AUDIO_QUALITY_OPTIONS.lx.map(({ value, label }) => [value, label]),
-  qishui: AUDIO_QUALITY_OPTIONS.qishui.map(({ value, label }) => [value, label]),
+  qq: AUDIO_QUALITY_OPTIONS.qq.map(({ value, label }) => /** @type {[string, string]} */ ([value, label])),
+  netease: AUDIO_QUALITY_OPTIONS.netease.map(
+    ({ value, label }) => /** @type {[string, string]} */ ([value, label]),
+  ),
+  lx: AUDIO_QUALITY_OPTIONS.lx.map(({ value, label }) => /** @type {[string, string]} */ ([value, label])),
+  qishui: AUDIO_QUALITY_OPTIONS.qishui.map(
+    ({ value, label }) => /** @type {[string, string]} */ ([value, label]),
+  ),
 }
 
 export const LX_SOURCE_LABELS = {
@@ -27,7 +31,9 @@ export function glassLabel(v) {
   return '浓厚'
 }
 
-/** @param {any} engine */
+/** @typedef {{ ok?: boolean, error?: string, currentVersion?: string, latestVersion?: string, updateAvailable?: boolean, contentChanged?: boolean, latestSha256?: string }} EngineStatus */
+
+/** @param {EngineStatus} engine */
 export function updateEngineStatus(engine) {
   if (!engine?.ok) return `检查失败（${engine?.error || '未知错误'}）`
   const current = engine.currentVersion || '未知'

@@ -9,20 +9,20 @@ import React from 'react'
  * @property {React.ReactNode} [children]
  * @property {boolean} [compact]
  */
-/** @extends {React.Component<ErrorBoundaryProps, { error: any }>} */
+/** @extends {React.Component<ErrorBoundaryProps, { error: Error | null }>} */
 export default class ErrorBoundary extends React.Component {
   /** @param {ErrorBoundaryProps} props */
   constructor(props) {
     super(props)
-    this.state = /** @type {{ error: any }} */ ({ error: null })
+    this.state = /** @type {{ error: Error | null }} */ ({ error: null })
   }
 
-  /** @param {any} error */
+  /** @param {Error} error */
   static getDerivedStateFromError(error) {
     return { error }
   }
 
-  /** @param {any} error @param {any} info */
+  /** @param {Error} error @param {React.ErrorInfo} info */
   componentDidCatch(error, info) {
     console.error('[ErrorBoundary]', error, info?.componentStack)
   }

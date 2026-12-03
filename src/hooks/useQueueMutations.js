@@ -18,25 +18,29 @@ import { appendShuffleBag } from '../lib/shuffleBag.js'
 import { cancelCrossfade } from '../lib/crossfade.js'
 import { cancelAudioFade } from '../lib/audioFade.js'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @template T @typedef {import('react').MutableRefObject<T>} MutableRef */
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').FailedTrack} FailedTrack */
+/** @typedef {import('../types/settings').ConfirmFn} ConfirmFn */
+/** @typedef {{ list: Track[], id?: string, ctxId?: string, bagKey?: string, random?: boolean }} PlayContext */
+/** @typedef {{ key: string, order: number[], pos: number, signature: string, history: number[] }} ShuffleBag */
 /**
  * @typedef {{
- *   confirm: (options: any) => Promise<boolean>,
- *   audioRef: MutableAnyRef,
- *   playTokenRef: MutableAnyRef,
- *   failedTrackRef: MutableAnyRef,
- *   restoreSeekRef: MutableAnyRef,
- *   bufferingRef: MutableAnyRef,
- *   bufferingTokenRef: MutableAnyRef,
- *   autoSkipChainRef: MutableAnyRef,
- *   playlistRef: MutableAnyRef,
- *   currentIndexRef: MutableAnyRef,
- *   playContextRef: MutableAnyRef,
- *   shuffleBagRef: any,
- *   dragIndexRef: MutableAnyRef,
- *   dragListIdRef: MutableAnyRef,
- *   dragTrackRef: MutableAnyRef,
+ *   confirm: ConfirmFn,
+ *   audioRef: import('react').RefObject<HTMLAudioElement | null>,
+ *   playTokenRef: MutableRef<number>,
+ *   failedTrackRef: MutableRef<FailedTrack | null>,
+ *   restoreSeekRef: MutableRef<number>,
+ *   bufferingRef: MutableRef<boolean>,
+ *   bufferingTokenRef: MutableRef<number>,
+ *   autoSkipChainRef: MutableRef<number>,
+ *   playlistRef: MutableRef<Track[]>,
+ *   currentIndexRef: MutableRef<number>,
+ *   playContextRef: MutableRef<PlayContext>,
+ *   shuffleBagRef: ShuffleBag,
+ *   dragIndexRef: MutableRef<number | null>,
+ *   dragListIdRef: MutableRef<string | null>,
+ *   dragTrackRef: MutableRef<Track | null>,
  *   resetShuffleBag: () => void,
  *   setPlaylist: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
  *   setCurrentIndex: import('react').Dispatch<import('react').SetStateAction<number>>,
@@ -152,7 +156,7 @@ export default function useQueueMutations({
       // 旧实现按 removed.key 删除，和实例下标的语义不一致，会留下越界/错位选择。
       setQueueSelected((prev) => adjustSelectedIndexes(prev, [i]))
       // 同步播放上下文，避免 next / prev 按旧快照切到已删除的曲目。
-      dropCtxTrack(removed)
+      if (removed) dropCtxTrack(removed)
       resetShuffleBag()
       if (i === cur) {
         resetCurrentAfterRemoval()
@@ -290,7 +294,7 @@ export default function useQueueMutations({
 
   // 稳定的拖拽/批量选择回调，供 TrackRow memo 比较器按引用判断，避免每次 App 重渲染都重建
   // 跨列表拖拽（批 6）：dragstart 同时记下曲目本体与来源列表，拖到别处才知道"拖来的是谁、从哪来"
-  /** @type {(_e: any, idx: number, track: Track | null, listId?: string) => void} */
+  /** @type {(_e: unknown, idx: number, track: Track | null, listId?: string) => void} */
   const onDragStartStable = useCallback(
     (_e, idx, track, listId) => {
       dragIndexRef.current = idx
@@ -308,7 +312,7 @@ export default function useQueueMutations({
     dragTrackRef.current = null
   }, [dragIndexRef, dragListIdRef, dragTrackRef])
   // onDropQueue 见下方 enqueueTracks 之后（跨列表入队要用到它）
-  /** @type {(_e: any, idx: number) => void} */
+  /** @type {(_e: unknown, idx: number) => void} */
   const onDropPlaylist = useCallback(
     (_e, idx) => {
       const from = dragIndexRef.current
@@ -379,7 +383,7 @@ export default function useQueueMutations({
   // 跨列表拖拽。队列页行落点有两种语义——
   // 同队列内拖动 = 排序；从别的列表拖来 = 插到该行位置（纯入队、不切歌）。
   // 两者都必须带着"当前播放索引"一起走，否则拖完当前曲会莫名跳到别首。
-  /** @type {(_e: any, idx: number) => void} */
+  /** @type {(_e: unknown, idx: number) => void} */
   const onDropQueue = useCallback(
     (_e, idx) => {
       const from = dragIndexRef.current

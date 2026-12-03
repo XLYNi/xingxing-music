@@ -8,6 +8,10 @@ import { DEFAULT_SHORTCUTS, SHORTCUT_ITEMS, shortcutLabel } from '../lib/shortcu
    播放设置弹层与播放条的 ref、几何测量绑定，单独实现。 */
 
 /** @typedef {import('../types/models').Playlist} Playlist */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').LyricCandidate} LyricCandidate */
+/** @typedef {import('../types/models').LiveProject} LiveProject */
+/** @typedef {{ stage?: string, projects?: LiveProject[] | null, msg?: string, unsupported?: number }} LiveDialogState */
 /** @typedef {{ current: HTMLDivElement | null }} DivRef */
 /** @typedef {{
  *   title: import('react').ReactNode,
@@ -36,10 +40,10 @@ import { DEFAULT_SHORTCUTS, SHORTCUT_ITEMS, shortcutLabel } from '../lib/shortcu
  *   lyricSearching: boolean,
  *   loadLocalLyric: () => void,
  *   lyricMsg: string,
- *   lyricCandidates: any[],
- *   applyLyricCandidate: (candidate: any) => void,
- *   sourceName: Record<string, string>,
- *   lyricOverride: string | null,
+ *   lyricCandidates: LyricCandidate[],
+ *   applyLyricCandidate: (candidate: LyricCandidate) => void,
+ *   sourceName?: Record<string, string>,
+ *   lyricOverride: object | null,
  *   resetLyricOverride: () => void,
  * }} LyricDialogProps */
 /** @typedef {{
@@ -51,23 +55,23 @@ import { DEFAULT_SHORTCUTS, SHORTCUT_ITEMS, shortcutLabel } from '../lib/shortcu
  *   onSubmit: () => void,
  * }} PlaylistDialogProps */
 /** @typedef {{
- *   addToPlaylistFor: any[],
+ *   addToPlaylistFor: Track[],
  *   addPlaylistRef: DivRef,
  *   onClose: () => void,
  *   myPlaylists: Playlist[],
- *   addTracksToPlaylist: (id: any, tracks: any[]) => void,
+ *   addTracksToPlaylist: (id: string, tracks: Track[]) => void,
  *   onCreatePlaylist: () => void,
  * }} AddPlaylistDialogProps */
 /** @typedef {{
  *   liveDialogRef: DivRef,
- *   liveDialog: any,
+ *   liveDialog: LiveDialogState,
  *   liveBusy: boolean,
  *   onClose: () => void,
  *   onPickLocal: () => void,
  *   onScanWe: (scan: boolean) => void,
  *   onPickFolder: () => void,
- *   onApply: (project: any) => void,
- *   currentLive: any,
+ *   onApply: (project: LiveProject) => void,
+ *   currentLive: LiveProject | null,
  * }} LiveWallDialogProps */
 
 /* 六个弹层头逐字重复，标题层级、关闭键位置和 aria 各写一遍。收成一个组件后，标题行/返回键/关闭键只维护一处；返回键只在需要时传。 */
@@ -216,7 +220,7 @@ export function LyricDialog({
   lyricMsg,
   lyricCandidates,
   applyLyricCandidate,
-  sourceName,
+  sourceName = {},
   lyricOverride,
   resetLyricOverride,
 }) {
@@ -260,13 +264,13 @@ export function LyricDialog({
             {lyricCandidates.map((c, i) => (
               <button
                 type="button"
-                key={(c.mid || c.key || i) + c.__source}
+                key={(c.mid || c.key || i) + (c.__source || '')}
                 className="lyric-cand"
                 onClick={() => applyLyricCandidate(c)}
               >
                 <span className="lyric-cand-title">{c.title}</span>
                 <span className="lyric-cand-sub">
-                  {c.artist || '未知歌手'} · {sourceName[c.__source] || c.__source}
+                  {c.artist || '未知歌手'} · {sourceName[c.__source || ''] || c.__source}
                 </span>
               </button>
             ))}
@@ -490,20 +494,20 @@ export function LiveWallDialog({
             ) : (
               <>
                 <div className="live-wall-list">
-                  {projects.map((/** @type {any} */ p) => (
+                  {projects.map((p) => (
                     <div className="live-wall-row" key={p.id || p.entryUrl}>
                       <div className="live-wall-thumb">
                         {p.previewUrl ? (
                           <img src={p.previewUrl} alt="" loading="lazy" draggable="false" />
                         ) : (
-                          <span aria-hidden="true">{typeLabel[p.type] || '壁纸'}</span>
+                          <span aria-hidden="true">{typeLabel[p.type || 'unknown'] || '壁纸'}</span>
                         )}
                       </div>
                       <div className="live-wall-row-main">
                         <div className="live-wall-row-title">{p.title}</div>
                         <div className="live-wall-row-sub">
                           <span className={'live-wall-chip is-' + (p.type || 'unknown')}>
-                            {typeLabel[p.type] || p.type}
+                            {typeLabel[p.type || 'unknown'] || p.type}
                           </span>
                           <span>
                             {p.supported

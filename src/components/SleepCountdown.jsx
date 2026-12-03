@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 /** @param {number} end */
 const remaining = (end) => Math.max(0, Math.ceil((end - Date.now()) / 1000))
 
-/** @param {{ sleepEndRef?: any, sleepMinutes: number }} props */
+/** @param {{ sleepEndRef?: import('react').RefObject<number>, sleepMinutes: number }} props */
 export default function SleepCountdown({ sleepEndRef, sleepMinutes }) {
   const [left, setLeft] = useState(() =>
     remaining(sleepEndRef?.current || Date.now() + sleepMinutes * 60 * 1000),

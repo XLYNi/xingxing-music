@@ -46,7 +46,7 @@ ReactDOM.createRoot(rootEl).render(
 // 全局装饰器逐个隔离安装。某个模块初始化失败时只记一条错误，不能让后面的滚轮/拖拽/按压全部跟着不装。
 // 安装函数若返回 cleanup，就登记起来；HMR 销毁时按名字卸载，避免 document 监听重复叠加。
 const installed = new Map()
-function installSafely(/** @type {string} */ name, /** @type {() => any} */ fn) {
+function installSafely(/** @type {string} */ name, /** @type {() => void | (() => void)} */ fn) {
   try {
     const cleanup = fn()
     if (typeof cleanup === 'function') installed.set(name, cleanup)

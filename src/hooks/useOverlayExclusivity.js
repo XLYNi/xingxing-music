@@ -10,15 +10,15 @@ import { useCallback, useEffect, useRef } from 'react'
  *   setShowShortcuts: import('react').Dispatch<import('react').SetStateAction<boolean>>,
  *   showLyricDialog: boolean,
  *   setShowLyricDialog: import('react').Dispatch<import('react').SetStateAction<boolean>>,
- *   liveDialog: any,
+ *   liveDialog: object | null,
  *   liveBusy: boolean,
- *   setLiveDialog: import('react').Dispatch<import('react').SetStateAction<any>>,
- *   playlistDialog: any,
- *   setPlaylistDialog: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setLiveDialog: (value: null) => void,
+ *   playlistDialog: object | null,
+ *   setPlaylistDialog: (value: null) => void,
  *   addToPlaylistFor: import('../types/models').Track[] | null,
- *   setAddToPlaylistFor: import('react').Dispatch<import('react').SetStateAction<any>>,
- *   ctxMenu: any,
- *   setCtxMenu: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setAddToPlaylistFor: (value: null) => void,
+ *   ctxMenu: object | null,
+ *   setCtxMenu: (value: null) => void,
  * }} OverlayExclusivityArgs
  */
 

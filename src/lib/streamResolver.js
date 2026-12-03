@@ -13,20 +13,21 @@ import { isDefinitiveResolveError } from './playbackResolve.js'
 
 const RETRY_DELAY_MS = 300
 
-/** @param {number} attempts @param {any} cached */
+/** @template TCached @param {number} attempts @param {TCached | null} cached */
 function cancelled(attempts, cached) {
   return { status: 'cancelled', attempts, cached }
 }
 
 /**
+ * @template TCached, TResult
  * @param {{
- *   resolve: (attempt: number) => any,
- *   load: (cached: any, attempt: number) => any,
+ *   resolve: (attempt: number) => TCached | Promise<TCached>,
+ *   load: (cached: TCached, attempt: number) => TResult | Promise<TResult>,
  *   isStale?: () => boolean,
  *   isLocal?: boolean,
  *   maxAttempts?: number,
  *   invalidate?: () => void,
- *   onRetry?: ((context: { error: unknown, attempt: number, cached: any }) => void | Promise<void>) | null,
+ *   onRetry?: ((context: { error: unknown, attempt: number, cached: TCached | null }) => void | Promise<void>) | null,
  *   retryDelayMs?: number,
  *   wait?: (ms: number) => Promise<void>,
  * }} args
@@ -46,6 +47,7 @@ export async function resolveStreamWithRetry({
     throw new TypeError('resolveStreamWithRetry 需要 resolve 与 load 回调')
   }
   const limit = Math.max(1, Math.floor(Number(maxAttempts) || 1))
+  /** @type {TCached | null} */
   let cached = null
   let lastErr = null
 

@@ -20,17 +20,17 @@ const EQ_LABELS = { low: '低音', mid: '中音', high: '高音' }
  * @property {(value: number) => void} changePlaybackRate
  * @property {number} sleepMinutes
  * @property {(value: number) => void} setSleepMinutes
- * @property {import('react').Ref<any>} [sleepEndRef]
+ * @property {import('react').MutableRefObject<number>} [sleepEndRef]
  * @property {boolean} eqOn
  * @property {() => void} toggleEq
  * @property {Record<string, number>} eqBands
  * @property {(band: string, value: number) => void} setEqGain
- * @property {import('react').Ref<any>} [psBlobRef]
- * @property {import('react').Ref<any>} [psBlobBodyRef]
- * @property {import('react').Ref<any>} [psRimBaseRef]
- * @property {import('react').Ref<any>} [psRimRef]
- * @property {import('react').Ref<any>} [psDropRef]
- * @property {import('react').Ref<any>} [psPopRef]
+ * @property {import('react').RefObject<HTMLDivElement | null>} [psBlobRef]
+ * @property {import('react').RefObject<HTMLDivElement | null>} [psBlobBodyRef]
+ * @property {import('react').RefObject<SVGPathElement | null>} [psRimBaseRef]
+ * @property {import('react').RefObject<SVGPathElement | null>} [psRimRef]
+ * @property {import('react').RefObject<SVGPathElement | null>} [psDropRef]
+ * @property {import('react').RefObject<HTMLDivElement | null>} [psPopRef]
  */
 
 /** @param {PlayerSettingsPopoverProps} props */

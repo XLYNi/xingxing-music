@@ -1,6 +1,10 @@
 /* 曲目解析：LRC 解析与"原始条目 → 播放器曲目"归一化。无副作用。 */
 import { parseName } from './trackUtils.js'
 
+/** @typedef {import('../types/electronApi').LocalAudioFile} LocalAudioFile */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{ __source?: string, platform?: string, mid?: string, id?: string, songmid?: string, title?: string, artist?: string, image?: string | null, duration?: number, musicInfo?: Record<string, unknown>, [field: string]: unknown }} OnlineTrackRaw */
+
 /** @param {string} lrc */
 export function parseLrc(lrc) {
   if (!lrc) return []
@@ -39,7 +43,7 @@ export function parseLrc(lrc) {
 
 // 本地曲目：优先用主进程解析出的标签；旧调用方只传 { path, name } 时退回文件名解析。
 // key 仍然是 `local:<path>`，不要因为加了元数据字段改变播放/去重口径。
-/** @param {any} f */
+/** @param {LocalAudioFile} f */
 export const toLocalTrack = (f) => {
   const fallback = parseName(f.name || f.path || '')
   const title = cleanTitle(f.title) || fallback.title || '未知曲目'
@@ -63,7 +67,7 @@ export const toLocalTrack = (f) => {
 }
 
 // 清洗搜索标题脏数据——HTML 实体未解码、结尾多余右括号、装饰性 ♪ 前缀
-/** @param {any} s */
+/** @param {unknown} s */
 export const cleanTitle = (s) =>
   String(s == null ? '' : s)
     .replace(/&nbsp;/g, ' ')
@@ -75,7 +79,7 @@ export const cleanTitle = (s) =>
     .replace(/\){2,}$/, ')')
     .trim()
 
-/** @param {any} item @param {string} source */
+/** @param {OnlineTrackRaw} item @param {string} source */
 export const toOnlineTrack = (item, source) => {
   if (!item || typeof item !== 'object') return null
   // 跨平台搜索结果都带 __source，必须优先用它判定来源；否则在落雪页搜到的汽水歌会被

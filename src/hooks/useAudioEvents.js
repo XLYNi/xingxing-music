@@ -11,14 +11,15 @@ import { useEffect, useRef } from 'react'
 import { syncCrossfadeMuted } from '../lib/crossfade.js'
 import { cancelAudioFade } from '../lib/audioFade.js'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @typedef {import('../types/settings').ToastMessage} ToastMessage */
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').FailedTrack} FailedTrack */
 /**
  * @typedef {{
- *   audioRef: MutableAnyRef,
- *   bufferingRef: MutableAnyRef,
- *   seekingRef: MutableAnyRef,
- *   sleepEndRef: MutableAnyRef,
+ *   audioRef: import('react').RefObject<HTMLAudioElement | null>,
+ *   bufferingRef: import('react').MutableRefObject<boolean>,
+ *   seekingRef: import('react').MutableRefObject<boolean>,
+ *   sleepEndRef: import('react').MutableRefObject<number>,
  *   volume: number,
  *   muted: boolean,
  *   playbackRate: number,
@@ -33,8 +34,8 @@ import { cancelAudioFade } from '../lib/audioFade.js'
  *   setSleepMinutes: import('react').Dispatch<import('react').SetStateAction<number>>,
  *   setIsBuffering: import('react').Dispatch<import('react').SetStateAction<boolean>>,
  *   setPlayErr: import('react').Dispatch<import('react').SetStateAction<string>>,
- *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
- *   failedTrackRef: MutableAnyRef,
+ *   setToast: import('react').Dispatch<import('react').SetStateAction<ToastMessage | null>>,
+ *   failedTrackRef: import('react').MutableRefObject<FailedTrack | null>,
  *   currentTrack: Track | null,
  *   currentIndex: number,
  * }} AudioEventsArgs
@@ -102,7 +103,7 @@ export default function useAudioEvents({
         // 新一轮重播先清掉上一轮的错误，否则成功重播后界面仍挂着红字。
         setPlayErr?.('')
         // 单曲循环重播失败不能静默：否则 UI 还停在“播放中”，用户以为卡死。
-        audio.play().catch((/** @type {any} */ e) => {
+        audio.play().catch((e) => {
           setIsPlaying(false)
           setIsBuffering?.(false)
           const at = currentRef.current

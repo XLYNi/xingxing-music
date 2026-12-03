@@ -6,11 +6,14 @@
  */
 import { useCallback, useRef, useState } from 'react'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').Playlist} Playlist */
+
 /**
  * @typedef {Object} PlaylistDialogsArgs
- * @property {(name: string) => any} createPlaylist
+ * @property {(name: string) => Playlist | null} createPlaylist
  * @property {(id: string, name: string) => void} renamePlaylist
- * @property {(id: string, tracks: any[]) => void} addTracksToPlaylist
+ * @property {(id: string, tracks: Track[]) => void} addTracksToPlaylist
  * @property {(toast: { text: string }) => void} setToast
  */
 
@@ -25,7 +28,7 @@ export default function usePlaylistDialogs({
     /** @type {{ mode: 'create' | 'rename', id?: string, name?: string } | null} */ (null),
   ) // { mode:'create'|'rename', id?, name }
   const [playlistName, setPlaylistName] = useState('')
-  const [addToPlaylistFor, setAddToPlaylistFor] = useState(/** @type {any[] | null} */ (null)) // 右键「加入歌单」时存 track(s)
+  const [addToPlaylistFor, setAddToPlaylistFor] = useState(/** @type {Track[] | null} */ (null)) // 右键「加入歌单」时存 track(s)
   const playlistDialogRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const addPlaylistRef = useRef(/** @type {HTMLDivElement | null} */ (null))
 

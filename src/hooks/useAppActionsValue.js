@@ -6,12 +6,16 @@
  */
 import { useMemo } from 'react'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/settings').ToastMessage} ToastMessage */
+/** @typedef {{ mode: 'create' | 'rename', id?: string, name?: string } | null} PlaylistDialogState */
+
 /**
  * @typedef {Object} AppActionsValueArgs
- * @property {any} setToast
- * @property {any} setPlaylistDialog
- * @property {any} setAddToPlaylistFor
- * @property {any} setShowShortcuts
+ * @property {(toast: ToastMessage) => void} setToast
+ * @property {import('react').Dispatch<import('react').SetStateAction<PlaylistDialogState>>} setPlaylistDialog
+ * @property {import('react').Dispatch<import('react').SetStateAction<Track[] | null>>} setAddToPlaylistFor
+ * @property {import('react').Dispatch<import('react').SetStateAction<boolean>>} setShowShortcuts
  */
 
 /** @param {AppActionsValueArgs} args */

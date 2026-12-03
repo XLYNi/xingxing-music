@@ -10,7 +10,7 @@
  */
 import { thumbUrl } from '../lib/trackUtils.js'
 
-/** @typedef {Record<string, any>} GhostTrack */
+/** @typedef {import('../types/models').Track} GhostTrack */
 
 const W = 228
 const H = 60

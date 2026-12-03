@@ -42,11 +42,13 @@ node_modules/electron/dist/electron.exe . --remote-debugging-port=9222
 npm run lint         # src/electron/scripts/vite/tools/test；.ts 已接 TypeScript ESLint 解析器，CCNET.js 忽略
 npm run test         # CSS 静态检查（组件裸 hex 必须为 0）+ lint + node:test + Vitest 组件测试
 npm run test:ui      # 仅 Vitest（jsdom + Testing Library）
-npm run typecheck    # 严格检查 .ts；net/lib、src/lib、store/window、组件/hooks、页面/App 走渐进 checkJs；最后跑 src 全量 strict 基线棘轮
+npm run typecheck    # 严格检查 .ts；net/lib、src/lib、store/window、组件/hooks、页面/App 走渐进 checkJs；最后跑 strict 与显式 any 两道棘轮
 npm run format:check # Prettier
 npm run verify:lx    # 校验 CCNET 内置副本与已存在的运行副本、星海脚本的 SHA-256
 npm run test:runtime # 自启 5173 + Electron 9222：刷新页面后巡检 11 页 console；已有 9222 时复用
-npm run test:visual  # 自启 5173 + Electron 9222：隔离曲库种 Smoke Tone，拍 stage/disc 与深色三屏；已有 9222 时复用
+npm run test:visual  # 自启 5173 + Electron 9222：隔离曲库种 Smoke Tone，拍 14 个状态（曲库/舞台/设置/队列/来源/播放设置/右键菜单/窄窗/深色三屏/桌面歌词），并与版本库视觉基线比对
+npm run test:visual:update # 只生成 _probe/baseline 并打印差异摘要，不写版本库基线；用于审阅
+npm run test:visual:approve # 显式批准 _probe/baseline 写入 tools/probe/visual-baseline.json
 npm run smoke        # Vite + 真实 Electron：启动/音频/托盘 + 曲库双击点歌 + 关窗收托盘 + 托盘显隐
 npm run dist         # 先过 LX 再分发许可闸门，再 build + electron-builder；确认授权后设对应 ACK 环境变量
 npm run check        # test + format:check + typecheck + build
@@ -54,9 +56,9 @@ npm run check        # test + format:check + typecheck + build
 
 > 根目录再出现同名旧 CSS/JS 副本会被 `npm run test` 拦截；组件 CSS 再写裸十六进制颜色也会被拦截（颜色只能定义在 `src/design/tokens.css`）。`dist`/`dist:dir` 在检测到 `CCNET.js` 时默认拒绝打包，避免把来源未核实的第三方内核直接分发出去。
 >
-> CI（windows-latest）跑 `test`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`；独立的 `visual` job 在 verify 之后跑 `test:visual`，并上传 `_probe/baseline` 截图 artifact。独立打包 job 仍受 CCNET/星海授权闸门约束，未在授权确认前启用。
+> CI（windows-latest）跑 `test`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`；独立的 `visual` job 在 verify 之后跑 `test:visual`，把 14 个状态的 RGB 截图指纹与版本库 `tools/probe/visual-baseline.json` 逐项比对（宽高比容差 2%，全局 MAE ≤ 2.5 且块级最大通道差 ≤ 40），差异超阈值即失败；截图仍作为失败排查 artifact 上传。更新基线必须先 `test:visual:update` 审阅摘要，再 `test:visual:approve` 显式写入，单跑 `--update` 不会覆盖基线。独立打包 job 仍受 CCNET/星海授权闸门约束，未在授权确认前启用。
 
-> 已知质量门禁边界：`src/hooks/**` 与 `electron/**` 已启用类型感知的 `no-floating-promises` / `no-misused-promises`；其余文件仍是 recommended 规则。`.tsx` 没有接入 TypeScript ESLint 解析器，`electron/lx/CCNET.js`（第三方生成文件）不参与 lint；TypeScript 严格覆盖 `audioQuality.ts`/`prefs.ts`/`timeStore.ts`，`.js/.jsx/.cjs` 由 `tsconfig.check.json` 做语法/模块解析，`electron/net`、`electron/lib` 与 `src/lib` 纯模块由 `tsconfig.checkjs.json` 做渐进 `checkJs`，`electron/store` 与 `electron/window` 的 7 个核心文件由 `tsconfig.checkjs-store.json` 覆盖，`src/components/**/*.jsx`、`src/hooks/**/*.js`、`src/pages/**/*.jsx` 与 `src/App.jsx` 及其导入的 `src/ui` 依赖由 `tsconfig.checkjs-ui.json` 覆盖。`tsconfig.strict-ui.json` 对 `src` 全量开启 strict，`typecheck:strict` 用 `typecheck-strict-baseline.json` 锁定 2355 条存量诊断（157 个文件）：只能减少，新增文件或新增诊断即失败，不能用 `@ts-nocheck` 绕过。共享边界（`EntryCard`/`ScenarioCard`/`AccountCard`/`PlayerBar`/`PlayerSettingsPopover`/`TrackRow`/`SettingsGroup`/`PlaybackArea` 与 `useSystemMedia`）已全部补具名 props 类型，页面与 hooks 内部实现仍是宽松类型。通过 lint/typecheck 不等于全仓类型安全，详见 `TYPECHECK.md`。
+> 已知质量门禁边界：`src/hooks/**` 与 `electron/**` 已启用类型感知的 `no-floating-promises` / `no-misused-promises`；其余文件仍是 recommended 规则。`.tsx` 没有接入 TypeScript ESLint 解析器，`electron/lx/CCNET.js`（第三方生成文件）不参与 lint；TypeScript 严格覆盖 `audioQuality.ts`/`prefs.ts`/`timeStore.ts`，`.js/.jsx/.cjs` 由 `tsconfig.check.json` 做语法/模块解析，`electron/net`、`electron/lib` 与 `src/lib` 纯模块由 `tsconfig.checkjs.json` 做渐进 `checkJs`，`electron/store` 与 `electron/window` 的 7 个核心文件由 `tsconfig.checkjs-store.json` 覆盖，`src/components/**/*.jsx`、`src/hooks/**/*.js`、`src/pages/**/*.jsx` 与 `src/App.jsx` 及其导入的 `src/ui` 依赖由 `tsconfig.checkjs-ui.json` 覆盖。`tsconfig.strict-ui.json` 对 `src` 全量开启 strict，`typecheck:strict` 用 `typecheck-strict-baseline.json` 锁定 0 条诊断；`typecheck:any` 用 `typecheck-any-baseline.json` 锁定 0 行显式 any（0 个文件），两道棘轮都只能保持或减少，新增文件、新增诊断或新增 any 即失败，不能用 `@ts-nocheck` 绕过。共享边界（`EntryCard`/`ScenarioCard`/`AccountCard`/`PlayerBar`/`PlayerSettingsPopover`/`TrackRow`/`SettingsGroup`/`PlaybackArea` 与 `useSystemMedia`）已全部补具名 props 类型；`src/types/electronApi.d.ts` 用 `ElectronFlatApi` 交集逐方法声明 preload 契约，`window.electronAPI` 的命名空间形状由 `ElectronRawApi` 描述，不再用 `Record<string, CallableFunction>` 动态字典。通过 lint/typecheck 不等于全仓类型安全，详见 `TYPECHECK.md`。
 
 > 汽水试听策略：当前接受上游只返回 30/60 秒 `preview` 文件，按试听段从 0 播放，不跨源补整首；开通 VIP 后上游若返回完整文件，现有链路会自然播放整首，不需要改代码。下载链路会保留 `preview` 标记，避免把试听文件误当完整版。
 >
@@ -147,7 +149,7 @@ npm run dist
 
 - `src/App.jsx` 与 `src/hooks/usePlaybackKernel.js` 仍是大组合根（约 0.95k / 0.43k 行），A-2/A-3 的完整领域拆分未完成；Provider 嵌套、AppFrame、播放区与全局浮层已收口到 `src/ui/AppShell.jsx`，搜索、歌词偏好与发现页数据已收口到 `src/hooks/useSearchDomain.js`、`src/hooks/useLyricsPreferences.js`、`src/hooks/useDiscoverDomain.js`（ExploreContext 值由后者一并构造），播放条界面状态与队列批量选择已收口到 `src/hooks/usePlaybackUiState.js`，续播/内核/音频事件/EQ/系统媒体已收口到 `src/hooks/usePlaybackSession.js`，资料库集合与歌单弹层已收口到 `src/hooks/useLibraryDomain.js`，下载列表/任务机/入队函数与 DownloadContext 已收口到 `src/hooks/useDownloadsDomain.js`，播放历史与 HistoryContext 已收口到 `src/hooks/usePlaybackHistory.js`，列表点播、右键菜单与下一首播放已收口到 `src/hooks/useTrackContextMenu.js`，全局提示/错误上报、音质切换回滚与窗口最大化已分别收口到 `src/hooks/useAppNotifications.js`、`src/hooks/useAudioQualitySwitch.js`、`src/hooks/useWindowMaximized.js`，外壳已拆到 `src/ui/AppFrame.jsx`、`src/hooks/useAppChrome.js`，页面路由与错误边界已收口到 `src/ui/AppContent.jsx`，侧栏分组装配已收口到 `src/ui/AppSidebar.jsx`，常驻播放层已收口到 `src/ui/PlaybackArea.jsx`，应用级浮层与音频出口已收口到 `src/ui/AppOverlays.jsx`，十二份 Context 值已分别收口到 `src/hooks/usePlayerStateContextValue.js`、`usePlayerActionsContextValue.js`、`useLibraryContextValue.js`、`useDownloadContextValue.js`、`useHistoryContextValue.js`、`useSearchContextValue.js`、`useExploreContextValue.js`、`useNavigationContextValue.js`、`useSettingsContextValue.js`、`useAppearanceContextValue.js`、`useAccountContextValue.js`、`useAppActionsValue.js`，`PlayerBar` 改为 `track/transport/playbackMode/volumeControl/lyrics/settings/barRef` 七组 props，队列删除/清空/排序/拖拽/入队已收口到 `src/hooks/useQueueMutations.js`，点歌/重试/切音质/播放全部/来源列表起播已收口到 `src/hooks/usePlaybackRequests.js`，下一首/上一首的下标与随机袋规则已收口到 `src/hooks/useTrackNavigation.js`，播放/暂停切换与续播失败重取已收口到 `src/hooks/usePlaybackToggle.js`；队列与洗牌袋的纯逻辑已抽到 `src/lib/queueOps.js`、`src/lib/shuffleBag.js`，取流重试状态机已抽到 `src/lib/streamResolver.js`，媒体就绪/试听段/断点定位已抽到 `src/lib/audioLoad.js`，淡入与取消已收口到 `src/lib/audioFade.js`，播放前 EQ/CORS 准备已收口到 `src/lib/audioOutput.js`，起播失败后的完整回滚已收口到 `src/lib/playbackRollback.js`，均有单测；当前通过 `AppContexts`、`ErrorBoundary`、`PlaybackArea` 等边界降低影响面。
 - 搜索取消（D-3）：渲染层每轮搜索带 `sessionId`，改词/清空/看门狗超时会通过 `search-cancel` 取消整轮 IPC；QQ、网易云、落雪把 `AbortSignal` 传到 HTTP 请求并断开 socket，汽水通过注入自定义 `fetch` 合并取消信号，四源搜索都会在实际网络层中止。聚合探索（`all=true`）不参与单轮搜索取消。
-- `tsconfig.checkjs.json` 对 `electron/net`、`electron/lib` 与 `src/lib` 纯模块开启 `checkJs`（`strict:false`），当前 0 错误；`tsconfig.checkjs-store.json` 另外覆盖 `persistence`、`settings`、`audio-cache`、`trusted-paths`、`lyrics-window`、`main-window`、`tray` 七个文件；`tsconfig.checkjs-ui.json` 覆盖 `src/components/**/*.jsx`、`src/hooks/**/*.js`、`src/pages/**/*.jsx` 与 `src/App.jsx`（含其导入的 `src/ui` 依赖），当前 0 错误。组件与页面的 props 仍以宽松类型为主（见 `TYPECHECK.md`）。
+- `tsconfig.checkjs.json` 对 `electron/net`、`electron/lib` 与 `src/lib` 纯模块开启 `checkJs`（`strict:false`），当前 0 错误；`tsconfig.checkjs-store.json` 另外覆盖 `persistence`、`settings`、`audio-cache`、`trusted-paths`、`lyrics-window`、`main-window`、`tray` 七个文件；`tsconfig.checkjs-ui.json` 覆盖 `src/components/**/*.jsx`、`src/hooks/**/*.js`、`src/pages/**/*.jsx` 与 `src/App.jsx`（含其导入的 `src/ui` 依赖），当前 0 错误。组件与页面的 props 已补具名类型、显式 `any` 已清零，但渐进层仍是 `strict:false`，见 `TYPECHECK.md`。
 
 ## 目录
 
@@ -164,6 +166,7 @@ src/
   pages/           11 个侧栏页面 + 播放页
   hooks/           播放/搜索/歌词/焦点陷阱/外壳交互等
   ui/              AppFrame、PlaybackArea、玻璃、滑杆、导航液态件
+  types/           跨进程 preload 契约、模型、设置与 Context 类型
   design/          设计 token、内容层/功能层样式
 tools/probe/       运行时 CDP 探针
 scripts/           构建辅助（等待端口、CSS 检查）

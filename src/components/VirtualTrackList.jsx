@@ -12,24 +12,23 @@ const VIRTUAL_THRESHOLD = 120
 const ROW_SIZE = 52 // 48px 行高 + 4px 相邻行间距，与 ui-liquid.css 保持一致
 
 /**
+ * @template T
  * @typedef {Object} TrackListProps
- * @property {any[]} tracks
+ * @property {T[]} tracks
  * @property {string} [className]
- * @property {(track: any, index: number, extra: any) => import('react').ReactNode} renderRow
+ * @property {(track: T, index: number, extra: import('../types/models').TrackRowExtra) => import('react').ReactNode} renderRow
  */
 
-/** @param {TrackListProps} props */
+/** @template T @param {TrackListProps<T>} props */
 function PlainList({ tracks, className, renderRow }) {
   return (
     <div className={`track-list ${className}`.trim()} role="list" aria-label="歌曲列表">
-      {tracks.map((/** @type {any} */ track, /** @type {number} */ i) =>
-        renderRow(track, i, { setSize: tracks.length }),
-      )}
+      {tracks.map((track, i) => renderRow(track, i, { setSize: tracks.length }))}
     </div>
   )
 }
 
-/** @param {TrackListProps} props */
+/** @template T @param {TrackListProps<T>} props */
 function VirtualList({ tracks, className, renderRow }) {
   const parentRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const virtualizer = useVirtualizer({
@@ -99,7 +98,7 @@ function VirtualList({ tracks, className, renderRow }) {
   )
 }
 
-/** @param {TrackListProps} props */
+/** @template T @param {TrackListProps<T>} props */
 export default function VirtualTrackList({ tracks, className = '', renderRow }) {
   return tracks.length > VIRTUAL_THRESHOLD ? (
     <VirtualList tracks={tracks} className={className} renderRow={renderRow} />

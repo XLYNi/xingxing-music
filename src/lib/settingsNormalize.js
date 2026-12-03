@@ -37,19 +37,21 @@ export const DEFAULT_LIBRARY_WATCH = { folders: [] }
 
 /** @param {unknown} input */
 export function normalizeSourcePrefs(input) {
-  const src = /** @type {Record<string, any>} */ (input && typeof input === 'object' ? input : {})
+  const src = /** @type {Record<string, unknown>} */ (input && typeof input === 'object' ? input : {})
   /** @type {Record<string, boolean>} */
   const enabled = { ...DEFAULT_SOURCE_PREFS.enabled }
   if (src.enabled && typeof src.enabled === 'object') {
+    const srcEnabled = /** @type {Record<string, unknown>} */ (src.enabled)
     for (const id of SOURCE_PLATFORM_IDS) {
-      if (typeof src.enabled[id] === 'boolean') enabled[id] = src.enabled[id]
+      const value = srcEnabled[id]
+      if (typeof value === 'boolean') enabled[id] = value
     }
   }
   /** @type {string[]} */
   const order = []
   if (Array.isArray(src.order)) {
     for (const id of src.order) {
-      if (SOURCE_PLATFORM_IDS.includes(id) && !order.includes(id)) order.push(id)
+      if (typeof id === 'string' && SOURCE_PLATFORM_IDS.includes(id) && !order.includes(id)) order.push(id)
     }
   }
   for (const id of SOURCE_PLATFORM_IDS) if (!order.includes(id)) order.push(id)
@@ -58,17 +60,18 @@ export function normalizeSourcePrefs(input) {
 
 /** @param {unknown} input */
 export function normalizeLibraryWatch(input) {
-  const src = /** @type {Record<string, any>} */ (input && typeof input === 'object' ? input : {})
+  const src = /** @type {Record<string, unknown>} */ (input && typeof input === 'object' ? input : {})
   const folders = Array.isArray(src.folders)
-    ? src.folders.filter((/** @type {any} */ f) => typeof f === 'string' && f.trim()).slice(0, 8)
+    ? src.folders.filter((f) => typeof f === 'string' && f.trim()).slice(0, 8)
     : []
   return { folders }
 }
 
 /** @param {unknown} input */
 export function normalizeCachePrefs(input) {
-  const src = /** @type {Record<string, any>} */ (input && typeof input === 'object' ? input : {})
-  const limitGb = CACHE_LIMIT_GB.includes(src.limitGb) ? src.limitGb : DEFAULT_CACHE_PREFS.limitGb
+  const src = /** @type {Record<string, unknown>} */ (input && typeof input === 'object' ? input : {})
+  const limit = Number(src.limitGb)
+  const limitGb = CACHE_LIMIT_GB.includes(limit) ? limit : DEFAULT_CACHE_PREFS.limitGb
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CACHE_PREFS.enabled,
     limitGb,

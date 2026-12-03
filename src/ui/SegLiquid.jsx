@@ -4,8 +4,7 @@ import { dampingFor, prefersReducedMotion } from './spring.js'
 const SEG_K = 1200
 const SEG_C = dampingFor(SEG_K, 0.8)
 
-/** @typedef {readonly any[]} SegmentItem */
-/** @typedef {{ items: ReadonlyArray<SegmentItem>, value: any, onChange: (value: any) => void, disabled?: boolean, className?: string }} SegLiquidProps */
+/** @template T @typedef {{ items: ReadonlyArray<readonly [T, string]>, value: T, onChange: (value: T) => void, disabled?: boolean, className?: string }} SegLiquidProps */
 /** @typedef {{ x: number, y: number, w: number, h: number }} SegmentRect */
 
 /*
@@ -15,7 +14,7 @@ const SEG_C = dampingFor(SEG_K, 0.8)
  * - 按住当前选中项可以左右拖动胶囊，松手吸附最近一项并选中
  * - 位移与尺寸都走欠阻尼弹簧（K=1200 / C=56），不是 CSS 过渡
  */
-/** @param {SegLiquidProps} props */
+/** @template T @param {SegLiquidProps<T>} props */
 export default function SegLiquid({ items, value, onChange, disabled = false, className = '' }) {
   const hostRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const pillRef = useRef(/** @type {HTMLDivElement | null} */ (null))
@@ -332,7 +331,7 @@ export default function SegLiquid({ items, value, onChange, disabled = false, cl
       <div className="seg-liquid-pill" ref={pillRef} aria-hidden="true">
         <div className="seg-liquid-face" ref={faceRef} />
       </div>
-      {items.map((/** @type {SegmentItem} */ [v, label]) => (
+      {items.map((/** @type {readonly [T, string]} */ [v, label]) => (
         <button
           key={String(v)}
           type="button"

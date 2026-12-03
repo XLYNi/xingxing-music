@@ -6,25 +6,27 @@
  */
 import { useMemo } from 'react'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
+/** @template T @typedef {import('react').MutableRefObject<T>} MutableRef */
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').LyricCandidate} LyricCandidate */
+/** @typedef {{ ctxId?: string, random?: boolean, bagKey?: string, replaceQueue?: boolean }} PlayContextOptions */
 /**
  * @typedef {{
  *   onTrackPlay: (listId: string, index: number) => void,
  *   onTrackDouble: (track: Track, index?: number, listId?: string) => void,
  *   onTrackContext: (e: { clientX: number, clientY: number }, track: Track, index: number, listId: string) => void,
- *   onDragStartStable: (e: any, idx: number, track: Track | null, listId?: string) => void,
+ *   onDragStartStable: (e: import('react').DragEvent<Element>, idx: number, track: Track, listId: string) => void,
  *   onDragEndStable: () => void,
- *   onDropQueue: (e: any, idx: number) => void,
- *   onDropPlaylist: (e: any, idx: number) => void,
- *   contextListsRef: MutableAnyRef,
- *   dragIndexRef: MutableAnyRef,
- *   dragListIdRef: MutableAnyRef,
- *   dragTrackRef: MutableAnyRef,
- *   playAll: (tracks: Track[], random: boolean) => void,
+ *   onDropQueue: (e: import('react').DragEvent<Element>, idx: number) => void,
+ *   onDropPlaylist: (e: import('react').DragEvent<Element>, idx: number) => void,
+ *   contextListsRef: MutableRef<Record<string, Track[]>>,
+ *   dragIndexRef: MutableRef<number | null>,
+ *   dragListIdRef: MutableRef<string | null>,
+ *   dragTrackRef: MutableRef<Track | null>,
+ *   playAll: (tracks: Track[], random?: boolean) => void,
  *   shuffleAll: (tracks: Track[]) => void,
- *   playFromList: (list: Track[], index: number, options?: any) => void,
- *   nextTrack: (options?: { natural?: boolean }) => void,
+ *   playFromList: (list: Track[], index: number, options?: PlayContextOptions) => void,
+ *   nextTrack: (options?: { natural?: boolean, autoSkip?: boolean }) => void,
  *   prevTrack: () => void,
  *   togglePlay: () => void,
  *   clearQueue: () => void,
@@ -35,7 +37,7 @@ import { useMemo } from 'react'
  *   setQueueSelectMode: import('react').Dispatch<import('react').SetStateAction<boolean>>,
  *   closeStage: () => void,
  *   setCurrentTime: (value: number) => void,
- *   setLyricCandidates: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   setLyricCandidates: import('react').Dispatch<import('react').SetStateAction<LyricCandidate[]>>,
  *   setLyricMsg: import('react').Dispatch<import('react').SetStateAction<string>>,
  *   setLyricSearchKw: import('react').Dispatch<import('react').SetStateAction<string>>,
  *   setShowLyricDialog: import('react').Dispatch<import('react').SetStateAction<boolean>>,

@@ -10,11 +10,11 @@ import { normalizeAudioQuality } from '../lib/audioQuality.ts'
 
 /**
  * @typedef {Object} AudioQualitySwitchArgs
- * @property {{ current: Record<string, any> | null }} audioQualityRef
- * @property {(source: string, value: any) => Promise<{ ok?: boolean } | void>} changeAudioQuality
- * @property {any} current
- * @property {(next: any) => Promise<boolean>} reloadCurrent
- * @property {(toast: { text: string }) => void} setToast
+ * @property {import('react').MutableRefObject<import('../lib/audioQuality.ts').AudioQualityBySource>} audioQualityRef
+ * @property {(source: string, value: string) => Promise<import('../types/settings').SettingsSaveResult | void>} changeAudioQuality
+ * @property {import('../types/models').Track | null} current
+ * @property {(nextQuality: import('../lib/audioQuality.ts').AudioQualityBySource) => Promise<boolean>} reloadCurrent
+ * @property {(toast: import('../types/settings').ToastMessage) => void} setToast
  */
 
 /** @param {AudioQualitySwitchArgs} args */
@@ -26,9 +26,10 @@ export default function useAudioQualitySwitch({
   setToast,
 }) {
   return useCallback(
-    async (/** @type {string} */ source, /** @type {any} */ value) => {
-      if (audioQualityRef.current?.[source] === value) return
-      const previousValue = audioQualityRef.current?.[source]
+    async (/** @type {string} */ source, /** @type {string} */ value) => {
+      const qualityMap = /** @type {Record<string, string>} */ (audioQualityRef.current)
+      if (qualityMap?.[source] === value) return
+      const previousValue = qualityMap?.[source]
       const saved = await changeAudioQuality(source, value)
       // 保存失败时不要继续重载并提示“已切换”：用户会以为新档位已生效。
       if (saved && saved.ok === false) return
@@ -36,7 +37,7 @@ export default function useAudioQualitySwitch({
       if (current?.source === source) {
         const ok = await reloadCurrent(next)
         if (!ok) {
-          await changeAudioQuality(source, previousValue)
+          await changeAudioQuality(source, previousValue || '')
           setToast({ text: '当前歌曲无法切换到该音质，已保留原档位' })
           return
         }

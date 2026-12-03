@@ -2,26 +2,33 @@ import { useEffect, useMemo } from 'react'
 import { withListKey } from '../lib/trackUtils.js'
 import { toOnlineTrack } from '../lib/trackParse.js'
 
-/** @param {any} v */
-const listOf = (v) => (Array.isArray(v) ? v : [])
-/** @param {any} list @param {string} src */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').FeedBoard} FeedBoard */
+/** @typedef {import('../types/models').DetailList} DetailList */
+/** @typedef {import('../types/models').DiscoverState} DiscoverState */
+
+/** @param {unknown} v @returns {Record<string, unknown>[]} */
+const listOf = (v) => /** @type {Record<string, unknown>[]} */ (Array.isArray(v) ? v : [])
+/** @param {unknown} list @param {string} src @returns {Track[]} */
 const conv = (list, src) =>
-  listOf(list)
-    .map((item) => toOnlineTrack(item, src))
-    .filter(Boolean)
+  /** @type {Track[]} */ (
+    listOf(list)
+      .map((item) => toOnlineTrack(item, src))
+      .filter(Boolean)
+  )
 
 /**
  * @typedef {Object} SourceListsArgs
  * @property {string} nav
- * @property {any} searchResults
- * @property {any} lxHot
+ * @property {Track[]} searchResults
+ * @property {Track[] | null} lxHot
  * @property {string | null} [lxPlatform]
- * @property {any} lxToplists
- * @property {any} lxThemes
- * @property {any} discover
- * @property {any} detailList
- * @property {(next: any) => void} changeDetail
- * @property {{ current: Record<string, any[]> }} contextListsRef
+ * @property {FeedBoard[] | null} lxToplists
+ * @property {FeedBoard[] | null} lxThemes
+ * @property {DiscoverState} discover
+ * @property {DetailList | null} detailList
+ * @property {(next: DetailList | null) => void} changeDetail
+ * @property {import('react').MutableRefObject<Record<string, Track[]>>} contextListsRef
  */
 
 /*
@@ -151,11 +158,13 @@ export default function useSourceLists({
             (t) => t && String(t.id) === String(detailList.listId).replace('lx-theme-', ''),
           )
     if (!source) return null
+    const listId = detailList.listId
+    if (!listId) return null
     return withListKey(
       listOf(source.tracks)
         .map((t) => toOnlineTrack(t, 'lx'))
         .filter(Boolean),
-      detailList.listId,
+      listId,
     )
   }, [detailList, lxToplists, lxThemes])
   /*
@@ -240,7 +249,7 @@ export default function useSourceLists({
       (detailList.kind === 'lx-board' || detailList.kind === 'lx-theme') &&
       detailList.listId
     ) {
-      ref[detailList.listId] = lxDetailTracks || detailList.tracks
+      ref[detailList.listId] = lxDetailTracks || detailList.tracks || []
     }
   }, [
     nav,

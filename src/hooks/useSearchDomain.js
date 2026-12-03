@@ -13,7 +13,7 @@ import useSearchContextValue from './useSearchContextValue.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {{
- *   statuses: Record<string, any>,
+ *   statuses: Record<string, { loggedIn?: boolean }>,
  *   localLibrary: Track[],
  *   setNav: (value: string) => void,
  *   setView: (value: string) => void,
@@ -33,6 +33,10 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
   const [searchHistory, setSearchHistory] = useLocalStorageList('xx-search-history')
   const searchTokenRef = useRef(0) // 搜索令牌，让过期结果无法覆盖最新结果
 
+  /** 搜索结果来自各家原始返回，进入共享状态前统一按 Track 形状收口。 */
+  /** @param {import('./useSearch.js').SearchTrack[]} value */
+  const putSearchResults = (value) => setSearchResults(/** @type {Track[]} */ (value))
+
   const {
     doSearch,
     clearSearchHistory,
@@ -50,7 +54,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
     searchTokenRef,
     setSearching,
     setSearchErr,
-    setSearchResults,
+    setSearchResults: putSearchResults,
     setSearchNotice,
     setNav,
     setView,

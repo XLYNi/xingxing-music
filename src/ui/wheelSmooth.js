@@ -23,13 +23,14 @@ function maxScrollOf(el) {
   return Math.max(0, el.scrollHeight - el.clientHeight)
 }
 
-/** @param {any} target @returns {HTMLElement | null} */
+/** @param {EventTarget | null} target @returns {HTMLElement | null} */
 function findScroller(target) {
-  let node = target && target.nodeType === 1 ? target : null
+  let node = target instanceof Element ? target : null
   while (node && node !== document.body && node !== document.documentElement) {
     const cs = getComputedStyle(node)
     const oy = cs.overflowY
-    if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight - node.clientHeight > 2) return node
+    if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight - node.clientHeight > 2)
+      return /** @type {HTMLElement} */ (node)
     node = node.parentElement
   }
   return null

@@ -30,7 +30,7 @@ let state = null
 /** @type {Set<(state: WallState) => void>} */
 const subs = new Set()
 
-/** @param {any} v */
+/** @param {unknown} v */
 const clampVeil = (v) => {
   const n = Number(v)
   if (!Number.isFinite(n)) return 0
@@ -39,23 +39,24 @@ const clampVeil = (v) => {
 
 /* 只接受主进程产出的两种 URL；hostname 必须是 16 位 sha1 token。旧 localStorage 被手改也不会让渲染层去拉外网，结构不对的直接丢弃。 */
 const WALL_LIVE_URL = /^wall-(asset|project):\/\/[a-f0-9]{16}\//
-/** @param {any} v */
+/** @param {unknown} v @returns {v is string} */
 const isWallLiveUrl = (v) => typeof v === 'string' && WALL_LIVE_URL.test(v)
 
-/** @param {any} raw @returns {WallLive | null} */
+/** @param {unknown} raw @returns {WallLive | null} */
 function sanitizeLive(raw) {
   if (!raw || typeof raw !== 'object') return null
+  const value = /** @type {Record<string, unknown>} */ (raw)
   const kind = /** @type {WallLiveKind | null} */ (
-    raw.kind === 'web' ? 'web' : raw.kind === 'live' ? 'live' : raw.kind === 'video' ? 'video' : null
+    value.kind === 'web' ? 'web' : value.kind === 'live' ? 'live' : value.kind === 'video' ? 'video' : null
   )
-  if (!kind || !isWallLiveUrl(raw.url)) return null
-  const lum = Number(raw.lum)
+  if (!kind || !isWallLiveUrl(value.url)) return null
+  const lum = Number(value.lum)
   return {
     kind,
-    url: raw.url,
-    poster: isWallLiveUrl(raw.poster) ? raw.poster : null,
-    title: String(raw.title || '动态壁纸').slice(0, 120),
-    source: raw.source === 'we' ? 'we' : 'local',
+    url: value.url,
+    poster: isWallLiveUrl(value.poster) ? value.poster : null,
+    title: String(value.title || '动态壁纸').slice(0, 120),
+    source: value.source === 'we' ? 'we' : 'local',
     lum: Number.isFinite(lum) ? Math.min(1, Math.max(0, lum)) : 0.4,
   }
 }
@@ -181,7 +182,7 @@ export function setWallPreset(id, resetVeil = false) {
  * 动态壁纸：asset 由 preload 返回 {kind,url,poster,title,lum,source}。url 已是主进程的 wall-asset / wall-project，不再经过
  * dataURL，避免大视频塞满 localStorage。
  */
-/** @param {any} asset @returns {WallState} */
+/** @param {unknown} asset @returns {WallState} */
 export function setWallLive(asset) {
   const clean = sanitizeLive(asset)
   if (!clean) return setWallPreset(DEFAULT_WALL_PRESET, true)
@@ -210,7 +211,7 @@ export function setWallLive(asset) {
   return next
 }
 
-/** @param {boolean} darkTheme @param {any} v @returns {WallState} */
+/** @param {boolean} darkTheme @param {unknown} v @returns {WallState} */
 export function setWallVeil(darkTheme, v) {
   const veil = clampVeil(v)
   try {

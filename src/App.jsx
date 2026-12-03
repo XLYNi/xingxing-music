@@ -51,7 +51,7 @@ import useAppSettings from './hooks/useAppSettings.js'
 /**
  * 各页面登记的曲目列表：local / queue / history / all / downloads 是已知键，
  * 自定义来源页还可能按动态 id 追加，所以保留索引签名。
- * @typedef {Record<string, any[]>} ContextLists
+ * @typedef {Record<string, import('./types/models').Track[]>} ContextLists
  */
 
 // 播放条采用 CSS 表面 + SVG 位移图实现真实折射，而非 WebGL 自绘玻璃。
@@ -277,7 +277,9 @@ export default function App() {
   } = usePlayerSettingsMorph(playerBarRef)
   // 搜索状态、请求、分页、派生结果与 SearchContext 值统一由 useSearchDomain 持有。
   // 入口卡片下钻打开的列表：null 或 { kind, title, sub, total }
-  const [detailList, setDetailList] = useState(null)
+  const [detailList, setDetailList] = useState(
+    /** @type {import('./types/models').DetailList | null} */ (null),
+  )
 
   // 歌词偏移、桌面歌词开关与浮窗偏好统一由 useLyricsPreferences 持有。
   const {

@@ -8,21 +8,19 @@ import { useEffect, useState } from 'react'
 
 const TOAST_MS = 6000
 
-/** @param {any} err */
+/** @param {unknown} err */
 function messageOf(err) {
-  const text = typeof err === 'string' ? err : err?.message || String(err || '')
+  const text = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err || '')
   return text.slice(0, 160)
 }
 
 export default function useAppNotifications() {
-  const [toast, setToast] = useState(
-    /** @type {{ text: string, action?: { label: string, onClick: () => void } } | null} */ (null),
-  ) // { text, action?:{label,onClick} }
+  const [toast, setToast] = useState(/** @type {import('../types/settings').ToastMessage | null} */ (null))
   const [playErr, setPlayErr] = useState('')
 
   useEffect(() => {
     if (!toast) return
-    const id = setTimeout(() => setToast(null), TOAST_MS)
+    const id = setTimeout(() => setToast(null), toast.duration || TOAST_MS)
     return () => clearTimeout(id)
   }, [toast])
 

@@ -11,7 +11,11 @@ import { toOnlineTrack } from '../lib/trackParse.js'
 
 // bagKey → discover 字段 + 续拉 API + 机制类型 + 曲目来源
 /** @typedef {import('../types/models').Track} Track */
-/** @typedef {{ field: string, api: string, mode: 'page' | 'feed', src: string }} PoolConfig */
+/** @typedef {import('../types/models').FeedResult} FeedResult */
+/** @typedef {import('../types/models').DiscoverState} DiscoverState */
+/** @typedef {{ field: string, api: 'qqRadioTrack' | 'qqGuess' | 'qishuiFeed' | 'qishuiSceneFeed', mode: 'page' | 'feed', src: string }} PoolConfig */
+/** @typedef {{ list: Track[], id?: string, ctxId?: string, bagKey?: string, random?: boolean }} PlayContext */
+/** @typedef {{ key: string, signature?: string, order: number[], pos: number, history?: number[] }} ShuffleBag */
 /** @type {Record<string, PoolConfig>} */
 const POOL = {
   'discover-radio': { field: 'radio', api: 'qqRadioTrack', mode: 'page', src: 'qq' },
@@ -27,14 +31,14 @@ const PULL_PAGES = 6
 
 // 收集已在队列 / 场景池里的 mid，作为去重的 playedMedia。
 /**
- * @param {any[] | undefined} list
+ * @param {Track[] | undefined} list
  * @param {Track[]} playlist
  */
 function collectMids(list, playlist) {
   const seen = new Set()
   /** @type {string[]} */
   const mids = []
-  /** @param {any} raw */
+  /** @param {unknown} raw */
   const add = (raw) => {
     const m = String(raw || '')
     if (m && !seen.has(m)) {
@@ -48,14 +52,14 @@ function collectMids(list, playlist) {
 }
 
 // 发现流条目的稳定身份：优先真实平台 id，最后才退回 key，避免空 key 互相误杀。
-/** @param {any} t */
+/** @param {Track | null | undefined} t */
 function feedIdentity(t) {
   return String(t?.mid || t?.id || t?.songmid || baseKey(t?.key) || '')
 }
 
 // 同一份来源列表 + bag 才算同一续拉上下文；只看对象身份会在用户点同列表另一首歌时
 // 误判成“新上下文”，清掉锁并诱发并发重拉。
-/** @param {string} bag @param {any} ctx */
+/** @param {string} bag @param {PlayContext | null | undefined} ctx */
 function contextKey(bag, ctx) {
   return `${bag}|${ctx?.ctxId || ''}|${queueSignature(ctx?.list)}`
 }
@@ -64,11 +68,11 @@ function contextKey(bag, ctx) {
  * @typedef {{
  *   current: Track | null,
  *   playlist: Track[],
- *   playContextRef: import('react').MutableRefObject<any>,
- *   shuffleBagRef: import('react').MutableRefObject<any>,
+ *   playContextRef: import('react').MutableRefObject<PlayContext>,
+ *   shuffleBagRef: import('react').MutableRefObject<ShuffleBag>,
  *   enqueueTracks: (tracks: Track[]) => number,
- *   setDiscover: import('react').Dispatch<import('react').SetStateAction<any>>,
- *   discover: any,
+ *   setDiscover: import('react').Dispatch<import('react').SetStateAction<DiscoverState>>,
+ *   discover: DiscoverState,
  * }} EndlessFeedArgs
  */
 /** @param {EndlessFeedArgs} args */
@@ -118,9 +122,11 @@ export default function useEndlessFeed({
 
     // 续拉凭据 + 终止判断（两种机制不同）
     let token
+    let nextPage = 0
     if (cfg.mode === 'page') {
-      if (!Number.isFinite(pool.nextPage)) return
-      token = String(pool.nextPage)
+      if (typeof pool.nextPage !== 'number' || !Number.isFinite(pool.nextPage)) return
+      nextPage = pool.nextPage
+      token = String(nextPage)
     } else {
       // 汽水：hasMore=false 时停止拉取；用当前池长度做凭据，池变长后可继续拉下一批。
       if (pool.hasMore === false) return
@@ -129,8 +135,7 @@ export default function useEndlessFeed({
     if (lastTokenRef.current[bag] === token) return
 
     const api = ElectronAPI()
-    const fn = api?.[cfg.api]
-    if (!fn) return
+    if (!api) return
 
     const reqId = ++reqSeqRef.current
     loadingRef.current[bag] = reqId
@@ -139,13 +144,15 @@ export default function useEndlessFeed({
     const { mids: excludeMids } = collectMids(pool.list, playlistRef.current)
 
     // 发起续拉：QQ 传分页参数；汽水传 playedMids + isFirst=false（场景卡再多带 sceneModeId）
+    /** @type {Promise<FeedResult>} */
     let call
     if (cfg.mode === 'page') {
-      call = Promise.resolve().then(() => fn(PULL_PAGES, 0, pool.nextPage, excludeMids))
+      const fn = cfg.api === 'qqRadioTrack' ? api.qqRadioTrack : api.qqGuess
+      call = Promise.resolve().then(() => fn(PULL_PAGES, 0, nextPage, excludeMids))
     } else if (cfg.field === 'qishuiScene') {
-      call = Promise.resolve().then(() => fn(excludeMids, false, pool.sceneId || 1))
+      call = Promise.resolve().then(() => api.qishuiSceneFeed(excludeMids, false, String(pool.sceneId || 1)))
     } else {
-      call = Promise.resolve().then(() => fn(excludeMids, false))
+      call = Promise.resolve().then(() => api.qishuiFeed(excludeMids, false))
     }
 
     call
@@ -158,7 +165,7 @@ export default function useEndlessFeed({
         const latestSeen = new Set(
           [...(pool.list || []), ...(playlistRef.current || [])].map(feedIdentity).filter(Boolean),
         )
-        /** @type {any[]} */
+        /** @type {Track[]} */
         const fresh = []
         for (const x of res.list) {
           const id = feedIdentity(x)
@@ -172,7 +179,7 @@ export default function useEndlessFeed({
           enqueueTracks(tracks)
         }
 
-        setDiscover((/** @type {any} */ d) => {
+        setDiscover((d) => {
           const cur = d[cfg.field] || {}
           // 更新器里再按“当前池”过滤一次：两个响应交错时先落地的已经入列，
           // 后落地的 fresh 不能再把同一首追加一遍。
@@ -192,7 +199,7 @@ export default function useEndlessFeed({
                 ...d,
                 [cfg.field]: {
                   ...cur,
-                  nextPage: streak >= 3 ? null : pool.nextPage + PULL_PAGES,
+                  nextPage: streak >= 3 ? null : nextPage + PULL_PAGES,
                   exhausted: streak >= 3,
                 },
               }
@@ -203,7 +210,10 @@ export default function useEndlessFeed({
                 ...cur,
                 list: [...(cur.list || []), ...add],
                 total: (Number(cur.total) || 0) + add.length,
-                nextPage: Number.isFinite(res.nextPage) ? res.nextPage : pool.nextPage + PULL_PAGES,
+                nextPage:
+                  typeof res.nextPage === 'number' && Number.isFinite(res.nextPage)
+                    ? res.nextPage
+                    : nextPage + PULL_PAGES,
                 exhausted: false,
               },
             }

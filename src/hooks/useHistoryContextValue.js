@@ -6,11 +6,13 @@
  */
 import { useMemo } from 'react'
 
+/** @typedef {import('../types/models').Track} Track */
+
 /**
  * @typedef {Object} HistoryContextArgs
- * @property {any} history
- * @property {any} setHistory
- * @property {any} clearPlaybackHistory
+ * @property {Track[]} history
+ * @property {import('react').Dispatch<import('react').SetStateAction<Track[]>>} setHistory
+ * @property {() => void} clearPlaybackHistory
  */
 
 /** @param {HistoryContextArgs} args */

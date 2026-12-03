@@ -8,11 +8,7 @@ import { onImgError, thumbUrl, baseKey } from '../lib/trackUtils.js'
 import { RECOMMEND_SCENES } from '../lib/scenes.js'
 
 /**
- * @typedef {Object} ScenarioTrack
- * @property {string} key
- * @property {string} title
- * @property {string} artist
- * @property {string} [image]
+ * @typedef {import('../types/models').Track} ScenarioTrack
  */
 
 /**
@@ -28,7 +24,7 @@ import { RECOMMEND_SCENES } from '../lib/scenes.js'
  * @property {() => void} [onNext]
  * @property {() => void} [onPrev]
  * @property {() => void} [onResume]
- * @property {ScenarioTrack | null} [current]
+ * @property {{ key?: string } | null} [current]
  * @property {boolean} [isPlaying]
  * @property {string} listId
  * @property {string} [label]
@@ -142,7 +138,7 @@ const ScenarioCard = memo(function ScenarioCard(/** @type {ScenarioCardProps} */
           type="button"
           className="scenario-text"
           onClick={onPlayClick}
-          aria-label={`${label}：${inPool && isPlaying ? '暂停' : `播放 ${track.title}`}`}
+          aria-label={`${label}：${inPool && isPlaying ? '暂停' : `播放 ${track.title || '未知歌曲'}`}`}
           title={inPool && isPlaying ? '点击暂停' : '点击播放'}
         >
           <span className="scenario-label">{label}</span>

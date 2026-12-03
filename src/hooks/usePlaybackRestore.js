@@ -6,17 +6,31 @@ import { useCallback, useEffect, useRef } from 'react'
 import { ElectronAPI, PLAY_MODES } from '../lib/trackUtils.js'
 import { buildSnapshot, savedTime, snapshotFingerprint } from '../lib/playbackSnapshot.js'
 
-/** @typedef {import('react').MutableRefObject<any>} MutableAnyRef */
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {{ list?: Track[], ctxId?: string, id?: string, random?: boolean, bagKey?: string }} PlayContext */
+/** @typedef {{ key: string, signature?: string, order: number[], pos: number, history?: number[] }} ShuffleBag */
+/**
+ * @typedef {Object} StoredPlaybackState
+ * @property {Track[]} [playlist]
+ * @property {Track[]} [queue]
+ * @property {number} [currentIndex]
+ * @property {number} [currentTime]
+ * @property {number} [volume]
+ * @property {boolean} [muted]
+ * @property {string} [playMode]
+ * @property {number} [playbackRate]
+ * @property {PlayContext} [playContext]
+ * @property {{ key?: string, order?: number[], pos?: number }} [shuffleBag]
+ */
 /**
  * @typedef {{
- *   audioRef: MutableAnyRef,
- *   playlistRef: MutableAnyRef,
- *   currentIndexRef: MutableAnyRef,
- *   restoreSeekRef: MutableAnyRef,
- *   playContextRef: MutableAnyRef,
- *   restoredRef: MutableAnyRef,
- *   shuffleBagRef: any,
+ *   audioRef: { current: HTMLAudioElement | null },
+ *   playlistRef: { current: Track[] },
+ *   currentIndexRef: { current: number },
+ *   restoreSeekRef: import('react').MutableRefObject<number>,
+ *   playContextRef: import('react').MutableRefObject<PlayContext>,
+ *   restoredRef: import('react').MutableRefObject<boolean>,
+ *   shuffleBagRef: ShuffleBag,
  *   volume: number,
  *   muted: boolean,
  *   playMode: string,
@@ -81,11 +95,14 @@ export default function usePlaybackRestore({
    * 音量/静音/模式/倍速/歌词偏移只作为"快照内容"存在，不参与 persistPlayback 的依赖：它们如果进依赖，回调每次改音量都换身份 → 下面"队列/索引变化即强写"的 effect
    * 也会跟着每次重建并强写一遍，拖音量滑杆就变成每帧整份落盘。
    */
-  const liveRef = useRef(/** @type {any} */ ({}))
+  /** @type {import('react').MutableRefObject<{ volume: number, muted: boolean, playMode: string, playbackRate: number }>} */
+  const liveRef = useRef(
+    /** @type {{ volume: number, muted: boolean, playMode: string, playbackRate: number }} */ ({}),
+  )
   liveRef.current = { volume, muted, playMode, playbackRate }
 
   // ---------- 落盘 ----------
-  /** @type {(stateOverride?: any, force?: boolean) => void} */
+  /** @type {(stateOverride?: ReturnType<typeof buildSnapshot>, force?: boolean) => void} */
   const persistPlayback = useCallback(
     (stateOverride, force) => {
       if (!restoredRef.current) return
@@ -99,6 +116,7 @@ export default function usePlaybackRestore({
           currentIndex: currentIndexRef.current,
           currentTime: savedTime(audioRef.current, restoreSeekRef.current),
           ...liveRef.current,
+          lyricOffset: 0,
           ctx: playContextRef.current,
           bag: shuffleBagRef,
         })
@@ -136,6 +154,7 @@ export default function usePlaybackRestore({
       currentIndex: currentIndexRef.current,
       currentTime: savedTime(audioRef.current, restoreSeekRef.current),
       ...liveRef.current,
+      lyricOffset: 0,
       ctx: playContextRef.current,
       bag: shuffleBagRef,
     })
@@ -163,10 +182,11 @@ export default function usePlaybackRestore({
     const initialIndex = currentIndexRef.current
     api
       .loadPlaybackState()
-      .then((/** @type {any} */ s) => {
+      .then((raw) => {
+        const s = /** @type {StoredPlaybackState | null} */ (raw)
         const mode = defaultPlayMode
         if (cancelled || !s) {
-          if (mode && /** @type {Record<string, any>} */ (PLAY_MODES)[mode]) setPlayMode(mode)
+          if (mode && /** @type {Record<string, unknown>} */ (PLAY_MODES)[mode]) setPlayMode(mode)
           restoredRef.current = true
           return
         }
@@ -176,15 +196,19 @@ export default function usePlaybackRestore({
           if (shouldRestore && savedList && !userActed) {
             // 续播文件可能被手改/截断：过滤掉 null / 无 key 的条目，防止整列渲染崩溃
             const list = savedList.filter(
-              (/** @type {any} */ t) => t && typeof t === 'object' && typeof t.key === 'string' && t.key,
+              (t) => t && typeof t === 'object' && typeof t.key === 'string' && t.key,
             )
             setPlaylist(list)
           }
           if (shouldRestore && !userActed) {
             const listLen = playlistRef.current?.length || 0
+            const savedIndex = s.currentIndex
             const idx =
-              Number.isInteger(s.currentIndex) && s.currentIndex >= 0 && s.currentIndex < listLen
-                ? s.currentIndex
+              typeof savedIndex === 'number' &&
+              Number.isInteger(savedIndex) &&
+              savedIndex >= 0 &&
+              savedIndex < listLen
+                ? savedIndex
                 : -1
             setCurrentIndex(idx)
             // Infinity/NaN/负数都不能进 currentTime，否则进度条与 seek 会永久异常。
@@ -197,7 +221,9 @@ export default function usePlaybackRestore({
             else setCurrentTime(0)
             if (s.playContext && typeof s.playContext === 'object') {
               const ctxList = Array.isArray(s.playContext.list)
-                ? s.playContext.list.filter((/** @type {any} */ x) => x && typeof x.key === 'string' && x.key)
+                ? s.playContext.list.filter(
+                    (x) => x && typeof x === 'object' && typeof x.key === 'string' && x.key,
+                  )
                 : []
               playContextRef.current = {
                 list: ctxList.length ? ctxList : playlistRef.current || [],
@@ -208,13 +234,12 @@ export default function usePlaybackRestore({
               }
             }
             if (s.shuffleBag && Array.isArray(s.shuffleBag.order)) {
-              const order = s.shuffleBag.order.filter(
-                (/** @type {any} */ x) => Number.isInteger(x) && x >= 0 && x < listLen,
-              )
+              const order = s.shuffleBag.order.filter((x) => Number.isInteger(x) && x >= 0 && x < listLen)
               shuffleBagRef.key = typeof s.shuffleBag.key === 'string' ? s.shuffleBag.key : ''
               // 洗牌袋 order 存的是数字下标，过滤字符串会把整袋清空。
               shuffleBagRef.order = order
-              const pos = Number.isInteger(s.shuffleBag.pos) ? s.shuffleBag.pos : -1
+              const savedPos = s.shuffleBag.pos
+              const pos = typeof savedPos === 'number' && Number.isInteger(savedPos) ? savedPos : -1
               shuffleBagRef.pos = pos >= 0 && pos < order.length ? pos : -1
               shuffleBagRef.history = []
             }
@@ -223,9 +248,9 @@ export default function usePlaybackRestore({
           if (typeof s.volume === 'number' && Number.isFinite(s.volume))
             setVolume(Math.min(1, Math.max(0, s.volume)))
           if (typeof s.muted === 'boolean') setMuted(s.muted)
-          if (shouldRestore && /** @type {Record<string, any>} */ (PLAY_MODES)[s.playMode])
-            setPlayMode(s.playMode)
-          else if (!shouldRestore && mode && /** @type {Record<string, any>} */ (PLAY_MODES)[mode])
+          if (shouldRestore && /** @type {Record<string, unknown>} */ (PLAY_MODES)[s.playMode || ''])
+            setPlayMode(s.playMode || '')
+          else if (!shouldRestore && mode && /** @type {Record<string, unknown>} */ (PLAY_MODES)[mode])
             setPlayMode(mode)
           if (typeof s.playbackRate === 'number' && Number.isFinite(s.playbackRate))
             setPlaybackRate(Math.min(2, Math.max(0.5, s.playbackRate)))

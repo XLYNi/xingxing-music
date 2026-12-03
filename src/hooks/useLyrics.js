@@ -292,9 +292,12 @@ export default function useLyrics({
           }
         }
         if (token !== lyricTokenRef.current || currentRef.current?.key !== targetKey) return
-        const transMap = new Map(parseLrc(res.trans).map((t) => [t.time.toFixed(2), t.text]))
-        const raw = parseLrc(res.lyric).map((l) => ({ ...l, trans: transMap.get(l.time.toFixed(2)) || '' }))
-        setLyrics(attachYrc(raw, yrc, { relative }))
+        const transMap = new Map(parseLrc(String(res.trans || '')).map((t) => [t.time.toFixed(2), t.text]))
+        const raw = parseLrc(String(res.lyric || '')).map((l) => ({
+          ...l,
+          trans: transMap.get(l.time.toFixed(2)) || '',
+        }))
+        setLyrics(attachYrc(raw, String(yrc || ''), { relative }))
         // 自动匹配成功后清掉上一次“没有找到/已切换”的旧提示，避免误导。
         setLyricMsg('')
       })
@@ -320,12 +323,15 @@ export default function useLyrics({
   ])
 
   // 把歌词接口结果解析成统一行结构（含翻译映射）
-  /** @param {any} res @returns {LyricLine[] | null} */
+  /** @param {{ ok?: boolean, lyric?: unknown, trans?: unknown, yrc?: unknown } | null | undefined} res @returns {LyricLine[] | null} */
   const parseLyricResult = (res) => {
     if (!res?.ok || !res.lyric) return null
-    const transMap = new Map(parseLrc(res.trans).map((t) => [t.time.toFixed(2), t.text]))
-    const raw = parseLrc(res.lyric).map((l) => ({ ...l, trans: transMap.get(l.time.toFixed(2)) || '' }))
-    const lines = attachYrc(raw, res.yrc)
+    const transMap = new Map(parseLrc(String(res.trans || '')).map((t) => [t.time.toFixed(2), t.text]))
+    const raw = parseLrc(String(res.lyric)).map((l) => ({
+      ...l,
+      trans: transMap.get(l.time.toFixed(2)) || '',
+    }))
+    const lines = attachYrc(raw, typeof res.yrc === 'string' ? res.yrc : '')
     return lines.length ? lines : null
   }
 
@@ -355,7 +361,7 @@ export default function useLyrics({
         if (!res?.canceled) setLyricMsg(res?.msg || '读取失败')
         return
       }
-      const lines = parseLrc(res.content)
+      const lines = parseLrc(String(res.content || ''))
       if (!lines.length) {
         setLyricMsg('歌词文件里没有可识别的时间轴')
         return
@@ -388,7 +394,7 @@ export default function useLyrics({
     setLyricCandidates([])
     // safe 接收的是函数而不是已求值的 Promise：实参位置的同步 throw 会逃逸出
     // safe，导致 setLyricSearching(false) 永远执行不到。
-    /** @param {() => any} fn */
+    /** @template T @param {() => T} fn @returns {Promise<Awaited<T> | null>} */
     const safe = async (fn) => {
       try {
         return await fn()
@@ -413,13 +419,13 @@ export default function useLyrics({
       // 候选必须记住它属于哪首歌；应用时不能只信 currentRef 的“现在”。
       ;(qq?.ok ? qqList : [])
         .slice(0, 6)
-        .forEach((/** @type {any} */ x) => list.push({ ...x, __source: 'qq', __trackKey: trackKey }))
+        .forEach((/** @type {Track} */ x) => list.push({ ...x, __source: 'qq', __trackKey: trackKey }))
       ;(ne?.ok ? neList : [])
         .slice(0, 6)
-        .forEach((/** @type {any} */ x) => list.push({ ...x, __source: 'netease', __trackKey: trackKey }))
+        .forEach((/** @type {Track} */ x) => list.push({ ...x, __source: 'netease', __trackKey: trackKey }))
       ;(lx?.ok ? lxList : [])
         .slice(0, 8)
-        .forEach((/** @type {any} */ x) => list.push({ ...x, __source: 'lx', __trackKey: trackKey }))
+        .forEach((/** @type {Track} */ x) => list.push({ ...x, __source: 'lx', __trackKey: trackKey }))
       setLyricCandidates(list)
       if (!list.length) setLyricMsg('没有找到匹配的歌曲，可尝试加载本地 .lrc')
     } finally {

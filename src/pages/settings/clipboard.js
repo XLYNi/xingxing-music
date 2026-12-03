@@ -17,8 +17,7 @@
  */
 export async function copyText(text, options = {}) {
   const { clipboard, document: doc } = options
-  const g = /** @type {any} */ (globalThis)
-  const clipboardApi = clipboard === undefined ? g.navigator?.clipboard : clipboard
+  const clipboardApi = clipboard === undefined ? globalThis.navigator?.clipboard : clipboard
   if (clipboardApi?.writeText) {
     try {
       await clipboardApi.writeText(text)
@@ -28,7 +27,7 @@ export async function copyText(text, options = {}) {
     }
   }
 
-  const target = doc === undefined ? g.document : doc
+  const target = doc === undefined ? globalThis.document : doc
   if (!target?.createElement || !target?.body) throw new Error('当前环境不支持写入剪贴板')
   if (typeof target.execCommand !== 'function') throw new Error('当前环境不支持写入剪贴板')
 

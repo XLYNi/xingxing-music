@@ -52,7 +52,17 @@ const COVER = {
 const BLOB_FILL = 0.03
 /** @typedef {{ bl: number, bt: number, bw: number, bh: number, R: number, iw: number, ih: number, coverCx?: number }} StageGeom */
 /** @typedef {(x: number, y: number) => string} PathFn */
-/** @typedef {Record<string, any>} StageEls */
+/** @typedef {{
+ *   sheet?: HTMLElement | null,
+ *   blobWrap?: HTMLElement | null,
+ *   blob?: HTMLElement | null,
+ *   rim?: SVGPathElement | null,
+ *   sRim?: SVGPathElement | null,
+ *   archRim?: SVGPathElement | null,
+ *   shSheet?: SVGPathElement | null,
+ *   content?: { style: CSSStyleDeclaration } | null,
+ *   tone?: string,
+ * }} StageEls */
 /** @param {number} w @param {number} h */
 const fillOf = (w, h) => 0.1 + 0.38 * Math.pow(clamp01((Math.max(w, h) - 150) / 520), 1.5)
 

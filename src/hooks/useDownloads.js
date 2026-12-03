@@ -4,13 +4,46 @@ import { ElectronAPI } from '../lib/trackUtils.js'
 import { toLocalTrack } from '../lib/trackParse.js'
 
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../lib/audioQuality.ts').AudioQualityBySource} AudioQualityBySource */
+/** @typedef {import('../types/settings').ToastMessage} ToastMessage */
+/**
+ * @typedef {Object} DownloadFile
+ * @property {string} path
+ * @property {string} name
+ * @property {number} [size]
+ * @property {number} [mtime]
+ */
+/**
+ * @typedef {Object} DownloadTask
+ * @property {string} id
+ * @property {string} title
+ * @property {string} artist
+ * @property {number} progress
+ * @property {'queued' | 'active' | 'done' | 'cancelling'} state
+ */
+/**
+ * @typedef {Object} DownloadProgressPayload
+ * @property {string} [id]
+ * @property {number} [received]
+ * @property {number} [total]
+ * @property {'queued' | 'done' | 'active' | 'cancelling'} [state]
+ */
+/**
+ * @typedef {Object} DownloadResult
+ * @property {boolean} [ok]
+ * @property {boolean} [cancelled]
+ * @property {boolean} [preview]
+ * @property {string} [msg]
+ * @property {string} path
+ * @property {string} name
+ */
 /**
  * @typedef {{
- *   audioQuality: any,
- *   localLibraryRef: import('react').MutableRefObject<any>,
- *   localLibraryLoadedRef: import('react').MutableRefObject<any>,
- *   persistLocalLibrary: (tracks: Track[]) => any,
- *   setToast: import('react').Dispatch<import('react').SetStateAction<any>>,
+ *   audioQuality: AudioQualityBySource,
+ *   localLibraryRef: import('react').MutableRefObject<Track[]>,
+ *   localLibraryLoadedRef: import('react').MutableRefObject<boolean>,
+ *   persistLocalLibrary: (tracks: Track[]) => boolean | void,
+ *   setToast: (toast: ToastMessage) => void,
  *   appendToQueue: (tracks: Track[]) => void,
  * }} DownloadsArgs
  */
@@ -31,18 +64,25 @@ const slimPendingTrack = (track) => ({
   duration: track.duration,
   image: track.image,
 })
+/** @param {unknown} t @returns {t is Track} */
+const isPendingTrack = (t) =>
+  !!t &&
+  typeof t === 'object' &&
+  'key' in t &&
+  typeof t.key === 'string' &&
+  'source' in t &&
+  typeof t.source === 'string' &&
+  t.source !== 'local'
 const readPendingDownloads = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(PENDING_DOWNLOADS_KEY) || '[]')
     if (!Array.isArray(raw)) return []
-    return raw
-      .filter((/** @type {any} */ t) => t && typeof t.key === 'string' && t.source && t.source !== 'local')
-      .slice(0, 500)
+    return /** @type {Track[]} */ (raw.filter(isPendingTrack).slice(0, 500))
   } catch (_) {
     return []
   }
 }
-/** @param {any[]} list */
+/** @param {Track[]} list */
 const writePendingDownloads = (list) => {
   try {
     localStorage.setItem(PENDING_DOWNLOADS_KEY, JSON.stringify(list.slice(0, 500)))
@@ -58,15 +98,17 @@ export default function useDownloads({
   setToast,
   appendToQueue,
 }) {
-  const [downloads, setDownloads] = useState(/** @type {any[]} */ ([]))
+  const [downloads, setDownloads] = useState(/** @type {DownloadFile[]} */ ([]))
   const [downloadsLoading, setDownloadsLoading] = useState(false)
   const [downloadErr, setDownloadErr] = useState('')
   const failedDownloadRef = useRef(/** @type {Track | null} */ (null))
-  const [downloading, setDownloading] = useState(() => new Set())
-  const [downloadProgress, setDownloadProgress] = useState(() => new Map())
+  const [downloading, setDownloading] = useState(() => /** @type {Set<string>} */ (new Set()))
+  const [downloadProgress, setDownloadProgress] = useState(
+    () => /** @type {Map<string, number>} */ (new Map()),
+  )
   // 下载任务面板的数据源（排队 / 下载中 / 取消中），与曲目 key 对齐。
-  const [downloadTasks, setDownloadTasks] = useState(() => new Map())
-  const downloadingRef = useRef(new Set()) // 正在下载的曲目 key，防同一首并发两路写盘
+  const [downloadTasks, setDownloadTasks] = useState(/** @type {Map<string, DownloadTask>} */ (new Map()))
+  const downloadingRef = useRef(/** @type {Set<string>} */ (new Set())) // 正在下载的曲目 key，防同一首并发两路写盘
   const pendingRef = useRef(readPendingDownloads()) // 未完成下载，供重启后续跑
   const resumeRef = useRef(false)
 
@@ -74,7 +116,7 @@ export default function useDownloads({
   const rememberPending = useCallback((track) => {
     const key = String(track?.key || track?.mid || track?.title || '')
     if (!key) return
-    const next = pendingRef.current.filter((/** @type {any} */ t) => String(t.key) !== key)
+    const next = pendingRef.current.filter((t) => String(t.key) !== key)
     next.push(slimPendingTrack(track))
     pendingRef.current = next.slice(-500)
     writePendingDownloads(pendingRef.current)
@@ -83,12 +125,13 @@ export default function useDownloads({
   const forgetPending = useCallback((key) => {
     const id = String(key || '')
     if (!id) return
-    const next = pendingRef.current.filter((/** @type {any} */ t) => String(t.key) !== id)
+    const next = pendingRef.current.filter((t) => String(t.key) !== id)
     if (next.length === pendingRef.current.length) return
     pendingRef.current = next
     writePendingDownloads(next)
   }, [])
 
+  /** @returns {Promise<DownloadFile[]>} */
   const refreshDownloads = useCallback(() => {
     const p = ElectronAPI()?.listDownloads?.()
     if (!p) {
@@ -98,7 +141,7 @@ export default function useDownloads({
     setDownloadsLoading(true)
     return Promise.resolve(p)
       .then((list) => {
-        const arr = Array.isArray(list) ? list : []
+        const arr = /** @type {DownloadFile[]} */ (Array.isArray(list) ? list : [])
         setDownloads(arr)
         return arr
       })
@@ -109,7 +152,7 @@ export default function useDownloads({
   // 主进程边下边推进度；有 Content-Length 时显示百分比，无长度时先显示“下载中”。
   useEffect(() => {
     const api = ElectronAPI()
-    const off = api?.onDownloadProgress?.((/** @type {any} */ p) => {
+    const off = api?.onDownloadProgress?.((/** @type {DownloadProgressPayload} */ p) => {
       const id = String(p?.id || '')
       if (!id) return
       const received = Math.max(0, Number(p?.received) || 0)
@@ -177,7 +220,12 @@ export default function useDownloads({
       )
       let settled = false
       try {
-        const res = await api.downloadTrack(track, track.source ? audioQuality?.[track.source] : undefined)
+        const res = /** @type {DownloadResult} */ (
+          await api.downloadTrack(
+            track,
+            track.source ? /** @type {Record<string, string>} */ (audioQuality)[track.source] : undefined,
+          )
+        )
         if (res?.cancelled) {
           settled = true
           if (!quiet) setToast({ text: '已取消下载' })
@@ -295,12 +343,12 @@ export default function useDownloads({
 
   // 批量下载：列表页「下载全部」共用。一次只提示总数，逐首静默入队，
   // 进度继续由下载任务面板展示，避免 50 首歌弹 50 个 toast。
-  /** @type {(tracks: any[]) => number} */
+  /** @type {(tracks: Track[]) => number} */
   const downloadTracks = useCallback(
     (tracks) => {
       const list = Array.isArray(tracks) ? tracks : []
       const seen = new Set()
-      const fresh = list.filter((/** @type {any} */ track) => {
+      const fresh = list.filter((track) => {
         if (!track || track.source === 'local') return false
         const key = track.key || track.mid || track.title
         if (!key || seen.has(key) || downloadingRef.current.has(key)) return false
@@ -347,7 +395,7 @@ export default function useDownloads({
   )
 
   const downloadsTracks = useMemo(
-    () => downloads.map((/** @type {any} */ f) => toLocalTrack({ path: f.path, name: f.name })),
+    () => downloads.map((f) => toLocalTrack({ path: f.path, name: f.name })),
     [downloads],
   )
 

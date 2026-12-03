@@ -9,31 +9,33 @@ import { beginDragGhost, hideNativeDragImage } from '../ui/dragGhost.js'
 import { useTrackLike } from '../ui/LikedContext.jsx'
 import { fmtTime, onImgError, thumbUrl } from '../lib/trackUtils.js'
 
+/** @typedef {import('../types/models').Track} RowTrack */
+
 /**
  * @typedef {Object} TrackRowProps
- * @property {Record<string, any>} track
+ * @property {RowTrack} track
  * @property {number} index
  * @property {boolean} [active]
  * @property {boolean} [isPlaying]
  * @property {(listId: string, index: number) => void} onPlay
  * @property {string} listId
- * @property {(...args: any[]) => void} [onRemove]
+ * @property {(index: number) => void} [onRemove]
  * @property {string} [removeLabel]
- * @property {(...args: any[]) => void} [onContextMenu]
- * @property {(...args: any[]) => void} [onDoubleClick]
+ * @property {(e: import('react').MouseEvent<Element>, track: RowTrack, index: number, listId: string) => void} [onContextMenu]
+ * @property {(track: RowTrack, index: number, listId: string) => void} [onDoubleClick]
  * @property {boolean} [drag]
- * @property {(...args: any[]) => void} [onDragStart]
- * @property {(...args: any[]) => void} [onDragOver]
- * @property {(...args: any[]) => void} [onDrop]
- * @property {(...args: any[]) => void} [onDragEnd]
+ * @property {(e: import('react').DragEvent<Element>, index: number, track: RowTrack, listId: string) => void} [onDragStart]
+ * @property {(e: import('react').DragEvent<Element>, index: number) => void} [onDragOver]
+ * @property {(e: import('react').DragEvent<Element>, index: number) => void} [onDrop]
+ * @property {(e: import('react').DragEvent<Element>) => void} [onDragEnd]
  * @property {boolean} [selected]
  * @property {boolean} [selectMode]
- * @property {(...args: any[]) => void} [onToggleSelect]
+ * @property {(index: number) => void} [onToggleSelect]
  * @property {number} [tabIndex]
- * @property {(...args: any[]) => void} [onNavigate]
- * @property {import('react').Ref<any>} [rowRef]
+ * @property {(to: number | 'start' | 'end') => void} [onNavigate]
+ * @property {import('react').Ref<HTMLDivElement>} [rowRef]
  * @property {number} [setSize]
- * @property {(...args: any[]) => void} [onRowFocus]
+ * @property {(index: number) => void} [onRowFocus]
  */
 
 const TrackRow = memo(
@@ -306,8 +308,8 @@ const TrackRow = memo(
     )
   },
   /**
-   * @param {any} prev
-   * @param {any} next
+   * @param {TrackRowProps} prev
+   * @param {TrackRowProps} next
    */
   (prev, next) => {
     // App 因 currentTime 每秒重渲染，renderContent 会重建 track 对象数组。

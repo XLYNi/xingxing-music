@@ -8,7 +8,10 @@ const VERSION = 1
 const MAX_TRACKS = 20
 const PRIVATE_KEYS = new Set(['favorite', 'neteaseFavorite', 'qishuiLiked', 'qishuiRecent'])
 
-/** @param {any} feed */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {{ ok?: boolean, name?: string, total?: number, list?: Track[], playlist?: unknown, scene?: unknown, cached?: boolean }} DiscoverFeed */
+
+/** @param {DiscoverFeed | null | undefined} feed */
 function slimFeed(feed) {
   if (!feed || typeof feed !== 'object') return null
   if (feed.ok !== true || !Array.isArray(feed.list) || !feed.list.length) return null
@@ -28,7 +31,7 @@ export function loadDiscoverCache() {
     if (!raw) return null
     const data = JSON.parse(raw)
     if (!data || data.v !== VERSION || !data.feeds) return null
-    /** @type {Record<string, any>} */
+    /** @type {Record<string, DiscoverFeed>} */
     const out = {}
     for (const [key, feed] of Object.entries(data.feeds)) {
       if (PRIVATE_KEYS.has(key)) continue
@@ -42,13 +45,13 @@ export function loadDiscoverCache() {
 }
 
 let saveTimer = /** @type {ReturnType<typeof setTimeout> | 0} */ (0)
-/** @param {any} discover */
+/** @param {Record<string, DiscoverFeed | null | undefined>} discover */
 export function saveDiscoverCache(discover) {
   if (!discover) return
   clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     try {
-      /** @type {Record<string, any>} */
+      /** @type {Record<string, DiscoverFeed>} */
       const feeds = {}
       for (const [key, feed] of Object.entries(discover)) {
         if (PRIVATE_KEYS.has(key)) continue

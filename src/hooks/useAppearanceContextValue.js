@@ -8,9 +8,9 @@ import { useMemo } from 'react'
 
 /**
  * @typedef {Object} AppearanceContextArgs
- * @property {(value: any) => void} changeCloseAction
+ * @property {(value: string) => Promise<void>} changeCloseAction
  * @property {(value: number) => Promise<void>} changeFontScale
- * @property {(value: any) => void} changeLiquidGlass
+ * @property {(value: number) => void} changeLiquidGlass
  * @property {(value: boolean) => void} changeReduceMotion
  * @property {(value: string) => void} changeTheme
  * @property {(value: number) => void} changeWallVeil
@@ -19,11 +19,11 @@ import { useMemo } from 'react'
  * @property {number} fontScale
  * @property {number} liquidGlass
  * @property {() => void} openLiveWall
- * @property {(event: any) => Promise<void>} pickWall
+ * @property {(event: import('react').ChangeEvent<HTMLInputElement>) => Promise<void>} pickWall
  * @property {() => void} resetWall
  * @property {string} theme
- * @property {any} wall
- * @property {any} wallInputRef
+ * @property {import('../ui/customWall.js').WallState} wall
+ * @property {import('react').RefObject<HTMLInputElement | null>} wallInputRef
  * @property {boolean} reduceMotion
  */
 

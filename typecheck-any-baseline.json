@@ -1,0 +1,6 @@
+{
+  "config": "src/**/*.{js,jsx,ts,tsx}",
+  "metric": "explicit-any-lines",
+  "total": 0,
+  "files": {}
+}

@@ -63,11 +63,7 @@ export default function QueuePage() {
                   type="button"
                   className="soft-btn"
                   onClick={() =>
-                    setQueueSelected(
-                      allSelected
-                        ? new Set()
-                        : new Set(playlist.map((/** @type {any} */ _, /** @type {number} */ i) => i)),
-                    )
+                    setQueueSelected(allSelected ? new Set() : new Set(playlist.map((_, i) => i)))
                   }
                 >
                   {allSelected ? '取消全选' : '全选'}
@@ -96,11 +92,7 @@ export default function QueuePage() {
                   className="soft-btn"
                   disabled={!queueSelected.size}
                   onClick={() => {
-                    setAddToPlaylistFor(
-                      playlist.filter((/** @type {any} */ _, /** @type {number} */ i) =>
-                        queueSelected.has(i),
-                      ),
-                    )
+                    setAddToPlaylistFor(playlist.filter((_, i) => queueSelected.has(i)))
                     setQueueSelected(new Set())
                     setQueueSelectMode(false)
                   }}

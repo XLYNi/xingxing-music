@@ -20,10 +20,10 @@ import PlayerSettingsPopover from '../components/PlayerSettingsPopover.jsx'
 /** @param {PlaybackAreaProps} props */
 export default function PlaybackArea({
   // 缺省空对象只用于组件独立渲染；AppShell 始终传完整 stage。
-  stage = /** @type {any} */ ({}),
+  stage = /** @type {import('react').ComponentProps<typeof StageLayer>} */ ({}),
   playerBar = {},
   loginDialog = null,
-  settings = /** @type {any} */ ({}),
+  settings = /** @type {import('react').ComponentProps<typeof PlayerSettingsPopover>} */ ({}),
 }) {
   return (
     <>

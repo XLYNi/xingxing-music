@@ -64,7 +64,7 @@ export default function HistoryPage() {
         />
       ) : (
         <div className="track-list">
-          {history.map((/** @type {any} */ track, /** @type {number} */ i) => (
+          {history.map((track, i) => (
             <TrackRow
               key={trackUid(track, i)}
               track={track}

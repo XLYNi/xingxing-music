@@ -4,6 +4,7 @@ import { withTimeout } from './withTimeout.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {Record<string, string>} AudioQuality */
+/** @typedef {{ url: string, quality?: string, clipStartMs?: number, preview?: boolean, cached?: boolean }} ResolvedUrl */
 /** @typedef {{ preview?: boolean, clipStartMs?: number }} CacheWriteOptions */
 
 const RESOLVE_TIMEOUT_MS = 10000
@@ -51,9 +52,9 @@ function qualityForAttempt(source, requested, attempt) {
 // 只缓存第一次尝试的地址；重试（attempt>0）必须重新取流，避免把坏节点再喂回去。
 const URL_CACHE_TTL_MS = 5 * 60 * 1000
 const URL_CACHE_MAX = 64
-/** @type {Map<string, { at: number, value: any }>} */
+/** @type {Map<string, { at: number, value: ResolvedUrl }>} */
 const urlCache = new Map()
-/** @type {Map<string, Promise<any>>} */
+/** @type {Map<string, Promise<ResolvedUrl>>} */
 const urlInflight = new Map()
 const AUDIO_CACHE_SOURCES = new Set(['qq', 'netease', 'qishui', 'lx'])
 
@@ -67,7 +68,7 @@ export function canCacheTrack(track) {
   )
 }
 
-/** @param {Track} track @param {string} quality */
+/** @param {Track} track @param {string} quality @returns {Promise<ResolvedUrl | null>} */
 async function readAudioCache(track, quality) {
   if (!canCacheTrack(track)) return null
   const api = ElectronAPI()
@@ -85,7 +86,7 @@ async function readAudioCache(track, quality) {
 // 试听片段和本地文件不缓存；缓存失败不能影响正在播放的媒体元素。
 /**
  * @param {Track} track
- * @param {string} quality
+ * @param {string | undefined} quality
  * @param {string} url
  * @param {CacheWriteOptions} [options]
  */
@@ -121,7 +122,7 @@ function readCached(key) {
   return hit.value
 }
 
-/** @param {string} key @param {any} value */
+/** @param {string} key @param {ResolvedUrl} value */
 function writeCached(key, value) {
   if (urlCache.size >= URL_CACHE_MAX) {
     const oldest = urlCache.keys().next().value
@@ -134,27 +135,29 @@ function writeCached(key, value) {
  * @param {Track} track
  * @param {AudioQuality | undefined} audioQuality
  * @param {number} [attempt]
+ * @returns {Promise<ResolvedUrl>}
  */
 async function resolveUrlInner(track, audioQuality, attempt = 0) {
   const api = ElectronAPI()
+  if (!api) throw new Error('请在桌面应用中使用')
   const requested = audioQuality?.[String(track.source || '')]
   const quality = qualityForAttempt(track.source, requested, attempt)
   if (track.source === 'qq') {
     const res = await api.qqPlayUrl(track.mid, quality)
-    if (!res?.ok) throw new Error(res?.msg || '无法获取播放地址，可能需要登录或该歌曲无版权')
+    if (!res?.ok || !res.url) throw new Error(res?.msg || '无法获取播放地址，可能需要登录或该歌曲无版权')
     return { url: res.url, quality: res.quality || quality }
   }
   if (track.source === 'lx') {
     const res = await api.lxPlayUrl(track, quality)
     // 落雪聚合只接受完整音频；即使主进程漏标 preview，这里也不把试听段交给播放器。
-    if (!res?.ok || res.preview) {
+    if (!res?.ok || res.preview || !res.url) {
       throw new Error(res?.msg || '落雪聚合只接受完整音频，已跳过试听片段')
     }
     return { url: res.url, quality: res.quality || quality }
   }
   if (track.source === 'qishui') {
     const res = await api.qishuiPlayUrl(track, quality === 'high' ? 'high' : 'standard')
-    if (!res?.ok) throw new Error(res?.msg || '无法获取汽水播放地址')
+    if (!res?.ok || !res.url) throw new Error(res?.msg || '无法获取汽水播放地址')
     // 产品策略：汽水当前接受上游 30/60 秒试听文件，不跨源补整首；VIP 后上游
     // 返回完整文件时同一链路自然播放整首。preview=true 表示 url 本身是试听段，不能再按整首位置跳，否则会被 clamp 到文件末尾直接 ended。
     return {
@@ -171,7 +174,7 @@ async function resolveUrlInner(track, audioQuality, attempt = 0) {
     } catch (err) {
       res = { ok: false, msg: err instanceof Error ? err.message : String(err) }
     }
-    if (res?.ok) return { url: res.url, quality: res.quality || quality }
+    if (res?.ok && res.url) return { url: res.url, quality: res.quality || quality }
     // 官方接口对部分版权/下架曲目直接回“暂无可播放音源”，但落雪·网易仍能用
     // 同一个网易 songId 取到 CCNET/星海直链。这里做同平台兜底，不跨平台、不猜歌，避免“网易云里明明有这首歌，点进去却必失败”的体验断层。
     if (track.mid) {
@@ -205,7 +208,7 @@ async function resolveUrlInner(track, audioQuality, attempt = 0) {
 
 // 汽水车机可能直接给一段 30/60 秒试听文件（preview=true，clipStartMs 是整首歌里的位置）。
 // 这种文件的媒体时间轴从 0 开始，不能再跳到 clipStartMs，否则会被 clamp 到末尾直接 ended。
-/** @param {any} source @param {number} mediaDurationSec */
+/** @param {{ clipStartMs?: number, preview?: boolean } | null | undefined} source @param {number} mediaDurationSec */
 export function isPreviewClip(source, mediaDurationSec) {
   const clipSec = Number(source?.clipStartMs) / 1000
   if (!(clipSec > 0)) return false
@@ -218,6 +221,7 @@ export function isPreviewClip(source, mediaDurationSec) {
  * @param {Track} track
  * @param {AudioQuality | undefined} audioQuality
  * @param {number} [attempt]
+ * @returns {Promise<ResolvedUrl>}
  */
 export function resolveUrl(track, audioQuality, attempt = 0) {
   const requested = audioQuality?.[String(track.source || '')]

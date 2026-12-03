@@ -15,9 +15,8 @@ import SetSwitch from './SetSwitch.jsx'
 
 const SOURCE_LABEL = { qq: 'QQ', netease: '网易云', qishui: '汽水', lx: '落雪' }
 
-/** @typedef {{ key: string, title?: string, artist?: string, album?: string, source?: string, quality?: string, size: number }} CacheItem */
-/** @typedef {{ title?: string, artist?: string, received: number, total: number }} CacheTrack */
-/** @typedef {{ count: number, usedBytes: number, limitBytes: number, dir?: string, active: number, queued: number, activeTrack?: CacheTrack | null }} CacheInfo */
+/** @typedef {import('../../types/electronApi').CacheItem} CacheItem */
+/** @typedef {import('../../types/electronApi').AudioCacheInfo} CacheInfo */
 
 /** @param {number | undefined} bytes */
 function formatBytes(bytes) {
@@ -73,7 +72,7 @@ export default function CacheSettings() {
     let alive = true
     api
       ?.getUISettings?.()
-      .then((/** @type {any} */ s) => {
+      .then((s) => {
         if (alive) setPrefs(normalizeCachePrefs(s?.cache))
       })
       .catch(() => {})
@@ -104,7 +103,7 @@ export default function CacheSettings() {
     }
   }, [info?.active, info?.queued, refreshAll])
 
-  /** @param {Record<string, any>} patch */
+  /** @param {Partial<import('../../types/settings').CachePrefs>} patch */
   async function savePrefs(patch) {
     const prev = prefs
     const next = normalizeCachePrefs({ ...prefs, ...patch })

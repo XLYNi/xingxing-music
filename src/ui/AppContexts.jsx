@@ -5,21 +5,65 @@
  */
 import { createContext, useContext } from 'react'
 
-export const PlayerStateContext = createContext(null)
-export const PlayerActionsContext = createContext(null)
-export const LyricsContext = createContext(null)
-export const LibraryContext = createContext(null)
-export const DownloadContext = createContext(null)
-export const HistoryContext = createContext(null)
-export const SearchContext = createContext(null)
-export const ExploreContext = createContext(null)
-export const NavigationContext = createContext(null)
-export const SettingsContext = createContext(null)
-export const AppearanceContext = createContext(null)
-export const AccountContext = createContext(null)
-export const AppActionsContext = createContext(null)
+/** @type {import('react').Context<import('../types/contexts').PlayerStateValue | null>} */
+export const PlayerStateContext = createContext(
+  /** @type {import('../types/contexts').PlayerStateValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').PlayerActionsValue | null>} */
+export const PlayerActionsContext = createContext(
+  /** @type {import('../types/contexts').PlayerActionsValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').LyricsValue | null>} */
+export const LyricsContext = createContext(
+  /** @type {import('../types/contexts').LyricsValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').LibraryValue | null>} */
+export const LibraryContext = createContext(
+  /** @type {import('../types/contexts').LibraryValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').DownloadValue | null>} */
+export const DownloadContext = createContext(
+  /** @type {import('../types/contexts').DownloadValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').HistoryValue | null>} */
+export const HistoryContext = createContext(
+  /** @type {import('../types/contexts').HistoryValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').SearchValue | null>} */
+export const SearchContext = createContext(
+  /** @type {import('../types/contexts').SearchValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').ExploreValue | null>} */
+export const ExploreContext = createContext(
+  /** @type {import('../types/contexts').ExploreValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').NavigationValue | null>} */
+export const NavigationContext = createContext(
+  /** @type {import('../types/contexts').NavigationValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').SettingsValue | null>} */
+export const SettingsContext = createContext(
+  /** @type {import('../types/contexts').SettingsValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').AppearanceValue | null>} */
+export const AppearanceContext = createContext(
+  /** @type {import('../types/contexts').AppearanceValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').AccountValue | null>} */
+export const AccountContext = createContext(
+  /** @type {import('../types/contexts').AccountValue | null} */ (null),
+)
+/** @type {import('react').Context<import('../types/contexts').AppActionsValue | null>} */
+export const AppActionsContext = createContext(
+  /** @type {import('../types/contexts').AppActionsValue | null} */ (null),
+)
 
-/** @param {any} context @param {string} name */
+/**
+ * @template T
+ * @param {import('react').Context<T | null>} context
+ * @param {string} name
+ * @returns {T}
+ */
 function useRequiredContext(context, name) {
   const value = useContext(context)
   if (!value) throw new Error(`${name} 只能在 App 的页面树内使用`)

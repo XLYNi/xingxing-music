@@ -35,7 +35,7 @@ export default function StagePage() {
     setLyricTab((v) => Math.min(v, Math.max(0, lyrics.length - 1)))
   }, [lyrics.length])
   // 跳转时抵消偏移，点哪句唱哪句。鼠标和键盘共用这一份。
-  /** @param {any} l */
+  /** @param {{ time: number, text: string }} l */
   const seekLine = (l) => {
     const t = Math.max(0, l.time - lyricOffset)
     if (audioRef.current) {
@@ -120,7 +120,7 @@ export default function StagePage() {
           </div>
           <div className="stage-lyrics" ref={lyricRef}>
             {lyrics.length > 0 ? (
-              lyrics.map((/** @type {any} */ l, /** @type {number} */ i) => (
+              lyrics.map((l, i) => (
                 <div
                   key={`${l.time}-${i}`}
                   className={`lyric-line ${i === currentLyricIndex ? 'active' : ''}`}

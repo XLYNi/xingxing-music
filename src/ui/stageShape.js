@@ -15,7 +15,7 @@ const lerpv = (a, b, k) => a + (b - a) * k
 /**
  * @param {{
  *   t: number,
- *   geo: any,
+ *   geo: { bl: number, bt: number, bw: number, bh: number, R: number },
  *   sheetRect?: DOMRect | null,
  *   W: number,
  *   H: number,

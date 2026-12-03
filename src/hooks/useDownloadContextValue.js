@@ -6,16 +6,20 @@
  */
 import { useMemo } from 'react'
 
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/electronApi').DownloadTask} DownloadTask */
+/** @typedef {{ path: string, name: string, size?: number, mtime?: number }} DownloadFile */
+
 /**
  * @typedef {Object} DownloadContextArgs
- * @property {any[]} downloads
+ * @property {DownloadFile[]} downloads
  * @property {boolean} downloadsLoading
- * @property {Map<string, any> | null} downloadTasks
- * @property {(track: any) => void} downloadTrack
- * @property {(tracks: any[]) => void} downloadTracks
+ * @property {Map<string, DownloadTask> | null} downloadTasks
+ * @property {(track: Track) => void} downloadTrack
+ * @property {(tracks: Track[]) => void} downloadTracks
  * @property {(id: string) => void} cancelDownload
  * @property {() => void} refreshDownloads
- * @property {any[]} downloadsTracks
+ * @property {Track[]} downloadsTracks
  */
 
 /** @param {DownloadContextArgs} args */

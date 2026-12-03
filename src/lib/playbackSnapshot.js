@@ -1,4 +1,7 @@
 /* 续播快照：把"播放现场"压成可序列化的精简对象，并给出脏检查指纹。 */
+/** @typedef {import('../types/models').Track} Track */
+/** @typedef {Partial<Track> & { url?: string }} SnapshotTrack */
+/** @typedef {{ list?: SnapshotTrack[], ctxId?: string, id?: string, random?: boolean, bagKey?: string }} SnapshotContext */
 
 // 恢复现场后 audio 还没设 src / 元数据未就绪时，audio.currentTime 恒为 0，若直接用它写盘会把刚从磁盘读回的断点清零（重启一次就丢）。此时改用内存里的
 // restoreSeek，只有 audio 真正加载后才信它的 currentTime。
@@ -26,20 +29,20 @@ const TRACK_FIELDS = [
   'album',
   'musicInfo',
 ]
-/** @param {any} t @returns {any} */
+/** @param {SnapshotTrack | null | undefined} t @returns {SnapshotTrack | null | undefined} */
 const compactTrack = (t) => {
   if (!t || typeof t !== 'object') return t
-  /** @type {Record<string, any>} */
+  /** @type {Record<string, unknown>} */
   const out = {}
   for (const f of TRACK_FIELDS) if (t[f] !== undefined) out[f] = t[f]
-  return out
+  return /** @type {SnapshotTrack} */ (out)
 }
 
 // 同一份上下文列表与队列内容完全一致时，快照只存一份；恢复端在
 // `playContext.list` 缺省时本来就会回落到当前队列。
 /**
  * @typedef {Object} SnapshotArgs
- * @property {any[] | null | undefined} playlist
+ * @property {SnapshotTrack[] | null | undefined} playlist
  * @property {number} currentIndex
  * @property {number} currentTime
  * @property {number} volume
@@ -47,11 +50,11 @@ const compactTrack = (t) => {
  * @property {string} playMode
  * @property {number} playbackRate
  * @property {number} lyricOffset
- * @property {any} [ctx]
+ * @property {SnapshotContext} [ctx]
  * @property {{ key: string, order: number[], pos: number }} bag
  */
 
-/** @param {any} a @param {any} b */
+/** @param {unknown} a @param {unknown} b */
 const sameTrackKeys = (a, b) => {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
   for (let i = 0; i < a.length; i += 1) {
@@ -102,8 +105,13 @@ export function buildSnapshot({
 // 每 15 秒序列化一次只为比较字符串，代价过高。
 // 改用分段轻量指纹：曲目取 id/mid/url 拼成 FNV-1a，100 首量级只需几十微秒，
 // 且能识别队列「长度相同但中间项变化」的情况。
-/** @param {any} t */
-const trackKey = (t) => String(t?.key ?? t?.id ?? t?.mid ?? t?.url ?? t?.path ?? '')
+/** @param {unknown} t */
+const trackKey = (t) => {
+  const v = /** @type {{ key?: unknown, id?: unknown, mid?: unknown, url?: unknown, path?: unknown }} */ (
+    t || {}
+  )
+  return String(v.key ?? v.id ?? v.mid ?? v.url ?? v.path ?? '')
+}
 /** @param {string} str */
 const fnv1a = (str) => {
   let h = 2166136261
@@ -113,14 +121,14 @@ const fnv1a = (str) => {
   }
   return (h >>> 0).toString(36)
 }
-/** @param {any[] | null | undefined} list */
+/** @param {Array<SnapshotTrack | null | undefined> | null | undefined} list */
 const hashList = (list) => fnv1a((list || []).map(trackKey).join('|'))
 
-/** @param {any} s */
+/** @param {ReturnType<typeof buildSnapshot>} s */
 export const snapshotFingerprint = (s) => {
   const pl = s.playlist || []
   const cl = s.playContext?.list || []
-  const bag = s.shuffleBag || {}
+  const bag = s.shuffleBag
   return [
     Math.round((Number(s.currentTime) || 0) / 10),
     s.currentIndex,

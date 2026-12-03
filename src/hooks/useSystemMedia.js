@@ -2,12 +2,14 @@
 import { useEffect, useRef } from 'react'
 import { ElectronAPI, artType, TRANSPARENT_PIXEL } from '../lib/trackUtils.js'
 
+/** @typedef {import('../types/models').Track} Track */
+
 /**
  * @typedef {Object} SystemMediaOptions
- * @property {import('react').RefObject<any>} audioRef
+ * @property {import('react').RefObject<HTMLAudioElement | null>} audioRef
  * @property {number} audioEpoch
  * @property {boolean} isPlaying
- * @property {Record<string, any> | null} [current]
+ * @property {Track | null} [current]
  * @property {() => void} togglePlay
  * @property {() => void} nextTrack
  * @property {() => void} prevTrack
@@ -27,7 +29,9 @@ export default function useSystemMedia({
 }) {
   // ---------- 系统集成：托盘/媒体键/缩略图按钮 → 渲染层控制 ----------
   // 主进程媒体命令监听只注册一次；动作函数放 ref，避免 play/next 身份变化时摘挂丢键。
-  const commandsRef = useRef(/** @type {any} */ ({}))
+  const commandsRef = useRef(
+    /** @type {{ togglePlay?: () => void, nextTrack?: () => void, prevTrack?: () => void }} */ ({}),
+  )
   useEffect(() => {
     commandsRef.current = { togglePlay, nextTrack, prevTrack }
   }, [togglePlay, nextTrack, prevTrack])
@@ -67,7 +71,7 @@ export default function useSystemMedia({
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
     let cancelled = false
-    const publish = (/** @type {any} */ artworkSrc) => {
+    const publish = (/** @type {string | null | undefined} */ artworkSrc) => {
       if (cancelled) return
       try {
         navigator.mediaSession.metadata = new MediaMetadata({

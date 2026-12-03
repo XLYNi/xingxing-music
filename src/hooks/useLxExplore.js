@@ -11,9 +11,11 @@ const AGGREGATE_WANT = 100 // 每个热词每平台最多取 100 首：默认加
 const AGGREGATE_PLATFORMS = ['tx', 'wy', 'kw', 'kg']
 
 export default function useLxExplore() {
-  const [lxHot, setLxHot] = useState(/** @type {any[] | null} */ (null)) // null=加载中，[]=空/失败
-  const [lxToplists, setLxToplists] = useState(/** @type {any[] | null} */ (null)) // null=加载中，[]=失败/空
-  const [lxThemes, setLxThemes] = useState(/** @type {any[] | null} */ (null)) // null=加载中，[]=空/失败
+  const [lxHot, setLxHot] = useState(/** @type {import('../types/models').Track[] | null} */ (null)) // null=加载中，[]=空/失败
+  const [lxToplists, setLxToplists] = useState(
+    /** @type {import('../types/models').FeedBoard[] | null} */ (null),
+  ) // null=加载中，[]=失败/空
+  const [lxThemes, setLxThemes] = useState(/** @type {import('../types/models').FeedBoard[] | null} */ (null)) // null=加载中，[]=空/失败
   const [lxHotLoading, setLxHotLoading] = useState(false)
   const [lxThemesLoading, setLxThemesLoading] = useState(false)
   const lxThemesReqRef = useRef(false) // 主题歌单加载去重

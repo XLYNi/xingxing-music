@@ -9,10 +9,10 @@ import { shouldAutoCrossfade } from '../lib/crossfade.js'
 /**
  * @typedef {Object} AutoCrossfadeArgs
  * @property {{ current: HTMLAudioElement | null }} audioRef
- * @property {{ current: any }} audioGraphRef
+ * @property {{ current: unknown }} audioGraphRef
  * @property {number} audioEpoch
  * @property {number} [crossfadeMs]
- * @property {any[]} playlist
+ * @property {import('../types/models').Track[]} playlist
  * @property {number} currentIndex
  * @property {string} playMode
  * @property {(args: { natural: boolean }) => void} nextTrack

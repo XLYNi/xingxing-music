@@ -38,6 +38,12 @@ export const NAV_GROUPS = [
 const LOGIN_DOT_KEYS = new Set(['qq', 'netease', 'qishui'])
 
 /**
+ * @typedef {import('../types/models').Track} Track
+ * @typedef {import('../types/models').Playlist} Playlist
+ * @typedef {import('../types/settings').ToastMessage} ToastMessage
+ */
+
+/**
  * @typedef {Object} SidebarProps
  * @property {boolean} [navLift]
  * @property {string} keyword
@@ -45,18 +51,18 @@ const LOGIN_DOT_KEYS = new Set(['qq', 'netease', 'qishui'])
  * @property {() => void} handleGlobalSearch
  * @property {() => void} clearGlobalSearch
  * @property {boolean} [searching]
- * @property {any} [searchInputRef]
+ * @property {import('react').RefObject<HTMLInputElement | null>} [searchInputRef]
  * @property {string} nav
  * @property {string} view
  * @property {(key: string) => void} selectNav
- * @property {{ current: any }} dragTrackRef
+ * @property {{ current: Track | null }} dragTrackRef
  * @property {() => number} [dropOnQueue]
- * @property {(toast: any) => void} setToast
- * @property {{ current: any }} dragIndexRef
- * @property {any[]} myPlaylists
- * @property {(tracks: any[]) => void} setAddToPlaylistFor
- * @property {Record<string, any>} [statuses]
- * @property {any} [toast]
+ * @property {import('react').Dispatch<import('react').SetStateAction<ToastMessage | null>>} setToast
+ * @property {{ current: number | null }} dragIndexRef
+ * @property {Playlist[]} myPlaylists
+ * @property {(tracks: Track[]) => void} setAddToPlaylistFor
+ * @property {Record<string, { loggedIn?: boolean, unknown?: boolean }>} [statuses]
+ * @property {ToastMessage | null} [toast]
  * @property {string} [playErr]
  * @property {() => void} [retryPlay]
  * @property {string} [downloadErr]
