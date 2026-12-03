@@ -42,6 +42,10 @@ async function connect(url) {
 
 const main = await connect(page.webSocketDebuggerUrl)
 const { send, ev } = main
+// 窗口被遮挡时 Chromium 会节流 rAF；视觉脚本里的弹层退场、胶囊回弹都靠 rAF。
+// 先把页面提到前台，再冻结过渡，保证每次巡检拿到的都是前台渲染节奏。
+await send('Page.bringToFront')
+await ev('window.focus()')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // 巡检只关心稳定帧：鼠标悬停、胶囊回弹、输入光标闪烁都会让同一状态两帧不同，
@@ -248,10 +252,23 @@ async function rightClickSel(sel) {
     `(() => { const e = document.querySelector('${sel}'); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [Math.round(b.left + Math.min(180, b.width / 2)), Math.round(b.top + b.height / 2)] })()`,
   )
   if (!r) return false
-  for (const type of ['mousePressed', 'mouseReleased']) {
-    await send('Input.dispatchMouseEvent', { type, x: r[0], y: r[1], button: 'right', clickCount: 1 })
-  }
-  await sleep(500)
+  await send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: r[0],
+    y: r[1],
+    button: 'right',
+    buttons: 2,
+    clickCount: 1,
+  })
+  await send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: r[0],
+    y: r[1],
+    button: 'right',
+    buttons: 0,
+    clickCount: 1,
+  })
+  await sleep(700)
   return true
 }
 
@@ -263,11 +280,19 @@ const popoverReady = popoverOpen && (await waitFor('.player-settings-pop', 4000)
 if (!popoverReady) throw new Error('播放设置弹层没有展开，无法建立 popover 基线')
 await sleep(700)
 shots.push(await capture('s8-player-popover'))
-// 播放设置是独立 modal（Escape 不负责关闭），必须点它自己的关闭键，
-// 否则遮罩会吃掉下一步右键，context menu 永远等不到。
-const popoverClosed = await clickSel('.player-settings-pop .modal-close')
+// 播放设置是独立 modal（Escape 不负责关闭），必须点它自己的关闭键。
+// 这里用 DOM click 而不是坐标点击：弹层上方还有 ps-blob/ps-rim 两层装饰 SVG，
+// 坐标点击可能落到遮罩上，遮罩的 pointerdown/up 判定不成立，弹层就会一直留着
+// 吃掉下一步右键。DOM click 直接触发按钮的 React onClick，语义与用户点击一致。
+const popoverClosed = await ev(`(() => {
+  const btn = document.querySelector('.player-settings-pop .modal-close')
+  if (!btn) return false
+  btn.click()
+  return true
+})()`)
 if (!popoverClosed) throw new Error('播放设置弹层没有关闭按钮')
-await sleep(500)
+await waitForFn(`!document.querySelector('.player-settings-pop')`, 3000)
+await sleep(300)
 
 // 9 右键菜单：portal 到 body 的独立功能玻璃，不能被主列表裁切
 const menuOpened = await rightClickSel('.track-row')

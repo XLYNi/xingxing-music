@@ -118,12 +118,25 @@ waitOn({ resources: ['http://127.0.0.1:5173'], timeout: 30000 })
       XINGXING_FIXTURE: '1',
     }
     delete env.ELECTRON_RUN_AS_NODE
-    const electron = spawn(electronPath, [root, '--disable-gpu', '--remote-debugging-port=9222'], {
-      cwd: root,
-      stdio: 'inherit',
-      env,
-      windowsHide: true,
-    })
+    const electron = spawn(
+      electronPath,
+      [
+        root,
+        '--disable-gpu',
+        // 视觉巡检窗口可能被 IDE/浏览器遮住；Chromium 默认会节流被遮挡窗口的
+        // rAF，播放设置弹层的退场动画会卡在第一帧，遮罩一直吃掉后续点击。
+        '--disable-renderer-backgrounding',
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--remote-debugging-port=9222',
+      ],
+      {
+        cwd: root,
+        stdio: 'inherit',
+        env,
+        windowsHide: true,
+      },
+    )
     children.add(electron)
     electron.on('close', (code) => {
       if (!finished) {
