@@ -4,13 +4,11 @@
  * 依赖全部通过参数显式注入（ref 与 setter 由 App 传入），便于测试与复用。
  * 队列与当前索引以 lib/playbackStore.js 为唯一来源。
  */
-import { useCallback, useMemo, useRef } from 'react'
 import useQueueMutations from './useQueueMutations.js'
 import usePlaybackRequests from './usePlaybackRequests.js'
 import useTrackNavigation from './useTrackNavigation.js'
 import usePlaybackToggle from './usePlaybackToggle.js'
-import { resetShuffleBag as resetShuffleBagState } from '../lib/shuffleBag.js'
-import createPlay from '../lib/playbackPlay.js'
+import usePlaybackEngine from './usePlaybackEngine.js'
 import {
   resolveUrl as resolveUrlDefault,
   invalidateResolvedUrl as invalidateResolvedUrlDefault,
@@ -117,79 +115,34 @@ export default function usePlaybackKernel({
   setQueueSelectMode,
   moveTrackInPlaylist,
 }) {
-  // 谁把"缓冲中"点亮了：令牌作废时要由点亮者自己收回，否则删当前曲/清队列后
-  // 会停在"取流中…"永不消失（新起播已接管时不能误收，所以用令牌判定归属）
-  const bufferingTokenRef = useRef(0)
-  // 连续自动跳过的上限：整张队列都取流失败时，不能无限“跳下一首”转圈。
-  const autoSkipChainRef = useRef(0)
-  // 队列发生任何顺序或内容变化后，旧洗牌袋索引失效。统一清空，
-  // nextTrack 发现 key 或长度不匹配时会按当前队列重建，避免串用别的列表。
-  const resetShuffleBag = useCallback(() => {
-    resetShuffleBagState(shuffleBagRef)
-  }, [shuffleBagRef])
-
-  // 起播状态机本体在 lib/playbackPlay.js：这里只把注入项打包进工厂，
-  // 依赖数组与原 useCallback 完全一致，超时/令牌/回滚语义不变。
-  const play = useMemo(
-    () =>
-      createPlay({
-        resolveUrl,
-        invalidateResolvedUrl,
-        cacheResolvedAudio,
-        audioRef,
-        playTokenRef,
-        failedTrackRef,
-        restoreSeekRef,
-        playlistRef,
-        currentIndexRef,
-        bufferingRef,
-        bufferingTokenRef,
-        autoSkipChainRef,
-        audioGraphRef,
-        teardownEqRef,
-        audioQualityRef,
-        autoSkipFailedRef,
-        fadeInMsRef,
-        crossfadeMsRef,
-        nextTrackRef,
-        setCurrentIndex,
-        setIsPlaying,
-        setIsBuffering,
-        setCurrentTime,
-        setDuration,
-        setPlayErr,
-        setToast,
-        setHistory,
-      }),
-    [
-      audioGraphRef,
-      audioQualityRef,
-      audioRef,
-      autoSkipFailedRef,
-      cacheResolvedAudio,
-      fadeInMsRef,
-      crossfadeMsRef,
-      setToast,
-      invalidateResolvedUrl,
-      nextTrackRef,
-      bufferingRef,
-      currentIndexRef,
-      failedTrackRef,
-      playlistRef,
-      playTokenRef,
-      resolveUrl,
-      restoreSeekRef,
-      setCurrentIndex,
-      setCurrentTime,
-      setDuration,
-      setHistory,
-      setIsBuffering,
-      setIsPlaying,
-      setPlayErr,
-      teardownEqRef,
-    ],
-  )
-
+  const { play, bufferingTokenRef, autoSkipChainRef, resetShuffleBag } = usePlaybackEngine({
+    resolveUrl,
+    invalidateResolvedUrl,
+    cacheResolvedAudio,
+    audioRef,
+    playTokenRef,
+    failedTrackRef,
+    restoreSeekRef,
+    playlistRef,
+    currentIndexRef,
+    bufferingRef,
+    shuffleBagRef,
+    audioGraphRef,
+    teardownEqRef,
+    audioQualityRef,
+    autoSkipFailedRef,
+    fadeInMsRef,
+    crossfadeMsRef,
+    nextTrackRef,
+    setCurrentIndex,
+    setIsPlaying,
+    setIsBuffering,
+    setCurrentTime,
+    setDuration,
+    setPlayErr,
+    setToast,
+    setHistory,
+  })
   // 播放请求入口：点歌、重试、实时切音质、入队并播、播放全部、从来源列表起播。
   // 这些函数只解释用户意图，真正的解析/装载/提交/回滚仍由上面的 play 完成。
   const { playAt, retryPlay, reloadCurrent, addAndPlay, playAll, shuffleAll, playFromList } =
