@@ -12,6 +12,15 @@ import {
   useAppActions,
 } from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
+
+/**
+ * @typedef {Object} DownloadFile
+ * @property {string} path
+ * @property {string} name
+ * @property {number} [size]
+ * @property {number} [mtime]
+ */
+
 export default function DownloadsPage() {
   const { playAll, playFromList, shuffleAll } = usePlayerActions()
   const { downloads, downloadsLoading, downloadTasks, cancelDownload, downloadsTracks, refreshDownloads } =
@@ -23,22 +32,29 @@ export default function DownloadsPage() {
   const dlTracks = downloadsTracks
   const activeTasks = useMemo(() => [...(downloadTasks?.values?.() || [])], [downloadTasks])
   const totalSize = useMemo(
-    () => downloads.reduce((sum, f) => sum + (Number.isFinite(f.size) ? f.size : 0), 0),
+    () =>
+      downloads.reduce(
+        (/** @type {number} */ sum, /** @type {DownloadFile} */ f) =>
+          sum + (typeof f.size === 'number' && Number.isFinite(f.size) ? f.size : 0),
+        0,
+      ),
     [downloads],
   )
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState(() => new Set())
   // 只按当前仍存在的下载文件判断全选：selected 里可能残留已删除/刷新的 path。
-  const allSelected = downloads.length > 0 && downloads.every((f) => selected.has(f.path))
+  const allSelected =
+    downloads.length > 0 && downloads.every((/** @type {DownloadFile} */ f) => selected.has(f.path))
   // 下载刷新可能带走已删除文件；选择集只保留仍存在的 path，计数与批量删除保持同源。
   useEffect(() => {
-    const alive = new Set(downloads.map((f) => f.path))
+    const alive = new Set(downloads.map((/** @type {DownloadFile} */ f) => f.path))
     setSelected((cur) => {
       if (!cur.size) return cur
       const next = new Set([...cur].filter((p) => alive.has(p)))
       return next.size === cur.size ? cur : next
     })
   }, [downloads])
+  /** @param {string} path */
   const toggleOne = (path) => {
     setSelected((cur) => {
       const next = new Set(cur)
@@ -48,12 +64,15 @@ export default function DownloadsPage() {
     })
   }
   const toggleAll = () => {
-    setSelected(allSelected ? new Set() : new Set(downloads.map((f) => f.path)))
+    setSelected(allSelected ? new Set() : new Set(downloads.map((/** @type {DownloadFile} */ f) => f.path)))
   }
   const deleteSelected = async () => {
-    const targets = downloads.filter((f) => selected.has(f.path))
+    const targets = downloads.filter((/** @type {DownloadFile} */ f) => selected.has(f.path))
     if (!targets.length) return
-    const bytes = targets.reduce((sum, f) => sum + (Number(f.size) || 0), 0)
+    const bytes = targets.reduce(
+      (/** @type {number} */ sum, /** @type {DownloadFile} */ f) => sum + (Number(f.size) || 0),
+      0,
+    )
     if (
       !(await confirm({
         title: `删除 ${targets.length} 个下载文件？`,
@@ -188,7 +207,7 @@ export default function DownloadsPage() {
         <VirtualTrackList
           tracks={downloads}
           className="downloads-track-list"
-          renderRow={(f, i, extra) => (
+          renderRow={(/** @type {DownloadFile} */ f, /** @type {number} */ i, /** @type {any} */ extra) => (
             // 复合行：内含两个原生按钮，故用 group + roving tabindex（仅首行入 Tab 序）
             // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
             <div
@@ -280,8 +299,12 @@ export default function DownloadsPage() {
               <span className="row-meta">
                 <span className="row-title">{f.name}</span>
                 <span className="row-artist">
-                  {Number.isFinite(f.size) ? (f.size / 1024 / 1024).toFixed(1) + ' MB · ' : ''}
-                  {Number.isFinite(f.mtime) ? new Date(f.mtime).toLocaleDateString() : '时间未知'}
+                  {typeof f.size === 'number' && Number.isFinite(f.size)
+                    ? (f.size / 1024 / 1024).toFixed(1) + ' MB · '
+                    : ''}
+                  {typeof f.mtime === 'number' && Number.isFinite(f.mtime)
+                    ? new Date(f.mtime).toLocaleDateString()
+                    : '时间未知'}
                 </span>
               </span>
               <button
@@ -321,7 +344,7 @@ export default function DownloadsPage() {
                       setToast({ text: '已删除下载文件' })
                       refreshDownloads()
                     } else setToast({ text: r?.msg || '删除失败，文件可能被占用' })
-                  } catch (e) {
+                  } catch (/** @type {any} */ e) {
                     setToast({ text: '删除失败：' + (e?.message || e) })
                   }
                 }}

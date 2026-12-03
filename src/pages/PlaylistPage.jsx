@@ -7,6 +7,11 @@ import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
 import { usePlayerState, usePlayerActions, useLibrary, useAppActions } from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
+
+/** @typedef {Record<string, any>} Track */
+/** @typedef {{ id: string, name: string, isDefault?: boolean, cover?: string, tracks: Track[] }} Playlist */
+
+/** @param {Track} track @param {number} i */
 const trackKeyOf = (track, i) => track?.key || track?.mid || track?.id || track?.title || String(i)
 
 export default function PlaylistPage() {
@@ -38,28 +43,35 @@ export default function PlaylistPage() {
   } = useLibrary()
   const { setPlaylistDialog, setToast } = useAppActions()
   const confirm = useConfirm()
-  const coverInputRef = useRef(null)
-  const importInputRef = useRef(null)
+  const coverInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
+  const importInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
   const [selectMode, setSelectMode] = useState(false)
-  const [selected, setSelected] = useState(() => new Set())
+  const [selected, setSelected] = useState(() => new Set(/** @type {string[]} */ ([])))
 
   /* 「我的歌单」现在是一个固定默认歌单：侧栏点进来直接看到「我的喜欢」的曲目。用户另外建的自建歌单不再和它抢主视图，只在有内容时通过「其他歌单」进入。 */
-  const defaultPlaylist = myPlaylists.find((pl) => pl.isDefault) || myPlaylists[0] || null
+  const defaultPlaylist =
+    myPlaylists.find((/** @type {Playlist} */ pl) => pl.isDefault) || myPlaylists[0] || null
   const allPlaylistsView = detailList?.kind === 'my-playlist-list'
-  const detail = detailList?.kind === 'my-playlist' ? myPlaylists.find((pl) => pl.id === detailList.id) : null
+  const detail =
+    detailList?.kind === 'my-playlist'
+      ? myPlaylists.find((/** @type {Playlist} */ pl) => pl.id === detailList.id)
+      : null
   const missing = detailList?.kind === 'my-playlist' && !detail
   const active = detail || (!detailList ? defaultPlaylist : null)
   const activeId = active?.id
   const listId = active ? 'myplaylist-' + active.id : ''
-  const others = myPlaylists.filter((pl) => pl.id !== defaultPlaylist?.id)
+  const others = myPlaylists.filter((/** @type {Playlist} */ pl) => pl.id !== defaultPlaylist?.id)
   const isDefault = !!active?.isDefault
   const activeTracks = active?.tracks || []
   const allSelected =
-    activeTracks.length > 0 && activeTracks.every((track, i) => selected.has(trackKeyOf(track, i)))
+    activeTracks.length > 0 &&
+    activeTracks.every((/** @type {Track} */ track, /** @type {number} */ i) =>
+      selected.has(trackKeyOf(track, i)),
+    )
 
   // 行级回调必须稳定：内联箭头函数会让 TrackRow 的 memo 对每一行都失效
   const onRowDragStart = useCallback(
-    (_e, idx, track) => {
+    (/** @type {DragEvent} */ _e, /** @type {number} */ idx, /** @type {Track} */ track) => {
       if (!activeId) return
       dragListIdRef.current = activeId
       dragIndexRef.current = idx
@@ -68,7 +80,7 @@ export default function PlaylistPage() {
     [activeId, dragListIdRef, dragIndexRef, dragTrackRef],
   )
   const onRowRemove = useCallback(
-    (idx) => {
+    (/** @type {number} */ idx) => {
       if (activeId) removeTrackFromPlaylist(activeId, idx)
     },
     [activeId, removeTrackFromPlaylist],
@@ -76,7 +88,7 @@ export default function PlaylistPage() {
   // 同一歌单内拖拽是排序；从搜索结果/队列/别的歌单拖进来是“加入歌单”。
   // 源不是本歌单时，绝不能把源列表下标交给 moveTrackInPlaylist。
   const onRowDrop = useCallback(
-    (e, idx) => {
+    (/** @type {DragEvent} */ e, /** @type {number} */ idx) => {
       if (!activeId) return
       const srcList = dragListIdRef.current
       if (srcList !== activeId) {
@@ -89,7 +101,7 @@ export default function PlaylistPage() {
     [activeId, addTracksToPlaylist, dragListIdRef, dragTrackRef, onDropPlaylist],
   )
   const toggleOne = useCallback(
-    (idx) => {
+    (/** @type {number} */ idx) => {
       const track = active?.tracks?.[idx]
       if (!track) return
       const key = trackKeyOf(track, idx)
@@ -107,18 +119,22 @@ export default function PlaylistPage() {
     setSelected((cur) => {
       // 用“当前每首歌的 key 是否都命中”判断全选，不能拿 Set 大小比曲目数：
       // 重复 key 会被去重，size 永远小于 length，导致无法取消全选。
-      const allSelected = tracks.length > 0 && tracks.every((track, i) => cur.has(trackKeyOf(track, i)))
+      const allSelected =
+        tracks.length > 0 &&
+        tracks.every((/** @type {Track} */ track, /** @type {number} */ i) => cur.has(trackKeyOf(track, i)))
       if (allSelected) return new Set()
-      return new Set(tracks.map((track, i) => trackKeyOf(track, i)))
+      return new Set(
+        tracks.map((/** @type {Track} */ track, /** @type {number} */ i) => trackKeyOf(track, i)),
+      )
     })
   }, [active])
   const removeSelected = useCallback(async () => {
     if (!activeId || !active?.tracks?.length || selected.size === 0) return
     // 确认前把选中的稳定 key 固定下来；确认框期间列表可能被拖拽/增删。
     const keys = active.tracks
-      .map((track, i) => ({ key: trackKeyOf(track, i), track }))
-      .filter((x) => selected.has(x.key))
-      .map((x) => x.key)
+      .map((/** @type {Track} */ track, /** @type {number} */ i) => ({ key: trackKeyOf(track, i), track }))
+      .filter((/** @type {{ key: string, track: Track }} */ x) => selected.has(x.key))
+      .map((/** @type {{ key: string, track: Track }} */ x) => x.key)
     if (!keys.length) return
     const confirmed = await confirm({
       title: '移除所选歌曲？',
@@ -153,6 +169,7 @@ export default function PlaylistPage() {
   }
 
   // 封面先缩到 600px、JPEG 0.82，避免一张 10MB 原图把歌单 JSON 撑大。
+  /** @param {File} file */
   const readCover = (file) =>
     new Promise((resolve, reject) => {
       const reader = new FileReader()
@@ -176,6 +193,7 @@ export default function PlaylistPage() {
       reader.readAsDataURL(file)
     })
 
+  /** @param {import('react').ChangeEvent<HTMLInputElement>} e */
   const onPickCover = async (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -192,10 +210,11 @@ export default function PlaylistPage() {
       const dataUrl = await readCover(file)
       setPlaylistCover(active.id, dataUrl)
     } catch (err) {
-      setToast({ text: err?.message || '设置封面失败' })
+      setToast({ text: err instanceof Error ? err.message : '设置封面失败' })
     }
   }
 
+  /** @param {import('react').ChangeEvent<HTMLInputElement>} e */
   const onImportFile = async (e) => {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -213,7 +232,7 @@ export default function PlaylistPage() {
       const created = importPlaylist(data)
       if (created) setDetailList({ kind: 'my-playlist', id: created.id })
     } catch (err) {
-      setToast({ text: '导入失败：' + (err?.message || err) })
+      setToast({ text: '导入失败：' + (err instanceof Error ? err.message : err) })
     }
   }
 
@@ -290,7 +309,7 @@ export default function PlaylistPage() {
         </ContentHead>
         {hiddenInputs}
         <div className="discover-area lx-card-grid">
-          {others.map((pl) => (
+          {others.map((/** @type {Playlist} */ pl) => (
             <EntryCard
               key={pl.id}
               icon="♡"
@@ -414,7 +433,7 @@ export default function PlaylistPage() {
         ) : (
           <VirtualTrackList
             tracks={active.tracks}
-            renderRow={(track, i, extra) => (
+            renderRow={(/** @type {Track} */ track, /** @type {number} */ i, /** @type {any} */ extra) => (
               <TrackRow
                 key={trackUid(track, i)}
                 track={track}

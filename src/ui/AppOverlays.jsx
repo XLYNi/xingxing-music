@@ -13,6 +13,17 @@ import {
   LiveWallDialog,
 } from '../components/Dialogs.jsx'
 
+/**
+ * @typedef {Object} AppOverlaysProps
+ * @property {any} liveWall
+ * @property {any} shortcuts
+ * @property {any} lyricDialog
+ * @property {any} playlistDialogs
+ * @property {any} contextMenu
+ * @property {{ epoch: number, audioRef: any }} audio
+ */
+
+/** @param {AppOverlaysProps} props */
 export default function AppOverlays({
   liveWall,
   shortcuts,

@@ -11,6 +11,9 @@ import SetSwitch from './SetSwitch.jsx'
 import useCustomEngines from './useCustomEngines.js'
 import { LX_SOURCE_LABELS } from './constants.js'
 
+/** @typedef {{ id: string, label: string, enabled: boolean, platforms?: string[], description?: string, fileExists?: boolean, integrityOk?: boolean, sha256?: string, originalName?: string, version?: string, size?: number }} CustomEngine */
+
+/** @param {number | undefined} bytes */
 function formatSize(bytes) {
   const n = Number(bytes) || 0
   if (!n) return '—'
@@ -19,9 +22,15 @@ function formatSize(bytes) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`
 }
 
+/** @param {string[] | undefined} platforms */
 function platformText(platforms) {
   if (!platforms?.length) return '启用后读取脚本声明平台'
-  return `支持平台：${platforms.map((id) => LX_SOURCE_LABELS[id] || id.toUpperCase()).join(' / ')}`
+  return `支持平台：${platforms
+    .map(
+      (/** @type {string} */ id) =>
+        /** @type {Record<string, string>} */ (LX_SOURCE_LABELS)[id] || id.toUpperCase(),
+    )
+    .join(' / ')}`
 }
 
 export default function CustomSourceSettings() {
@@ -39,10 +48,11 @@ export default function CustomSourceSettings() {
           : `已导入“${result?.engine?.label || '自定义音源'}”，当前未启用`,
       })
     } catch (err) {
-      setToast({ text: err?.message || '导入自定义音源失败' })
+      setToast({ text: err instanceof Error ? err.message : '导入自定义音源失败' })
     }
   }
 
+  /** @param {CustomEngine} engine @param {boolean} on */
   async function handleToggle(engine, on) {
     try {
       await setEnabled(engine.id, on)
@@ -50,10 +60,11 @@ export default function CustomSourceSettings() {
         text: on ? `已启用“${engine.label}”：CCNET 失败后、星海之前尝试` : `已停用“${engine.label}”`,
       })
     } catch (err) {
-      setToast({ text: err?.message || '自定义音源操作失败' })
+      setToast({ text: err instanceof Error ? err.message : '自定义音源操作失败' })
     }
   }
 
+  /** @param {CustomEngine} engine */
   async function handleRemove(engine) {
     const ok = await confirm({
       title: `删除“${engine.label}”？`,
@@ -66,7 +77,7 @@ export default function CustomSourceSettings() {
       await remove(engine.id)
       setToast({ text: `已删除“${engine.label}”` })
     } catch (err) {
-      setToast({ text: err?.message || '删除自定义音源失败' })
+      setToast({ text: err instanceof Error ? err.message : '删除自定义音源失败' })
     }
   }
 
@@ -108,7 +119,7 @@ export default function CustomSourceSettings() {
 
       {!loading &&
         !error &&
-        engines.map((engine) => (
+        engines.map((/** @type {CustomEngine} */ engine) => (
           <div className="set-row set-row-stack" key={engine.id}>
             <div className="set-label">
               <span>{engine.label}</span>
@@ -127,7 +138,7 @@ export default function CustomSourceSettings() {
             <div className="set-inline-controls">
               <SetSwitch
                 checked={engine.enabled}
-                onChange={(on) => handleToggle(engine, on)}
+                onChange={(/** @type {boolean} */ on) => handleToggle(engine, on)}
                 label={`启用 ${engine.label}`}
                 disabled={
                   ((!engine.fileExists || engine.integrityOk === false) && !engine.enabled) ||

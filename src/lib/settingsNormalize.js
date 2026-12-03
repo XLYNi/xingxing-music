@@ -35,14 +35,17 @@ export const DEFAULT_SOURCE_PREFS = {
 
 export const DEFAULT_LIBRARY_WATCH = { folders: [] }
 
+/** @param {unknown} input */
 export function normalizeSourcePrefs(input) {
-  const src = input && typeof input === 'object' ? input : {}
+  const src = /** @type {Record<string, any>} */ (input && typeof input === 'object' ? input : {})
+  /** @type {Record<string, boolean>} */
   const enabled = { ...DEFAULT_SOURCE_PREFS.enabled }
   if (src.enabled && typeof src.enabled === 'object') {
     for (const id of SOURCE_PLATFORM_IDS) {
       if (typeof src.enabled[id] === 'boolean') enabled[id] = src.enabled[id]
     }
   }
+  /** @type {string[]} */
   const order = []
   if (Array.isArray(src.order)) {
     for (const id of src.order) {
@@ -53,16 +56,18 @@ export function normalizeSourcePrefs(input) {
   return { enabled, order }
 }
 
+/** @param {unknown} input */
 export function normalizeLibraryWatch(input) {
-  const src = input && typeof input === 'object' ? input : {}
+  const src = /** @type {Record<string, any>} */ (input && typeof input === 'object' ? input : {})
   const folders = Array.isArray(src.folders)
-    ? src.folders.filter((f) => typeof f === 'string' && f.trim()).slice(0, 8)
+    ? src.folders.filter((/** @type {any} */ f) => typeof f === 'string' && f.trim()).slice(0, 8)
     : []
   return { folders }
 }
 
+/** @param {unknown} input */
 export function normalizeCachePrefs(input) {
-  const src = input && typeof input === 'object' ? input : {}
+  const src = /** @type {Record<string, any>} */ (input && typeof input === 'object' ? input : {})
   const limitGb = CACHE_LIMIT_GB.includes(src.limitGb) ? src.limitGb : DEFAULT_CACHE_PREFS.limitGb
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CACHE_PREFS.enabled,

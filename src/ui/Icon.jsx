@@ -248,7 +248,8 @@ export const GLYPH_TO_NAME = {
   '×': 'x',
 }
 
-export const glyphName = (g) => GLYPH_TO_NAME[g] || 'music'
+/** @param {string} g */
+export const glyphName = (g) => /** @type {Record<string, string>} */ (GLYPH_TO_NAME)[g] || 'music'
 
 /*
  * HIG 要求导航栏优先使用实心符号：选中项改用实心/加粗图标，其余保持线性，让"选中"这件事有第三种信号（颜色 + 字重 + 图形密度）
@@ -319,6 +320,17 @@ const SOLID = {
   ),
 }
 
+/**
+ * @typedef {Object} IconProps
+ * @property {string} name
+ * @property {number} [size]
+ * @property {string} [className]
+ * @property {number} [strokeWidth]
+ * @property {boolean} [filled]
+ * @property {any} [rest]
+ */
+
+/** @param {IconProps} props */
 export default function Icon({
   name,
   size = 18,
@@ -327,8 +339,10 @@ export default function Icon({
   filled = false,
   ...rest
 }) {
-  const solidBody = filled ? SOLID[name] : null
-  const body = solidBody || P[name] || P.music
+  const solids = /** @type {Record<string, any>} */ (SOLID)
+  const paths = /** @type {Record<string, any>} */ (P)
+  const solidBody = filled ? solids[name] : null
+  const body = solidBody || paths[name] || P.music
   /*
    * 两条实心路径：① 有专门 solid 图形的（list/clock/download/snow/cloud/gear）→ 直接换图形，svg 的 fill 交空，由图形自己声明哪几块是实心、哪几笔仍是线；②
    * 本身是闭合轮廓、填充即得实心的（heart/disc/user/music/note）→ fill 整块填色。

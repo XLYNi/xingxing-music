@@ -6,11 +6,12 @@ import { wallPresetById } from './wallPresets.js'
 /* 整窗壁纸层：用户壁纸或内置图铺满，程序化网格渐变兜底。
    面板通过 backdrop-filter 采集真实屏幕像素，壁纸层不再叠加封面，
    避免与面板内的像素互相干扰。 */
+/** @param {{ dark?: boolean }} props */
 export default function Wall({ dark = false }) {
-  const ref = useRef(null)
+  const ref = useRef(/** @type {HTMLCanvasElement | null} */ (null))
   const darkRef = useRef(dark)
   darkRef.current = dark
-  const glRef = useRef(null)
+  const glRef = useRef(/** @type {WebGL2RenderingContext | null} */ (null))
   const [live, setLive] = useState(() => getWall().live)
   /*
    * 脏标记：WALL_FS 绘制的是「壁纸 + 渐变」静图，没有 u_time，一帧画完不再变化。
@@ -18,7 +19,7 @@ export default function Wall({ dark = false }) {
    */
   const dirtyRef = useRef(true)
   // 供 effect 外部（组件层）唤醒一次绘制
-  const wakeRef = useRef(null)
+  const wakeRef = useRef(/** @type {(() => void) | null} */ (null))
   // 上下文丢失后重建整条 WebGL 管线（否则 GPU 重置一次画布就永久空白）
   const [glEpoch, setGlEpoch] = useState(0)
   // StrictMode 会先模拟卸载再立即重挂；丢失上下文必须延迟到宏任务，重挂时取消，否则第二次 getContext 拿到的是刚被 loseContext 掉的死上下文（开发态整窗黑屏）。
@@ -33,28 +34,36 @@ export default function Wall({ dark = false }) {
     if (!canvas) return
     // preserveDrawingBuffer：不再每帧重绘后，缓冲区必须保留上一次结果，
     // 否则合成器取走之后画布内容会丢失。
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true })
-    if (!gl) return
+    const glCtx = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true })
+    if (!glCtx) return
+    const gl = glCtx
 
-    let prog
+    /** @type {WebGLProgram | null} */
+    let prog = null
     try {
       const vs = gl.createShader(gl.VERTEX_SHADER)
+      if (!vs) throw new Error('无法创建顶点着色器')
       gl.shaderSource(vs, VS)
       gl.compileShader(vs)
-      if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(vs))
+      if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS))
+        throw new Error(gl.getShaderInfoLog(vs) || '顶点着色器编译失败')
       const fs = gl.createShader(gl.FRAGMENT_SHADER)
+      if (!fs) throw new Error('无法创建片元着色器')
       gl.shaderSource(fs, WALL_FS)
       gl.compileShader(fs)
-      if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(fs))
+      if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS))
+        throw new Error(gl.getShaderInfoLog(fs) || '片元着色器编译失败')
       prog = gl.createProgram()
+      if (!prog) throw new Error('无法创建着色器程序')
       gl.attachShader(prog, vs)
       gl.attachShader(prog, fs)
       gl.linkProgram(prog)
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog))
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+        throw new Error(gl.getProgramInfoLog(prog) || '着色器程序链接失败')
       gl.deleteShader(vs)
       gl.deleteShader(fs)
     } catch (e) {
-      console.error('[Wall]', e.message)
+      console.error('[Wall]', e instanceof Error ? e.message : String(e))
       return
     }
 
@@ -105,10 +114,14 @@ export default function Wall({ dark = false }) {
     let customOn = 0
     let imgAspect = 16 / 9
     let seq = 0
+    /** @type {string | null} */
     let appliedSrc = null
+    /** @type {boolean | null} */
     let appliedCustom = null
+    /** @type {string | null} */
     let pendingSrc = null
     // src 可以是内置图 URL，也可以是用户选图后压出来的 dataURL
+    /** @param {string} src @param {boolean} isCustom */
     const applyWall = (src, isCustom) => {
       // 只改主题色罩时不能重新解码同一张壁纸：3MB dataURL 每次 apply 都走一遍
       // Image 解码 + texImage2D，主题切换/壁纸订阅触发一次就卡一次。
@@ -144,7 +157,8 @@ export default function Wall({ dark = false }) {
     }
 
     // 内置壁纸按 preset 取图，自定义图优先；两者都落回同一张 WebGL 纹理
-    const srcOf = (s) => s.src || wallPresetById(s.preset).src
+    /** @param {{ src?: string | null, preset?: string }} s */
+    const srcOf = (s) => s.src || wallPresetById(s.preset || '').src
     const cur = getWall()
     applyWall(srcOf(cur), !!cur.src)
     const unsubWall = subscribeWall((s) => {
@@ -181,6 +195,7 @@ export default function Wall({ dark = false }) {
     document.addEventListener('visibilitychange', onVis)
 
     // GPU 上下文丢失/恢复：丢的时候拦下默认行为（否则画布会被标记为永久失败），恢复后让 effect 重建一遍 —— 不然切显卡、驱动更新之后壁纸就再也画不出来。
+    /** @param {Event} e */
     const onLost = (e) => {
       e.preventDefault()
     }
@@ -267,6 +282,8 @@ export default function Wall({ dark = false }) {
 }
 
 /* 动态壁纸层。放在静态 canvas 之后、UI 层之前（z-index 0），wall-project 的 Web 工程用 iframe，不把它抬到功能层去抢焦点。 */
+/** @typedef {{ url: string, poster?: string | null, kind?: string }} LiveWallData */
+/** @param {{ live: LiveWallData | null }} props */
 function LiveWall({ live }) {
   const [status, setStatus] = useState('loading')
   const [reload, setReload] = useState(0)

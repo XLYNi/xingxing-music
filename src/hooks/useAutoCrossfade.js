@@ -6,6 +6,19 @@ import { shouldAutoCrossfade } from '../lib/crossfade.js'
  * 只负责在窗口内触发一次 nextTrack；真正的旧曲尾音与淡出仍由播放内核的
  * 影子音频完成。单曲循环、顺序播放最后一首交给原有结束逻辑。
  */
+/**
+ * @typedef {Object} AutoCrossfadeArgs
+ * @property {{ current: HTMLAudioElement | null }} audioRef
+ * @property {{ current: any }} audioGraphRef
+ * @property {number} audioEpoch
+ * @property {number} [crossfadeMs]
+ * @property {any[]} playlist
+ * @property {number} currentIndex
+ * @property {string} playMode
+ * @property {(args: { natural: boolean }) => void} nextTrack
+ */
+
+/** @param {AutoCrossfadeArgs} args */
 export default function useAutoCrossfade({
   audioRef,
   audioGraphRef,

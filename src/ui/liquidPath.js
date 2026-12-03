@@ -10,6 +10,12 @@
  */
 export const K = 0.5523
 
+/**
+ * @typedef {{ bl: number, bt: number, bw: number, bh: number, R: number }} CapsuleGeom
+ * @typedef {(x: number, y: number) => string} PointFormatter
+ */
+
+/** @param {CapsuleGeom} g @param {PointFormatter} p */
 export function capsuleD(g, p) {
   const { bl, bt, bw, bh, R } = g
   const yb = bt + bh
@@ -29,6 +35,10 @@ export function capsuleD(g, p) {
   ].join('')
 }
 
+/**
+ * @param {number} x @param {number} y @param {number} w @param {number} h
+ * @param {number} r @param {PointFormatter} p
+ */
 export function roundRectD(x, y, w, h, r, p) {
   const rr = Math.max(0.5, Math.min(r, w / 2, h / 2))
   const k = K * rr

@@ -8,6 +8,18 @@ import Icon from './Icon.jsx'
 import Wall from './Wall.jsx'
 import WindowControls from '../components/WindowControls.jsx'
 
+/**
+ * @typedef {Object} AppFrameProps
+ * @property {boolean} isMaximized
+ * @property {string} theme
+ * @property {import('react').ReactNode} sidebar
+ * @property {import('react').ReactNode} content
+ * @property {string} [contentClassName]
+ * @property {import('react').RefObject<HTMLDivElement | null>} contentRef
+ * @property {import('react').ReactNode} [children]
+ */
+
+/** @param {AppFrameProps} props */
 export default function AppFrame({
   isMaximized,
   theme,

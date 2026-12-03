@@ -8,6 +8,16 @@
 import { useCallback } from 'react'
 import { normalizeAudioQuality } from '../lib/audioQuality.ts'
 
+/**
+ * @typedef {Object} AudioQualitySwitchArgs
+ * @property {{ current: Record<string, any> | null }} audioQualityRef
+ * @property {(source: string, value: any) => Promise<{ ok?: boolean } | void>} changeAudioQuality
+ * @property {any} current
+ * @property {(next: any) => Promise<boolean>} reloadCurrent
+ * @property {(toast: { text: string }) => void} setToast
+ */
+
+/** @param {AudioQualitySwitchArgs} args */
 export default function useAudioQualitySwitch({
   audioQualityRef,
   changeAudioQuality,
@@ -16,7 +26,7 @@ export default function useAudioQualitySwitch({
   setToast,
 }) {
   return useCallback(
-    async (source, value) => {
+    async (/** @type {string} */ source, /** @type {any} */ value) => {
       if (audioQualityRef.current?.[source] === value) return
       const previousValue = audioQualityRef.current?.[source]
       const saved = await changeAudioQuality(source, value)

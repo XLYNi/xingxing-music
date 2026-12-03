@@ -113,7 +113,7 @@ export default function PlayerSettingsPopover({
             </button>
             {EQ_BANDS.map((band) => (
               <label key={band} className="ps-eq-band">
-                <span>{EQ_LABELS[band]}</span>
+                <span>{/** @type {Record<string, string>} */ (EQ_LABELS)[band]}</span>
                 {/* 均衡器三条也是滑杆：和进度/音量同一套自绘件，
                     否则弹层里会出现三种不同的滑块（原生小圆点 + 两条自绘）。 */}
                 <LiquidSlider
@@ -123,7 +123,7 @@ export default function PlayerSettingsPopover({
                   max={12}
                   step={1}
                   onChange={(v) => setEqGain(band, v)}
-                  ariaLabel={`${EQ_LABELS[band]}增益`}
+                  ariaLabel={`${/** @type {Record<string, string>} */ (EQ_LABELS)[band]}增益`}
                   ariaValueText={`${eqBands[band] > 0 ? '+' : ''}${eqBands[band]} dB`}
                 />
                 <b>

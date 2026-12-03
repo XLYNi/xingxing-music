@@ -60,7 +60,7 @@ export const EntryCard = memo(function EntryCard(/** @type {EntryCardProps} */ p
           <img src={thumbUrl(cover, 300)} alt="" loading="lazy" decoding="async" onError={onImgError} />
         ) : (
           <span className="entry-cover-icon">
-            <Icon name={glyphName(icon)} size={24} />
+            <Icon name={glyphName(icon || '')} size={24} />
           </span>
         )}
         {badge ? <span className={`entry-badge ${badge.tone || ''}`}>{badge.text}</span> : null}

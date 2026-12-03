@@ -8,11 +8,14 @@ import SettingsGroup from './SettingsGroup.jsx'
 import SetSwitch from './SetSwitch.jsx'
 import { LX_SOURCE_LABELS } from './constants.js'
 
+const sourceLabel = /** @type {Record<string, string>} */ (LX_SOURCE_LABELS)
+
 export default function SourceSettings() {
   const { changeSourcePrefs, sourcePrefs } = useSettings()
   const { setToast } = useAppActions()
   const enabledCount = Object.values(sourcePrefs.enabled).filter(Boolean).length
 
+  /** @param {number} index @param {number} delta */
   function moveSource(index, delta) {
     const order = [...sourcePrefs.order]
     const to = index + delta
@@ -21,6 +24,7 @@ export default function SourceSettings() {
     changeSourcePrefs({ ...sourcePrefs, order })
   }
 
+  /** @param {string} id @param {boolean} on */
   function toggleSource(id, on) {
     if (!on && enabledCount <= 1) {
       setToast({ text: '至少保留一个落雪平台；要全部停用可关闭整个落雪聚合' })
@@ -42,11 +46,11 @@ export default function SourceSettings() {
         </p>
       }
     >
-      {sourcePrefs.order.map((id, index) => (
+      {sourcePrefs.order.map((/** @type {string} */ id, /** @type {number} */ index) => (
         <div className="set-row" key={id}>
           <div className="set-label">
             <span>
-              {index + 1}. {LX_SOURCE_LABELS[id] || id}
+              {index + 1}. {sourceLabel[id] || id}
             </span>
             <em>
               {sourcePrefs.enabled[id]
@@ -60,7 +64,7 @@ export default function SourceSettings() {
               className="set-mini-btn set-order-btn"
               onClick={() => moveSource(index, -1)}
               disabled={index === 0}
-              aria-label={`上移 ${LX_SOURCE_LABELS[id] || id}`}
+              aria-label={`上移 ${sourceLabel[id] || id}`}
             >
               ↑
             </button>
@@ -69,14 +73,14 @@ export default function SourceSettings() {
               className="set-mini-btn set-order-btn"
               onClick={() => moveSource(index, 1)}
               disabled={index === sourcePrefs.order.length - 1}
-              aria-label={`下移 ${LX_SOURCE_LABELS[id] || id}`}
+              aria-label={`下移 ${sourceLabel[id] || id}`}
             >
               ↓
             </button>
             <SetSwitch
               checked={sourcePrefs.enabled[id] !== false}
-              onChange={(on) => toggleSource(id, on)}
-              label={`启用 ${LX_SOURCE_LABELS[id] || id}`}
+              onChange={(/** @type {boolean} */ on) => toggleSource(id, on)}
+              label={`启用 ${sourceLabel[id] || id}`}
               disabled={sourcePrefs.enabled[id] && enabledCount <= 1}
             />
           </div>

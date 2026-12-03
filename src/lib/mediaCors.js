@@ -10,6 +10,7 @@ import { ElectronAPI } from './trackUtils.js'
 const CACHE_TTL_MS = 5 * 60 * 1000
 const cache = new Map()
 
+/** @param {string} [url] */
 export async function canUseWebAudio(url) {
   const raw = String(url || '')
   if (!/^https?:/i.test(raw)) return true

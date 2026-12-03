@@ -49,7 +49,13 @@ export default function SearchPage() {
           <SegLiquid
             value={allFilter}
             onChange={setAllFilter}
-            items={[['', '全部'], ...presentSources.map((s) => [s, SOURCE_NAME[s] || s])]}
+            items={[
+              ['', '全部'],
+              ...presentSources.map((/** @type {any} */ s) => [
+                s,
+                /** @type {Record<string, string>} */ (SOURCE_NAME)[s] || s,
+              ]),
+            ]}
           />
         </div>
       )}
@@ -71,7 +77,7 @@ export default function SearchPage() {
       {searchHistory.length > 0 && (
         <div className="filter-row history-row">
           <span>搜索历史</span>
-          {searchHistory.map((h) => (
+          {searchHistory.map((/** @type {any} */ h) => (
             <button type="button" key={h} onClick={() => runSearchFromHistory(h)} title={`搜索「${h}」`}>
               {h}
             </button>

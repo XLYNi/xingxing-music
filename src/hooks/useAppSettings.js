@@ -56,10 +56,16 @@ export default function useAppSettings({
   const downloadPrefsRef = useRef(downloadPrefs)
   const [systemPrefs, setSystemPrefs] = useState(DEFAULT_SYSTEM_PREFS)
   const systemPrefsRef = useRef(systemPrefs)
-  const [sourcePrefs, setSourcePrefs] = useState(DEFAULT_SOURCE_PREFS)
+  const [sourcePrefs, setSourcePrefs] = useState(
+    /** @type {{ enabled: Record<string, boolean>, order: string[] }} */ (DEFAULT_SOURCE_PREFS),
+  )
   const sourcePrefsRef = useRef(sourcePrefs)
-  const [libraryWatch, setLibraryWatch] = useState(DEFAULT_LIBRARY_WATCH)
-  const [shortcutsPrefs, setShortcutsPrefs] = useState(DEFAULT_SHORTCUTS)
+  const [libraryWatch, setLibraryWatch] = useState(
+    /** @type {{ folders: string[] }} */ (DEFAULT_LIBRARY_WATCH),
+  )
+  const [shortcutsPrefs, setShortcutsPrefs] = useState(
+    /** @type {Record<string, string>} */ (DEFAULT_SHORTCUTS),
+  )
   const shortcutsPrefsRef = useRef(shortcutsPrefs)
   const [mediaKeys, setMediaKeys] = useState(false)
   const [reduceMotion, setReduceMotion] = useState(false)

@@ -6,6 +6,7 @@ import { useCallback } from 'react'
 import useLocalStorageList from './useLocalStorageList.js'
 import useHistoryContextValue from './useHistoryContextValue.js'
 
+/** @param {{ setToast: (toast: { text: string }) => void }} args */
 export default function usePlaybackHistory({ setToast }) {
   const [history, setHistory] = useLocalStorageList('xx-history', { limit: 100 })
 

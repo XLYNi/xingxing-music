@@ -6,6 +6,27 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {Object} LibraryContextArgs
+ * @property {any[]} localLibrary
+ * @property {{ current: any[] }} localLibraryRef
+ * @property {(...args: any[]) => any} importTracks
+ * @property {(...args: any[]) => any} removeFromLibrary
+ * @property {(...args: any[]) => any} removeLocalTracksByKeys
+ * @property {(...args: any[]) => any} dedupeLibrary
+ * @property {any[]} myPlaylists
+ * @property {(...args: any[]) => any} addTracksToPlaylist
+ * @property {(...args: any[]) => any} deletePlaylist
+ * @property {(...args: any[]) => any} removeTrackFromPlaylist
+ * @property {(...args: any[]) => any} removeTracksFromPlaylist
+ * @property {(...args: any[]) => any} setPlaylistCover
+ * @property {(...args: any[]) => any} importPlaylist
+ * @property {any} detailList
+ * @property {(value: any) => void} setDetailList
+ * @property {(...args: any[]) => any} setPlaylistName
+ */
+
+/** @param {LibraryContextArgs} args */
 export default function useLibraryContextValue({
   localLibrary,
   localLibraryRef,

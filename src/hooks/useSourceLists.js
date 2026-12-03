@@ -2,15 +2,32 @@ import { useEffect, useMemo } from 'react'
 import { withListKey } from '../lib/trackUtils.js'
 import { toOnlineTrack } from '../lib/trackParse.js'
 
+/** @param {any} v */
 const listOf = (v) => (Array.isArray(v) ? v : [])
+/** @param {any} list @param {string} src */
 const conv = (list, src) =>
   listOf(list)
     .map((item) => toOnlineTrack(item, src))
     .filter(Boolean)
 
+/**
+ * @typedef {Object} SourceListsArgs
+ * @property {string} nav
+ * @property {any} searchResults
+ * @property {any} lxHot
+ * @property {string | null} [lxPlatform]
+ * @property {any} lxToplists
+ * @property {any} lxThemes
+ * @property {any} discover
+ * @property {any} detailList
+ * @property {(next: any) => void} changeDetail
+ * @property {{ current: Record<string, any[]> }} contextListsRef
+ */
+
 /*
  * 把 SourcePage 的列表派生、落雪榜单下钻和播放上下文登记收进领域 hook。组件只负责渲染；列表 key / listId 与 contextListsRef 的映射集中在一处，避免四处漂移。
  */
+/** @param {SourceListsArgs} args */
 export default function useSourceLists({
   nav,
   searchResults,

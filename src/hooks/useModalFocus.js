@@ -17,6 +17,11 @@ const FOCUSABLE = [
 // 多个弹层叠加时，背景 inert 由各层共享；引用计数归零才真正解除。
 const inertOwners = new Map()
 
+/**
+ * @param {boolean} open
+ * @param {{ current: HTMLElement | null }} ref
+ * @param {{ manageFocus?: boolean }} [options]
+ */
 export default function useModalFocus(open, ref, { manageFocus = true } = {}) {
   useEffect(() => {
     if (!open) return undefined
@@ -26,8 +31,9 @@ export default function useModalFocus(open, ref, { manageFocus = true } = {}) {
     const prev = document.activeElement
     // getClientRects 为空等于没渲染出来；但 visibility:hidden / opacity:0 仍可能有
     // 几何矩形，不能只靠它。这里统一剔除不可见、禁用和 fieldset 内的控件。
+    /** @param {HTMLElement} n */
     const isUsable = (n) => {
-      if (!n || !n.isConnected || n.disabled) return false
+      if (!n || !n.isConnected || /** @type {any} */ (n).disabled) return false
       if (n.closest('[hidden], fieldset[disabled], [inert]')) return false
       if (n.getAttribute('aria-hidden') === 'true') return false
       if (n.getClientRects().length === 0) return false
@@ -36,7 +42,9 @@ export default function useModalFocus(open, ref, { manageFocus = true } = {}) {
       if (Number(cs.opacity) === 0) return false
       return true
     }
-    const items = () => Array.from(el.querySelectorAll(FOCUSABLE)).filter(isUsable)
+    /** @type {() => HTMLElement[]} */
+    const items = () =>
+      /** @type {HTMLElement[]} */ (Array.from(el.querySelectorAll(FOCUSABLE))).filter(isUsable)
 
     // 背景兄弟节点设为 inert：弹层打开时键盘/读屏不应再穿到底下的页面。
     // 只动"不包含弹层"的直接兄弟，弹层自己的容器和遮罩不碰。
@@ -50,6 +58,7 @@ export default function useModalFocus(open, ref, { manageFocus = true } = {}) {
     }
     // 只有全屏播放页需要让播放条继续可点：其它弹层仍按普通 modal 处理。
     const keepLive = el.classList?.contains('stage-sheet')
+    /** @type {Array<{ child: Element, hidden?: string | null, owned: boolean }>} */
     const changed = []
     for (const child of Array.from(root.children || [])) {
       if (child === el || child.contains?.(el)) continue
@@ -76,7 +85,7 @@ export default function useModalFocus(open, ref, { manageFocus = true } = {}) {
           // 优先输入框或显式 data-autofocus，没有才退到第一个控件。
           // 不能无条件取 items[0]：弹层首项通常是右上角关闭键，一打开就会聚焦到「X」。
           const preferred =
-            el.querySelector('[data-autofocus]') ||
+            /** @type {HTMLElement | null} */ (el.querySelector('[data-autofocus]')) ||
             items().find((n) => !n.classList.contains('modal-close') && !n.classList.contains('icon-btn')) ||
             items()[0] ||
             el
@@ -89,6 +98,7 @@ export default function useModalFocus(open, ref, { manageFocus = true } = {}) {
         }, 0)
       : 0
 
+    /** @param {KeyboardEvent} e */
     const onKey = (e) => {
       if (e.key !== 'Tab') return
       const list = items()

@@ -13,6 +13,7 @@ import { dampingFor } from './spring.js'
 
 const cache = new Map()
 
+/** @param {string} name */
 function raw(name) {
   if (typeof document === 'undefined') return ''
   try {
@@ -28,6 +29,7 @@ function raw(name) {
  * @param {number} zFallback 读不到时用的阻尼比
  * @returns {{stiffness:number, damping:number, zeta:number}}
  */
+/** @param {string} group @param {number} kFallback @param {number} zFallback */
 export function springPair(group, kFallback, zFallback) {
   const hit = cache.get(group)
   if (hit) return hit

@@ -21,15 +21,17 @@ export default function AccountPage() {
   const { importPlaylist } = useLibrary()
   const [syncing, setSyncing] = useState('')
   // 退出失败（含平台返回 ok:false）必须给可见反馈，不能点了没反应。
+  /** @param {string} platform */
   const logout = async (platform) => {
     try {
       const res = await doLogout(platform)
       if (res?.ok === false) setToast({ text: res.msg || '退出登录失败，请重试' })
     } catch (e) {
-      setToast({ text: '退出登录失败：' + (e?.message || e) })
+      setToast({ text: '退出登录失败：' + (e instanceof Error ? e.message : String(e)) })
     }
   }
   // QQ 收藏支持 start/limit：逐页取到 total 或 20000 首上限，避免固定 500 条静默截断。
+  /** @param {any} fn */
   const fetchQqFavorite = async (fn) => {
     const all = []
     const seen = new Set()
@@ -52,6 +54,7 @@ export default function AccountPage() {
     }
     return { ok: true, list: all.slice(0, MAX_SYNC_TRACKS), total: total || all.length }
   }
+  /** @param {any} platform */
   const syncFavorite = async (platform) => {
     if (syncing) return
     const api = ElectronAPI()
@@ -68,7 +71,7 @@ export default function AccountPage() {
         return
       }
       const tracks = (Array.isArray(res.list) ? res.list : [])
-        .map((track) => toOnlineTrack(track, platform.id))
+        .map((/** @type {any} */ track) => toOnlineTrack(track, platform.id))
         .filter(Boolean)
       if (!tracks.length) {
         setToast({ text: `${platform.label}「我喜欢」里没有可同步的歌曲` })
@@ -90,11 +93,12 @@ export default function AccountPage() {
         tracks,
       })
     } catch (e) {
-      setToast({ text: '同步失败：' + (e?.message || e) })
+      setToast({ text: '同步失败：' + (e instanceof Error ? e.message : String(e)) })
     } finally {
       setSyncing('')
     }
   }
+  /** @param {string} platform */
   const card = (platform) => (
     <AccountCard
       key={platform}

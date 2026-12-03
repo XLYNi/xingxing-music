@@ -30,7 +30,7 @@ import { useMemo } from 'react'
  *   sourcePrefs: any,
  *   systemPrefs: any,
  *   setLyricOffset: (value: number) => void,
- *   toggleDesktopLyrics: () => void,
+ *   toggleDesktopLyrics: (show: boolean) => void,
  * }} SettingsContextValueArgs
  */
 

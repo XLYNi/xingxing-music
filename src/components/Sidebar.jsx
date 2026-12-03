@@ -37,6 +37,33 @@ export const NAV_GROUPS = [
 
 const LOGIN_DOT_KEYS = new Set(['qq', 'netease', 'qishui'])
 
+/**
+ * @typedef {Object} SidebarProps
+ * @property {boolean} [navLift]
+ * @property {string} keyword
+ * @property {(value: string) => void} setKeyword
+ * @property {() => void} handleGlobalSearch
+ * @property {() => void} clearGlobalSearch
+ * @property {boolean} [searching]
+ * @property {any} [searchInputRef]
+ * @property {string} nav
+ * @property {string} view
+ * @property {(key: string) => void} selectNav
+ * @property {{ current: any }} dragTrackRef
+ * @property {() => number} [dropOnQueue]
+ * @property {(toast: any) => void} setToast
+ * @property {{ current: any }} dragIndexRef
+ * @property {any[]} myPlaylists
+ * @property {(tracks: any[]) => void} setAddToPlaylistFor
+ * @property {Record<string, any>} [statuses]
+ * @property {any} [toast]
+ * @property {string} [playErr]
+ * @property {() => void} [retryPlay]
+ * @property {string} [downloadErr]
+ * @property {() => void} [retryDownload]
+ */
+
+/** @param {SidebarProps} props */
 export default function Sidebar({
   navLift,
   keyword,

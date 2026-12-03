@@ -6,6 +6,7 @@
  */
 import { ElectronAPI } from '../lib/trackUtils.js'
 
+/** @param {{ isMaximized: boolean }} props */
 export default function WindowControls({ isMaximized }) {
   return (
     <div className="titlebar-controls">

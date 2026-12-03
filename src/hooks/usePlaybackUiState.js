@@ -5,6 +5,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  * 与队列批量选择。这里只保存“播放条要看/要改”的状态，取流与副作用仍在
  * usePlaybackSession；队列与当前索引仍以 playbackStore 为唯一来源。
  */
+/**
+ * @typedef {Object} PlaybackUiStateArgs
+ * @property {{ current: any }} audioRef
+ * @property {any[]} playlist
+ */
+
+/** @param {PlaybackUiStateArgs} args */
 export default function usePlaybackUiState({ audioRef, playlist }) {
   const [isPlaying, setIsPlaying] = useState(false)
   const [isBuffering, setIsBuffering] = useState(false)
@@ -15,7 +22,7 @@ export default function usePlaybackUiState({ audioRef, playlist }) {
   // 音量在入口处一次夹紧，避免额外的纠正 effect。滑杆拖动阶段只写 ref/audio，
   // 松手才提交 state。
   const changeVolume = useCallback(
-    (value) => {
+    (/** @type {number} */ value) => {
       const n = Number(value)
       const v = Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.8
       volumeRef.current = v
@@ -30,7 +37,7 @@ export default function usePlaybackUiState({ audioRef, playlist }) {
    * 触发整棵 App 树重渲染；松手才提交一次状态并落盘。
    */
   const previewVolume = useCallback(
-    (value) => {
+    (/** @type {number} */ value) => {
       if (!Number.isFinite(value)) return
       const n = Math.min(1, Math.max(0, value))
       volumeRef.current = n
@@ -48,7 +55,7 @@ export default function usePlaybackUiState({ audioRef, playlist }) {
   const [playbackRate, setPlaybackRate] = useState(1)
 
   // 倍速在滑杆入口夹到 0.5–2.0；续播值已在 usePlaybackRestore 中夹紧。
-  const changePlaybackRate = useCallback((value) => {
+  const changePlaybackRate = useCallback((/** @type {number} */ value) => {
     const v = Number(value)
     setPlaybackRate(Number.isFinite(v) ? Math.min(2, Math.max(0.5, v)) : 1)
   }, [])

@@ -7,6 +7,14 @@ import LiquidSlider from '../ui/LiquidSlider.jsx'
  * 播放条上的进度：**唯一**订阅 4 Hz 时间的组件。以前 currentTime 是 App 的 state，每 250 ms 整棵树重算一次；现在只有这一小块重渲染。
  * 滑杆本身自绘（ui/LiquidSlider.jsx）：拇指按住变 1.5× 透镜，轨道与填充走弹簧。
  */
+/**
+ * @typedef {Object} ProgressBarProps
+ * @property {number} duration
+ * @property {{ current: boolean }} seekingRef
+ * @property {(value: number) => void} onSeek
+ */
+
+/** @param {ProgressBarProps} props */
 export default function ProgressBar({ duration, seekingRef, onSeek }) {
   const time = useSyncExternalStore(subscribeTime, getTime)
   const max = duration || 0

@@ -4,6 +4,10 @@ import { dampingFor, prefersReducedMotion } from './spring.js'
 const SEG_K = 1200
 const SEG_C = dampingFor(SEG_K, 0.8)
 
+/** @typedef {readonly any[]} SegmentItem */
+/** @typedef {{ items: ReadonlyArray<SegmentItem>, value: any, onChange: (value: any) => void, disabled?: boolean, className?: string }} SegLiquidProps */
+/** @typedef {{ x: number, y: number, w: number, h: number }} SegmentRect */
+
 /*
  * 分段选择的液态胶囊：手感与侧栏完全一套
  * - 按下即压缩并飞向被按的那一项
@@ -11,14 +15,15 @@ const SEG_C = dampingFor(SEG_K, 0.8)
  * - 按住当前选中项可以左右拖动胶囊，松手吸附最近一项并选中
  * - 位移与尺寸都走欠阻尼弹簧（K=1200 / C=56），不是 CSS 过渡
  */
+/** @param {SegLiquidProps} props */
 export default function SegLiquid({ items, value, onChange, disabled = false, className = '' }) {
-  const hostRef = useRef(null)
-  const pillRef = useRef(null)
-  const faceRef = useRef(null)
+  const hostRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const pillRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const faceRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   // 父层传的常是内联箭头函数，每次渲染都是新的；主循环只挂一次，回调走 ref 取最新的
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
-  const wakeRef = useRef(null)
+  const wakeRef = useRef(/** @type {(() => void) | null} */ (null))
   // items 常是内联数组，引用每次都变；按内容签名唤醒，避免无谓地启动弹簧 rAF。
   const itemsKey = items.map(([v, label]) => `${v}\u001f${label}`).join('\u001e')
 
@@ -36,6 +41,7 @@ export default function SegLiquid({ items, value, onChange, disabled = false, cl
     const hostRect = () => host.getBoundingClientRect()
     const buttons = () => [...host.querySelectorAll('button')]
     const activeEl = () => buttons().find((b) => b.classList.contains('is-on'))
+    /** @param {HTMLButtonElement} el @returns {SegmentRect} */
     const rectOf = (el) => {
       const r = el.getBoundingClientRect()
       const h = hostRect()
@@ -47,7 +53,9 @@ export default function SegLiquid({ items, value, onChange, disabled = false, cl
     let primed = false
 
     let pressed = false
+    /** @type {HTMLButtonElement | null} */
     let pressEl = null
+    /** @type {SegmentRect | null} */
     let pressRect = null
     let pressClearTimer = 0
     let pendingRebound = false
@@ -81,9 +89,11 @@ export default function SegLiquid({ items, value, onChange, disabled = false, cl
       reboundTimer = setTimeout(() => face.classList.remove('is-rebound'), 650)
     }
 
+    /** @param {PointerEvent} e */
     const onDown = (e) => {
       if (e.button !== 0) return
-      const item = e.target?.closest?.('button')
+      const target = /** @type {HTMLElement | null} */ (e.target)
+      const item = /** @type {HTMLButtonElement | null} */ (target?.closest?.('button') || null)
       if (!item || item.disabled) return
       wakeRef.current?.()
       pressEl = item
@@ -102,6 +112,7 @@ export default function SegLiquid({ items, value, onChange, disabled = false, cl
       face.classList.add('is-press')
       face.classList.remove('is-rebound')
     }
+    /** @param {PointerEvent} e */
     const onMove = (e) => {
       if (!pressed || !dragEnabled) return
       if (!dragging) {
@@ -173,6 +184,7 @@ export default function SegLiquid({ items, value, onChange, disabled = false, cl
         pressRect = null
       }, 600)
     }
+    /** @param {MouseEvent} e */
     const onClickCapture = (e) => {
       if (!justDragged) return
       e.stopPropagation()
@@ -195,6 +207,7 @@ export default function SegLiquid({ items, value, onChange, disabled = false, cl
       schedule()
     }
     wakeRef.current = wake
+    /** @param {number} now */
     const tick = (now) => {
       raf = 0
       if (document.hidden) return
@@ -319,7 +332,7 @@ export default function SegLiquid({ items, value, onChange, disabled = false, cl
       <div className="seg-liquid-pill" ref={pillRef} aria-hidden="true">
         <div className="seg-liquid-face" ref={faceRef} />
       </div>
-      {items.map(([v, label]) => (
+      {items.map((/** @type {SegmentItem} */ [v, label]) => (
         <button
           key={String(v)}
           type="button"

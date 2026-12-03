@@ -33,6 +33,31 @@ import StagePage from '../pages/StagePage.jsx'
 // 全屏播放页不参与导航路由，只由舞台层按 view 挂载；memo 避免播放进度重渲染整页。
 const StagePageMemo = memo(StagePage)
 
+/**
+ * 组合层 props：各 Context 值由 App 计算后原样透传，这里只负责 Provider 顺序与布局。
+ * @typedef {Object} AppShellProps
+ * @property {any} liked
+ * @property {any} appActions
+ * @property {any} playerState
+ * @property {any} playerActions
+ * @property {any} lyrics
+ * @property {any} library
+ * @property {any} download
+ * @property {any} history
+ * @property {any} search
+ * @property {any} explore
+ * @property {any} navigation
+ * @property {any} settings
+ * @property {any} appearance
+ * @property {any} account
+ * @property {{ isMaximized: boolean, theme: string, contentClassName?: string, contentRef: any }} frame
+ * @property {any} sidebar
+ * @property {any} playback
+ * @property {any} overlays
+ * @property {{ epoch: number, audioRef: any }} audio
+ */
+
+/** @param {AppShellProps} props */
 export default function AppShell({
   liked,
   appActions,

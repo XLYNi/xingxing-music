@@ -7,10 +7,28 @@
 import Icon from '../ui/Icon.jsx'
 import ModalMask from './ModalMask.jsx'
 
+/** @param {any} track */
 function trackKey(track) {
   return track?.key || track?.mid || track?.title
 }
 
+/**
+ * @typedef {Object} TrackContextMenuArgs
+ * @property {{ track: any, x: number, y: number, listId?: string } | null} menu
+ * @property {import('react').RefObject<HTMLDivElement | null>} menuRef
+ * @property {() => void} onClose
+ * @property {(menu: any) => void} onPlayNow
+ * @property {(track: any) => void} onPlayNext
+ * @property {(track: any) => void} onEnqueue
+ * @property {(track: any) => void} onAddToPlaylist
+ * @property {(menu: any) => void} onShowDetails
+ * @property {(track: any) => void} onDownload
+ * @property {(menu: any) => void} onRemoveFromQueue
+ * @property {Set<string>} downloading
+ * @property {Map<string, number>} downloadProgress
+ */
+
+/** @param {TrackContextMenuArgs} props */
 export default function TrackContextMenu({
   menu,
   menuRef,
@@ -30,6 +48,7 @@ export default function TrackContextMenu({
   const isDownloading = downloading.has(key)
   const progress = downloadProgress.get(key)
 
+  /** @param {() => void} action */
   const run = (action) => () => {
     action()
     onClose()
@@ -104,7 +123,7 @@ export default function TrackContextMenu({
             onClick={run(() => onDownload(menu.track))}
           >
             <Icon name="download" size={14} />
-            {isDownloading ? (progress > 0 ? `下载中 ${progress}%` : '下载中…') : '下载到本地'}
+            {isDownloading ? ((progress ?? 0) > 0 ? `下载中 ${progress}%` : '下载中…') : '下载到本地'}
           </button>
         )}
         {menu.listId === 'queue' && (

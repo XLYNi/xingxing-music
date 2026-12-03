@@ -4,23 +4,29 @@
  * pinnedStageTime 原样透传；生产代码不读写 window.__stageT 等全局。
  */
 
+/**
+ * @param {{ frameOf: (t: number) => any, paint: (t: number) => any }} hooks
+ */
 export function installStageDevHooks({ frameOf, paint }) {
   if (!import.meta.env.DEV) return () => {}
-  window.__stageFrameOf = frameOf
+  const w = /** @type {any} */ (window)
+  w.__stageFrameOf = frameOf
   /* 钉帧钩子必须同时写 __stageT，否则下一拍 rAF 立刻用真实进度覆盖，钉帧白钉。 */
-  window.__stagePaint = (t) => {
-    window.__stageT = t
+  w.__stagePaint = (/** @type {number} */ t) => {
+    w.__stageT = t
     return paint(t)
   }
   return () => {
-    delete window.__stagePaint
-    delete window.__stageFrameOf
-    delete window.__stageT
+    delete w.__stagePaint
+    delete w.__stageFrameOf
+    delete w.__stageT
   }
 }
 
 /* live 循环每帧调用：dev 下若被 __stagePaint 钉住就用钉住的时间点。 */
+/** @param {any} fallback */
 export function pinnedStageTime(fallback) {
   if (!import.meta.env.DEV) return fallback
-  return typeof window.__stageT === 'number' ? window.__stageT : fallback
+  const w = /** @type {any} */ (window)
+  return typeof w.__stageT === 'number' ? w.__stageT : fallback
 }

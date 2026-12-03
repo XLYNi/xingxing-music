@@ -15,6 +15,11 @@ import SetSwitch from './SetSwitch.jsx'
 
 const SOURCE_LABEL = { qq: 'QQ', netease: '网易云', qishui: '汽水', lx: '落雪' }
 
+/** @typedef {{ key: string, title?: string, artist?: string, album?: string, source?: string, quality?: string, size: number }} CacheItem */
+/** @typedef {{ title?: string, artist?: string, received: number, total: number }} CacheTrack */
+/** @typedef {{ count: number, usedBytes: number, limitBytes: number, dir?: string, active: number, queued: number, activeTrack?: CacheTrack | null }} CacheInfo */
+
+/** @param {number | undefined} bytes */
 function formatBytes(bytes) {
   const n = Number(bytes)
   if (!Number.isFinite(n) || n <= 0) return '0 B'
@@ -29,11 +34,12 @@ export default function CacheSettings() {
   const confirm = useConfirm()
   const api = ElectronAPI()
   const [prefs, setPrefs] = useState(DEFAULT_CACHE_PREFS)
-  const [info, setInfo] = useState(null)
-  const [items, setItems] = useState([])
+  const [info, setInfo] = useState(/** @type {CacheInfo | null} */ (null))
+  const [items, setItems] = useState(/** @type {CacheItem[]} */ ([]))
   const [busy, setBusy] = useState('')
   const refreshSeqRef = useRef(0)
 
+  /** @returns {Promise<CacheInfo | null>} */
   const refreshInfo = useCallback(async () => {
     try {
       const r = await ElectronAPI()?.getAudioCacheInfo?.()
@@ -43,6 +49,7 @@ export default function CacheSettings() {
     }
   }, [])
 
+  /** @returns {Promise<CacheItem[] | null>} */
   const refreshList = useCallback(async () => {
     try {
       const r = await ElectronAPI()?.listAudioCache?.(200)
@@ -66,7 +73,7 @@ export default function CacheSettings() {
     let alive = true
     api
       ?.getUISettings?.()
-      .then((s) => {
+      .then((/** @type {any} */ s) => {
         if (alive) setPrefs(normalizeCachePrefs(s?.cache))
       })
       .catch(() => {})
@@ -97,6 +104,7 @@ export default function CacheSettings() {
     }
   }, [info?.active, info?.queued, refreshAll])
 
+  /** @param {Record<string, any>} patch */
   async function savePrefs(patch) {
     const prev = prefs
     const next = normalizeCachePrefs({ ...prefs, ...patch })
@@ -107,7 +115,7 @@ export default function CacheSettings() {
       refreshAll()
     } catch (err) {
       setPrefs(prev)
-      setToast({ text: err?.message || '缓存设置保存失败' })
+      setToast({ text: err instanceof Error ? err.message : '缓存设置保存失败' })
     }
   }
 
@@ -129,12 +137,13 @@ export default function CacheSettings() {
       setToast({ text: r.removed ? `已清空 ${r.removed} 首缓存` : '缓存已经是空的' })
       refreshAll()
     } catch (err) {
-      setToast({ text: err?.message || '清空缓存失败' })
+      setToast({ text: err instanceof Error ? err.message : '清空缓存失败' })
     } finally {
       setBusy('')
     }
   }
 
+  /** @param {CacheItem} item */
   async function removeOne(item) {
     if (busy) return
     setBusy(item.key)
@@ -144,7 +153,7 @@ export default function CacheSettings() {
       setToast({ text: '已删除这首缓存' })
       refreshAll()
     } catch (err) {
-      setToast({ text: err?.message || '删除缓存失败' })
+      setToast({ text: err instanceof Error ? err.message : '删除缓存失败' })
     } finally {
       setBusy('')
     }
@@ -195,7 +204,7 @@ export default function CacheSettings() {
       setPrefs((prev) => ({ ...prev, dir: '' }))
       await ElectronAPI()?.relaunch?.()
     } catch (err) {
-      setToast({ text: err?.message || '恢复默认缓存目录失败' })
+      setToast({ text: err instanceof Error ? err.message : '恢复默认缓存目录失败' })
     } finally {
       setBusy('')
     }
@@ -205,9 +214,13 @@ export default function CacheSettings() {
     ? `${formatBytes(info.usedBytes)} / ${formatBytes(info.limitBytes)} · ${info.count} 首`
     : '统计中…'
   const dirText = info?.dir || '应用数据目录/cache/audio'
+  const count = info?.count ?? 0
+  const queued = info?.queued ?? 0
   const active = info?.activeTrack
+  const activeTotal = active?.total ?? 0
+  const activeReceived = active?.received ?? 0
   const activePct =
-    active?.total > 0 ? Math.max(0, Math.min(100, Math.round((active.received / active.total) * 100))) : 0
+    activeTotal > 0 ? Math.max(0, Math.min(100, Math.round((activeReceived / activeTotal) * 100))) : 0
 
   return (
     <SettingsGroup id="cache" title="音乐缓存">
@@ -220,7 +233,7 @@ export default function CacheSettings() {
         </div>
         <SetSwitch
           checked={prefs.enabled}
-          onChange={(enabled) => savePrefs({ enabled })}
+          onChange={(/** @type {boolean} */ enabled) => savePrefs({ enabled })}
           label="启用音乐缓存"
         />
       </div>
@@ -262,13 +275,13 @@ export default function CacheSettings() {
             type="button"
             className="set-mini-btn"
             onClick={clearCache}
-            disabled={busy === 'clear' || (!info?.count && !info?.active && !info?.queued)}
+            disabled={busy === 'clear' || (!count && !info?.active && !queued)}
           >
             {busy === 'clear' ? '清空中…' : '清空缓存'}
           </button>
         </div>
       </div>
-      {active || info?.queued > 0 ? (
+      {active || queued > 0 ? (
         <div className="cache-active" role="status" aria-live="polite">
           <div className="cache-active-head">
             <span>
@@ -277,10 +290,10 @@ export default function CacheSettings() {
                 : '正在准备缓存…'}
             </span>
             <em>
-              {active?.total > 0
-                ? `${activePct}% · ${formatBytes(active.received)} / ${formatBytes(active.total)}`
+              {activeTotal > 0
+                ? `${activePct}% · ${formatBytes(activeReceived)} / ${formatBytes(activeTotal)}`
                 : '准备中'}
-              {info?.queued > 0 ? ` · 另有 ${info.queued} 首排队` : ''}
+              {queued > 0 ? ` · 另有 ${queued} 首排队` : ''}
             </em>
           </div>
           <span className="cache-active-bar" aria-hidden="true">
@@ -292,13 +305,9 @@ export default function CacheSettings() {
         <div className="cache-list" role="region" aria-label="已缓存曲目">
           <div className="cache-list-head">
             <span>已缓存曲目</span>
-            <em>
-              {info?.count > items.length
-                ? `显示最近 ${items.length} / ${info.count} 首`
-                : `${items.length} 首`}
-            </em>
+            <em>{count > items.length ? `显示最近 ${items.length} / ${count} 首` : `${items.length} 首`}</em>
           </div>
-          {items.map((item) => (
+          {items.map((/** @type {CacheItem} */ item) => (
             <div className="cache-row" key={item.key}>
               <span className="cache-row-main">
                 <span className="cache-row-title" title={item.title || item.key}>
@@ -306,7 +315,9 @@ export default function CacheSettings() {
                 </span>
                 <span className="cache-row-sub">
                   {[item.artist, item.album].filter(Boolean).join(' · ') || '未知歌手'}
-                  {item.source ? ` · ${SOURCE_LABEL[item.source] || item.source}` : ''}
+                  {item.source
+                    ? ` · ${/** @type {Record<string, string>} */ (SOURCE_LABEL)[item.source] || item.source}`
+                    : ''}
                   {item.quality ? ` · ${item.quality}` : ''}
                 </span>
               </span>
@@ -323,7 +334,7 @@ export default function CacheSettings() {
             </div>
           ))}
         </div>
-      ) : info?.count > 0 ? (
+      ) : count > 0 ? (
         <p className="settings-group-note">缓存列表读取中…</p>
       ) : null}
     </SettingsGroup>

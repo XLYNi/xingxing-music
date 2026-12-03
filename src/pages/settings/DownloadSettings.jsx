@@ -49,7 +49,7 @@ export default function DownloadSettings() {
       if (!r?.ok) throw new Error(r?.msg || '缓存清理失败')
       setToast({ text: '缓存已清理，界面资源会在下次加载时重新获取' })
     } catch (err) {
-      setToast({ text: err?.message || '缓存清理失败' })
+      setToast({ text: err instanceof Error ? err.message : '缓存清理失败' })
     } finally {
       setClearingCache(false)
     }
@@ -106,7 +106,7 @@ export default function DownloadSettings() {
         </div>
         {libraryWatch.folders.length ? (
           <ul className="set-folder-list">
-            {libraryWatch.folders.map((folder) => (
+            {libraryWatch.folders.map((/** @type {string} */ folder) => (
               <li key={folder} className="set-folder-item">
                 <code className="set-path" title={folder}>
                   {folder}
@@ -114,7 +114,11 @@ export default function DownloadSettings() {
                 <button
                   type="button"
                   className="set-mini-btn"
-                  onClick={() => changeLibraryWatch(libraryWatch.folders.filter((item) => item !== folder))}
+                  onClick={() =>
+                    changeLibraryWatch(
+                      libraryWatch.folders.filter((/** @type {string} */ item) => item !== folder),
+                    )
+                  }
                 >
                   停止监听
                 </button>

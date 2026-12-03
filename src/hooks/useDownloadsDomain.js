@@ -7,6 +7,17 @@
 import useDownloads from './useDownloads.js'
 import useDownloadContextValue from './useDownloadContextValue.js'
 
+/**
+ * @typedef {Object} DownloadsDomainArgs
+ * @property {Record<string, any>} audioQuality
+ * @property {{ current: any[] }} localLibraryRef
+ * @property {{ current: boolean }} localLibraryLoadedRef
+ * @property {(next: any) => any} persistLocalLibrary
+ * @property {(toast: { text: string }) => void} setToast
+ * @property {(tracks: any[]) => void} appendToQueue
+ */
+
+/** @param {DownloadsDomainArgs} args */
 export default function useDownloadsDomain({
   audioQuality,
   localLibraryRef,

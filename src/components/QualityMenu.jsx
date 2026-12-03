@@ -7,6 +7,22 @@ import { formatFileSize } from '../lib/audioQuality.ts'
  * 播放条的音质菜单。PlayerBar 根节点 overflow:hidden，菜单必须 portal 到 body，否则会在条顶被裁掉。定位以触发按钮为锚，菜单底边贴在按钮上方 8px。sizes
  * 是主进程查回来的每档实际文件体积（字节），sizesLoading 期间显示省略号。
  */
+/** @typedef {{ value: string, label: string }} QualityItem */
+/** @typedef {{ bytes?: number }} QualitySize */
+/**
+ * @typedef {Object} QualityMenuProps
+ * @property {any} anchorRef
+ * @property {boolean} open
+ * @property {string} sourceName
+ * @property {readonly QualityItem[]} items
+ * @property {string} value
+ * @property {Record<string, QualitySize> | null} [sizes]
+ * @property {boolean} [sizesLoading]
+ * @property {(value: string) => void} onSelect
+ * @property {() => void} onClose
+ */
+
+/** @param {QualityMenuProps} props */
 export default function QualityMenu({
   anchorRef,
   open,
@@ -18,8 +34,10 @@ export default function QualityMenu({
   onSelect,
   onClose,
 }) {
-  const menuRef = useRef(null)
-  const [pos, setPos] = useState(null)
+  const menuRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const [pos, setPos] = useState(
+    /** @type {{ left: number, bottom: number, width: number, maxHeight: number } | null} */ (null),
+  )
 
   useLayoutEffect(() => {
     if (!open || !anchorRef.current) {
@@ -44,10 +62,13 @@ export default function QualityMenu({
 
   useEffect(() => {
     if (!open) return
+    /** @param {PointerEvent} e */
     const onPointerDown = (e) => {
-      if (menuRef.current?.contains(e.target) || anchorRef.current?.contains(e.target)) return
+      if (menuRef.current?.contains(/** @type {Node} */ (e.target)) || anchorRef.current?.contains(e.target))
+        return
       onClose()
     }
+    /** @param {KeyboardEvent} e */
     const onKeyDown = (e) => {
       // 菜单打开时是浮层，Space/方向键/m 不能再穿透到播放器快捷键。
       // capture 阶段 stopPropagation 即可拦住 App 的 window 监听，不影响菜单自身导航。
@@ -71,11 +92,14 @@ export default function QualityMenu({
         anchorRef.current?.focus?.()
         return
       }
-      const items = [...(menuRef.current?.querySelectorAll('[role="menuitemradio"]') || [])]
+      const active = /** @type {HTMLElement | null} */ (document.activeElement)
+      const items = /** @type {HTMLElement[]} */ ([
+        ...(menuRef.current?.querySelectorAll('[role="menuitemradio"]') || []),
+      ])
       // Tab 在菜单内循环，不能跑出浮层落到背后的播放条上。
       if (e.key === 'Tab' && items.length) {
         e.preventDefault()
-        const at = items.indexOf(document.activeElement)
+        const at = items.indexOf(/** @type {HTMLElement} */ (active))
         const dir = e.shiftKey ? -1 : 1
         items[(at < 0 ? 0 : at + dir + items.length) % items.length]?.focus?.()
         return
@@ -85,7 +109,7 @@ export default function QualityMenu({
       const edge = e.key === 'Home' ? 'first' : e.key === 'End' ? 'last' : ''
       if (!step && !edge) return
       e.preventDefault()
-      const at = items.indexOf(document.activeElement)
+      const at = items.indexOf(/** @type {HTMLElement} */ (active))
       const next =
         edge === 'first'
           ? items[0]
@@ -99,7 +123,9 @@ export default function QualityMenu({
     document.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('resize', onResize)
     const focusTimer = setTimeout(() => {
-      const selected = menuRef.current?.querySelector('[aria-checked="true"]')
+      const selected = /** @type {HTMLElement | null} */ (
+        menuRef.current?.querySelector('[aria-checked="true"]')
+      )
       ;(selected || menuRef.current)?.focus?.()
     }, 0)
     return () => {

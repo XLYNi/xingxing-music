@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { clampLyricOffset } from '../lib/lyricsOffset.js'
 
+/** @param {{ setToast: (toast: { text: string }) => void }} args */
 export default function useLyricsPreferences({ setToast }) {
   const [lyricOffset, setLyricOffset] = useState(0) // 歌词时间轴偏移（秒）
   const lyricOffsetReadyRef = useRef(false)
@@ -59,13 +60,13 @@ export default function useLyricsPreferences({ setToast }) {
     let alive = true
     api
       ?.desktopLyricsGetSettings?.()
-      .then((r) => {
+      .then((/** @type {any} */ r) => {
         if (!alive || !r || r.ok === false || !r.lyrics) return
         lyricsPrefsRef.current = { ...lyricsPrefsRef.current, ...r.lyrics }
         setLyricsPrefs(lyricsPrefsRef.current)
       })
       .catch(() => {})
-    const off = api?.onDesktopLyricsSettings?.((p) => {
+    const off = api?.onDesktopLyricsSettings?.((/** @type {any} */ p) => {
       if (!p || typeof p !== 'object') return
       lyricsPrefsRef.current = { ...lyricsPrefsRef.current, ...p }
       setLyricsPrefs(lyricsPrefsRef.current)
@@ -82,7 +83,7 @@ export default function useLyricsPreferences({ setToast }) {
   }, [])
 
   const changeLyricsPrefs = useCallback(
-    (patch) => {
+    (/** @type {any} */ patch) => {
       if (!patch || typeof patch !== 'object') return Promise.resolve({ ok: true })
       const prev = lyricsPrefsRef.current
       const next = { ...prev, ...patch }
@@ -113,7 +114,7 @@ export default function useLyricsPreferences({ setToast }) {
   )
 
   // 设置页的「显示桌面歌词」开关：和播放条上的「词」按钮走同一对 IPC，只按主进程回执改状态。
-  const toggleDesktopLyrics = useCallback(async (show) => {
+  const toggleDesktopLyrics = useCallback(async (/** @type {boolean} */ show) => {
     const api = ElectronAPI()
     if (!api?.desktopLyricsOpen || !api?.desktopLyricsClose) return
     try {

@@ -11,24 +11,29 @@
 const DEFINITIVE_RESOLVE_ERROR =
   /暂无可播放音源|无版权|需要登录|请先登录|不支持平台|缺少文件路径|缺少可用|落雪聚合只接受完整音频|试听片段/
 
+/** @param {any} error */
 export function isDefinitiveResolveError(error) {
   return DEFINITIVE_RESOLVE_ERROR.test(String(error?.message || ''))
 }
 
+/** @param {any} track */
 export function isLocalTrack(track) {
   return track?.source === 'local' || (!track?.source && Boolean(track?.path))
 }
 
+/** @param {any} track */
 export function resolveAttemptLimit(track) {
   if (isLocalTrack(track)) return 2
   // 汽水车机 CDN 的坏边缘节点比例更高，给到 7 次；其它在线源 5 次。
   return track?.source === 'qishui' ? 7 : 5
 }
 
+/** @param {{ current: number }} ref */
 export function takePlayToken(ref) {
   return ++ref.current
 }
 
+/** @param {{ current: number }} ref @param {number} token */
 export function isPlayTokenCurrent(ref, token) {
   return token === ref.current
 }

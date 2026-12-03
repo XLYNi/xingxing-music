@@ -64,10 +64,12 @@ export function primeShuffleBag(bag, { key, signature = '', length = 0, atIndex 
  * @param {{ key?: string, signature?: string, length?: number, atIndex?: number, seek?: boolean }} [opts]
  */
 export function ensureShuffleBag(bag, opts = {}) {
-  if (!bag || !opts.key || !Number.isInteger(opts.length) || opts.length <= 0) return false
+  const length = opts.length ?? 0
+  const atIndex = opts.atIndex ?? -1
+  if (!bag || !opts.key || !Number.isInteger(length) || length <= 0) return false
   if (isShuffleBagCurrent(bag, opts)) {
-    if (opts.seek && Number.isInteger(opts.atIndex) && opts.atIndex >= 0) {
-      const at = bag.order.indexOf(opts.atIndex)
+    if (opts.seek && Number.isInteger(atIndex) && atIndex >= 0) {
+      const at = bag.order.indexOf(atIndex)
       if (at >= 0) bag.pos = at
     }
     return false
@@ -80,7 +82,10 @@ export function ensureShuffleBag(bag, opts = {}) {
  * @param {ShuffleBag | null | undefined} bag
  * @param {{ oldLength?: number, oldSignature?: string, freshCount?: number, nextSignature?: string }} [options]
  */
-export function appendShuffleBag(bag, { oldLength, oldSignature = '', freshCount, nextSignature = '' } = {}) {
+export function appendShuffleBag(
+  bag,
+  { oldLength = 0, oldSignature = '', freshCount = 0, nextSignature = '' } = {},
+) {
   if (!bag || !bag.key || !Array.isArray(bag.order)) return false
   if (bag.order.length !== oldLength) return false
   // 长度相同但内容/顺序已变的袋子不能追加：旧下标可能指向别的歌。
@@ -98,9 +103,9 @@ export function appendShuffleBag(bag, { oldLength, oldSignature = '', freshCount
  * @param {{ key?: string, signature?: string, length?: number, pos?: number }} [options]
  */
 export function nextShuffleIndex(bag, { key, signature, length, pos } = {}) {
-  const n = Number.isInteger(length) ? length : 0
+  const n = length ?? 0
   if (!bag || !key || n <= 0) return -1
-  const current = Number.isInteger(pos) && pos >= 0 && pos < n ? pos : -1
+  const current = typeof pos === 'number' && Number.isInteger(pos) && pos >= 0 && pos < n ? pos : -1
   ensureShuffleBag(bag, { key, signature, length: n, atIndex: current })
   let at = Number.isInteger(bag.pos) && bag.pos >= 0 ? bag.pos + 1 : 0
   if (at >= n) {
@@ -125,7 +130,7 @@ export function nextShuffleIndex(bag, { key, signature, length, pos } = {}) {
  * @param {{ key?: string, signature?: string, length?: number }} [options]
  */
 export function prevShuffleIndex(bag, { key, signature, length } = {}) {
-  const n = Number.isInteger(length) ? length : 0
+  const n = length ?? 0
   if (!bag || !key || n <= 0 || !isShuffleBagCurrent(bag, { key, signature, length: n })) return null
   const at = Number.isInteger(bag.pos) ? bag.pos : -1
   const prev = at > 0 ? bag.order[at - 1] : bag.order[n - 1]
@@ -168,6 +173,6 @@ export function pushShuffleHistory(bag, pos) {
 export function popShuffleHistory(bag, length) {
   if (!bag || !Array.isArray(bag.history) || !bag.history.length) return null
   const popped = bag.history.pop()
-  if (Number.isInteger(popped) && popped >= 0 && popped < length) return popped
+  if (typeof popped === 'number' && Number.isInteger(popped) && popped >= 0 && popped < length) return popped
   return null
 }

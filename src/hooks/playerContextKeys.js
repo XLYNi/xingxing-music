@@ -50,6 +50,7 @@ export const PLAYER_ACTION_KEYS = [
   'setShowLyricDialog',
 ]
 
+/** @param {any} source @param {string[]} keys */
 export function pickKeys(source, keys) {
-  return Object.fromEntries(keys.map((key) => [key, source?.[key]]))
+  return Object.fromEntries(keys.map((/** @type {string} */ key) => [key, source?.[key]]))
 }

@@ -40,14 +40,20 @@ const SELECTOR = [
   '.track-row',
 ].join(',')
 
+/** @typedef {HTMLElement & { __pressX?: number, __pressT?: number }} PressEl */
+
+/** @type {WeakMap<PressEl, any>} */
 const state = new WeakMap()
 /* 记住"这一次按下的是谁"。不能用 pointerup 的 e.target 反推：按下后把指针移出元素再松手，target 已经是别的元素，形变会卡在按下态 —— 桌面鼠标非常容易出现。 */
+/** @type {PressEl | null} */
 let pressedEl = null
+let installed = false
 
 /*
  * 形变量按**宽度**分档，不按高度：高度只决定"这像不像按钮"，宽度才决定"放大 10% 会不会顶到邻居"。120px 的按钮横放 7% 是 8px，安全；1000px 的整行横放 1.5% 也有 15px，
  * 再大就撑出卡片。
  */
+/** @param {HTMLElement} el */
 function profileOf(el) {
   const r = el.getBoundingClientRect()
   const w = r.width
@@ -60,6 +66,7 @@ function profileOf(el) {
   return { ax: 0.07, ay: -0.07 }
 }
 
+/** @param {PressEl} el */
 function ensure(el) {
   let s = state.get(el)
   if (s) return s
@@ -90,6 +97,7 @@ function ensure(el) {
   return s
 }
 
+/** @param {PressEl} el */
 function release(el) {
   const s = state.get(el)
   el.classList.remove('is-down')
@@ -123,10 +131,11 @@ function release(el) {
   s.stretchSpring.to(0)
 }
 
+/** @param {PointerEvent} e */
 function onDown(e) {
   if (e.button !== 0) return
   if (prefersReducedMotion()) return
-  const el = e.target instanceof Element ? e.target.closest(SELECTOR) : null
+  const el = e.target instanceof Element ? /** @type {PressEl | null} */ (e.target.closest(SELECTOR)) : null
   if (!el || el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return
   // 整行按压不能吃掉行内心形/删除等按钮；否则点按钮时整行一起被挤扁。
   if (el.matches('.track-row')) {
@@ -162,12 +171,13 @@ function onDown(e) {
   pressedEl = el
 }
 
+/** @param {PointerEvent} e */
 function onMove(e) {
   const el = pressedEl
   if (!el || !el.__pressX) return
   const s = state.get(el)
   if (!s) return
-  const dt = Math.max(performance.now() - el.__pressT, 8)
+  const dt = Math.max(performance.now() - (el.__pressT ?? 0), 8)
   const vx = Math.abs(e.clientX - el.__pressX) / dt
   if (Math.abs(e.clientX - el.__pressX) < 6) return
   el.__pressX = e.clientX
@@ -185,8 +195,8 @@ function onUp() {
 }
 
 export function installPressFx() {
-  if (typeof document === 'undefined' || installPressFx.done) return
-  installPressFx.done = true
+  if (typeof document === 'undefined' || installed) return
+  installed = true
   // 用捕获阶段：React 的 onClick 不影响，且元素被替换时也能收到 pointerup
   document.addEventListener('pointerdown', onDown, true)
   document.addEventListener('pointermove', onMove, true)
@@ -198,6 +208,6 @@ export function installPressFx() {
     document.removeEventListener('pointermove', onMove, true)
     document.removeEventListener('pointerup', onUp, true)
     document.removeEventListener('pointercancel', onUp, true)
-    installPressFx.done = false
+    installed = false
   }
 }

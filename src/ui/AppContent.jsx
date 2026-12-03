@@ -32,9 +32,9 @@ const PAGE_BY_NAV = {
   qishui: memo(SourcePage),
 }
 
-export default function AppContent({ nav }) {
+export default function AppContent(/** @type {{ nav: string }} */ { nav }) {
   // 导航用组件表，避免长 else-if 链；未知 nav 回落到账号页。
-  const Page = PAGE_BY_NAV[nav] || PAGE_BY_NAV.account
+  const Page = /** @type {Record<string, any>} */ (PAGE_BY_NAV)[nav] || PAGE_BY_NAV.account
   // 页面级边界：某页数据形状坏了只崩这一页，侧栏/播放条/其他页仍可用。
   return (
     <ErrorBoundary key={nav} compact>

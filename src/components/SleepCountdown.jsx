@@ -3,15 +3,17 @@ import { useEffect, useState } from 'react'
 /*
  * 睡眠定时倒计时只在这个小组件里每秒刷新。以前 sleepLeft 是 App 的 state，定时开启期间整个应用 1Hz 重渲染；现在 App 只持有 sleepEndRef，弹层打开时才由这里读时间戳。
  */
+/** @param {number} end */
 const remaining = (end) => Math.max(0, Math.ceil((end - Date.now()) / 1000))
 
+/** @param {{ sleepEndRef?: any, sleepMinutes: number }} props */
 export default function SleepCountdown({ sleepEndRef, sleepMinutes }) {
   const [left, setLeft] = useState(() =>
-    remaining(sleepEndRef.current || Date.now() + sleepMinutes * 60 * 1000),
+    remaining(sleepEndRef?.current || Date.now() + sleepMinutes * 60 * 1000),
   )
 
   useEffect(() => {
-    const tick = () => setLeft(remaining(sleepEndRef.current || Date.now() + sleepMinutes * 60 * 1000))
+    const tick = () => setLeft(remaining(sleepEndRef?.current || Date.now() + sleepMinutes * 60 * 1000))
     tick()
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)

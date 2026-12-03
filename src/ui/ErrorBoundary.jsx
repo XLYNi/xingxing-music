@@ -4,16 +4,25 @@ import React from 'react'
  * 全局兜底：渲染异常时给出可重载的界面，避免整页白屏。
  * compact 用于内容页级边界：只替换当前页，导航与播放条继续可用。
  */
+/**
+ * @typedef {Object} ErrorBoundaryProps
+ * @property {React.ReactNode} [children]
+ * @property {boolean} [compact]
+ */
+/** @extends {React.Component<ErrorBoundaryProps, { error: any }>} */
 export default class ErrorBoundary extends React.Component {
+  /** @param {ErrorBoundaryProps} props */
   constructor(props) {
     super(props)
-    this.state = { error: null }
+    this.state = /** @type {{ error: any }} */ ({ error: null })
   }
 
+  /** @param {any} error */
   static getDerivedStateFromError(error) {
     return { error }
   }
 
+  /** @param {any} error @param {any} info */
   componentDidCatch(error, info) {
     console.error('[ErrorBoundary]', error, info?.componentStack)
   }

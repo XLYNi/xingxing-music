@@ -12,7 +12,7 @@ import { DEFAULT_SHORTCUTS, matchesShortcut } from '../lib/shortcutKeys.js'
  *   togglePlay: () => void,
  *   nextTrack: () => void,
  *   prevTrack: () => void,
- *   setVolume: import('react').Dispatch<import('react').SetStateAction<number>>,
+ *   setVolume: (value: number) => void,
  *   setMuted: import('react').Dispatch<import('react').SetStateAction<boolean>>,
  *   setVolHint: import('react').Dispatch<import('react').SetStateAction<string>>,
  *   view: string,

@@ -2,24 +2,29 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI, PLATFORM } from '../lib/trackUtils.js'
 import useModalFocus from './useModalFocus.js'
 
+/** @typedef {{ loggedIn: boolean, ready: boolean, label: string, unknown?: boolean }} LoginStatus */
+/** @typedef {Record<'qq' | 'netease' | 'qishui', LoginStatus>} LoginStatuses */
+
 /* 登录会话：登录态查询、扫码轮询、过期与网络失败处理、关窗定时器。
    这里只负责会话本身；登录后如何刷新歌单由各页面消费 statuses。 */
 export default function useLoginSession() {
-  const loginRef = useRef(null)
-  const pollRef = useRef(null)
-  const loginCloseTimerRef = useRef(null) // 登录成功关窗定时器句柄
+  const loginRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const pollRef = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null))
+  const loginCloseTimerRef = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null)) // 登录成功关窗定时器句柄
   const loginEpochRef = useRef(0) // 登录轮询代际：换平台/关弹层后旧 tick 立即作废
   const statusEpochRef = useRef(0) // 登录态刷新代际：旧请求晚到不能覆盖刚登出/刚登录的新状态
-  const statusRetryTimerRef = useRef(0)
+  const statusRetryTimerRef = useRef(/** @type {ReturnType<typeof setTimeout> | 0} */ (0))
   const statusRetryCountRef = useRef(0)
-  const refreshLoginStatusRef = useRef(null)
+  const refreshLoginStatusRef = useRef(/** @type {((resetRetry?: boolean) => void) | null} */ (null))
 
   // ready=false 表示「登录态还没问过」——和「问过了，确认没登录」是两件事：前者卡片应该走骨架，不能先画成「扫码登录后可查看」再翻成 374 首。
-  const [statuses, setStatuses] = useState({
-    qq: { loggedIn: false, ready: false, label: '' },
-    netease: { loggedIn: false, ready: false, label: '' },
-    qishui: { loggedIn: false, ready: false, label: '' },
-  })
+  const [statuses, setStatuses] = useState(
+    /** @type {LoginStatuses} */ ({
+      qq: { loggedIn: false, ready: false, label: '' },
+      netease: { loggedIn: false, ready: false, label: '' },
+      qishui: { loggedIn: false, ready: false, label: '' },
+    }),
+  )
   const [loginPlatform, setLoginPlatform] = useState('qq')
   const [showLogin, setShowLogin] = useState(false)
   const [qrimg, setQrimg] = useState('')
@@ -40,6 +45,7 @@ export default function useLoginSession() {
     }
     const epoch = ++statusEpochRef.current
     // 调用层异常/接口缺失也按“未知”处理，不能伪装成“未登录”。
+    /** @param {any} fn */
     const call = (fn) =>
       typeof fn === 'function'
         ? Promise.resolve(fn()).catch(() => ({ __statusUnknown: true }))
@@ -129,9 +135,12 @@ export default function useLoginSession() {
     [],
   )
 
+  /** @param {string} [platform] @param {string} [type] */
   const startLogin = async (platform = 'qq', type = 'qq') => {
     const api = ElectronAPI()
-    const p = PLATFORM[platform] ? platform : 'qq'
+    const platformMap = /** @type {Record<string, typeof PLATFORM.qq>} */ (PLATFORM)
+    const p = platformMap[platform] ? platform : 'qq'
+    const platformInfo = platformMap[p]
     setLoginPlatform(p)
     setShowLogin(true)
     setQrimg('')
@@ -154,8 +163,8 @@ export default function useLoginSession() {
       return
     }
     try {
-      const createFn = api[PLATFORM[p].create]
-      const checkFn = api[PLATFORM[p].check]
+      const createFn = api[platformInfo.create]
+      const checkFn = api[platformInfo.check]
       const res = p === 'qq' ? await createFn(type) : await createFn()
       // 二维码创建是异步的：期间用户切了平台/关了弹窗，旧结果不能再覆盖新状态
       if (epoch !== loginEpochRef.current) return
@@ -169,7 +178,7 @@ export default function useLoginSession() {
       const qrSessionId = p === 'qq' || p === 'netease' || p === 'qishui' ? res.sessionId : undefined
       setQrimg(res.qrimg)
       setQrStatus('waiting')
-      setQrMsg(PLATFORM[p].scanHint)
+      setQrMsg(platformInfo.scanHint)
       // 用"上一次返回后再排下一次"的链式 setTimeout：检查接口慢于 2s 时不会叠加并发请求
       let failures = 0
       const tick = async () => {
@@ -227,7 +236,7 @@ export default function useLoginSession() {
     } catch (e) {
       if (epoch !== loginEpochRef.current) return
       setQrStatus('error')
-      setQrMsg(e.message || '获取二维码失败')
+      setQrMsg(e instanceof Error ? e.message : '获取二维码失败')
     }
   }
 
@@ -244,6 +253,7 @@ export default function useLoginSession() {
     setShowLogin(false)
   }, [])
 
+  /** @param {string} platform */
   const doLogout = async (platform) => {
     const api = ElectronAPI()
     const fn =
@@ -259,7 +269,7 @@ export default function useLoginSession() {
       if (res && res.ok === false) return { ok: false, msg: res.msg || '退出登录失败' }
       return { ok: true }
     } catch (e) {
-      return { ok: false, msg: '退出登录失败：' + (e?.message || e) }
+      return { ok: false, msg: '退出登录失败：' + (e instanceof Error ? e.message : e) }
     } finally {
       // 退出失败也要刷新真实状态：不能让界面继续假装已登出/已登录。
       refreshLoginStatus(true)

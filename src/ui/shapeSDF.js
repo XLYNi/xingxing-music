@@ -16,6 +16,13 @@ export const SQUIRCLE_K = 3
 /*
  * 圆角矩形 SDF 的 p-范数推广。qx/qy 是到"内缩矩形"的有符号距离（正数表示在矩形外）。k=2 → √(qx²+qy²) − r，与原圆弧一致；k>2 → 角部向外鼓、法线连续转，圆弧起点的折痕消失。
  */
+/**
+ * @param {number} qx
+ * @param {number} qy
+ * @param {number} r
+ * @param {number} k
+ * @returns {number}
+ */
 export function sdFromQ(qx, qy, r, k) {
   if (r < 0.5) return Math.max(qx, qy)
   if (qx <= 0 || qy <= 0) return Math.max(qx, qy) - r
@@ -26,12 +33,24 @@ export function sdFromQ(qx, qy, r, k) {
 }
 
 /* 角部权重：越靠角的 45° 方向越接近 1。squircle 的角是透镜焦点，聚光更狠 —— 折射强度按它加权，才是"角上被捏住、边中段被拉平"，而不是整圈均匀地弯。 */
+/**
+ * @param {number} qx
+ * @param {number} qy
+ * @param {number} r
+ * @returns {number}
+ */
 export function cornerWeight(qx, qy, r) {
   if (r < 0.5 || qx <= 0 || qy <= 0) return 0
   return Math.min(Math.min(qx, qy) / r, 1)
 }
 
 /* 实际使用的指数：想要连续曲率时给 SQUIRCLE_K，胶囊强制退回圆弧。 */
+/**
+ * @param {number} radius
+ * @param {number} minDim
+ * @param {number | undefined} want
+ * @returns {number}
+ */
 export function powerFor(radius, minDim, want) {
   if (radius >= minDim / 2 - 1) return ROUND_K
   return want && want > ROUND_K ? want : SQUIRCLE_K

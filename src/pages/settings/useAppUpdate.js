@@ -6,10 +6,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 
+/**
+ * @typedef {Object} AppUpdateState
+ * @property {boolean} [ok]
+ * @property {string} [state]
+ * @property {string} [message]
+ * @property {number} [downloadProgress]
+ * @property {string} [feedHost]
+ */
+
 export default function useAppUpdate() {
   const [checkingAppUpdate, setCheckingAppUpdate] = useState(false)
   const [appUpdateMsg, setAppUpdateMsg] = useState('')
-  const [updateState, setUpdateState] = useState(null)
+  const [updateState, setUpdateState] = useState(/** @type {AppUpdateState | null} */ (null))
 
   useEffect(() => {
     let alive = true
@@ -19,7 +28,7 @@ export default function useAppUpdate() {
         if (alive && state && state.ok !== false) setUpdateState(state)
       })
       .catch(() => {})
-    const off = ElectronAPI()?.onAppUpdateStatus?.((state) => {
+    const off = ElectronAPI()?.onAppUpdateStatus?.((/** @type {AppUpdateState} */ state) => {
       if (!state) return
       setUpdateState(state)
       if (state.message) setAppUpdateMsg(state.message)
@@ -39,7 +48,7 @@ export default function useAppUpdate() {
       setUpdateState(r || null)
       setAppUpdateMsg(r?.message || (r?.ok ? '检查完成' : '检查失败'))
     } catch (err) {
-      setAppUpdateMsg(err?.message || '检查更新失败')
+      setAppUpdateMsg(err instanceof Error ? err.message : '检查更新失败')
     } finally {
       setCheckingAppUpdate(false)
     }

@@ -17,8 +17,8 @@ export default function StagePage() {
     setShowLyricDialog,
   } = usePlayerActions()
   /* 唱片自转交给惯性模块：播放 = 上弦、暂停 = 泄力。类名 .spinning 的 CSS animation 一旦还在，就会盖掉 JS 写的 transform，所以这里不再加它。 */
-  const discRef = useRef(null)
-  const spinRef = useRef(null)
+  const discRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const spinRef = useRef(/** @type {{ setPlaying: (on: boolean) => void, stop: () => void } | null} */ (null))
   // roving tabIndex 必须由状态保存；否则父级每秒重渲染会把焦点 Tab 序重置回第一行。
   const [lyricTab, setLyricTab] = useState(0)
   useEffect(() => {
@@ -35,6 +35,7 @@ export default function StagePage() {
     setLyricTab((v) => Math.min(v, Math.max(0, lyrics.length - 1)))
   }, [lyrics.length])
   // 跳转时抵消偏移，点哪句唱哪句。鼠标和键盘共用这一份。
+  /** @param {any} l */
   const seekLine = (l) => {
     const t = Math.max(0, l.time - lyricOffset)
     if (audioRef.current) {
@@ -119,7 +120,7 @@ export default function StagePage() {
           </div>
           <div className="stage-lyrics" ref={lyricRef}>
             {lyrics.length > 0 ? (
-              lyrics.map((l, i) => (
+              lyrics.map((/** @type {any} */ l, /** @type {number} */ i) => (
                 <div
                   key={`${l.time}-${i}`}
                   className={`lyric-line ${i === currentLyricIndex ? 'active' : ''}`}
@@ -139,7 +140,9 @@ export default function StagePage() {
                     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
                     if (!step) return
                     e.preventDefault()
-                    const lines = [...e.currentTarget.parentElement.querySelectorAll('.lyric-line')]
+                    const list = e.currentTarget.parentElement
+                    if (!list) return
+                    const lines = [...list.querySelectorAll('.lyric-line')]
                     const next = lines[lines.indexOf(e.currentTarget) + step]
                     if (!next) return
                     const nextIndex = lines.indexOf(next)

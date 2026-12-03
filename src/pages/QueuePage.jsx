@@ -27,12 +27,14 @@ export default function QueuePage() {
   // 批量选择用“实例下标”而不是曲目 key：同一首歌可以在队列里出现多次，
   // 用 key 会把重复项一起选中/删除。管理模式下禁止拖拽，下标在本次选择期间稳定。
   const allSelected = playlist.length > 0 && queueSelected.size === playlist.length
-  const toggleAt = useCallback((i) => toggleQueueSelect(i), [toggleQueueSelect])
+  const toggleAt = useCallback((/** @type {number} */ i) => toggleQueueSelect(i), [toggleQueueSelect])
   // 队列增删后，把越界的实例下标从批量选择里摘掉；队列清空时退出批量管理。
   useEffect(() => {
-    setQueueSelected((prev) => {
+    setQueueSelected((/** @type {Set<number>} */ prev) => {
       if (!prev.size) return prev
-      const next = new Set([...prev].filter((i) => Number.isInteger(i) && i >= 0 && i < playlist.length))
+      const next = new Set(
+        [...prev].filter((/** @type {number} */ i) => Number.isInteger(i) && i >= 0 && i < playlist.length),
+      )
       return next.size === prev.size ? prev : next
     })
     if (!playlist.length) setQueueSelectMode(false)
@@ -49,7 +51,7 @@ export default function QueuePage() {
               type="button"
               className={`soft-btn ${queueSelectMode ? 'primary' : ''}`}
               onClick={() => {
-                setQueueSelectMode((v) => !v)
+                setQueueSelectMode((/** @type {boolean} */ v) => !v)
                 setQueueSelected(new Set())
               }}
             >
@@ -61,7 +63,11 @@ export default function QueuePage() {
                   type="button"
                   className="soft-btn"
                   onClick={() =>
-                    setQueueSelected(allSelected ? new Set() : new Set(playlist.map((_, i) => i)))
+                    setQueueSelected(
+                      allSelected
+                        ? new Set()
+                        : new Set(playlist.map((/** @type {any} */ _, /** @type {number} */ i) => i)),
+                    )
                   }
                 >
                   {allSelected ? '取消全选' : '全选'}
@@ -90,7 +96,11 @@ export default function QueuePage() {
                   className="soft-btn"
                   disabled={!queueSelected.size}
                   onClick={() => {
-                    setAddToPlaylistFor(playlist.filter((_, i) => queueSelected.has(i)))
+                    setAddToPlaylistFor(
+                      playlist.filter((/** @type {any} */ _, /** @type {number} */ i) =>
+                        queueSelected.has(i),
+                      ),
+                    )
                     setQueueSelected(new Set())
                     setQueueSelectMode(false)
                   }}

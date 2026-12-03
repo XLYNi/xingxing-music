@@ -10,7 +10,14 @@ import { AUDIO_QUALITY_OPTIONS, AUDIO_QUALITY_SOURCE_NAMES, audioQualityLabel } 
 import { LYRIC_OFFSET_LIMIT, stepLyricOffset } from '../lib/lyricsOffset.js'
 
 // 没有音源时复用一个空数组：每次渲染新建 [] 会让下面查体积的 effect 依赖每帧都变。
+/** @type {readonly any[]} */
 const NO_QUALITY_ITEMS = []
+/** @type {Record<string, readonly any[]>} */
+const QUALITY_BY_SOURCE = AUDIO_QUALITY_OPTIONS
+/** @type {Record<string, string>} */
+const QUALITY_SOURCE_NAMES = AUDIO_QUALITY_SOURCE_NAMES
+/** @type {Record<string, { icon: string, label: string, next: string, hint: string }>} */
+const PLAY_MODE_MAP = PLAY_MODES
 
 /**
  * @typedef {Object} PlayerBarProps
@@ -41,24 +48,28 @@ export default function PlayerBar({
   const { lyricOffset, setLyricOffset, desktopLyrics, setDesktopLyrics } = lyrics
   const { showPlayerSettings, openPlayerSettings, closePlayerSettings, psBtnRef } = settings
 
-  const qualitySource = current?.source && AUDIO_QUALITY_OPTIONS[current.source] ? current.source : ''
-  const qualityItems = qualitySource ? AUDIO_QUALITY_OPTIONS[qualitySource] : NO_QUALITY_ITEMS
+  const qualitySource = /** @type {import('../lib/audioQuality.ts').AudioSource} */ (
+    current?.source && QUALITY_BY_SOURCE[current.source] ? String(current.source) : ''
+  )
+  const qualityItems = qualitySource ? QUALITY_BY_SOURCE[qualitySource] : NO_QUALITY_ITEMS
   const qualityValue = qualitySource ? audioQuality?.[qualitySource] : ''
   const qualityText = qualitySource ? audioQualityLabel(qualitySource, qualityValue, { short: true }) : ''
-  const qualitySourceName = qualitySource ? AUDIO_QUALITY_SOURCE_NAMES[qualitySource] : ''
+  const qualitySourceName = qualitySource ? QUALITY_SOURCE_NAMES[qualitySource] : ''
   // 持久化值可能损坏或来自旧版本，PLAY_MODES[playMode] 为 undefined 时
   // 会让整条控制栏崩溃，这里回退到顺序播放。
-  const safePlayMode = PLAY_MODES[playMode] ? playMode : 'order'
-  const playModeInfo = PLAY_MODES[safePlayMode]
+  const safePlayMode = PLAY_MODE_MAP[playMode] ? playMode : 'order'
+  const playModeInfo = PLAY_MODE_MAP[safePlayMode]
   const offsetValue = Math.abs(lyricOffset) < 0.05 ? 0 : lyricOffset
   const lyricOffsetText = `${offsetValue > 0 ? '+' : ''}${offsetValue.toFixed(1)}s`
-  const qualityRef = useRef(null)
+  const qualityRef = useRef(/** @type {HTMLButtonElement | null} */ (null))
   const [qualityOpen, setQualityOpen] = useState(false)
   // 稳定引用：PlayerBar 每次歌词换句都重渲染，内联 onClose 会让菜单反复重装
   // document 监听与 focus timer，键盘导航被重置。
   const closeQualityMenu = useCallback(() => setQualityOpen(false), [])
   /* 音质菜单每档的实际文件体积。打开菜单才去查（主进程按档位取播放地址 + HEAD），关掉或换歌立刻作废；带 token 防止慢请求把上一首的大小糊到这一首上。 */
-  const [qualitySizes, setQualitySizes] = useState(null)
+  const [qualitySizes, setQualitySizes] = useState(
+    /** @type {Record<string, { bytes?: number }> | null} */ (null),
+  )
   const [qualitySizesLoading, setQualitySizesLoading] = useState(false)
   const qualitySizesToken = useRef(0)
   useEffect(() => {
@@ -81,9 +92,9 @@ export default function PlayerBar({
       .audioQualitySizes({
         source: qualitySource,
         track: current,
-        qualities: qualityItems.map((item) => item.value),
+        qualities: qualityItems.map((/** @type {any} */ item) => item.value),
       })
-      .then((res) => {
+      .then((/** @type {any} */ res) => {
         if (token !== qualitySizesToken.current) return
         setQualitySizes(res?.ok ? res.sizes || {} : null)
       })
@@ -101,10 +112,11 @@ export default function PlayerBar({
     return () => window.removeEventListener('xingxing-overlay-open', closeQuality)
   }, [])
   /* 拖动音量时先在本组件内预览 + 直接改 audio.volume，松手/停止输入才提交到 App 状态，避免整棵 App 每帧重渲染。 */
-  const [volPreview, setVolPreview] = useState(null)
-  const volPreviewRef = useRef(null)
+  const [volPreview, setVolPreview] = useState(/** @type {number | null} */ (null))
+  const volPreviewRef = useRef(/** @type {number | null} */ (null))
   const volPressingRef = useRef(false)
   const volCommitTimer = useRef(0)
+  /** @param {number | null} v */
   const commitVolume = (v) => {
     if (v == null) return
     // 入口处一次性夹紧，后续不再靠 effect 二次 setState 修正。
@@ -115,6 +127,7 @@ export default function PlayerBar({
     // 拖到 0 仍应保持静音；只有真正有音量才解除静音。
     if (nv > 0) setMuted(false)
   }
+  /** @param {number} v */
   const changeVolume = (v) => {
     const nv = Math.max(0, Math.min(1, Number(v) || 0))
     volPreviewRef.current = nv
@@ -140,6 +153,7 @@ export default function PlayerBar({
     setQualityOpen(false)
   }, [current?.key, current?.source])
 
+  /** @param {any} value */
   const chooseQuality = (value) => {
     setQualityOpen(false)
     onChangeQuality?.(qualitySource, value)
@@ -155,7 +169,7 @@ export default function PlayerBar({
    * --bar-hx / --bar-hy，不新增元素、不加 backdrop-filter、不叠第二层玻璃。指针在条内跟着走；离开回中心，避免高光停在旧位置。
    */
   /* 条内高光只需要相对条本身的坐标，几何在 pointerenter 时量一次即可，避免每个 pointermove 都 getBoundingClientRect 触发同步布局。 */
-  const barRectRef = useRef(null)
+  const barRectRef = useRef(/** @type {DOMRect | null} */ (null))
   // 窗口大小变化后旧的条几何已经失效，下一次 pointermove 重新量。
   useEffect(() => {
     const onResize = () => {
@@ -165,12 +179,14 @@ export default function PlayerBar({
     return () => window.removeEventListener('resize', onResize)
   }, [])
   const barLightFrameRef = useRef(0)
+  /** @param {import('react').PointerEvent<HTMLElement>} e */
   const resetBarLight = (e) => {
     cancelAnimationFrame(barLightFrameRef.current)
     const bar = e.currentTarget
     bar.style.setProperty('--bar-hx', '50%')
     bar.style.setProperty('--bar-hy', '50%')
   }
+  /** @param {import('react').PointerEvent<HTMLElement>} e */
   const updateBarLight = (e) => {
     const bar = e.currentTarget
     const r = barRectRef.current || bar.getBoundingClientRect()
@@ -325,7 +341,7 @@ export default function PlayerBar({
         <div className="bar-volume">
           <button
             type="button"
-            onClick={() => setMuted((v) => !v)}
+            onClick={() => setMuted((/** @type {boolean} */ v) => !v)}
             title="静音"
             aria-label={muted ? '取消静音' : '静音'}
           >
@@ -366,7 +382,7 @@ export default function PlayerBar({
             type="button"
             title="歌词延后 0.5 秒"
             aria-label="歌词延后"
-            onClick={() => setLyricOffset((v) => stepLyricOffset(v, -0.5))}
+            onClick={() => setLyricOffset((/** @type {number} */ v) => stepLyricOffset(v, -0.5))}
           >
             −
           </button>
@@ -377,7 +393,7 @@ export default function PlayerBar({
             type="button"
             title="歌词提前 0.5 秒"
             aria-label="歌词提前"
-            onClick={() => setLyricOffset((v) => stepLyricOffset(v, 0.5))}
+            onClick={() => setLyricOffset((/** @type {number} */ v) => stepLyricOffset(v, 0.5))}
           >
             +
           </button>

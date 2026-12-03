@@ -6,6 +6,17 @@
  */
 import Sidebar from '../components/Sidebar.jsx'
 
+/**
+ * @typedef {Object} AppSidebarProps
+ * @property {any} chrome
+ * @property {any} search
+ * @property {any} navigation
+ * @property {any} drag
+ * @property {any} playlists
+ * @property {any} status
+ */
+
+/** @param {AppSidebarProps} props */
 export default function AppSidebar({ chrome, search, navigation, drag, playlists, status }) {
   return (
     <Sidebar

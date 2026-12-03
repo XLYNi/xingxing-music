@@ -22,6 +22,7 @@ export const NECK_K_RATIO = 26 / 122
  * 场允许的最大丝宽（单侧半宽）。gap ≤ 0（两形状贴住）时返回 Infinity —— 贴合态
  * 本来就没有"丝"，腰宽由形变接管，不该被这条上界压。
  */
+/** @param {number} gap @param {number} scale @param {number} [kRatio] */
 export function neckLimit(gap, scale, kRatio = NECK_K_RATIO) {
   if (!(gap > 0)) return Infinity
   const k = scale * kRatio

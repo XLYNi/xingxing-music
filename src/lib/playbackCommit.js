@@ -6,6 +6,33 @@
  */
 import { baseKey } from './trackUtils.js'
 
+/**
+ * @typedef {Object} CommitPlaybackArgs
+ * @property {HTMLAudioElement} audio
+ * @property {Record<string, any>} track
+ * @property {number} index
+ * @property {boolean} autoplay
+ * @property {boolean} isLocal
+ * @property {{ quality?: string, url: string, preview?: boolean, clipStartMs?: number }} cached
+ * @property {Record<string, any>} [requestedQuality]
+ * @property {{ fadeOut?: (ms: number) => void } | null} [crossfadeGhost]
+ * @property {number} crossfadeMs
+ * @property {{ current: HTMLAudioElement | null }} audioRef
+ * @property {{ current: boolean }} bufferingRef
+ * @property {{ current: number }} autoSkipChainRef
+ * @property {{ current: number }} restoreSeekRef
+ * @property {{ current: number } | null} [fadeInMsRef]
+ * @property {{ current: any[] | null }} playlistRef
+ * @property {(v: boolean) => void} setIsBuffering
+ * @property {(v: boolean) => void} setIsPlaying
+ * @property {(v: string) => void} setPlayErr
+ * @property {(updater: (prev: any[]) => any[]) => void} setHistory
+ * @property {(audio: HTMLAudioElement, opts: any) => void} startAudioFade
+ * @property {(track: any, quality: any, url: string, opts: any) => void} cacheResolvedAudio
+ * @property {(track: any, quality: any, attempt: number) => Promise<any>} resolveUrl
+ */
+
+/** @param {CommitPlaybackArgs} args */
 export function commitPlaybackSuccess({
   audio,
   track,
@@ -33,7 +60,7 @@ export function commitPlaybackSuccess({
   bufferingRef.current = false
   setIsBuffering(false)
   setIsPlaying(autoplay)
-  if (crossfadeGhost) crossfadeGhost.fadeOut(crossfadeMs)
+  if (crossfadeGhost) crossfadeGhost.fadeOut?.(crossfadeMs)
   try {
     const fadeMs = crossfadeGhost
       ? Math.max(Number(fadeInMsRef?.current) || 0, crossfadeMs)
@@ -52,7 +79,9 @@ export function commitPlaybackSuccess({
   setPlayErr('')
   // 断点已被消费，清掉旧值，避免之后清空队列/删除当前曲再点播放时把上一首的断点套到新曲上。
   restoreSeekRef.current = 0
-  setHistory((h) => [track, ...h.filter((t) => baseKey(t.key) !== baseKey(track.key))].slice(0, 100))
+  setHistory((/** @type {any[]} */ h) =>
+    [track, ...h.filter((/** @type {any} */ t) => baseKey(t.key) !== baseKey(track.key))].slice(0, 100),
+  )
   // 真正起播后才把完整远程文件交给缓存：试听片段、本地文件和失败的地址都不落盘。
   if (!isLocal) {
     cacheResolvedAudio(track, cached.quality || requestedQuality?.[track.source], cached.url, {

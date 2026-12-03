@@ -11,10 +11,12 @@
  * 实现要点：质量固定 1，所有 spring 共用一个 rAF，空闲即停，不空转耗电。
  */
 
+/** @type {Set<any>} */
 const active = new Set()
 let raf = 0
 let last = 0
 
+/** @param {number} now */
 function tick(now) {
   // 掉帧时把步长夹住，否则积分会"炸"出去（切后台回来尤其明显）
   const dt = Math.min((now - last) / 1000, 1 / 30) || 1 / 60
@@ -36,6 +38,7 @@ function tick(now) {
   raf = active.size ? requestAnimationFrame(tick) : 0
 }
 
+/** @param {any} s */
 function schedule(s) {
   active.add(s)
   if (!raf) {
@@ -48,6 +51,7 @@ export const prefersReducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')?.matches === true
 
 /* ζ → damping。想按"过冲多少"来调，就用这个反算，别去猜 damping 数字。 */
+/** @param {number} stiffness @param {number} zeta */
 export const dampingFor = (stiffness, zeta) => 2 * zeta * Math.sqrt(stiffness)
 
 /**
@@ -86,6 +90,7 @@ export function createSpring({ value = 0, stiffness = 300, damping = 20, onFrame
       return v
     },
     /* 换目标：保留当前速度，这才有"接住手指速度"的物理感 */
+    /** @param {number} next */
     to(next) {
       target = next
       if (prefersReducedMotion()) {
@@ -101,6 +106,7 @@ export function createSpring({ value = 0, stiffness = 300, damping = 20, onFrame
       }
     },
     /* 直接给一个初速度（比如松手时手上的速度） */
+    /** @param {number} speed */
     kick(speed) {
       // 减少动效模式不允许再被"甩"起来：直接落到当前目标，不启动弹簧
       if (prefersReducedMotion()) {
@@ -116,6 +122,7 @@ export function createSpring({ value = 0, stiffness = 300, damping = 20, onFrame
         schedule(spring)
       }
     },
+    /** @param {number} dt */
     step(dt) {
       const a = -k * (x - target) - c * v
       v += a * dt

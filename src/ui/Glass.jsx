@@ -15,6 +15,18 @@ import { SQUIRCLE_K } from './shapeSDF'
  * rim 开启后绘制边缘高光：iOS 的边缘高光属于菲涅尔反射，这里用固定定位的
  * 1.5px 环，角度跟随指针，避免被面板滚动或位移裁掉。
  */
+/**
+ * @typedef {Object} GlassProps
+ * @property {number} [radius]
+ * @property {number} [band]
+ * @property {number} [strength]
+ * @property {number} [diffuse]
+ * @property {number} [squircle]
+ * @property {boolean} [rim]
+ * @property {boolean} [rimOnHover]
+ */
+
+/** @param {GlassProps} props */
 export default function Glass({
   radius = undefined,
   band = undefined,
@@ -24,8 +36,8 @@ export default function Glass({
   rim = false,
   rimOnHover = false,
 }) {
-  const ref = useRef(null)
-  const rimRef = useRef(null)
+  const ref = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const rimRef = useRef(/** @type {HTMLDivElement | null} */ (null))
 
   useEffect(() => {
     const host = ref.current?.parentElement
@@ -42,6 +54,7 @@ export default function Glass({
 
     let geometryFrame = 0
     let moveFrame = 0
+    /** @type {PointerEvent | null} */
     let pointerEvent = null
     let transitionFrame = 0
     let transitionUntil = 0
@@ -74,6 +87,7 @@ export default function Glass({
       el.style.setProperty('--glass-rim-angle', `${angle.toFixed(1)}deg`)
     }
 
+    /** @param {PointerEvent} e */
     const onPointerMove = (e) => {
       pointerEvent = e
       if (rimOnHover) el.classList.add('is-visible')
@@ -104,6 +118,7 @@ export default function Glass({
       }
     }
 
+    /** @param {TransitionEvent} e */
     const onTransitionRun = (e) => {
       if (e.target !== host || e.propertyName !== 'margin-top') return
       transitionUntil = performance.now() + 420

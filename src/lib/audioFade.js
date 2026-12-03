@@ -4,6 +4,7 @@
  * 淡入写在 audio 元素上（__xxFadeRaf），任何暂停、切歌失败、删除当前曲或
  * 用户拖音量都必须先取消，否则旧 RAF 会继续写 audio.volume，和用户操作打架。
  */
+/** @param {any} audio */
 export function cancelAudioFade(audio) {
   if (!audio || !audio.__xxFadeRaf) return
   try {
@@ -36,7 +37,7 @@ export function startAudioFade(
   cancelAudioFade(audio)
   audio.volume = 0
   const started = now()
-  const tick = (frameNow) => {
+  const tick = (/** @type {number} */ frameNow) => {
     if (!isCurrent()) return
     const k = Math.min(1, (frameNow - started) / duration)
     audio.volume = Math.max(0, Math.min(1, target * k))

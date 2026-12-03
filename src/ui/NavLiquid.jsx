@@ -4,6 +4,8 @@ import { springPair } from './springTokens.js'
 /* 唯一真值在 tokens.css：1400 / ζ0.70（原 C=52）。fallback 与原值一致。 */
 const PILL = springPair('pill', 1400, 0.7)
 
+/** @typedef {{ x: number, y: number, w: number, h: number }} NavRect */
+
 /*
  * 侧栏的选中胶囊：- 只锚定"当前选中项"（.nav-item.active / .nav-stage.active），点哪项就滑到哪项
  * - 鼠标悬停不再拖着它移动：悬停反馈交给导航项自己的浅色底（见 ui-liquid.css）
@@ -11,26 +13,29 @@ const PILL = springPair('pill', 1400, 0.7)
  * - 按下/松开保留果冻感：纵向收横向涨 + 过冲回弹（只作用于点击，不影响滑动）
  */
 export default function NavLiquid() {
-  const wrapRef = useRef(null)
-  const pillRef = useRef(null)
-  const faceRef = useRef(null)
+  const wrapRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const pillRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const faceRef = useRef(/** @type {HTMLDivElement | null} */ (null))
 
   useEffect(() => {
     const wrap = wrapRef.current
     const pill = pillRef.current
     const face = faceRef.current
     const nav = wrap?.parentElement
-    if (!wrap || !pill || !nav) return
+    if (!wrap || !pill || !face || !nav) return
 
     const navRect = () => nav.getBoundingClientRect()
     /* 系统开启「降低动态效果」时不飞弹簧：胶囊直接落位（选中项仍在视觉上跟随，只是没有位移过程）。监听变化，改开关后无需重启应用。 */
     const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
     let reduceMotion = !!(mq && mq.matches)
+    /** @param {MediaQueryListEvent} e */
     const onMq = (e) => {
       reduceMotion = e.matches
     }
     mq?.addEventListener?.('change', onMq)
-    const activeEl = () => nav.querySelector('.nav-stage.active, .nav-item.active')
+    const activeEl = () =>
+      /** @type {HTMLElement | null} */ (nav.querySelector('.nav-stage.active, .nav-item.active'))
+    /** @param {HTMLElement} el @returns {NavRect} */
     const rectOf = (el) => {
       const r = el.getBoundingClientRect()
       const n = navRect()
@@ -44,7 +49,9 @@ export default function NavLiquid() {
     // 按下：纵向收、横向涨（果冻压缩）；松开：过冲一次再落回。只管点击手感，不掺和滑动
     let pressed = false
     let reboundTimer = 0
+    /** @type {HTMLElement | null} */
     let pressEl = null // 本次按下的那一项
+    /** @type {NavRect | null} */
     let pressRect = null // 按下项的矩形：按下瞬间就把胶囊的目标改成它，这样按"别的项"也能在原地压出果冻
     let pressClearTimer = 0
     // 长按气泡还能拖：按住"当前选中"的那一项，往上/下拖动时胶囊跟手，松手吸附到最近的一项并选中
@@ -90,9 +97,11 @@ export default function NavLiquid() {
       }, 650)
     }
 
+    /** @param {PointerEvent} e */
     const onDown = (e) => {
       if (e.button !== 0 || !face) return
-      const item = e.target?.closest?.('.nav-item, .nav-stage')
+      const target = /** @type {HTMLElement | null} */ (e.target)
+      const item = /** @type {HTMLElement | null} */ (target?.closest?.('.nav-item, .nav-stage') || null)
       if (!item) return
       pressEl = item
       pressRect = rectOf(item)
@@ -107,6 +116,7 @@ export default function NavLiquid() {
       face.classList.remove('is-rebound')
     }
     /* 镜面高光跟指针：只写两个 CSS 变量，不新加元素、不加第二层玻璃。指针离开胶囊就回中心，避免高光停在旧位置。 */
+    /** @param {PointerEvent} e */
     const updateFaceLight = (e) => {
       if (!face) return
       const r = face.getBoundingClientRect()
@@ -129,6 +139,7 @@ export default function NavLiquid() {
      * 侧栏整块玻璃的面光：同一张背景上的第二组高光变量，不是第二层玻璃。默认不亮；只有指针真的落在侧栏矩形内时才加 .is-face-lit，离开即熄。坐标做 24px 内缩，亮斑不压到 1.5px 的
      * .glass-rim 上。
      */
+    /** @param {PointerEvent} e */
     const updateNavLight = (e) => {
       const r = nav.getBoundingClientRect()
       const x = e.clientX - r.left
@@ -151,6 +162,7 @@ export default function NavLiquid() {
       nav.style.setProperty('--side-hx', '50%')
       nav.style.setProperty('--side-hy', '0%')
     }
+    /** @param {PointerEvent} e */
     const onMove = (e) => {
       /*
        * 播放页浮层在上：底下的侧栏已经不可交互，窗口级 pointermove 还会继续把
@@ -211,7 +223,7 @@ export default function NavLiquid() {
 
       if (wasDrag) {
         // 松手吸附：按中心点取最近的一项
-        const items = [...nav.querySelectorAll('.nav-item, .nav-stage')]
+        const items = /** @type {HTMLElement[]} */ ([...nav.querySelectorAll('.nav-item, .nav-stage')])
         const h = pressRect ? pressRect.h : 36
         const mid = dragY + h / 2
         let best = null
@@ -264,6 +276,7 @@ export default function NavLiquid() {
         pressRect = null
       }, 600)
     }
+    /** @param {MouseEvent} e */
     const onClickCapture = (e) => {
       if (!justDragged) return
       // 只吞拖动松开后的那一次 click；用户紧接着点别的导航项不能被 400ms 计时连坐
@@ -278,7 +291,7 @@ export default function NavLiquid() {
     nav.addEventListener('click', onClickCapture, true)
     nav.addEventListener(
       'pointerleave',
-      (e) => {
+      () => {
         resetFaceLight()
         resetNavLight()
       },
@@ -308,6 +321,7 @@ export default function NavLiquid() {
     const wake = () => {
       start()
     }
+    /** @param {number} now */
     const tick = (now) => {
       if (!running) return
       if (document.hidden) {

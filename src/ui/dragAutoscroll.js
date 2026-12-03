@@ -10,23 +10,28 @@
 const EDGE = 56 // 进入边缘带 56px 才开始滚
 const SPEED = 900 // 边缘处的最大速度（px/秒）；按时间积分，高刷屏不会翻倍
 
+/** @type {{ x: number, y: number } | null} */
 let pos = null
+/** @type {HTMLElement | null} */
 let box = null
 let raf = 0
 let alive = false
 let lastT = 0
+let installed = false
 
+/** @param {number} x @param {number} y @returns {HTMLElement | null} */
 function pickContainer(x, y) {
   let n = document.elementFromPoint(x, y)
   while (n && n !== document.body && n !== document.documentElement) {
     const cs = getComputedStyle(n)
     if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && n.scrollHeight - n.clientHeight > 2)
-      return n
+      return /** @type {HTMLElement} */ (n)
     n = n.parentElement
   }
   return null
 }
 
+/** @param {number} t */
 function tick(t) {
   if (!alive || !pos || !box) {
     raf = 0
@@ -74,6 +79,7 @@ function wake() {
   }
 }
 
+/** @param {DragEvent} e */
 function onDrag(e) {
   alive = true
   pos = { x: e.clientX, y: e.clientY }
@@ -94,8 +100,8 @@ function stop() {
 }
 
 export function installDragAutoscroll() {
-  if (typeof document === 'undefined' || installDragAutoscroll.done) return
-  installDragAutoscroll.done = true
+  if (typeof document === 'undefined' || installed) return
+  installed = true
   document.addEventListener('drag', onDrag, true)
   document.addEventListener('dragend', stop, true)
   document.addEventListener('drop', stop, true)
@@ -106,7 +112,7 @@ export function installDragAutoscroll() {
     document.removeEventListener('dragend', stop, true)
     document.removeEventListener('drop', stop, true)
     window.removeEventListener('blur', stop)
-    installDragAutoscroll.done = false
+    installed = false
     stop()
   }
 }

@@ -36,6 +36,7 @@ export const WALL_PRESETS = [
   },
 ]
 
+/** @param {string} id */
 export function wallPresetById(id) {
   return WALL_PRESETS.find((p) => p.id === id) || WALL_PRESETS[0]
 }

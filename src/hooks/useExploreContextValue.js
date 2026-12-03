@@ -6,6 +6,22 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {Object} ExploreContextArgs
+ * @property {any} discover
+ * @property {string} keyword
+ * @property {() => void} loadLxHot
+ * @property {() => void} loadLxThemes
+ * @property {any[]} lxHot
+ * @property {boolean} lxHotLoading
+ * @property {string | null} lxPlatform
+ * @property {any[]} lxThemes
+ * @property {boolean} lxThemesLoading
+ * @property {any[]} lxToplists
+ * @property {(platform: string) => void} setLxPlatform
+ */
+
+/** @param {ExploreContextArgs} args */
 export default function useExploreContextValue({
   discover,
   keyword,

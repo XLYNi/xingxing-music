@@ -59,6 +59,7 @@ let pending = 0
  * 100ms 内全部就位，肉眼是一层层贴上去，不是卡一下。
  */
 const BATCH = 4
+/** @type {Array<{ el: HTMLElement, opts: any, geo: any }>} */
 let queue = []
 let cursor = 0
 let pumpRaf = 0
@@ -70,14 +71,17 @@ let pumpRaf = 0
  */
 const SURFACE_CLASS =
   /(?:^|\s)(ctx-menu|player-settings-pop|nav-pill-face|side-nav|seg-liquid-face|playerbar|pl-chip)(?:\s|$)/
+/** @param {HTMLElement} el */
 const hasSurfaceClass = (el) => typeof el?.className === 'string' && SURFACE_CLASS.test(el.className)
 
 /* 新增子树里是否出现"可能成为玻璃面"的元素。observer 只拿它当过滤条件，不再把元素塞进一个只写不读的数组：命中就排一次全量 scan，没命中（纯文本/普通卡片）就不打扰折射件。 */
+/** @param {Node | null} node */
 function hasSurface(node) {
   if (!node || node.nodeType !== 1) return false
+  const el = /** @type {Element} */ (node)
   for (const s of SURFACES) {
-    if (node.matches?.(s.sel)) return true
-    if (node.firstElementChild && node.querySelector(s.sel)) return true
+    if (el.matches?.(s.sel)) return true
+    if (el.firstElementChild && el.querySelector(s.sel)) return true
   }
   return false
 }
@@ -115,6 +119,7 @@ const MAX_REFRACTIVE = 5
  */
 let chromeSuspended = false
 
+/** @param {boolean} flag */
 export function setChromeGlassSuspended(flag) {
   const next = !!flag
   if (chromeSuspended === next) return
@@ -171,8 +176,7 @@ function scan() {
   const targets = candidates
     .slice(0, MAX_REFRACTIVE)
     .filter((c) => c.el.dataset.glass !== 'svg' && !rest.some((q) => q.el === c.el))
-  const batch = rest.concat(targets)
-  if (!batch.length) {
+  if (!rest.length && !targets.length) {
     queue = []
     cursor = 0
     return
@@ -226,7 +230,7 @@ export function installGlassSurfaces() {
       }
       // 列表选中行之类是靠 class 切换的：只判断变化元素是否仍可能是玻璃面
       else if (r.type === 'attributes') {
-        const nowSurface = hasSurfaceClass(r.target)
+        const nowSurface = hasSurfaceClass(/** @type {HTMLElement} */ (r.target))
         // 旧的玻璃面被摘掉 class（收菜单/关设置）：把它的位移图与 ResizeObserver 一起回收
         if (!nowSurface) {
           const target = /** @type {HTMLElement} */ (r.target)

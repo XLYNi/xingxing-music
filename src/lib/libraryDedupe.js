@@ -4,6 +4,7 @@
  */
 import { baseKey } from './trackUtils.js'
 
+/** @param {any} library @param {any} queue @param {any} currentIndex */
 export function dedupeLibrarySnapshot(library, queue, currentIndex) {
   const sourceLibrary = Array.isArray(library) ? library : []
   const sourceQueue = Array.isArray(queue) ? queue : []

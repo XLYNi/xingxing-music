@@ -6,6 +6,28 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {Object} AppearanceContextArgs
+ * @property {(value: any) => void} changeCloseAction
+ * @property {(value: number) => Promise<void>} changeFontScale
+ * @property {(value: any) => void} changeLiquidGlass
+ * @property {(value: boolean) => void} changeReduceMotion
+ * @property {(value: string) => void} changeTheme
+ * @property {(value: number) => void} changeWallVeil
+ * @property {(id: string) => void} chooseWallPreset
+ * @property {string} closeAction
+ * @property {number} fontScale
+ * @property {number} liquidGlass
+ * @property {() => void} openLiveWall
+ * @property {(event: any) => Promise<void>} pickWall
+ * @property {() => void} resetWall
+ * @property {string} theme
+ * @property {any} wall
+ * @property {any} wallInputRef
+ * @property {boolean} reduceMotion
+ */
+
+/** @param {AppearanceContextArgs} args */
 export default function useAppearanceContextValue({
   changeCloseAction,
   changeFontScale,

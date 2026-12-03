@@ -11,16 +11,27 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 const VIRTUAL_THRESHOLD = 120
 const ROW_SIZE = 52 // 48px 行高 + 4px 相邻行间距，与 ui-liquid.css 保持一致
 
+/**
+ * @typedef {Object} TrackListProps
+ * @property {any[]} tracks
+ * @property {string} [className]
+ * @property {(track: any, index: number, extra: any) => import('react').ReactNode} renderRow
+ */
+
+/** @param {TrackListProps} props */
 function PlainList({ tracks, className, renderRow }) {
   return (
     <div className={`track-list ${className}`.trim()} role="list" aria-label="歌曲列表">
-      {tracks.map((track, i) => renderRow(track, i, { setSize: tracks.length }))}
+      {tracks.map((/** @type {any} */ track, /** @type {number} */ i) =>
+        renderRow(track, i, { setSize: tracks.length }),
+      )}
     </div>
   )
 }
 
+/** @param {TrackListProps} props */
 function VirtualList({ tracks, className, renderRow }) {
-  const parentRef = useRef(null)
+  const parentRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const virtualizer = useVirtualizer({
     count: tracks.length,
     getScrollElement: () => parentRef.current,
@@ -32,14 +43,16 @@ function VirtualList({ tracks, className, renderRow }) {
 
   // 行可能只挂载视口附近；键盘走到窗口边缘时，先滚到目标行，等它挂载后再聚焦。
   const navigate = useCallback(
-    (target) => {
+    (/** @type {number | 'start' | 'end'} */ target) => {
       const index = target === 'start' ? 0 : target === 'end' ? tracks.length - 1 : target
       if (index < 0 || index >= tracks.length) return
       virtualizer.scrollToIndex(index, { align: 'center' })
       // 目标行可能还没被虚拟器挂载：多等几帧再放弃，不能只重试两次。
       let tries = 0
       const tryFocus = () => {
-        const row = parentRef.current?.querySelector(`[data-track-index="${index}"]`)
+        const row = /** @type {HTMLElement | null} */ (
+          parentRef.current?.querySelector(`[data-track-index="${index}"]`)
+        )
         if (row) {
           row.tabIndex = 0
           row.focus()
@@ -86,6 +99,7 @@ function VirtualList({ tracks, className, renderRow }) {
   )
 }
 
+/** @param {TrackListProps} props */
 export default function VirtualTrackList({ tracks, className = '', renderRow }) {
   return tracks.length > VIRTUAL_THRESHOLD ? (
     <VirtualList tracks={tracks} className={className} renderRow={renderRow} />

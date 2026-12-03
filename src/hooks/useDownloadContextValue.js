@@ -6,6 +6,19 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {Object} DownloadContextArgs
+ * @property {any[]} downloads
+ * @property {boolean} downloadsLoading
+ * @property {Map<string, any> | null} downloadTasks
+ * @property {(track: any) => void} downloadTrack
+ * @property {(tracks: any[]) => void} downloadTracks
+ * @property {(id: string) => void} cancelDownload
+ * @property {() => void} refreshDownloads
+ * @property {any[]} downloadsTracks
+ */
+
+/** @param {DownloadContextArgs} args */
 export default function useDownloadContextValue({
   downloads,
   downloadsLoading,

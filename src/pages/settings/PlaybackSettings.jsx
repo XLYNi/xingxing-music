@@ -34,7 +34,7 @@ export default function PlaybackSettings() {
         </div>
         <SetSwitch
           checked={playbackPrefs.restoreSession !== false}
-          onChange={(on) => changePlaybackPrefs({ restoreSession: on })}
+          onChange={(/** @type {boolean} */ on) => changePlaybackPrefs({ restoreSession: on })}
           label="启动时恢复播放现场"
         />
       </div>
@@ -45,7 +45,7 @@ export default function PlaybackSettings() {
         </div>
         <SetSwitch
           checked={playbackPrefs.autoSkipFailed === true}
-          onChange={(on) => changePlaybackPrefs({ autoSkipFailed: on })}
+          onChange={(/** @type {boolean} */ on) => changePlaybackPrefs({ autoSkipFailed: on })}
           label="播放失败自动跳过"
         />
       </div>

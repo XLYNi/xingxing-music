@@ -24,60 +24,65 @@ export function waitForAudioReady(
   audio,
   { autoplay = true, timeoutMs = AUDIO_READY_TIMEOUT_MS, isStale = () => false } = {},
 ) {
-  return new Promise((resolve, reject) => {
-    if (!audio || typeof audio.addEventListener !== 'function') {
-      reject(new Error('音频元素不可用'))
-      return
-    }
-    if (isStale()) {
-      reject(new Error('已取消'))
-      return
-    }
+  return new Promise(
+    /** @type {(resolve: (value?: any) => void, reject: (reason?: any) => void) => void} */ (
+      (resolve, reject) => {
+        if (!audio || typeof audio.addEventListener !== 'function') {
+          reject(new Error('音频元素不可用'))
+          return
+        }
+        if (isStale()) {
+          reject(new Error('已取消'))
+          return
+        }
 
-    let done = false
-    let playRejected = null
-    const cleanup = () => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      audio.removeEventListener('canplay', onReady)
-      audio.removeEventListener('loadedmetadata', onReady)
-      audio.removeEventListener('error', onError)
-    }
-    const onReady = () => {
-      cleanup()
-      if (playRejected) reject(playRejected)
-      else resolve()
-    }
-    const onError = () => {
-      cleanup()
-      reject(new Error('音频解码失败'))
-    }
-    const timer = setTimeout(
-      () => {
-        cleanup()
-        reject(new Error('音频加载超时'))
-      },
-      Math.max(1, Number(timeoutMs) || AUDIO_READY_TIMEOUT_MS),
-    )
-
-    if (autoplay) {
-      audio.addEventListener('canplay', onReady)
-      audio.addEventListener('error', onError)
-      const p = audio.play()
-      if (p && typeof p.catch === 'function') {
-        p.catch((e) => {
-          playRejected = e || new Error('起播被阻止')
+        let done = false
+        /** @type {any} */
+        let playRejected = null
+        const cleanup = () => {
+          if (done) return
+          done = true
+          clearTimeout(timer)
+          audio.removeEventListener('canplay', onReady)
+          audio.removeEventListener('loadedmetadata', onReady)
+          audio.removeEventListener('error', onError)
+        }
+        const onReady = () => {
           cleanup()
-          reject(playRejected)
-        })
+          if (playRejected) reject(playRejected)
+          else resolve()
+        }
+        const onError = () => {
+          cleanup()
+          reject(new Error('音频解码失败'))
+        }
+        const timer = setTimeout(
+          () => {
+            cleanup()
+            reject(new Error('音频加载超时'))
+          },
+          Math.max(1, Number(timeoutMs) || AUDIO_READY_TIMEOUT_MS),
+        )
+
+        if (autoplay) {
+          audio.addEventListener('canplay', onReady)
+          audio.addEventListener('error', onError)
+          const p = audio.play()
+          if (p && typeof p.catch === 'function') {
+            p.catch((e) => {
+              playRejected = e || new Error('起播被阻止')
+              cleanup()
+              reject(playRejected)
+            })
+          }
+        } else {
+          audio.addEventListener('loadedmetadata', onReady)
+          audio.addEventListener('error', onError)
+          if (audio.readyState >= 1) onReady()
+        }
       }
-    } else {
-      audio.addEventListener('loadedmetadata', onReady)
-      audio.addEventListener('error', onError)
-      if (audio.readyState >= 1) onReady()
-    }
-  })
+    ),
+  )
 }
 
 /*
@@ -115,11 +120,13 @@ export function armClipSeek(audio, cached, { isStale = () => false } = {}) {
   return seek
 }
 
+/** @param {any} audio @param {any} seek */
 export function dropClipSeek(audio, seek) {
   if (audio && seek) audio.removeEventListener('loadedmetadata', seek)
 }
 
 /* 断点续播：canplay 之后元素已可 seek，夹到媒体真实时长内。返回实际落点。 */
+/** @param {any} audio @param {any} startAt */
 export function applyStartAt(audio, startAt) {
   const requested = Number(startAt) || 0
   if (!(requested > 0)) return 0

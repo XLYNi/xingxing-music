@@ -111,12 +111,12 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
     keyword,
     loadLxHot,
     loadLxThemes,
-    lxHot,
+    lxHot: lxHot ?? [],
     lxHotLoading,
     lxPlatform,
-    lxThemes,
+    lxThemes: lxThemes ?? [],
     lxThemesLoading,
-    lxToplists,
+    lxToplists: lxToplists ?? [],
     setLxPlatform,
   })
 

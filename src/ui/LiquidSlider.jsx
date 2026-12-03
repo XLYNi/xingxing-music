@@ -15,6 +15,8 @@ const KNOB = springPair('knob', 300, 0.5)
 
 const R = 6 // 拇指基准半径（直径 12px，与静止态一致）
 
+/** @typedef {{ value?: number, min?: number, max?: number, step?: number, onChange?: (value: number) => void, ariaLabel?: string, ariaValueText?: string, className?: string, onPressChange?: (pressed: boolean) => void, disabled?: boolean }} LiquidSliderProps */
+
 /*
  * 橡皮筋：手推得再远，玻璃也只肯走这么多，而且越推越不肯走。
  * 映射取渐近曲线 f(x) = (1 − 1/(0.55·x/d + 1))·d：
@@ -23,13 +25,16 @@ const R = 6 // 拇指基准半径（直径 12px，与静止态一致）
  * 播放条音量轨道只有 54px，写死 18 会让拇指一越界就盖住旁边的小喇叭图标；
  * 进度条 800px 宽，18 才够看出来。取 usable×12%，夹在 6–18。
  */
+/** @param {number} usable */
 const elasticD = (usable) => Math.min(18, Math.max(6, usable * 0.12))
+/** @param {number} ov @param {number} usable */
 const elastic = (ov, usable) => {
   if (ov <= 0) return 0
   const d = elasticD(usable)
   return d * (1 - 1 / ((0.55 * ov) / d + 1))
 }
 
+/** @param {LiquidSliderProps} props */
 export default function LiquidSlider({
   value = 0,
   min = 0,
@@ -42,9 +47,9 @@ export default function LiquidSlider({
   onPressChange = undefined,
   disabled = false,
 }) {
-  const hostRef = useRef(null)
-  const knobRef = useRef(null)
-  const fillRef = useRef(null)
+  const hostRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const knobRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const fillRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const [pressed, setPressed] = useState(false)
   const pressedRef = useRef(false)
   const onChangeRef = useRef(onChange)
@@ -54,7 +59,7 @@ export default function LiquidSlider({
   /* disabled 只影响交互入口（指针/键盘），不重建 spring：值本身仍会随外部同步。放在 ref 里，pointerdown 才是唯一判定点，effect 依赖不用加它。 */
   const disabledRef = useRef(disabled)
   disabledRef.current = disabled
-  const syncRef = useRef(null)
+  const syncRef = useRef(/** @type {((instant: boolean) => void) | null} */ (null))
 
   const ratio = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0
   const ratioRef = useRef(ratio)
@@ -120,6 +125,7 @@ export default function LiquidSlider({
     const ro = new ResizeObserver(() => syncRef.current && syncRef.current(true))
     ro.observe(host)
 
+    /** @param {number} t */
     const toValue = (t) => {
       let v = min + t * (max - min)
       if (step) v = min + Math.round((v - min) / step) * step
@@ -127,6 +133,7 @@ export default function LiquidSlider({
     }
 
     /* 一次拖拽 = 一个不 clamp 的原始位置：t 负责值（照旧 clamp 到 0–1），越界量负责形状（过弹性映射后只走很小一段）。 */
+    /** @param {number} clientX */
     const drive = (clientX) => {
       const rect = host.getBoundingClientRect()
       const usable = Math.max(1, rect.width - 2 * R)
@@ -147,6 +154,7 @@ export default function LiquidSlider({
       if (onChangeRef.current) onChangeRef.current(toValue(t))
     }
 
+    /** @param {PointerEvent} e */
     const down = (e) => {
       if (disabledRef.current) return
       if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -162,6 +170,7 @@ export default function LiquidSlider({
       }
       drive(e.clientX)
     }
+    /** @param {PointerEvent} e */
     const move = (e) => {
       if (!pressedRef.current) return
       drive(e.clientX)

@@ -5,8 +5,9 @@
  */
 import { useSyncExternalStore } from 'react'
 
+/** @type {{ playlist: any[], currentIndex: number }} */
 let state = { playlist: [], currentIndex: -1 }
-const listeners = new Set()
+const listeners = /** @type {Set<() => void>} */ (new Set())
 
 const emit = () => {
   for (const listener of listeners) {
@@ -18,6 +19,7 @@ const emit = () => {
   }
 }
 
+/** @param {() => void} listener */
 export function subscribePlayback(listener) {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -31,6 +33,7 @@ export function usePlaybackSnapshot() {
   return useSyncExternalStore(subscribePlayback, getPlaybackSnapshot, getPlaybackSnapshot)
 }
 
+/** @param {any} next */
 export function setPlaybackPlaylist(next) {
   const value = typeof next === 'function' ? next(state.playlist) : next
   if (!Array.isArray(value) || value === state.playlist) return
@@ -38,6 +41,7 @@ export function setPlaybackPlaylist(next) {
   emit()
 }
 
+/** @param {any} next */
 export function setPlaybackIndex(next) {
   const value = typeof next === 'function' ? next(state.currentIndex) : next
   if (value === state.currentIndex) return

@@ -19,6 +19,7 @@ export const AppearanceContext = createContext(null)
 export const AccountContext = createContext(null)
 export const AppActionsContext = createContext(null)
 
+/** @param {any} context @param {string} name */
 function useRequiredContext(context, name) {
   const value = useContext(context)
   if (!value) throw new Error(`${name} 只能在 App 的页面树内使用`)

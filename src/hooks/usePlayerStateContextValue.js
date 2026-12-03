@@ -6,6 +6,22 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {Object} PlayerStateContextArgs
+ * @property {any} audioRef
+ * @property {any} current
+ * @property {boolean} isPlaying
+ * @property {any[]} playlist
+ * @property {Set<any>} queueSelected
+ * @property {boolean} queueSelectMode
+ * @property {number} lyricOffset
+ * @property {any} lyricOverride
+ * @property {any} lyricRef
+ * @property {any[]} lyrics
+ * @property {any} meta
+ */
+
+/** @param {PlayerStateContextArgs} args */
 export default function usePlayerStateContextValue({
   audioRef,
   current,

@@ -8,6 +8,10 @@
 
 let lastAngle = 0
 
+/**
+ * @param {HTMLElement | null} el
+ * @param {{ degPerSec?: number, tauStop?: number, tauStart?: number }} [options]
+ */
 export function createDiscSpin(el, { degPerSec = 30, tauStop = 1.35, tauStart = 0.45 } = {}) {
   if (!el) return { setPlaying() {}, stop() {} }
   let angle = lastAngle
@@ -23,7 +27,7 @@ export function createDiscSpin(el, { degPerSec = 30, tauStop = 1.35, tauStart = 
     el.style.transform = `rotate(${angle.toFixed(3)}deg)`
   }
 
-  const tick = (now) => {
+  const tick = (/** @type {number} */ now) => {
     raf = 0
     if (!alive) return
     const dt = Math.min((now - last) / 1000, 1 / 20) || 1 / 60
@@ -51,7 +55,7 @@ export function createDiscSpin(el, { degPerSec = 30, tauStop = 1.35, tauStart = 
   apply()
 
   return {
-    setPlaying(on) {
+    setPlaying(/** @type {boolean} */ on) {
       target = on ? degPerSec : 0
       // 起转比收住快：转起来是"上弦"，停下来是"泄力"
       tau = on ? tauStart : tauStop

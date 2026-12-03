@@ -37,6 +37,7 @@ const CODE_ALLOW =
   /^(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2])|Space|Arrow(?:Up|Down|Left|Right)|Comma|Period|Slash|Semicolon|Quote|BracketLeft|BracketRight|Minus|Equal|Backquote|Home|End|PageUp|PageDown|Insert|Delete)$/
 const NO_MOD_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyM', 'Slash'])
 
+/** @param {unknown} input */
 export function normalizeShortcut(input) {
   if (typeof input !== 'string') return null
   const parts = input.split('+').map((s) => s.trim())
@@ -51,8 +52,10 @@ export function normalizeShortcut(input) {
   return [...ordered, code].join('+')
 }
 
+/** @param {unknown} input */
 export function normalizeShortcuts(input) {
-  const src = input && typeof input === 'object' ? input : {}
+  const src = /** @type {Record<string, any>} */ (input && typeof input === 'object' ? input : {})
+  /** @type {Record<string, string>} */
   const out = { ...DEFAULT_SHORTCUTS }
   for (const { id } of SHORTCUT_ITEMS) {
     const value = normalizeShortcut(src[id])
@@ -61,8 +64,10 @@ export function normalizeShortcuts(input) {
   return out
 }
 
+/** @param {KeyboardEvent} e */
 export function shortcutFromEvent(e) {
   if (!e || !CODE_ALLOW.test(String(e.code || ''))) return null
+  /** @type {string[]} */
   const mods = []
   if (e.ctrlKey || e.metaKey) mods.push('Control')
   if (e.altKey) mods.push('Alt')
@@ -74,6 +79,7 @@ export function shortcutFromEvent(e) {
   return [...ordered, e.code].join('+')
 }
 
+/** @param {KeyboardEvent} e @param {string} combo */
 export function matchesShortcut(e, combo) {
   const spec = normalizeShortcut(combo)
   if (!spec) return false
@@ -89,6 +95,7 @@ export function matchesShortcut(e, combo) {
   return true
 }
 
+/** @param {string} combo */
 export function shortcutLabel(combo) {
   const spec = normalizeShortcut(combo)
   if (!spec) return '未设置'

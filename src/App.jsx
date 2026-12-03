@@ -56,7 +56,9 @@ import useAppSettings from './hooks/useAppSettings.js'
 
 // 播放条采用 CSS 表面 + SVG 位移图实现真实折射，而非 WebGL 自绘玻璃。
 export default function App() {
-  const audioRef = useRef(null)
+  const audioRef = useRef(
+    /** @type {(HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null} */ (null),
+  )
   const playTokenRef = useRef(0) // 切歌令牌，让过期的异步播放结果失效
   const failedTrackRef = useRef(null) // 播放失败时记住目标曲目，供"重试"按钮复用
   // 自动跳过 / 淡入 / 下一首转发：内核里的 play 比 nextTrack 先定义，只能走 ref。
@@ -72,7 +74,7 @@ export default function App() {
   const bufferingRef = useRef(false)
   const lyricRef = useRef(null)
   const seekingRef = useRef(false)
-  const searchInputRef = useRef(null)
+  const searchInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))
   const focusSearch = useCallback(() => searchInputRef.current?.focus(), [])
   const importBusyRef = useRef(false) // 导入选择器只允许一个在途，防止连点重复批次
   const teardownEqRef = useRef(null) // 播放会话内 teardownEq 的转发引用，规避 useCallback 依赖 TDZ
@@ -482,7 +484,7 @@ export default function App() {
     searchContextValue,
   } = useSearchDomain({ statuses, localLibrary, setNav, setView })
   const selectNav = useCallback(
-    (key) => {
+    (/** @type {string} */ key) => {
       setNav(key)
       setView('browse')
       setDetailList(null)

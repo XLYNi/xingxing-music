@@ -9,6 +9,12 @@ import SettingsGroup from './SettingsGroup.jsx'
 import SetSwitch from './SetSwitch.jsx'
 import useShortcutRecording from './useShortcutRecording.js'
 
+/**
+ * @typedef {Object} SystemSettingsProps
+ * @property {{ version?: string, electron?: string, packaged?: boolean, dataDir?: string } | null} [appInfo]
+ */
+
+/** @param {SystemSettingsProps} props */
 export default function SystemSettings({ appInfo }) {
   const { changeMediaKeys, changeShortcuts, changeSystemPrefs, mediaKeys, shortcutsPrefs, systemPrefs } =
     useSettings()
@@ -35,7 +41,7 @@ export default function SystemSettings({ appInfo }) {
         </div>
         <SetSwitch
           checked={systemPrefs.globalShortcuts === true}
-          onChange={(on) => changeSystemPrefs({ globalShortcuts: on })}
+          onChange={(/** @type {boolean} */ on) => changeSystemPrefs({ globalShortcuts: on })}
           label="系统级播放热键"
         />
       </div>
@@ -46,7 +52,7 @@ export default function SystemSettings({ appInfo }) {
         </div>
         <SetSwitch
           checked={systemPrefs.minimizeToTray === true}
-          onChange={(on) => changeSystemPrefs({ minimizeToTray: on })}
+          onChange={(/** @type {boolean} */ on) => changeSystemPrefs({ minimizeToTray: on })}
           label="最小化到托盘"
         />
       </div>
@@ -61,7 +67,7 @@ export default function SystemSettings({ appInfo }) {
         </div>
         <SetSwitch
           checked={systemPrefs.autoLaunch === true}
-          onChange={(on) => changeSystemPrefs({ autoLaunch: on })}
+          onChange={(/** @type {boolean} */ on) => changeSystemPrefs({ autoLaunch: on })}
           label="开机自动启动"
         />
       </div>

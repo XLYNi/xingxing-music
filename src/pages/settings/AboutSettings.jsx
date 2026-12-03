@@ -10,6 +10,13 @@ import { useSearch, useHistory, useAppActions } from '../../ui/AppContexts.jsx'
 import SettingsGroup from './SettingsGroup.jsx'
 import useAppUpdate from './useAppUpdate.js'
 
+/**
+ * @typedef {Object} AboutSettingsProps
+ * @property {{ version?: string, electron?: string, packaged?: boolean, dataDir?: string } | null} [appInfo]
+ * @property {string | null} [appInfoError]
+ */
+
+/** @param {AboutSettingsProps} props */
 export default function AboutSettings({ appInfo, appInfoError }) {
   const { clearSearchHistory } = useSearch()
   const { clearPlaybackHistory } = useHistory()

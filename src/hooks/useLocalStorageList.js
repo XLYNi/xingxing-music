@@ -1,6 +1,7 @@
 /* 仅用于小型 UI 列表的 localStorage 读写（播放历史、搜索历史）。注意：本地曲库/歌单不走这里——它们必须走主进程 JSON，避免 5MB 配额打爆。 */
 import { useEffect, useRef, useState } from 'react'
 
+/** @param {string} key @param {number} limit */
 function readList(key, limit) {
   try {
     const value = JSON.parse(localStorage.getItem(key) || '[]')
@@ -11,6 +12,7 @@ function readList(key, limit) {
   }
 }
 
+/** @param {string} key @param {any[]} list */
 function writeList(key, list) {
   try {
     localStorage.setItem(key, JSON.stringify(list))
@@ -20,6 +22,8 @@ function writeList(key, list) {
 }
 
 /**
+ * @param {string} key
+ * @param {{ limit?: number }} [options]
  * @returns {[any[], import('react').Dispatch<import('react').SetStateAction<any[]>>]}
  */
 export default function useLocalStorageList(key, { limit = 0 } = {}) {

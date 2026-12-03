@@ -12,12 +12,18 @@ const MIN_WHEEL = 40 // 小于此的整数 delta 视作精确设备（触摸板/
 const MAX_WHEEL = 900 // 大于此多半是程序化滚动或特殊设备，放行
 const EXTERNAL = 3 // 外部把位置挪了超过这个距离，判定为"不是我们在滚"
 
-const trackers = new WeakMap()
+/** @typedef {{ target: number, lastWritten: number, raf: number, settling: boolean }} WheelState */
 
+/** @type {WeakMap<HTMLElement, WheelState>} */
+const trackers = new WeakMap()
+let installed = false
+
+/** @param {HTMLElement} el */
 function maxScrollOf(el) {
   return Math.max(0, el.scrollHeight - el.clientHeight)
 }
 
+/** @param {any} target @returns {HTMLElement | null} */
 function findScroller(target) {
   let node = target && target.nodeType === 1 ? target : null
   while (node && node !== document.body && node !== document.documentElement) {
@@ -29,6 +35,7 @@ function findScroller(target) {
   return null
 }
 
+/** @param {HTMLElement} el @param {WheelState} st */
 function stop(el, st) {
   if (st.raf) {
     cancelAnimationFrame(st.raf)
@@ -37,6 +44,7 @@ function stop(el, st) {
   st.settling = false
 }
 
+/** @param {HTMLElement} el */
 function run(el) {
   const st = trackers.get(el)
   if (!st || st.raf) return
@@ -66,27 +74,30 @@ function run(el) {
   st.raf = requestAnimationFrame(step)
 }
 
+/** @param {HTMLElement} el */
 function trackerOf(el) {
   let st = trackers.get(el)
   if (!st) {
     st = { target: el.scrollTop, lastWritten: el.scrollTop, raf: 0, settling: false }
     trackers.set(el, st)
+    const tracked = st
     // 有人在动画之外挪动了位置（拖滚动条、代码重置、触摸板接管）：立刻让位，否则残余的逼近循环会把用户刚拖到的位置又推回去
     el.addEventListener(
       'scroll',
       () => {
-        if (!st.settling) return
-        if (Math.abs(el.scrollTop - st.lastWritten) > EXTERNAL) {
-          stop(el, st)
-          st.target = el.scrollTop
+        if (!tracked.settling) return
+        if (Math.abs(el.scrollTop - tracked.lastWritten) > EXTERNAL) {
+          stop(el, tracked)
+          tracked.target = el.scrollTop
         }
       },
       { passive: true },
     )
   }
-  return st
+  return /** @type {WheelState} */ (st)
 }
 
+/** @param {WheelEvent} e */
 function onWheel(e) {
   // 修饰键场景交给系统：Ctrl 缩放、Shift 横滚、Alt/Meta 系统手势
   if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
@@ -111,10 +122,11 @@ function onWheel(e) {
 }
 
 export function installWheelSmooth() {
-  if (installWheelSmooth.done) return
-  installWheelSmooth.done = true
+  if (installed) return
+  installed = true
   const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
   // passive:false —— 只有显式声明才能 preventDefault 掉原生那一跳
+  /** @param {WheelEvent} e */
   const onWheelSmooth = (e) => {
     if (reduced && reduced.matches) return
     onWheel(e)
@@ -122,7 +134,7 @@ export function installWheelSmooth() {
   window.addEventListener('wheel', onWheelSmooth, { passive: false })
   // 返回卸载，HMR/测试环境可重复安装而不叠监听
   return () => {
-    window.removeEventListener('wheel', onWheelSmooth, { passive: false })
-    installWheelSmooth.done = false
+    window.removeEventListener('wheel', onWheelSmooth, false)
+    installed = false
   }
 }

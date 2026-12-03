@@ -6,8 +6,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 
+/** @typedef {{ id: string, label: string, enabled: boolean, platforms?: string[], description?: string, fileExists?: boolean, integrityOk?: boolean, sha256?: string, originalName?: string, version?: string, size?: number }} CustomEngine */
+
 export default function useCustomEngines() {
-  const [engines, setEngines] = useState([])
+  const [engines, setEngines] = useState(/** @type {CustomEngine[]} */ ([]))
   const [loading, setLoading] = useState(true)
   const [importing, setImporting] = useState(false)
   const [busyId, setBusyId] = useState('')
@@ -27,7 +29,7 @@ export default function useCustomEngines() {
       setError('')
       return result.engines || []
     } catch (err) {
-      setError(err?.message || '读取自定义音源失败')
+      setError(err instanceof Error ? err.message : '读取自定义音源失败')
       return []
     } finally {
       setLoading(false)
@@ -54,6 +56,7 @@ export default function useCustomEngines() {
   }, [refresh])
 
   const setEnabled = useCallback(
+    /** @param {string} id @param {boolean} enabled */
     async (id, enabled) => {
       const api = ElectronAPI()
       if (!api?.lxSetCustomEngineEnabled) throw new Error('当前环境不支持启停自定义音源，请重启应用后再试')
@@ -75,6 +78,7 @@ export default function useCustomEngines() {
   )
 
   const remove = useCallback(
+    /** @param {string} id */
     async (id) => {
       const api = ElectronAPI()
       if (!api?.lxRemoveCustomEngine) throw new Error('当前环境不支持删除自定义音源，请重启应用后再试')

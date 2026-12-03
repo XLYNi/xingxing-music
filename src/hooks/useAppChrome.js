@@ -9,17 +9,19 @@ import { useEffect, useRef, useState } from 'react'
 const NAV_LIFT_IDLE_MS = 900
 const PAGE_ENTER_MS = 160
 
+/** @param {string} nav */
 export default function useAppChrome(nav) {
   const [navLift, setNavLift] = useState(false)
-  const navLiftTimer = useRef(0)
+  const navLiftTimer = useRef(/** @type {ReturnType<typeof setTimeout> | 0} */ (0))
 
   // HIG 的「栏体最小化」在桌面采用弱化版：内容滚动时栏微微下压、亮度收敛，
   // 停稳 0.9s 回弹；不隐藏，否则桌面侧栏会消失到无法使用。
   useEffect(() => {
     const el = document.querySelector('.content')
     if (!el) return
+    /** @param {Event} e */
     const onScroll = (e) => {
-      const top = e.target.scrollTop || 0
+      const top = /** @type {HTMLElement} */ (e.target).scrollTop || 0
       clearTimeout(navLiftTimer.current)
       if (top > 6) {
         setNavLift(true)
@@ -34,9 +36,9 @@ export default function useAppChrome(nav) {
     }
   }, [])
 
-  const pageContentRef = useRef(null)
-  const pageAnim = useRef({ y: 0, o: 1, raf: 0 })
-  const pageNavPrev = useRef(null)
+  const pageContentRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  const pageAnim = useRef(/** @type {{ y: number, o: number, raf: number }} */ ({ y: 0, o: 1, raf: 0 }))
+  const pageNavPrev = useRef(/** @type {string | null} */ (null))
 
   /*
    * 内容区切换的入场（M6 弹簧判据里的"可中断 + 同帧响应"）。不用 CSS transition/animation ——
@@ -75,6 +77,7 @@ export default function useAppChrome(nav) {
     const startY = a.y
     const startO = a.o
     const t0 = performance.now()
+    /** @param {number} now */
     const step = (now) => {
       const p = Math.min(1, (now - t0) / PAGE_ENTER_MS)
       const e = 1 - Math.pow(1 - p, 3)

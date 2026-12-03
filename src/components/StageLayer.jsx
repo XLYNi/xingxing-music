@@ -4,6 +4,25 @@
  * 影子、鼓包、描边和面板是同一块玻璃的四个部分：必须由同一个条件一起挂载、
  * 一起卸载，动画与 role=dialog 的生命周期才不会错位。
  */
+/**
+ * @typedef {Object} StageLayerProps
+ * @property {boolean} open
+ * @property {import('react').CSSProperties} [stageOriginStyle]
+ * @property {import('react').Ref<SVGPathElement>} shSheetRef
+ * @property {import('react').Ref<HTMLDivElement>} blobWrapRef
+ * @property {import('react').Ref<HTMLDivElement>} blobRef
+ * @property {import('react').Ref<SVGPathElement>} rimRef
+ * @property {import('react').Ref<SVGPathElement>} archRimRef
+ * @property {import('react').Ref<SVGPathElement>} sRimRef
+ * @property {boolean} stageClosing
+ * @property {import('react').Ref<HTMLDivElement>} sheetRef
+ * @property {(event: import('react').WheelEvent<HTMLDivElement>) => void} onStageWheel
+ * @property {(event: import('react').TouchEvent<HTMLDivElement>) => void} onStageTouchStart
+ * @property {(event: import('react').TouchEvent<HTMLDivElement>) => void} onStageTouchEnd
+ * @property {import('react').ReactNode} children
+ */
+
+/** @param {StageLayerProps} props */
 export default function StageLayer({
   open,
   stageOriginStyle,

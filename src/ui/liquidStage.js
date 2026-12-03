@@ -50,10 +50,16 @@ const COVER = {
  */
 // 口袋/水珠那层固定薄膜料（与条内 RGB 只差 3%，见上方注释）
 const BLOB_FILL = 0.03
+/** @typedef {{ bl: number, bt: number, bw: number, bh: number, R: number, iw: number, ih: number, coverCx?: number }} StageGeom */
+/** @typedef {(x: number, y: number) => string} PathFn */
+/** @typedef {Record<string, any>} StageEls */
+/** @param {number} w @param {number} h */
 const fillOf = (w, h) => 0.1 + 0.38 * Math.pow(clamp01((Math.max(w, h) - 150) / 520), 1.5)
 
 /* 坐标格式化：off 是给 blob 用的局部原点（它的 clip 坐标以自身盒子为原点） */
+/** @param {{ x: number, y: number }} off @returns {PathFn} */
 const fmt = (off) => (x, y) => `${r2(x - off.x)} ${r2(y - off.y)}`
+/** @type {{ x: number, y: number }} */
 const ZERO = { x: 0, y: 0 }
 
 /* 条那圈胶囊与圆角矩形：与播放设置弹层共用，见 ui/liquidPath.js */
@@ -64,6 +70,7 @@ const ZERO = { x: 0, y: 0 }
  * 54×22（收口成袋）/ .35 113×76（= 面板的等比缩小版）。左缘一路压在条左壁 x=bl 上 —— 口袋的"外侧"就是条侧壁的**直线延续**，0 时刻它才收回到圆头顶点，于是 t→0
  * 正好退化成标准胶囊。
  */
+/** @param {number} t @param {StageGeom} g */
 function headAt(t, g) {
   const capx = g.bl + g.R
   const seedS = g.bh / g.ih
@@ -121,12 +128,13 @@ function headAt(t, g) {
 
 /* 封面根：鼓包中轴对准封面中心，左侧根落在封面左上角附近的圆头弧上。
    0.20–0.38 收腰，0.38–0.50 把脖子抽细成丝；0.50 之后仍走原来的种子/面板。 */
+/** @param {number} t @param {StageGeom} g */
 function coverLiftGeom(t, g) {
   const head = headAt(t, g)
   const seedCx = g.bl + head.seedW / 2
-  const coverCx = Number.isFinite(g.coverCx) ? g.coverCx : g.bl + g.R
+  const coverCx = typeof g.coverCx === 'number' && Number.isFinite(g.coverCx) ? g.coverCx : g.bl + g.R
   /* 断丝前把中轴从封面中心慢慢挪到种子中心，避免 0.5 瞬间横跳。 */
-  const cx = lerp(coverCx, seedCx, easeInOut(seg(t, T.stretch, T.snap)))
+  const cx = lerp(coverCx, seedCx, easeInOut(seg(t, T.stretch, T.snap) ?? 0))
 
   let w = head.w
   let h = head.h
@@ -162,6 +170,7 @@ function coverLiftGeom(t, g) {
   const rootL = cx - root / 2
   const rootR = cx + root / 2
   const capCx = g.bl + g.R
+  /** @param {number} x */
   const capY = (x) => {
     const u = Math.max(-g.R, Math.min(0, x - capCx))
     return g.bt + g.R - Math.sqrt(Math.max(0, g.R * g.R - u * u))
@@ -186,6 +195,7 @@ function coverLiftGeom(t, g) {
 
   const on = w > 0.05 && h > 0.05 && t < T.snap
 
+  /** @param {PathFn} p */
   function lobeBody(p) {
     let d = ''
     /* 左颈：从封面左上角的根部，升到袋底左缘；再做一个向内的凹圆角。 */
@@ -266,6 +276,7 @@ function coverLiftGeom(t, g) {
 }
 
 /* ------------------------------------------------------------------ 时间 → 形状 */
+/** @param {number} t @param {StageGeom} g */
 export function stageGeom(t, g) {
   /* 0–0.50：封面根单层料接管；0.50 之后完全回到原种子/面板逻辑。 */
   if (Number.isFinite(g.coverCx) && t < T.snap) {
@@ -347,6 +358,7 @@ export function stageGeom(t, g) {
 
   /* 断颈那一帧，条上不该留任何残端 —— 基准动效里"断"和"条复原"是同一帧的事，所以口袋的料和那道拱在 snap 之后**直接不画**（不是缩成 0） */
   const on = w > 0.8 && t < T.snap - 0.004
+  /** @param {PathFn} p */
   const build = (p) => {
     if (!on) return ''
     const kf = K * fr
@@ -403,6 +415,7 @@ export function stageGeom(t, g) {
   const lobeAbs = build(fmt(ZERO))
   const lobeLoc = build(fmt(box))
 
+  /** @param {PathFn} p */
   const tailFor = (p) =>
     [
       `L${p(g.bl, g.bt + g.bh - g.R)}`,
@@ -422,6 +435,7 @@ export function stageGeom(t, g) {
 
   // 鼓包那块料：从 绕到 A，再沿圆头**上弧**回到顶点、沿上沿回到 P2。
   // 这条闭环整个落在"条的料之外"（唯一贴着的是圆头那段弧），所以不会叠色。
+  /** @param {PathFn} p */
   const capCloser = (p) =>
     [
       `L${p(g.bl, g.bt + g.R)}`,
@@ -493,6 +507,7 @@ export function stageGeom(t, g) {
 }
 
 /* ---------------------------------------------------------- 把这一帧写到元素上 */
+/** @param {StageEls} els @param {number} t @param {StageGeom} g */
 export function applyStageFrame(els, t, g) {
   const s = stageGeom(t, g)
   if (import.meta.env.DEV) window.__stageShot = s

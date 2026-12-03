@@ -7,7 +7,71 @@ import { DEFAULT_SHORTCUTS, SHORTCUT_ITEMS, shortcutLabel } from '../lib/shortcu
 /* 轻量弹层集合：结构、类名与 aria 保持统一，依赖显式列为 props。
    播放设置弹层与播放条的 ref、几何测量绑定，单独实现。 */
 
+/** @typedef {import('../types/models').Playlist} Playlist */
+/** @typedef {{ current: HTMLDivElement | null }} DivRef */
+/** @typedef {{
+ *   title: import('react').ReactNode,
+ *   onClose: () => void,
+ *   closeLabel?: string,
+ *   back?: import('react').ReactNode,
+ *   closeDisabled?: boolean,
+ * }} ModalHeadProps */
+/** @typedef {{
+ *   loginRef: DivRef,
+ *   closeLogin: () => void,
+ *   loginPlatform: string,
+ *   qrimg: string | null,
+ *   qrStatus: string,
+ *   qrMsg: string,
+ *   startLogin: (platform: string, force?: string) => void,
+ *   platforms: Record<string, { name: string, scanApp: string }> | undefined,
+ * }} LoginDialogProps */
+/** @typedef {{ shortcutsRef: DivRef, onClose: () => void, shortcuts: Record<string, string> | undefined }} ShortcutsDialogProps */
+/** @typedef {{
+ *   lyricDialogRef: DivRef,
+ *   onClose: () => void,
+ *   lyricSearchKw: string,
+ *   setLyricSearchKw: (value: string) => void,
+ *   searchLyricCandidates: () => void,
+ *   lyricSearching: boolean,
+ *   loadLocalLyric: () => void,
+ *   lyricMsg: string,
+ *   lyricCandidates: any[],
+ *   applyLyricCandidate: (candidate: any) => void,
+ *   sourceName: Record<string, string>,
+ *   lyricOverride: string | null,
+ *   resetLyricOverride: () => void,
+ * }} LyricDialogProps */
+/** @typedef {{
+ *   playlistDialog: { mode: string },
+ *   playlistDialogRef: DivRef,
+ *   onClose: () => void,
+ *   playlistName: string,
+ *   setPlaylistName: (value: string) => void,
+ *   onSubmit: () => void,
+ * }} PlaylistDialogProps */
+/** @typedef {{
+ *   addToPlaylistFor: any[],
+ *   addPlaylistRef: DivRef,
+ *   onClose: () => void,
+ *   myPlaylists: Playlist[],
+ *   addTracksToPlaylist: (id: any, tracks: any[]) => void,
+ *   onCreatePlaylist: () => void,
+ * }} AddPlaylistDialogProps */
+/** @typedef {{
+ *   liveDialogRef: DivRef,
+ *   liveDialog: any,
+ *   liveBusy: boolean,
+ *   onClose: () => void,
+ *   onPickLocal: () => void,
+ *   onScanWe: (scan: boolean) => void,
+ *   onPickFolder: () => void,
+ *   onApply: (project: any) => void,
+ *   currentLive: any,
+ * }} LiveWallDialogProps */
+
 /* 六个弹层头逐字重复，标题层级、关闭键位置和 aria 各写一遍。收成一个组件后，标题行/返回键/关闭键只维护一处；返回键只在需要时传。 */
+/** @param {ModalHeadProps} props */
 function ModalHead({ title, onClose, closeLabel = '关闭', back = null, closeDisabled = false }) {
   return (
     <div className="modal-head">
@@ -28,6 +92,7 @@ function ModalHead({ title, onClose, closeLabel = '关闭', back = null, closeDi
   )
 }
 
+/** @param {LoginDialogProps} props */
 export function LoginDialog({
   loginRef,
   closeLogin,
@@ -104,7 +169,9 @@ export function LoginDialog({
   )
 }
 
+/** @param {ShortcutsDialogProps} props */
 export function ShortcutsDialog({ shortcutsRef, onClose, shortcuts }) {
+  /** @type {Record<string, string>} */
   const keys = { ...DEFAULT_SHORTCUTS, ...(shortcuts || {}) }
   const rows = SHORTCUT_ITEMS.map((item) => [shortcutLabel(keys[item.id]), item.label])
   rows.push(['1–9', '跳到 10%–90% 进度'])
@@ -137,6 +204,7 @@ export function ShortcutsDialog({ shortcutsRef, onClose, shortcuts }) {
   )
 }
 
+/** @param {LyricDialogProps} props */
 export function LyricDialog({
   lyricDialogRef,
   onClose,
@@ -214,6 +282,7 @@ export function LyricDialog({
   )
 }
 
+/** @param {PlaylistDialogProps} props */
 export function PlaylistDialog({
   playlistDialog,
   playlistDialogRef,
@@ -261,6 +330,7 @@ export function PlaylistDialog({
   )
 }
 
+/** @param {AddPlaylistDialogProps} props */
 export function AddPlaylistDialog({
   addToPlaylistFor,
   addPlaylistRef,
@@ -315,6 +385,7 @@ export function AddPlaylistDialog({
 }
 
 /* 动态壁纸入口：本地视频/实况图，以及 Wallpaper Engine 工程列表。WE 的 Scene 没有独立运行时，只能显示原因并引导录制；Video/Web 才给“应用”。 */
+/** @param {LiveWallDialogProps} props */
 export function LiveWallDialog({
   liveDialogRef,
   liveDialog,
@@ -328,7 +399,7 @@ export function LiveWallDialog({
 }) {
   const isWe = liveDialog?.stage === 'we'
   const projects = Array.isArray(liveDialog?.projects) ? liveDialog.projects : []
-  const typeLabel = { video: '视频', web: 'Web', scene: 'Scene' }
+  const typeLabel = /** @type {Record<string, string>} */ ({ video: '视频', web: 'Web', scene: 'Scene' })
   return (
     <ModalMask onClose={liveBusy ? undefined : onClose}>
       <div
@@ -419,7 +490,7 @@ export function LiveWallDialog({
             ) : (
               <>
                 <div className="live-wall-list">
-                  {projects.map((p) => (
+                  {projects.map((/** @type {any} */ p) => (
                     <div className="live-wall-row" key={p.id || p.entryUrl}>
                       <div className="live-wall-thumb">
                         {p.previewUrl ? (

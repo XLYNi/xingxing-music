@@ -2,6 +2,14 @@
 import Icon from '../ui/Icon.jsx'
 import { useDownload } from '../ui/AppContexts.jsx'
 
+/**
+ * @typedef {Object} PlayAllButtonsProps
+ * @property {any[]} tracks
+ * @property {(tracks: any[]) => void} onPlayAll
+ * @property {(tracks: any[]) => void} onShuffleAll
+ */
+
+/** @param {PlayAllButtonsProps} props */
 export default function PlayAllButtons({ tracks, onPlayAll, onShuffleAll }) {
   const { downloadTracks } = useDownload()
   if (!tracks?.length) return null

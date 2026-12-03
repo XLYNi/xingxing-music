@@ -5,6 +5,15 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {Object} NavigationContextArgs
+ * @property {string} nav
+ * @property {(nav: string) => void} selectNav
+ * @property {() => void} focusSearch
+ * @property {(view: string) => void} setView
+ */
+
+/** @param {NavigationContextArgs} args */
 export default function useNavigationContextValue({ nav, selectNav, focusSearch, setView }) {
   return useMemo(() => ({ nav, selectNav, focusSearch, setView }), [nav, selectNav, focusSearch, setView])
 }

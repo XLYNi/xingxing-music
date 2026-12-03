@@ -18,6 +18,7 @@ export const LX_SOURCE_LABELS = {
 }
 
 // iOS 27 的 Liquid Glass 是一条连续档位：左端最清澈，右端最着色/最厚重，中间为默认。
+/** @param {number} v */
 export function glassLabel(v) {
   if (v <= 0.18) return '极清'
   if (v < 0.42) return '清澈'
@@ -26,6 +27,7 @@ export function glassLabel(v) {
   return '浓厚'
 }
 
+/** @param {any} engine */
 export function updateEngineStatus(engine) {
   if (!engine?.ok) return `检查失败（${engine?.error || '未知错误'}）`
   const current = engine.currentVersion || '未知'

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 export default function useOutputDevices() {
-  const [outputDevices, setOutputDevices] = useState([])
+  const [outputDevices, setOutputDevices] = useState(/** @type {MediaDeviceInfo[]} */ ([]))
   const [outputError, setOutputError] = useState('')
 
   const refresh = useCallback(() => {
@@ -19,10 +19,10 @@ export default function useOutputDevices() {
     return media
       .enumerateDevices()
       .then((list) => {
-        setOutputDevices(list.filter((d) => d.kind === 'audiooutput'))
+        setOutputDevices(list.filter((/** @type {MediaDeviceInfo} */ d) => d.kind === 'audiooutput'))
         setOutputError('')
       })
-      .catch((err) => setOutputError(err?.message || '读取输出设备失败'))
+      .catch((err) => setOutputError(err instanceof Error ? err.message : '读取输出设备失败'))
   }, [])
 
   useEffect(() => {

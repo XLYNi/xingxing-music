@@ -7,11 +7,20 @@
 import { useEffect, useState } from 'react'
 import { SHORTCUT_ITEMS, shortcutFromEvent, shortcutLabel } from '../../lib/shortcutKeys.js'
 
+/**
+ * @typedef {Object} ShortcutRecordingArgs
+ * @property {Record<string, string>} shortcutsPrefs
+ * @property {(next: Record<string, string>) => void} changeShortcuts
+ * @property {(toast: { text: string }) => void} setToast
+ */
+
+/** @param {ShortcutRecordingArgs} args */
 export default function useShortcutRecording({ shortcutsPrefs, changeShortcuts, setToast }) {
   const [recordingShortcut, setRecordingShortcut] = useState('')
 
   useEffect(() => {
     if (!recordingShortcut) return undefined
+    /** @param {KeyboardEvent} e */
     const onKey = (e) => {
       e.preventDefault()
       e.stopPropagation()

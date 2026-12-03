@@ -6,6 +6,15 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {Object} AppActionsValueArgs
+ * @property {any} setToast
+ * @property {any} setPlaylistDialog
+ * @property {any} setAddToPlaylistFor
+ * @property {any} setShowShortcuts
+ */
+
+/** @param {AppActionsValueArgs} args */
 export default function useAppActionsValue({
   setToast,
   setPlaylistDialog,

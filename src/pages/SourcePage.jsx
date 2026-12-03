@@ -30,9 +30,11 @@ import {
   useAppActions,
 } from '../ui/AppContexts.jsx'
 // total 缺失/非数字时统一显示占位，不能拼出“共 undefined 首”。
+/** @param {any} v */
 const totalOf = (v) => (Number.isFinite(Number(v?.total)) ? v.total : '—')
 // 汽水车机 /playlist/detail/ 对红心歌单只回可播曲目，但歌单元数据仍有 track_cnt。
 // 有 expected 且大于实际列表时明确显示“当前可播 N 首”，不把截断后的 4 首当成全部。
+/** @param {any} v */
 const qishuiLikedSub = (v) => {
   const total = Number(v?.total)
   const expected = Number(v?.expected)
@@ -96,6 +98,7 @@ export default function SourcePage() {
   const qsPending = statuses.qishui?.ready === false
   // 账号态卡片的加载态：登录态未知，或者已登录但歌单还没回来 → 骨架。
   // 只有「确认没登录」才配显示「扫码登录后可查看」，否则会先亮登录提示再翻成曲目数。
+  /** @param {string} src @param {string} key */
   const feedPending = (src, key) => {
     const st = statuses[src] || {}
     return st.ready === false || (!!st.loggedIn && discover[key] == null)
@@ -103,13 +106,13 @@ export default function SourcePage() {
 
   // 汽水官方「不感兴趣」：回传歌曲 id + 歌手给算法做负反馈。
   const handleQishuiDislike = useCallback(
-    (track) => {
+    (/** @type {any} */ track) => {
       if (!track) return
       const api = ElectronAPI()
       if (!api?.qishuiDislike) return
       api
         .qishuiDislike(track.mid || track.id)
-        .then((res) => {
+        .then((/** @type {any} */ res) => {
           setToast?.({ text: res?.ok ? '已减少此类推荐' : res?.msg || '操作失败' })
         })
         .catch(() => setToast?.({ text: '操作失败，请重试' }))
@@ -119,10 +122,10 @@ export default function SourcePage() {
   /* 打开/关闭歌单详情时，用同一个 .content 做 View Transition：旧内容向上淡出、新内容从下方 10px 淡入；关闭反向。只动透明度和位移，不给内容层叠玻璃，也不做卡片飞入。 */
   const swapTokenRef = useRef(0)
   // 打开详情前记住首页滚动位置；Home 卸载重建后，返回时一次性还原。
-  const homeScrollRef = useRef(null)
+  const homeScrollRef = useRef(/** @type {{ nav: string, top: number } | null} */ (null))
   const restoreHomeScrollRef = useRef(false)
   const changeDetail = useCallback(
-    (next) => {
+    (/** @type {any} */ next) => {
       if (next) {
         const home = sourceHomeScroller()
         if (home) {
@@ -287,7 +290,7 @@ export default function SourcePage() {
           />
         ) : (
           <div className="track-list">
-            {list.map((track, i) => (
+            {list.map((/** @type {any} */ track, /** @type {number} */ i) => (
               <TrackRow
                 key={trackUid(track, i)}
                 track={track}
@@ -312,7 +315,7 @@ export default function SourcePage() {
   return (
     <>
       <ContentHead
-        title={SOURCE_NAME[nav]}
+        title={/** @type {Record<string, string>} */ (SOURCE_NAME)[nav]}
         sub={
           nav === 'qq'
             ? '歌单 · 榜单 · 猜你想听'
@@ -592,7 +595,11 @@ export default function SourcePage() {
                         title={board.name}
                         sub={`${board.sub} · ${count} 首`}
                         cover={cover}
-                        badge={LX_BOARD_BADGE[board.platform] || { text: '榜单', tone: 'badge-hot' }}
+                        badge={
+                          /** @type {Record<string, { text: string, tone: string }>} */ (LX_BOARD_BADGE)[
+                            board.platform
+                          ] || { text: '榜单', tone: 'badge-hot' }
+                        }
                         onOpen={open}
                       />
                     ))}

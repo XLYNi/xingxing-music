@@ -6,6 +6,14 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {Object} HistoryContextArgs
+ * @property {any} history
+ * @property {any} setHistory
+ * @property {any} clearPlaybackHistory
+ */
+
+/** @param {HistoryContextArgs} args */
 export default function useHistoryContextValue({ history, setHistory, clearPlaybackHistory }) {
   return useMemo(
     () => ({ history, setHistory, clearPlaybackHistory }),

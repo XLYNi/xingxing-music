@@ -7,6 +7,7 @@ import { baseKey } from './trackUtils.js'
  * 全量曲库下标；因此优先接受稳定的 track key，只有旧调用方仍传数字时才
  * 按全量下标回退。
  */
+/** @param {any} list @param {any} target */
 export function resolveLibraryTrack(list, target) {
   if (!Array.isArray(list)) return null
   if (typeof target === 'string') {

@@ -8,9 +8,11 @@ import { useCallback, useState } from 'react'
 import { ElectronAPI } from '../../lib/trackUtils.js'
 import { copyText } from './clipboard.js'
 
+/** @typedef {{ engines?: any[] }} EngineUpdateResult */
+
 export default function useEngineUpdates() {
   const [checkingUpdates, setCheckingUpdates] = useState(false)
-  const [updateResult, setUpdateResult] = useState(null)
+  const [updateResult, setUpdateResult] = useState(/** @type {EngineUpdateResult | null} */ (null))
   const [updateError, setUpdateError] = useState('')
   const [updateMessage, setUpdateMessage] = useState('')
 
@@ -27,13 +29,13 @@ export default function useEngineUpdates() {
       setUpdateResult(result)
     } catch (err) {
       setUpdateResult(null)
-      setUpdateError(err?.message || String(err))
+      setUpdateError(err instanceof Error ? err.message : String(err))
     } finally {
       setCheckingUpdates(false)
     }
   }, [checkingUpdates])
 
-  const copyEngineDownload = useCallback(async (engine) => {
+  const copyEngineDownload = useCallback(async (/** @type {any} */ engine) => {
     const url = String(engine?.downloadUrl || '')
     if (!url) {
       setUpdateMessage('')
@@ -46,7 +48,7 @@ export default function useEngineUpdates() {
       setUpdateMessage(`已复制 ${engine.label || '音源引擎'} 的下载链接`)
     } catch (err) {
       setUpdateMessage('')
-      setUpdateError(`复制失败，请手动选中链接复制：${err?.message || err}`)
+      setUpdateError(`复制失败，请手动选中链接复制：${err instanceof Error ? err.message : String(err)}`)
     }
   }, [])
 

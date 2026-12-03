@@ -34,7 +34,7 @@ export default function useSystemMedia({
   useEffect(() => {
     const api = ElectronAPI()
     if (!api?.onMediaCommand) return
-    const off = api.onMediaCommand((action) => {
+    const off = api.onMediaCommand((/** @type {string} */ action) => {
       const cmds = commandsRef.current
       if (action === 'toggle') cmds.togglePlay?.()
       else if (action === 'next') cmds.nextTrack?.()
@@ -67,7 +67,7 @@ export default function useSystemMedia({
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
     let cancelled = false
-    const publish = (artworkSrc) => {
+    const publish = (/** @type {any} */ artworkSrc) => {
       if (cancelled) return
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -172,7 +172,7 @@ export default function useSystemMedia({
     const audio = audioRef.current
     if (!audio || typeof navigator === 'undefined' || !navigator.mediaSession?.setPositionState) return
     let last = 0
-    const sync = (force) => {
+    const sync = (/** @type {boolean} */ force) => {
       const now = performance.now()
       if (!force && now - last < 950) return
       last = now

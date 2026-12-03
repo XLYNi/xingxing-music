@@ -10,7 +10,9 @@
 
 /* preload 按用途暴露 namespaced API；这里合成一份扁平视图，
    现有调用点（api.qqSearch 等）保持不变。 */
+/** @type {any} */
 let flatRaw = null
+/** @type {any} */
 let flatApi = null
 export const ElectronAPI = () => {
   if (typeof window === 'undefined') return null
@@ -60,6 +62,7 @@ export const ElectronAPI = () => {
 }
 
 // Fisher-Yates 洗牌：返回打乱后的索引数组，用于"不放回随机"播放（一轮内不重复）
+/** @param {number} n */
 export const shuffledIndices = (n) => {
   const a = Array.from({ length: n }, (_, i) => i)
   for (let i = a.length - 1; i > 0; i--) {
@@ -74,6 +77,7 @@ export const shuffleBagRef = { key: '', order: [], pos: -1 }
 // 每个播放器实例持有自己的洗牌袋，避免测试或多实例共享可变状态。
 export const createShuffleBag = () => ({ key: '', signature: '', order: [], pos: -1, history: [] })
 // 随机袋只认「同一份队列内容」：长度相同但顺序/曲目变化时，旧下标会指到别的歌。
+/** @param {any} list */
 export const queueSignature = (list) =>
   (Array.isArray(list) ? list : []).map((track) => baseKey(track?.key)).join('\u0001')
 
@@ -163,23 +167,31 @@ export const LX_THEMES = [
 // 搜索热度排序：按搜索排名加权，结果越靠前（平台判定越相关、越热）权重越高，
 // 跨平台或跨词重复出现时累加。避免标题沾边但只在末尾出现的歌靠命中次数霸榜。
 // 权重为 1/(1+idx/15)：第 1 名约 1，第 15 名约 0.5，第 250 名约 0.06。
+/** @param {any[]} results */
 export function heatRank(results) {
+  /** @type {Map<string, { item: any, score: number }>} */
   const map = new Map() // key -> { item, score }
   for (const res of results) {
     if (!res?.ok || !Array.isArray(res.list)) continue
+    /** @type {Set<string>} */
     const seen = new Set() // 单个词结果内先去重，防止翻页重叠重复计分
-    res.list.forEach((item, idx) => {
+    res.list.forEach((/** @type {any} */ item, /** @type {number} */ idx) => {
       const key = (item.platform || 'tx') + ':' + (item.mid || item.title)
       if (seen.has(key)) return
       seen.add(key)
-      if (!map.has(key)) map.set(key, { item, score: 0 })
-      map.get(key).score += 1 / (1 + idx / 15)
+      let entry = map.get(key)
+      if (!entry) {
+        entry = { item, score: 0 }
+        map.set(key, entry)
+      }
+      entry.score += 1 / (1 + idx / 15)
     })
   }
   return [...map.values()].sort((a, b) => b.score - a.score).map((x) => x.item)
 }
 
 // "歌手 - 歌名.mp3" → { artist, title }
+/** @param {any} fileName */
 export function parseName(fileName) {
   const base = String(fileName).replace(/\.[^/.]+$/, '')
   const parts = base.split(' - ')
@@ -187,6 +199,7 @@ export function parseName(fileName) {
   return { title: base, artist: '未知歌手' }
 }
 
+/** @param {number} sec */
 export function fmtTime(sec) {
   if (!isFinite(sec) || sec < 0) return '0:00'
   const total = Math.floor(sec)
@@ -200,8 +213,10 @@ export function fmtTime(sec) {
 
 // 拖拽排序会改变数组下标，key 若含 i 会让整列重挂载。
 // 用 WeakMap 给曲目对象分配稳定 uid（同一对象始终同一 key），且天然支持重复曲目。
+/** @type {WeakMap<object, number>} */
 const trackUidMap = new WeakMap()
 let trackUidSeq = 0
+/** @param {any} track @param {number} [index] */
 export function trackUid(track, index) {
   // 曲目自带的 key 已经是稳定业务 ID（路径 / 平台 ID）；优先用它，避免歌单从磁盘重载后整列新对象、WeakMap 生成新 id 导致整列重挂载。
   if (track && typeof track.key === 'string' && track.key) {
@@ -212,14 +227,16 @@ export function trackUid(track, index) {
   if (track == null) return 'nil'
   if (typeof track !== 'object' && typeof track !== 'function') return 'p:' + String(track)
   if (!trackUidMap.has(track)) trackUidMap.set(track, ++trackUidSeq)
-  return trackUidMap.get(track)
+  return trackUidMap.get(track) ?? 'nil'
 }
 
 // 给列表里的曲目加页面前缀 key，便于跨页判断"同一首"
+/** @param {any[]} list @param {string} listId */
 export const withListKey = (list, listId) =>
-  list.filter(Boolean).map((t) => ({ ...t, key: listId + '|' + t.key }))
+  list.filter(Boolean).map((/** @type {any} */ t) => ({ ...t, key: listId + '|' + t.key }))
 // 取回列表前缀之前的原始 key：用于"同一首歌"去高亮/去重判断
 // 只去掉第一个 `|` 之前的前缀；key 自身再含 `|`（如平台名里的竖线）时不会被截断。
+/** @param {any} key */
 export const baseKey = (key) => {
   const s = String(key || '')
   const at = s.indexOf('|')
@@ -237,6 +254,7 @@ export const PLAY_MODES = {
 // 换成占位 src 后，React 下次因新歌写入新 src 就能自愈。
 export const TRANSPARENT_PIXEL =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+/** @param {import('react').SyntheticEvent<HTMLImageElement>} e */
 export const onImgError = (e) => {
   const img = e.currentTarget
   if (img.src !== TRANSPARENT_PIXEL) img.src = TRANSPARENT_PIXEL
@@ -245,8 +263,10 @@ export const onImgError = (e) => {
 // 几十 MB。这里按源白名单降尺寸：网易云 p*.music.126.net 支持 ?param=NyN
 // （实测 1.2MB → 8KB，96px 以下显示足够清晰）；QQ 音乐替换文件名中的
 // R300x300M 段。认不出的源原样返回，避免影响第三方或本地图。
+/** @type {Map<string, string>} */
 const thumbCache = new Map()
 const THUMB_CACHE_MAX = 400
+/** @param {any} url @param {number} [side] */
 export const thumbUrl = (url, side = 96) => {
   const u = String(url || '')
   if (!/^https?:/i.test(u)) return u
@@ -267,6 +287,7 @@ export const thumbUrl = (url, side = 96) => {
   thumbCache.set(key, out)
   return out
 }
+/** @param {string} u @param {number} side */
 const computeThumbUrl = (u, side) => {
   try {
     const p = new URL(u)
@@ -292,6 +313,7 @@ const computeThumbUrl = (u, side) => {
 }
 
 // MediaSession artwork 的 MIME 得跟真实格式一致：写死 image/png 时系统媒体面板会不显示封面
+/** @param {any} url */
 export const artType = (url) => {
   const u = String(url || '')
   // 主进程把远端封面转成 data URL 后，扩展名已经不存在；必须读 data: 的 MIME。

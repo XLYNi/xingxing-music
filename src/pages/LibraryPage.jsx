@@ -21,11 +21,11 @@ export default function LibraryPage() {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('default')
   const [groupBy, setGroupBy] = useState('none')
-  const [focus, setFocus] = useState(null)
+  const [focus, setFocus] = useState(/** @type {{ type: string, name: string } | null} */ (null))
   const tracks = useMemo(() => {
     const q = query.trim().toLowerCase()
     const filtered = q
-      ? localLibrary.filter((t) =>
+      ? localLibrary.filter((/** @type {any} */ t) =>
           `${t.title || ''} ${t.artist || ''} ${t.album || ''}`.toLowerCase().includes(q),
         )
       : localLibrary
@@ -41,11 +41,11 @@ export default function LibraryPage() {
   const groups = useMemo(() => {
     if (groupBy === 'none') return []
     const key = groupBy === 'artist' ? 'artist' : 'album'
-    const buckets = new Map()
+    const buckets = new Map(/** @type {[string, any[]][]} */ ([]))
     for (const track of tracks) {
       const name = String(track[key] || '').trim() || (key === 'artist' ? '未知歌手' : '未知专辑')
       if (!buckets.has(name)) buckets.set(name, [])
-      buckets.get(name).push(track)
+      buckets.get(name)?.push(track)
     }
     return [...buckets.entries()].map(([name, items]) => ({ name, tracks: items }))
   }, [tracks, groupBy])
@@ -53,11 +53,11 @@ export default function LibraryPage() {
     if (!focus) return []
     const key = focus.type === 'artist' ? 'artist' : 'album'
     return tracks.filter(
-      (track) =>
+      (/** @type {any} */ track) =>
         (String(track[key] || '').trim() || (key === 'artist' ? '未知歌手' : '未知专辑')) === focus.name,
     )
   }, [tracks, focus])
-  const renderRow = (track, i, extra) => (
+  const renderRow = (/** @type {any} */ track, /** @type {number} */ i, /** @type {any} */ extra) => (
     <TrackRow
       key={trackUid(track, i)}
       track={track}
@@ -189,7 +189,9 @@ export default function LibraryPage() {
                 </button>
               </div>
               <div className="library-group-tracks">
-                {group.tracks.slice(0, 6).map((track, i) => renderRow(track, i))}
+                {group.tracks
+                  .slice(0, 6)
+                  .map((/** @type {any} */ track, /** @type {number} */ i) => renderRow(track, i, undefined))}
               </div>
             </section>
           ))}

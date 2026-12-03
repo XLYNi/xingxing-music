@@ -6,6 +6,14 @@
  */
 import { useMemo } from 'react'
 
+/**
+ * @typedef {Object} AccountContextArgs
+ * @property {any} statuses
+ * @property {any} startLogin
+ * @property {any} doLogout
+ */
+
+/** @param {AccountContextArgs} args */
 export default function useAccountContextValue({ statuses, startLogin, doLogout }) {
   return useMemo(() => ({ statuses, startLogin, doLogout }), [statuses, startLogin, doLogout])
 }

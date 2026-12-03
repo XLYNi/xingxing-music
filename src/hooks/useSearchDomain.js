@@ -92,7 +92,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
     () => [
       ...localSearchPool,
       .../** @type {Track[]} */ (
-        searchResults.map((item) => toOnlineTrack(item, item.__source)).filter(Boolean)
+        searchResults.map((item) => toOnlineTrack(item, String(item.__source || ''))).filter(Boolean)
       ),
     ],
     [localSearchPool, searchResults],

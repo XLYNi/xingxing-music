@@ -20,6 +20,20 @@
 
 import { sdFromQ, cornerWeight, powerFor } from './shapeSDF'
 
+/** @typedef {{
+ *   radius?: number,
+ *   band?: number,
+ *   strength?: number,
+ *   outward?: boolean,
+ *   curve?: number,
+ *   chroma?: number,
+ *   squircle?: number,
+ *   diffuse?: number,
+ * }} GlassOptions */
+/** @typedef {{ w: number, h: number, radius: number }} GlassRect */
+/** @typedef {{ dataUrl: string, bytes: number }} MapEntry */
+/** @typedef {{ filter: SVGFilterElement, id: string, refs: number, cached: boolean }} FilterRecord */
+
 const DEFS_ID = 'liquid-glass-defs'
 // 位移图的长边像素基准。位移场平滑，320 已远超肉眼需要。
 // 图尺寸只由「宽高比」决定（长边固定、短边按比例、短边下限 24），与元素实际像素无关 ——
@@ -57,11 +71,23 @@ function ensureDefs() {
  * 形状口径统一在 ./shapeSDF（SDF、角部权重、指数选择），此处不重复实现。
  * 轮廓与位移场使用同一套半径，避免角部出现缝隙。
  */
+/**
+ * @param {number} w
+ * @param {number} h
+ * @param {number} radius
+ * @param {number} band
+ * @param {number} strength
+ * @param {boolean} outward
+ * @param {number | undefined} curve
+ * @param {number} power
+ * @returns {string}
+ */
 function buildMap(w, h, radius, band, strength, outward, curve, power) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
   const ctx = c.getContext('2d')
+  if (!ctx) throw new Error('位移图画布不可用')
   const img = ctx.createImageData(w, h)
   const data = img.data
   const cx = w / 2
@@ -106,6 +132,7 @@ function buildMap(w, h, radius, band, strength, outward, curve, power) {
  * 同 key 复用同一份 dataURL，一屏只需计算少数几种尺寸。
  * 用 Map 插入顺序实现 LRU：命中移到队尾，超限淘汰队首。
  */
+/** @type {Map<string, MapEntry>} */
 const mapCache = new Map()
 const MAP_CACHE_MAX = 64
 /* 缓存同时受条数与字节预算约束。dataURL 是 base64 文本，一张 360×360
@@ -113,6 +140,18 @@ const MAP_CACHE_MAX = 64
 const MAP_CACHE_MAX_BYTES = 24 * 1024 * 1024
 let mapCacheBytes = 0
 
+/**
+ * @param {string} key
+ * @param {number} w
+ * @param {number} h
+ * @param {number} radius
+ * @param {number} band
+ * @param {number} strength
+ * @param {boolean} outward
+ * @param {number | undefined} curve
+ * @param {number} power
+ * @returns {string}
+ */
 function buildMapCached(key, w, h, radius, band, strength, outward, curve, power) {
   const hit = mapCache.get(key)
   if (hit) {
@@ -126,13 +165,16 @@ function buildMapCached(key, w, h, radius, band, strength, outward, curve, power
   mapCacheBytes += entry.bytes
   while (mapCache.size > 1 && (mapCache.size > MAP_CACHE_MAX || mapCacheBytes > MAP_CACHE_MAX_BYTES)) {
     const oldestKey = mapCache.keys().next().value
+    if (!oldestKey) break
     const old = mapCache.get(oldestKey)
+    if (!old) break
     mapCache.delete(oldestKey)
     mapCacheBytes -= old.bytes
   }
   return dataUrl
 }
 
+/** @type {Map<HTMLElement, { dispose: () => void, rebuild: () => void }>} */
 const registry = new Map()
 
 /*
@@ -144,10 +186,21 @@ const registry = new Map()
  * 不随页面切换销毁。引用计数归零时不立即删除，留给下次复用；
  * 缓存超上限时才回收 refs 为 0 的条目。
  */
+/** @type {Map<string, FilterRecord>} */
 const filterCache = new Map()
 let filterSeq = 0
 const FILTER_CACHE_MAX = 48
 
+/**
+ * @param {Element} defs
+ * @param {string} key
+ * @param {number} w
+ * @param {number} h
+ * @param {number} strength
+ * @param {string} map
+ * @param {number} [chroma]
+ * @returns {FilterRecord}
+ */
 function acquireFilter(defs, key, w, h, strength, map, chroma = 0) {
   const hit = filterCache.get(key)
   if (hit) {
@@ -192,9 +245,12 @@ function acquireFilter(defs, key, w, h, strength, map, chroma = 0) {
     filter.innerHTML =
       '<feImage result="map" preserveAspectRatio="none"/>' +
       '<feDisplacementMap in="SourceGraphic" in2="map" xChannelSelector="R" yChannelSelector="G"/>'
-    filter.querySelector('feDisplacementMap').setAttribute('scale', String(strength * 2))
+    const displacement = filter.querySelector('feDisplacementMap')
+    if (!displacement) throw new Error('位移滤镜创建失败')
+    displacement.setAttribute('scale', String(strength * 2))
   }
   const feImage = filter.querySelector('feImage')
+  if (!feImage) throw new Error('位移图节点创建失败')
   feImage.setAttribute('href', map)
   feImage.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', map)
   feImage.setAttribute('x', '0')
@@ -221,6 +277,7 @@ function acquireFilter(defs, key, w, h, strength, map, chroma = 0) {
   return rec
 }
 
+/** @param {FilterRecord | null | undefined} rec */
 function releaseFilter(rec) {
   if (!rec) return
   rec.refs--
@@ -236,6 +293,12 @@ function releaseFilter(rec) {
  * pre：由调用方（glassSurfaces 的批量扫描）预先量好的几何。不传时自己量 —— 每个面内部「读 rect → 写 style」交替，会逼浏览器每面重排一次；
  * 一屏几十个面时这些强制布局往返就是长任务的主成分。批量扫描时先一次性读完全部，再把 pre 传进来，写入阶段就没有读了。
  */
+/**
+ * @param {HTMLElement | null} el
+ * @param {GlassOptions} [opts]
+ * @param {GlassRect | null} [pre]
+ * @returns {() => void}
+ */
 export function applyGlass(el, opts = {}, pre = null) {
   if (!el) return () => {}
   // 扫描器与 <Glass> 可能先后对同一个宿主调用 applyGlass。必须先回收旧实例，
@@ -243,8 +306,10 @@ export function applyGlass(el, opts = {}, pre = null) {
   // 这样能保证一个元素同一时间只有一份玻璃。
   registry.get(el)?.dispose()
   const defs = ensureDefs()
+  if (!defs) throw new Error('液态玻璃 defs 不可用')
 
   let lastKey = ''
+  /** @type {FilterRecord | null} */
   let held = null
   let debounceTimer = 0
   let rafId = 0
@@ -408,22 +473,28 @@ export function rebuildGlass() {
   }
 }
 
+/** @param {HTMLElement | null} el */
 export function disposeGlass(el) {
+  if (!el) return
   registry.get(el)?.dispose()
 }
 
 /* 元素被移除时兜底回收：给扫描器用，避免 filter 及其 base64 位移图长期堆积 */
+/** @param {Node | null} root @returns {number} */
 export function disposeGlassTree(root) {
   if (!root || root.nodeType !== 1) return 0
+  const host = /** @type {HTMLElement} */ (root)
+  const scope = /** @type {ParentNode} */ (root)
   let n = 0
-  if (registry.has(root)) {
-    disposeGlass(root)
+  if (registry.has(host)) {
+    disposeGlass(host)
     n++
   }
-  if (root.querySelectorAll) {
-    for (const el of root.querySelectorAll('[data-glass]')) {
-      if (registry.has(el)) {
-        disposeGlass(el)
+  if (scope.querySelectorAll) {
+    for (const el of scope.querySelectorAll('[data-glass]')) {
+      const item = /** @type {HTMLElement} */ (el)
+      if (registry.has(item)) {
+        disposeGlass(item)
         n++
       }
     }

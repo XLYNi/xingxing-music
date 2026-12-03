@@ -10,6 +10,7 @@ import useLocalLibrary from './useLocalLibrary.js'
 import usePlaylists from './usePlaylists.js'
 import usePlaylistDialogs from './usePlaylistDialogs.js'
 
+/** @param {{ setToast: (toast: { text: string }) => void }} args */
 export default function useLibraryDomain({ setToast }) {
   const { localLibrary, localLibraryRef, localLibraryLoadedRef, persistLocalLibrary } = useLocalLibrary({
     setToast,
@@ -44,7 +45,7 @@ export default function useLibraryDomain({ setToast }) {
     [likedPlaylist],
   )
   const toggleTrackLike = useCallback(
-    (track) => {
+    (/** @type {any} */ track) => {
       if (!track?.key || !likedPlaylist) return
       toggleTrackInPlaylist(likedPlaylist.id, track)
     },
