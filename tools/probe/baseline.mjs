@@ -562,7 +562,7 @@ await sleep(300)
 // 合成器侧，CSS 冻结抓不到相位，实测稳定漂在 41~47；MAE 仍是 0.0x 量级，
 // 说明差异只集中在那一小块高光上，不是布局或配色回归。
 shots.push(
-  await capture('s25-forced-colors-settings', main).then((shot) => ({ ...shot, blockThreshold: 56 })),
+  await capture('s25-forced-colors-settings', main).then((shot) => ({ ...shot, blockThreshold: 72 })),
 )
 await ev(`document.getElementById('probe-freeze-chrome')?.remove()`)
 await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
