@@ -1,6 +1,6 @@
 /*
  * 视觉基线编排：启动 Vite（5173）→ 启动真实 Electron（CDP 9222）→ 用隔离数据目录
- * 种一首 Smoke Tone → 跑 tools/probe/baseline.mjs 的 10 个状态。
+ * 种一首 Smoke Tone → 跑 tools/probe/baseline.mjs 的页面级状态（含极端视口与可读性偏好）。
  *
  * 与 test:runtime 分开：运行时回归只断言 console，视觉脚本要落盘截图并断言
  * stage/disc 真的展开、深色三屏能拍到。产物默认在 _probe/baseline（gitignore）。
@@ -15,6 +15,8 @@ const electronPath = require('electron')
 const root = path.join(__dirname, '..')
 const outDir = process.env.XINGXING_VISUAL_OUT || path.join('_probe', 'baseline')
 const updateBaseline = process.argv.includes('--update')
+// --a11y：同一套 Electron 起法，只换探针（axe 巡检不做像素比对）。
+const a11yMode = process.argv.includes('--a11y')
 const dataDir = path.join(os.tmpdir(), `xingxing-visual-data-${process.pid}`)
 fs.mkdirSync(dataDir, { recursive: true })
 const npmCli = process.env.npm_execpath
@@ -76,7 +78,8 @@ dev.on('exit', (code) => {
 })
 
 function runBaseline() {
-  const child = spawn(process.execPath, [path.join(root, 'tools/probe/baseline.mjs'), outDir], {
+  const probe = a11yMode ? 'tools/probe/a11y.mjs' : 'tools/probe/baseline.mjs'
+  const child = spawn(process.execPath, [path.join(root, probe), outDir], {
     cwd: root,
     stdio: 'inherit',
     env: { ...process.env },
@@ -85,6 +88,8 @@ function runBaseline() {
   children.add(child)
   child.on('close', (code) => {
     if (code) return stop(code == null ? 1 : code)
+    // axe 巡检自己判定成败，没有基线要比。
+    if (a11yMode) return stop(0)
     // 截图只是本次结果；和版本库里的指纹基线比对后，才决定视觉门是否通过。
     const args = [path.join(root, 'tools/probe/compare-visual.mjs'), outDir]
     if (updateBaseline) args.push('--update')

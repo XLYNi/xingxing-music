@@ -453,6 +453,47 @@ await sleep(600)
 shots.push(await capture('d3-settings-dark'))
 await setTheme('light')
 
+// 21-24 极端视口与可读性偏好：基线此前只覆盖默认视口 + 默认对比度，
+// 而 min()/clamp() 排版与 forced-colors 下的边界只有真的渲染出来才看得见。
+console.log('nav library extremes =', await clickNav('本地曲库'))
+await waitFor('.track-row', 5000)
+await sleep(700)
+
+await send('Emulation.setDeviceMetricsOverride', {
+  width: 960,
+  height: 600,
+  deviceScaleFactor: 1,
+  mobile: false,
+})
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
+await sleep(900)
+shots.push(await capture('s21-tiny-library'))
+
+await send('Emulation.setDeviceMetricsOverride', {
+  width: 1728,
+  height: 1080,
+  deviceScaleFactor: 1,
+  mobile: false,
+})
+await sleep(900)
+shots.push(await capture('s22-wide-library'))
+await send('Emulation.clearDeviceMetricsOverride')
+await sleep(700)
+
+await send('Emulation.setEmulatedMedia', {
+  features: [{ name: 'prefers-contrast', value: 'more' }],
+})
+await sleep(700)
+shots.push(await capture('s23-contrast-more'))
+
+await send('Emulation.setEmulatedMedia', {
+  features: [{ name: 'forced-colors', value: 'active' }],
+})
+await sleep(700)
+shots.push(await capture('s24-forced-colors'))
+await send('Emulation.setEmulatedMedia', { features: [] })
+await sleep(700)
+
 // 桌面歌词是独立 BrowserWindow：单独连它的 CDP target，固定 720×160 视口，
 // 避免字体度量让窗口按文字自适应后宽高比漂移。
 console.log('nav library lyrics =', await clickNav('本地曲库'))
