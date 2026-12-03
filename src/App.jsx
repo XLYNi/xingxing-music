@@ -6,6 +6,7 @@
  */
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import AppShell from './ui/AppShell.jsx'
+import { buildPlaybackProps, buildSidebarProps, buildOverlayProps } from './ui/shellModel.js'
 import { createShuffleBag, baseKey } from './lib/trackUtils.js'
 import { publishTime } from './lib/timeStore.ts'
 import {
@@ -91,32 +92,26 @@ export default function App() {
    * 写入入口是 publishTime；读取方是进度条（ProgressBar，useSyncExternalStore）
    * 和歌词（useLyrics 内部订阅）。
    */
+  const playbackUi = usePlaybackUiState({ audioRef, playlist })
   const {
     isPlaying,
     setIsPlaying,
-    isBuffering,
     setIsBuffering,
-    duration,
     setDuration,
     volume,
     volumeRef,
     changeVolume,
-    previewVolume,
     muted,
     setMuted,
-    volHint,
     setVolHint,
     playMode,
     setPlayMode,
     playbackRate,
     setPlaybackRate,
-    changePlaybackRate,
     sleepMinutes,
     setSleepMinutes,
     sleepEndRef,
-    eqOn,
     setEqOn,
-    eqBands,
     setEqBands,
     audioGraphRef,
     audioEpoch,
@@ -125,7 +120,7 @@ export default function App() {
     setQueueSelectMode,
     queueSelected,
     setQueueSelected,
-  } = usePlaybackUiState({ audioRef, playlist })
+  } = playbackUi
   /* 快捷键 / 换歌词条件渲染弹层的焦点容器（见 hooks/useModalFocus.js）；登录层的焦点在 useLoginSession 内。 */
   const shortcutsRef = useRef(null)
   const lyricDialogRef = useRef(null)
@@ -177,6 +172,7 @@ export default function App() {
 
   // 输出设备：Chromium 的 setSinkId 在切换音频元素（EQ 重建）后要重新应用。
   // 整窗壁纸与动态壁纸弹层已拆到 useWallpaper；这里只消费状态与动作。
+  const wallpaper = useWallpaper({ theme, setToast })
   const {
     wall,
     wallInputRef,
@@ -188,11 +184,7 @@ export default function App() {
     setLiveDialog,
     liveBusy,
     openLiveWall,
-    chooseLocalLive,
-    loadWeProjects,
-    chooseWeFolder,
-    applyWeProject,
-  } = useWallpaper({ theme, setToast })
+  } = wallpaper
 
   // 输出设备：Chromium 的 setSinkId 在切换音频元素（EQ 重建）后要重新应用。
   useEffect(() => {
@@ -244,37 +236,11 @@ export default function App() {
   const [view, setView] = useState('browse') // browse | stage
   // 舞台形变要用到 view/setView，且 closeStageRef 会被下方全局快捷键 effect 读取
   // 必须在这里初始化，不能等到 JSX 前再声明，否则渲染期读 ref 会撞 TDZ。
-  const {
-    stageClosing,
-    closeStage,
-    closeStageRef,
-    toggleStage,
-    stageOriginStyle,
-    playerBarRef,
-    sheetRef,
-    blobWrapRef,
-    blobRef,
-    rimRef,
-    sRimRef,
-    archRimRef,
-    shSheetRef,
-    onStageWheel,
-    onStageTouchStart,
-    onStageTouchEnd,
-  } = useStageMorph({ view, setView })
+  const stageMorph = useStageMorph({ view, setView })
+  const { closeStage, closeStageRef, playerBarRef } = stageMorph
   // 播放设置弹层需要播放条的 ref 做几何基准，等舞台 hook 建好后再初始化。
-  const {
-    showPlayerSettings,
-    openPlayerSettings,
-    closePlayerSettings,
-    psBtnRef,
-    psPopRef,
-    psBlobRef,
-    psBlobBodyRef,
-    psRimRef,
-    psRimBaseRef,
-    psDropRef,
-  } = usePlayerSettingsMorph(playerBarRef)
+  const playerSettingsMorph = usePlayerSettingsMorph(playerBarRef)
+  const { showPlayerSettings, closePlayerSettings, psPopRef } = playerSettingsMorph
   // 搜索状态、请求、分页、派生结果与 SearchContext 值统一由 useSearchDomain 持有。
   // 入口卡片下钻打开的列表：null 或 { kind, title, sub, total }
   const [detailList, setDetailList] = useState(
@@ -298,18 +264,8 @@ export default function App() {
   useModalFocus(showPlayerSettings, psPopRef)
   useModalFocus(showShortcuts, shortcutsRef)
   // 登录会话（状态、扫码轮询、退出）整体拆到 hook；内部自带登录弹层焦点。
-  const {
-    loginRef,
-    statuses,
-    loginPlatform,
-    showLogin,
-    qrimg,
-    qrStatus,
-    qrMsg,
-    startLogin,
-    closeLogin,
-    doLogout,
-  } = useLoginSession()
+  const loginSession = useLoginSession()
+  const { statuses, showLogin, startLogin, closeLogin, doLogout } = loginSession
   useModalFocus(showLyricDialog, lyricDialogRef)
   useModalFocus(!!liveDialog, liveWallDialogRef)
   useModalFocus(!!playlistDialog, playlistDialogRef)
@@ -796,166 +752,89 @@ export default function App() {
       appearance={appearanceContextValue}
       account={accountContextValue}
       frame={{ isMaximized, theme, contentClassName, contentRef: pageContentRef }}
-      sidebar={{
-        chrome: { navLift, onToast: setToast },
-        search: {
-          keyword,
-          setKeyword,
-          onSearch: handleGlobalSearch,
-          onClear: clearGlobalSearch,
-          searching,
-          inputRef: searchInputRef,
-        },
-        navigation: { nav, view, selectNav },
-        drag: { trackRef: dragTrackRef, onDrop: dropOnQueue, indexRef: dragIndexRef },
-        playlists: { items: myPlaylists, onAddToPlaylist: setAddToPlaylistFor },
-        status: {
-          statuses,
-          toast,
-          playErr,
-          onRetryPlay: retryPlay,
-          downloadErr,
-          onRetryDownload: retryDownload,
-        },
-      }}
-      playback={{
-        stage: {
-          open: view === 'stage',
-          stageOriginStyle,
-          shSheetRef,
-          blobWrapRef,
-          blobRef,
-          rimRef,
-          archRimRef,
-          sRimRef,
-          stageClosing,
-          sheetRef,
-          onStageWheel,
-          onStageTouchStart,
-          onStageTouchEnd,
-        },
-        playerBar: {
-          track: {
-            current,
-            nextUp,
-            meta,
-            isBuffering,
-            liked: currentLiked,
-            onToggleLike: toggleCurrentLike,
-          },
-          transport: {
-            view,
-            toggleStage,
-            prevTrack,
-            togglePlay,
-            isPlaying,
-            nextTrack,
-            duration,
-            seekingRef,
-            seek,
-          },
-          playbackMode: {
-            playMode,
-            setPlayMode,
-            audioQuality,
-            onChangeQuality: changeAudioQualityNow,
-          },
-          volumeControl: {
-            muted,
-            setMuted,
-            volume,
-            setVolume: changeVolume,
-            onVolumePreview: previewVolume,
-            volHint,
-          },
-          lyrics: { lyricOffset, setLyricOffset, desktopLyrics, setDesktopLyrics },
-          settings: {
-            showPlayerSettings,
-            openPlayerSettings,
-            closePlayerSettings,
-            psBtnRef,
-          },
-          barRef: playerBarRef,
-        },
-        login: {
-          show: showLogin,
-          loginRef,
-          closeLogin,
-          loginPlatform,
-          qrimg,
-          qrStatus,
-          qrMsg,
-          startLogin,
-        },
-        settings: {
-          open: showPlayerSettings,
-          close: closePlayerSettings,
-          playbackRate,
-          changePlaybackRate,
-          sleepMinutes,
-          setSleepMinutes,
-          sleepEndRef,
-          eqOn,
-          toggleEq,
-          eqBands,
-          setEqGain,
-          psBlobRef,
-          psBlobBodyRef,
-          psRimBaseRef,
-          psRimRef,
-          psDropRef,
-          psPopRef,
-        },
-      }}
-      overlays={{
-        liveWall: {
-          dialog: liveDialog,
-          dialogRef: liveWallDialogRef,
-          busy: liveBusy,
-          onClose: () => setLiveDialog(null),
-          onPickLocal: chooseLocalLive,
-          onScanWe: loadWeProjects,
-          onPickFolder: chooseWeFolder,
-          onApply: applyWeProject,
-          current: wall.live,
-        },
-        shortcuts: {
-          open: showShortcuts,
-          dialogRef: shortcutsRef,
-          prefs: shortcutsPrefs,
-          onClose: () => setShowShortcuts(false),
-        },
-        lyricDialog: {
-          open: showLyricDialog,
-          dialogRef: lyricDialogRef,
-          onClose: () => setShowLyricDialog(false),
-          keyword: lyricSearchKw,
-          setKeyword: setLyricSearchKw,
-          onSearch: searchLyricCandidates,
-          searching: lyricSearching,
-          onLoadLocal: loadLocalLyric,
-          message: lyricMsg,
-          candidates: lyricCandidates,
-          onApply: applyLyricCandidate,
-          override: lyricOverride,
-          onResetOverride: resetLyricOverride,
-        },
-        playlistDialogs: {
-          dialog: playlistDialog,
-          dialogRef: playlistDialogRef,
-          onCloseDialog: () => setPlaylistDialog(null),
-          name: playlistName,
-          setName: setPlaylistName,
-          onSubmit: submitPlaylistDialog,
-          addTarget: addToPlaylistFor,
-          addRef: addPlaylistRef,
-          onCloseAdd: () => setAddToPlaylistFor(null),
-          myPlaylists,
-          onAddTracks: addTracksToPlaylist,
-          onCreate: openCreatePlaylist,
-        },
+      sidebar={buildSidebarProps({
+        navLift,
+        onToast: setToast,
+        keyword,
+        setKeyword,
+        onSearch: handleGlobalSearch,
+        onClear: clearGlobalSearch,
+        searching,
+        inputRef: searchInputRef,
+        nav,
+        view,
+        selectNav,
+        dragTrackRef,
+        dragIndexRef,
+        onDrop: dropOnQueue,
+        playlists: myPlaylists,
+        onAddToPlaylist: setAddToPlaylistFor,
+        statuses,
+        toast,
+        playErr,
+        onRetryPlay: retryPlay,
+        downloadErr,
+        onRetryDownload: retryDownload,
+      })}
+      playback={buildPlaybackProps({
+        view,
+        stageMorph,
+        playbackUi,
+        playerSettingsMorph,
+        loginSession,
+        current,
+        nextUp,
+        meta,
+        currentLiked,
+        toggleCurrentLike,
+        prevTrack,
+        togglePlay,
+        nextTrack,
+        changeAudioQualityNow,
+        seek,
+        seekingRef,
+        audioQuality,
+        lyricOffset,
+        setLyricOffset,
+        desktopLyrics,
+        setDesktopLyrics,
+        toggleEq,
+        setEqGain,
+      })}
+      overlays={buildOverlayProps({
+        wallpaper,
+        liveWallDialogRef,
+        showShortcuts,
+        shortcutsRef,
+        shortcutsPrefs,
+        closeShortcuts: () => setShowShortcuts(false),
+        showLyricDialog,
+        lyricDialogRef,
+        closeLyricDialog: () => setShowLyricDialog(false),
+        lyricSearchKw,
+        setLyricSearchKw,
+        searchLyricCandidates,
+        lyricSearching,
+        loadLocalLyric,
+        lyricMsg,
+        lyricCandidates,
+        applyLyricCandidate,
+        lyricOverride,
+        resetLyricOverride,
+        playlistDialog,
+        playlistDialogRef,
+        closePlaylistDialog: () => setPlaylistDialog(null),
+        playlistName,
+        setPlaylistName,
+        submitPlaylistDialog,
+        addToPlaylistFor,
+        addPlaylistRef,
+        closeAddToPlaylist: () => setAddToPlaylistFor(null),
+        myPlaylists,
+        addTracksToPlaylist,
+        openCreatePlaylist,
         contextMenu,
-      }}
+      })}
       audio={{ epoch: audioEpoch, audioRef }}
     />
   )
