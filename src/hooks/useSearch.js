@@ -8,10 +8,12 @@
  * - 某音源 0 条时提示「已显示其他音源」。
  * - 分页判定与跨页去重在 lib/searchPaging.js。
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { errorText } from '../lib/errorText.js'
 import { SEARCH_MAX_PAGES, SEARCH_PAGE_SIZE, hasNextPage, mergeUnique } from '../lib/searchPaging.js'
+import useSearchSession from './useSearchSession.js'
+import useSearchHistory from './useSearchHistory.js'
 /** @typedef {import('../types/models').SearchTrack} SearchTrack */
 /** @typedef {{ type: 'single' | 'global', kw: string, src?: string, platform?: string, page: number, sessionId: string }} SearchMode */
 /** @typedef {import('../lib/searchPaging').SearchResponse} SearchResponse */
@@ -53,31 +55,13 @@ export default function useSearch({
 }) {
   const [searchingMore, setSearchingMore] = useState(false)
   const [searchHasMore, setSearchHasMore] = useState(false)
+  const { searchSessionRef, beginSearchSession, cancelSession } = useSearchSession()
   // 当前搜索模式与页码：用于「加载更多」按同一套音源/平台继续翻页。
   /** @type {import('react').MutableRefObject<SearchMode | null>} */
   const searchModeRef = useRef(null)
   /** @type {import('react').MutableRefObject<SearchTrack[]>} */
   const resultsRef = useRef([])
   const searchingMoreRef = useRef(false)
-  // 一个 sessionId 覆盖一轮搜索的所有音源；改词/清空/超时时整轮取消。
-  const searchSessionRef = useRef('')
-  const searchSessionSeqRef = useRef(0)
-  /** @type {(sessionId: string) => void} */
-  const cancelSession = useCallback((sessionId) => {
-    if (!sessionId) return
-    ElectronAPI()?.searchCancel?.(sessionId)
-    if (searchSessionRef.current === sessionId) searchSessionRef.current = ''
-  }, [])
-  /** @type {() => string} */
-  const beginSearchSession = useCallback(() => {
-    // 新搜索先取消上一轮，避免旧 IPC 继续占用主进程连接。
-    cancelSession(searchSessionRef.current)
-    searchSessionSeqRef.current += 1
-    const id = `search-${Date.now().toString(36)}-${searchSessionSeqRef.current}`
-    searchSessionRef.current = id
-    return id
-  }, [cancelSession])
-  useEffect(() => () => cancelSession(searchSessionRef.current), [cancelSession])
 
   // ---------- 搜索 ----------
   /** @type {(kw: string, src?: string, platformOverride?: string, page?: number, append?: boolean) => Promise<void>} */
@@ -181,19 +165,8 @@ export default function useSearch({
     }
   }
 
-  // 搜索历史（localStorage，最多 12 条，最新在前，去重）
-  /** @type {(kw: string) => void} */
-  const pushSearchHistory = useCallback(
-    (kw) => {
-      // React 严格模式会双调用 updater；写 localStorage 是副作用，不能放在 updater 里。
-      // 只更新状态，落盘统一交给 App 的 useEffect。
-      setSearchHistory((prev) => [kw, ...prev.filter((x) => x !== kw)].slice(0, 12))
-    },
-    [setSearchHistory],
-  )
-  const clearSearchHistory = () => {
-    setSearchHistory([])
-  }
+  const { push: pushSearchHistory, clear: clearSearchHistory } = useSearchHistory(setSearchHistory)
+
   const clearGlobalSearch = useCallback(() => {
     // 清空输入框等于放弃这一轮搜索：先取消主进程 IPC，再让结果/错误/hasMore 一起失效。
     cancelSession(searchSessionRef.current)
@@ -210,6 +183,7 @@ export default function useSearch({
     setSearching(false)
   }, [
     cancelSession,
+    searchSessionRef,
     setKeyword,
     searchTokenRef,
     setSearchErr,
