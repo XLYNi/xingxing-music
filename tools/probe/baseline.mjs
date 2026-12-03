@@ -483,14 +483,18 @@ await sleep(700)
 await send('Emulation.setEmulatedMedia', {
   features: [{ name: 'prefers-contrast', value: 'more' }],
 })
-await sleep(700)
+// 系统配色/对比度切换会重启动画时间线，暂停所有 WAAPI 再拍，避免相位飘进基线。
+await ev(`document.getAnimations().forEach((a) => { try { a.pause() } catch (_) {} })`)
+await sleep(900)
 shots.push(await capture('s23-contrast-more'))
 
 await send('Emulation.setEmulatedMedia', {
   features: [{ name: 'forced-colors', value: 'active' }],
 })
-await sleep(700)
+await ev(`document.getAnimations().forEach((a) => { try { a.pause() } catch (_) {} })`)
+await sleep(1200)
 shots.push(await capture('s24-forced-colors'))
+await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
 await send('Emulation.setEmulatedMedia', { features: [] })
 await sleep(700)
 
