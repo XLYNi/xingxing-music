@@ -547,15 +547,15 @@ await ev(`(() => {
 await sleep(600)
 // 设置页是唯一会滚动的强制配色页，覆盖式滚动条的淡入淡出由合成器驱动，
 // getAnimations() 抓不到，两次跑可能停在不同的透明度上（块级差 40~42）。
-// 播放条胶囊的描边高光同样是合成器侧的循环扫光，冻结时刻不同就会差一格（块级 47）。
-// 这一张把两者都按住：滚动条不参与构图，播放条的高光停在静止态。滚动条与播放条
-// 本身的对比度由曲库/队列/搜索/舞台等可滚动、带播放条的页面覆盖。
+// 播放条胶囊左上弧的描边扫光同样在合成器侧，冻结时刻差一点就是块级 41~47；
+// 它在这一态反复把差值顶到阈值上一格，所以这一张直接把播放条从构图里去掉：
+// 播放条的强制配色外观由 s24（曲库）与 s26（舞台）覆盖，设置页只验页面本身。
 await ev(`(() => {
   const s = document.createElement('style')
   s.id = 'probe-freeze-chrome'
   s.textContent = [
     '.content::-webkit-scrollbar, .settings-list::-webkit-scrollbar, main::-webkit-scrollbar { width: 0; height: 0 }',
-    '.playerbar, .playerbar::before, .playerbar::after, .playerbar * { animation: none !important; transition: none !important }',
+    '.playerbar { display: none !important }',
   ].join('\n')
   document.head.appendChild(s)
   return true
