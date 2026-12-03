@@ -5,8 +5,23 @@ import LiquidSlider from '../ui/LiquidSlider.jsx'
 import ProgressBar from './ProgressBar.jsx'
 import QualityMenu from './QualityMenu.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ElectronAPI, PLAY_MODES } from '../lib/trackUtils.js'
-import { AUDIO_QUALITY_OPTIONS, AUDIO_QUALITY_SOURCE_NAMES, audioQualityLabel } from '../lib/audioQuality.ts'
+import { audioQualityLabel } from '../lib/audioQuality.ts'
+import { ElectronAPI } from '../lib/trackUtils.js'
+import {
+  EMPTY_LYRICS,
+  EMPTY_MODE,
+  EMPTY_SETTINGS,
+  EMPTY_TRACK,
+  EMPTY_TRANSPORT,
+  EMPTY_VOLUME,
+  NO_QUALITY_ITEMS,
+  PLAY_MODE_MAP,
+  QUALITY_BY_SOURCE,
+  QUALITY_SOURCE_NAMES,
+} from './playerBarDefaults.js'
+import useQualitySizes from '../hooks/useQualitySizes.js'
+import useVolumePreview from '../hooks/useVolumePreview.js'
+import useBarLight from '../hooks/useBarLight.js'
 import { LYRIC_OFFSET_LIMIT, stepLyricOffset } from '../lib/lyricsOffset.js'
 
 /** @typedef {import('../types/models').Track} Track */
@@ -76,66 +91,6 @@ import { LYRIC_OFFSET_LIMIT, stepLyricOffset } from '../lib/lyricsOffset.js'
  * @property {import('react').Ref<HTMLElement>} [barRef]
  */
 
-const noop = () => {}
-/** @type {import('react').Dispatch<import('react').SetStateAction<boolean>>} */
-const noopSetBoolean = () => {}
-/** @type {import('react').Dispatch<import('react').SetStateAction<number>>} */
-const noopSetNumber = () => {}
-
-/** @type {PlayerTrackGroup} */
-const EMPTY_TRACK = {
-  current: null,
-  nextUp: null,
-  meta: { title: '尚未播放', artist: '选择一首音乐开始', image: null },
-  isBuffering: false,
-  liked: false,
-}
-/** @type {PlayerTransportGroup} */
-const EMPTY_TRANSPORT = {
-  view: 'main',
-  toggleStage: noop,
-  prevTrack: noop,
-  togglePlay: noop,
-  isPlaying: false,
-  nextTrack: noop,
-  duration: 0,
-  seekingRef: { current: false },
-  seek: noop,
-}
-/** @type {PlayerModeGroup} */
-const EMPTY_MODE = { playMode: 'order', setPlayMode: noop, audioQuality: {} }
-/** @type {PlayerVolumeGroup} */
-const EMPTY_VOLUME = {
-  muted: false,
-  setMuted: noopSetBoolean,
-  volume: 0.8,
-  setVolume: noop,
-}
-/** @type {PlayerLyricsGroup} */
-const EMPTY_LYRICS = {
-  lyricOffset: 0,
-  setLyricOffset: noopSetNumber,
-  desktopLyrics: false,
-  setDesktopLyrics: noopSetBoolean,
-}
-/** @type {PlayerSettingsGroup} */
-const EMPTY_SETTINGS = {
-  showPlayerSettings: false,
-  openPlayerSettings: noop,
-  closePlayerSettings: noop,
-  psBtnRef: { current: null },
-}
-
-// 没有音源时复用一个空数组：每次渲染新建 [] 会让下面查体积的 effect 依赖每帧都变。
-/** @type {readonly AudioQualityOption[]} */
-const NO_QUALITY_ITEMS = []
-/** @type {Record<string, readonly AudioQualityOption[]>} */
-const QUALITY_BY_SOURCE = /** @type {Record<string, readonly AudioQualityOption[]>} */ (AUDIO_QUALITY_OPTIONS)
-/** @type {Record<string, string>} */
-const QUALITY_SOURCE_NAMES = /** @type {Record<string, string>} */ (AUDIO_QUALITY_SOURCE_NAMES)
-/** @type {Record<string, { icon: string, label: string, next: string, hint: string }>} */
-const PLAY_MODE_MAP = PLAY_MODES
-
 /** @param {PlayerBarProps} props */
 export default function PlayerBar({
   track,
@@ -178,92 +133,27 @@ export default function PlayerBar({
   // 稳定引用：PlayerBar 每次歌词换句都重渲染，内联 onClose 会让菜单反复重装
   // document 监听与 focus timer，键盘导航被重置。
   const closeQualityMenu = useCallback(() => setQualityOpen(false), [])
+  const { qualitySizes, qualitySizesLoading } = useQualitySizes({
+    qualityOpen,
+    qualitySource,
+    qualityItems,
+    current,
+    setQualityOpen,
+  })
   /* 音质菜单每档的实际文件体积。打开菜单才去查（主进程按档位取播放地址 + HEAD），关掉或换歌立刻作废；带 token 防止慢请求把上一首的大小糊到这一首上。 */
-  const [qualitySizes, setQualitySizes] = useState(
-    /** @type {Record<string, { bytes?: number }> | null} */ (null),
-  )
-  const [qualitySizesLoading, setQualitySizesLoading] = useState(false)
-  const qualitySizesToken = useRef(0)
-  useEffect(() => {
-    if (!qualityOpen || !qualitySource || qualityItems.length < 2) {
-      qualitySizesToken.current++
-      setQualitySizes(null)
-      setQualitySizesLoading(false)
-      return
-    }
-    const api = ElectronAPI()
-    if (!api?.audioQualitySizes) {
-      setQualitySizes(null)
-      setQualitySizesLoading(false)
-      return
-    }
-    const token = ++qualitySizesToken.current
-    setQualitySizes(null)
-    setQualitySizesLoading(true)
-    api
-      .audioQualitySizes({
-        source: qualitySource,
-        track: current,
-        qualities: qualityItems.map((item) => item.value),
-      })
-      .then((/** @type {{ ok?: boolean, sizes?: Record<string, { bytes?: number }> }} */ res) => {
-        if (token !== qualitySizesToken.current) return
-        setQualitySizes(res?.ok ? res.sizes || {} : null)
-      })
-      .catch(() => {
-        if (token === qualitySizesToken.current) setQualitySizes(null)
-      })
-      .finally(() => {
-        if (token === qualitySizesToken.current) setQualitySizesLoading(false)
-      })
-  }, [qualityOpen, qualitySource, current, qualityItems])
-  // 其它浮层打开时收起音质菜单；音质菜单自身不进入 App 的 overlayOpen 状态。
-  useEffect(() => {
-    const closeQuality = () => setQualityOpen(false)
-    window.addEventListener('xingxing-overlay-open', closeQuality)
-    return () => window.removeEventListener('xingxing-overlay-open', closeQuality)
-  }, [])
   /* 拖动音量时先在本组件内预览 + 直接改 audio.volume，松手/停止输入才提交到 App 状态，避免整棵 App 每帧重渲染。 */
-  const [volPreview, setVolPreview] = useState(/** @type {number | null} */ (null))
-  const volPreviewRef = useRef(/** @type {number | null} */ (null))
-  const volPressingRef = useRef(false)
-  const volCommitTimer = useRef(0)
-  /** @param {number | null} v */
-  const commitVolume = (v) => {
-    if (v == null) return
-    // 入口处一次性夹紧，后续不再靠 effect 二次 setState 修正。
-    const nv = Math.max(0, Math.min(1, Number(v) || 0))
-    volPreviewRef.current = null
-    setVolPreview(null)
-    setVolume(nv)
-    // 拖到 0 仍应保持静音；只有真正有音量才解除静音。
-    if (nv > 0) setMuted(false)
-  }
-  /** @param {number} v */
-  const changeVolume = (v) => {
-    const nv = Math.max(0, Math.min(1, Number(v) || 0))
-    volPreviewRef.current = nv
-    setVolPreview(nv)
-    onVolumePreview?.(nv)
-    clearTimeout(volCommitTimer.current)
-    // 按住滑杆超过 180ms 不能提前提交：那会在用户还没松手时解除静音/写状态。
-    if (!volPressingRef.current) {
-      volCommitTimer.current = setTimeout(() => commitVolume(volPreviewRef.current), 180)
-    }
-  }
-  useEffect(
-    () => () => {
-      // 卸载/关窗只清定时器；此时再 setVolume/setMuted 属于“卸载后更新父状态”，
-      // 最后一次拖动在 pointerup/change 已提交，未提交的预览值直接丢弃。
-      clearTimeout(volCommitTimer.current)
-    },
-    [],
-  )
-  const shownVolume = volPreview ?? (muted ? 0 : volume)
 
   useEffect(() => {
     setQualityOpen(false)
   }, [current?.key, current?.source])
+  const { shownVolume, changeVolume, commitVolume, volPressingRef, volPreviewRef, volCommitTimer } =
+    useVolumePreview({
+      volume,
+      muted,
+      setVolume,
+      setMuted,
+      onVolumePreview,
+    })
 
   /** @param {string} value */
   const chooseQuality = (value) => {
@@ -276,46 +166,7 @@ export default function PlayerBar({
     })
   }
 
-  /*
-   * 控制栏整块玻璃的面高光：和侧栏一样，只写同一张功能玻璃上的
-   * --bar-hx / --bar-hy，不新增元素、不加 backdrop-filter、不叠第二层玻璃。指针在条内跟着走；离开回中心，避免高光停在旧位置。
-   */
-  /* 条内高光只需要相对条本身的坐标，几何在 pointerenter 时量一次即可，避免每个 pointermove 都 getBoundingClientRect 触发同步布局。 */
-  const barRectRef = useRef(/** @type {DOMRect | null} */ (null))
-  // 窗口大小变化后旧的条几何已经失效，下一次 pointermove 重新量。
-  useEffect(() => {
-    const onResize = () => {
-      barRectRef.current = null
-    }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  const barLightFrameRef = useRef(0)
-  /** @param {import('react').PointerEvent<HTMLElement>} e */
-  const resetBarLight = (e) => {
-    cancelAnimationFrame(barLightFrameRef.current)
-    const bar = e.currentTarget
-    bar.style.setProperty('--bar-hx', '50%')
-    bar.style.setProperty('--bar-hy', '50%')
-  }
-  /** @param {import('react').PointerEvent<HTMLElement>} e */
-  const updateBarLight = (e) => {
-    const bar = e.currentTarget
-    const r = barRectRef.current || bar.getBoundingClientRect()
-    const x = e.clientX - r.left
-    const y = e.clientY - r.top
-    // pointermove 频率可达 1000Hz；每帧最多写一次 CSS 变量，避免拖动时样式重算排队。
-    cancelAnimationFrame(barLightFrameRef.current)
-    barLightFrameRef.current = requestAnimationFrame(() => {
-      if (x < 0 || y < 0 || x > r.width || y > r.height) {
-        bar.style.setProperty('--bar-hx', '50%')
-        bar.style.setProperty('--bar-hy', '50%')
-        return
-      }
-      bar.style.setProperty('--bar-hx', ((x / r.width) * 100).toFixed(1) + '%')
-      bar.style.setProperty('--bar-hy', ((y / r.height) * 100).toFixed(1) + '%')
-    })
-  }
+  const { barRectRef, resetBarLight, updateBarLight } = useBarLight()
 
   return (
     <footer
