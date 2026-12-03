@@ -7,7 +7,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import AppShell from './ui/AppShell.jsx'
 import { buildPlaybackProps, buildSidebarProps, buildOverlayProps } from './ui/shellModel.js'
-import { baseKey } from './lib/trackUtils.js'
 import { publishTime } from './lib/timeStore.ts'
 import {
   usePlaybackSnapshot,
@@ -17,7 +16,6 @@ import {
   setPlaybackIndex as setCurrentIndex,
 } from './lib/playbackStore.js'
 import usePlayerSettingsMorph from './hooks/usePlayerSettingsMorph.js'
-import usePlaybackSession from './hooks/usePlaybackSession.js'
 import useAudioQualitySwitch from './hooks/useAudioQualitySwitch.js'
 import useTrackContextMenu from './hooks/useTrackContextMenu.js'
 import useSearchDomain from './hooks/useSearchDomain.js'
@@ -49,6 +47,7 @@ import usePlaybackHistory from './hooks/usePlaybackHistory.js'
 import usePlaybackUiState from './hooks/usePlaybackUiState.js'
 import useAppSettings from './hooks/useAppSettings.js'
 import useAppRefs from './hooks/useAppRefs.js'
+import usePlayerDomain from './hooks/usePlayerDomain.js'
 
 /**
  * 各页面登记的曲目列表：local / queue / history / all / downloads 是已知键，
@@ -60,30 +59,25 @@ import useAppRefs from './hooks/useAppRefs.js'
 export default function App() {
   // 内核与界面共用的一袋可变槽位（音频元素、切歌令牌、拖拽起点等）统一由 hook 持有，
   // App 只做编排；需要重渲染的东西不在这里。
+  const refs = useAppRefs()
   const {
     audioRef,
-    playTokenRef,
-    failedTrackRef,
     autoSkipFailedRef,
     fadeInMsRef,
     crossfadeMsRef,
-    nextTrackRef,
     restoredRef,
-    restoreSeekRef,
-    bufferingRef,
     lyricRef,
     seekingRef,
     searchInputRef,
     focusSearch,
     importBusyRef,
-    teardownEqRef,
     playContextRef,
     contextListsRef,
     shuffleBagRef,
     dragIndexRef,
     dragListIdRef,
     dragTrackRef,
-  } = useAppRefs()
+  } = refs
   // 队列与当前索引以 lib/playbackStore.js 为唯一来源。
   const { playlist, currentIndex } = usePlaybackSnapshot()
 
@@ -98,27 +92,12 @@ export default function App() {
   const playbackUi = usePlaybackUiState({ audioRef, playlist })
   const {
     isPlaying,
-    setIsPlaying,
-    setIsBuffering,
-    setDuration,
-    volume,
     volumeRef,
     changeVolume,
-    muted,
     setMuted,
     setVolHint,
-    playMode,
     setPlayMode,
-    playbackRate,
-    setPlaybackRate,
-    sleepMinutes,
-    setSleepMinutes,
-    sleepEndRef,
-    setEqOn,
-    setEqBands,
-    audioGraphRef,
     audioEpoch,
-    setAudioEpoch,
     queueSelectMode,
     setQueueSelectMode,
     queueSelected,
@@ -273,27 +252,23 @@ export default function App() {
    */
   useModalFocus(!!addToPlaylistFor && !playlistDialog, addPlaylistRef)
 
-  const current = currentIndex >= 0 ? playlist[currentIndex] : null
-  const currentLiked = useMemo(
-    () => !!(current?.key && likedKeys.has(baseKey(current.key))),
-    [current, likedKeys],
-  )
-  const toggleCurrentLike = useCallback(() => {
-    if (!current?.key) return
-    toggleTrackLike(current)
-  }, [current, toggleTrackLike])
-  // 下一首预告（纯派生，不切歌）。单曲循环显示本曲、随机显示提示、顺序播完即停显示结束。
-  const nextUp = (() => {
-    if (!current || playlist.length < 1) return null
-    if (playMode === 'single') return { track: current, label: '单曲循环' }
-    if (playMode === 'shuffle') return { track: null, label: '随机播放' }
-    if (playMode === 'order' && currentIndex === playlist.length - 1)
-      return { track: null, label: '播完即停' }
-    const t = playlist[(currentIndex + 1) % playlist.length]
-    return t && t !== current ? { track: t, label: '下一首' } : null
-  })()
-
-  // ---------- 播放会话：续播、内核、音频事件、EQ、系统媒体 ----------
+  // ---------- 播放域：内核与派生（hooks/usePlayerDomain.js） ----------
+  const player = usePlayerDomain({
+    refs,
+    ui: playbackUi,
+    settings: {
+      audioQualityRef,
+      playbackPrefs,
+      settingsReady,
+    },
+    notices: { setToast, setPlayErr },
+    library: { likedKeys, localLibrary, moveTrackInPlaylist, toggleTrackLike },
+    history: { history, setHistory },
+    lyricsPrefs: { setLyricOffset },
+    playlist,
+    currentIndex,
+  })
+  // 会话动作仍按名字落到局部：页面与上下文值不用改取用路径。
   const {
     play,
     retryPlay,
@@ -320,63 +295,12 @@ export default function App() {
     toggleEq,
     setEqGain,
     seek,
-  } = usePlaybackSession({
-    audioRef,
-    playTokenRef,
-    failedTrackRef,
-    restoreSeekRef,
-    restoredRef,
-    bufferingRef,
-    seekingRef,
-    sleepEndRef,
-    playContextRef,
-    contextListsRef,
-    shuffleBag: shuffleBagRef.current,
-    audioGraphRef,
-    teardownEqRef,
-    dragIndexRef,
-    dragListIdRef,
-    dragTrackRef,
-    autoSkipFailedRef,
-    fadeInMsRef,
-    crossfadeMsRef,
-    nextTrackRef,
-    playlistRef,
-    currentIndexRef,
-    playlist,
-    currentIndex,
     current,
-    isPlaying,
-    volume,
-    muted,
-    playMode,
-    playbackRate,
-    sleepMinutes,
-    audioEpoch,
-    settingsReady,
-    playbackPrefs,
-    audioQualityRef,
-    changeVolume,
-    moveTrackInPlaylist,
-    setPlaylist,
-    setCurrentIndex,
-    setIsPlaying,
-    setIsBuffering,
-    setDuration,
-    setPlayErr,
-    setToast,
-    setHistory,
-    setPlayMode,
-    setPlaybackRate,
-    setQueueSelected,
-    setQueueSelectMode,
-    setSleepMinutes,
-    setAudioEpoch,
-    setEqBands,
-    setEqOn,
-    setMuted,
-    setLyricOffset,
-  })
+    currentLiked,
+    toggleCurrentLike,
+    nextUp,
+    meta,
+  } = player
 
   // 下载领域状态、任务机与 DownloadContext 值统一由 useDownloadsDomain 持有；
   // 下载完成后的入队直接交给内核的 enqueueTracks，不再直写 playbackStore。
@@ -501,14 +425,6 @@ export default function App() {
     setShowLyricDialog,
     theme,
   })
-
-  const meta = useMemo(
-    () =>
-      current
-        ? { title: current.title || '未知曲目', artist: current.artist || '未知歌手', image: current.image }
-        : { title: '尚未播放', artist: '选择一首音乐开始', image: null },
-    [current],
-  )
 
   // 列表播放、右键菜单与菜单动作统一由 useTrackContextMenu 持有。
   const { ctxMenu, setCtxMenu, onTrackPlay, onTrackContext, onTrackDouble, contextMenu } =
