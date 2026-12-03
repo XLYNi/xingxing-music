@@ -14,7 +14,7 @@
 
 `tsconfig.strict-ui.json` 对 `src/**/*.js(x)` 全量开启 `strict` 与 `noImplicitAny`，`npm run typecheck:strict` 通过 `typecheck-strict-baseline.json` 做按文件、按错误码的棘轮：存量已清零（0 条诊断），新增文件或新增诊断会立即失败。`tsconfig.checkjs-electron.json` 对 `electron/**/*.cjs` 做同样的事，`npm run typecheck:strict:electron` 使用 `typecheck-electron-strict-baseline.json`，当前同样为 0 条存量；两个基线都不是“永远不会再出错”，也不能用 `// @ts-nocheck` 绕过；更新基线必须显式运行对应 ratchet 的 `--update` 并在评审中说明。
 
-`npm run typecheck:any` 使用 `scripts/typecheck-any-ratchet.cjs` 与 `typecheck-any-baseline.json`，按文件统计 `src/**` 与 `electron/**/*.{cjs,js}` 的显式 `any` 行数，扫描时排除 `electron/lx/CCNET.js`、`electron/lx/xinghai-music-sourcev3.2.22.js` 两个第三方单文件引擎（当前全仓 0 行、0 个文件）。strict 清零只代表没有隐式 `any` 与空值错误；JSDoc / 断言里的显式 `any` 仍会关闭形状检查，所以这一层单独设预算：当前预算为 0，任何新增显式 `any` 都会失败。主进程与渲染层共用同一份预算，不存在“Electron 归零但不设门禁”的口子。如确有跨进程任意 JSON 需要，必须用 `unknown` 或具体 `@typedef`，不允许直接调高预算掩盖新 `any`。
+`npm run typecheck:any` 使用 `scripts/typecheck-any-ratchet.cjs` 与 `typecheck-any-baseline.json`，按文件统计 `src/**` 与 `electron/**/*.{cjs,js}` 的显式 `any` 行数，扫描时排除 `electron/lx/CCNET.js`、`electron/lx/xinghai-music-sourcev3.2.22.js` 两个第三方单文件引擎（当前全仓 0 行、0 个文件）。排除名单不是口头约定：`tools/vendor/vendor-lock.json` 记录两份脚本的 SHA-256 与字节数，`npm run vendor:check`（已串进 `npm test`）校验字节一致且两处名单同源，`test/vendor-lock.test.mjs` 再把手写排除、棘轮基线、测试链三处锁在一起；升级 vendor 只能走 `npm run vendor:update` 显式重写。strict 清零只代表没有隐式 `any` 与空值错误；JSDoc / 断言里的显式 `any` 仍会关闭形状检查，所以这一层单独设预算：当前预算为 0，任何新增显式 `any` 都会失败。主进程与渲染层共用同一份预算，不存在“Electron 归零但不设门禁”的口子。如确有跨进程任意 JSON 需要，必须用 `unknown` 或具体 `@typedef`，不允许直接调高预算掩盖新 `any`。
 
 `electron/store/downloads.cjs`、`library-files.cjs`、`library-watch.cjs` 已进入全量 Electron strict 棘轮，不再是类型门盲区；它们通过 import 拖入的 `audioMetadata`、`lxsource` 等音源适配器也已随本轮清零。后续新增逻辑必须保持 0 诊断，遇到第三方或动态 JSON 边界应在评审中说明类型收口方式，而不是提高基线。
 

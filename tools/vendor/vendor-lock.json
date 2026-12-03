@@ -1,0 +1,18 @@
+{
+  "$comment": "第三方音源脚本的来源锁：文件必须逐字节等于这里的哈希。升级 vendor 时先核对上游版本，再运行 npm run vendor:update 重写。",
+  "version": 1,
+  "files": [
+    {
+      "path": "electron/lx/CCNET.js",
+      "sha256": "107c2ae0f95461ab360b7343f5507d886247734f86302f0ab422fe478e017c26",
+      "bytes": 2074519,
+      "note": "落雪 CCNET 单文件引擎（上游打包产物，不参与本仓 lint/类型门）"
+    },
+    {
+      "path": "electron/lx/xinghai-music-sourcev3.2.22.js",
+      "sha256": "314252c78e7dbc5c7a620369c27db824d61c0145a3bac741f51bf259901041d2",
+      "bytes": 25332,
+      "note": "星海音源 v3.2.22（上游脚本，不参与本仓 lint/类型门）"
+    }
+  ]
+}
