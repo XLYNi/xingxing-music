@@ -98,6 +98,8 @@ const next = {
     width: shot.width,
     height: shot.height,
     fp: shot.fp,
+    // 单状态块级阈值：只有确实存在无法钉死的合成器高光时才随状态一起写入基线。
+    ...(shot.blockThreshold ? { blockThreshold: shot.blockThreshold } : {}),
   })),
 }
 fs.writeFileSync(baselinePath, `${JSON.stringify(next, null, 2)}\n`)
