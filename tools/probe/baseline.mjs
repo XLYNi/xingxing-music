@@ -158,12 +158,12 @@ async function setTheme(theme) {
 }
 
 /** @param {string} name @param {{ send: (method: string, params?: unknown) => Promise<any> }} [client] */
-async function capture(name, client = main) {
+async function capture(name, client = main, clip = null) {
   // 等画面稳定：连拍两张，hash 相同才落盘（避免动画残影/旋转相位混进基线）
   let prev = null
   for (let i = 0; i < 8; i++) {
     await sleep(260)
-    const a = await client.send('Page.captureScreenshot', { format: 'png' })
+    const a = await client.send('Page.captureScreenshot', clip ? { format: 'png', clip } : { format: 'png' })
     const buf = Buffer.from(a.result.data, 'base64')
     const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)
     if (prev && prev.hash === hash) {
@@ -547,9 +547,9 @@ await ev(`(() => {
 await sleep(600)
 // 设置页是唯一会滚动的强制配色页，覆盖式滚动条的淡入淡出由合成器驱动，
 // getAnimations() 抓不到，两次跑可能停在不同的透明度上（块级差 40~42）。
-// 播放条胶囊左上弧的描边扫光同样在合成器侧，冻结时刻差一点就是块级 41~47；
-// 它在这一态反复把差值顶到阈值上一格，所以这一张直接把播放条从构图里去掉：
-// 播放条的强制配色外观由 s24（曲库）与 s26（舞台）覆盖，设置页只验页面本身。
+// 侧栏「设置」那格的高亮胶囊同样是合成器侧的高光，冻结时刻差一点就 41~47。
+// 所以这一张裁到内容区（x≥380）：设置页要验的是分组行、控件与描边，侧栏与播放条
+// 在强制配色下的外观已由 s24（曲库）与 s26（舞台）整帧覆盖，不重复取样。
 await ev(`(() => {
   const s = document.createElement('style')
   s.id = 'probe-freeze-chrome'
@@ -561,7 +561,9 @@ await ev(`(() => {
   return true
 })()`)
 await sleep(300)
-shots.push(await capture('s25-forced-colors-settings'))
+shots.push(
+  await capture('s25-forced-colors-settings', main, { x: 380, y: 0, width: 1240, height: 1083, scale: 1 }),
+)
 await ev(`document.getElementById('probe-freeze-chrome')?.remove()`)
 await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
 await send('Emulation.setEmulatedMedia', { features: [] })
