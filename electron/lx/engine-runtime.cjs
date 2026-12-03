@@ -16,7 +16,34 @@ const electronRoot = path.dirname(__dirname)
 
 // ---------- 沙箱宿主环境 ----------
 // 每个引擎独立一个 utilityProcess、独立的 broken / crashes 状态；一个引擎坏了不影响另一个。
-/** @typedef {{ promise: Promise<any> | null, child: any, broken: boolean, crashes: number }} EngineState */
+/**
+ * 主引擎与自定义引擎共用的运行时字段；两者完整配置不同，但子进程只依赖这些。
+ * @typedef {{
+ *   id: string,
+ *   label: string,
+ *   version?: string,
+ *   file: string,
+ *   path: string,
+ *   sha256: string,
+ *   role?: string,
+ *   enabled: boolean,
+ *   platforms?: string[],
+ *   allowedHosts?: string[],
+ *   maxCrashes?: number,
+ *   bundledPath?: string,
+ *   sourceUrl?: string,
+ *   [key: string]: unknown
+ * }} EngineRuntimeConfig
+ * @typedef {{ ok: boolean, data?: unknown, msg?: string }} EngineCallResult
+ * @typedef {{
+ *   id: string,
+ *   platforms: string[],
+ *   sources: Record<string, unknown>,
+ *   call: (source: string, action: string, info: Record<string, unknown>) => Promise<EngineCallResult>
+ * }} EngineHandle
+ * @typedef {{ resolve: (value: EngineCallResult) => void, reject: (reason: unknown) => void, timer: NodeJS.Timeout }} PendingCall
+ * @typedef {{ promise: Promise<EngineHandle>|null, child: import('electron').UtilityProcess|null, broken: boolean, crashes: number }} EngineState
+ */
 /** @type {Map<string, EngineState>} */
 const engineStates = new Map()
 const ISOLATED_MAX_CRASHES = 3
@@ -52,9 +79,9 @@ function resetEngine(id) {
   }
   return new Promise((resolve) => {
     let done = false
-    /** @type {any} */
+    /** @type {NodeJS.Timeout|null} */
     let forceTimer = null
-    /** @type {any} */
+    /** @type {NodeJS.Timeout|null} */
     let finalTimer = null
     const finish = () => {
       if (done) return
@@ -75,7 +102,8 @@ function resetEngine(id) {
     // 1s 后直接 resolve 不够：旧 child 可能还活着，与新引擎并存。
     forceTimer = setTimeout(() => {
       try {
-        child.kill('SIGKILL')
+        // Electron utilityProcess.kill() 本身就是强制终止，不接受 signal 参数。
+        child.kill()
       } catch {}
     }, 1000)
     finalTimer = setTimeout(finish, 3000)
@@ -87,12 +115,12 @@ function resetEngine(id) {
  * 否则调用方环境里的 --require/--import 会绕过这里的权限模型。
  */
 /**
- * @param {any} readRoots
+ * @param {string[]} readRoots
  */
 function buildEngineNodeOptions(readRoots) {
   return [
     '--permission',
-    ...readRoots.filter(Boolean).map(/** @type {(p: any) => any} */ ((p) => `--allow-fs-read="${p}"`)),
+    ...readRoots.filter(Boolean).map(/** @type {(p: string) => string} */ ((p) => `--allow-fs-read="${p}"`)),
   ].join(' ')
 }
 
@@ -101,9 +129,10 @@ function buildEngineNodeOptions(readRoots) {
  * vm（vm 不是安全边界）。
  */
 /**
- * @param {any} scriptText
- * @param {Record<string, any>} config
+ * @param {string} scriptText
+ * @param {EngineRuntimeConfig} config
  * @param {EngineState} state
+ * @returns {Promise<EngineHandle>}
  */
 function createIsolatedEngine(scriptText, config, state) {
   return new Promise((resolve, reject) => {
@@ -121,7 +150,7 @@ function createIsolatedEngine(scriptText, config, state) {
         env: { ...process.env, NODE_OPTIONS: nodeOptions },
       })
       state.child = child
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       reject(err)
       return
     }
@@ -131,13 +160,14 @@ function createIsolatedEngine(scriptText, config, state) {
     let seq = 0
     let dead = false
     const pending = new Map()
-    const failPending = /** @type {(err: unknown) => any} */ ((err) => {
+    /** @type {(error: unknown) => void} */
+    const failPending = (error) => {
       for (const [, entry] of pending) {
         clearTimeout(entry.timer)
-        entry.reject(err)
+        entry.reject(error)
       }
       pending.clear()
-    })
+    }
     const initTimer = setTimeout(() => {
       if (ready) return
       dead = true
@@ -147,8 +177,10 @@ function createIsolatedEngine(scriptText, config, state) {
       } catch {}
       reject(new Error(`${config.label} 子进程初始化超时`))
     }, 30000)
-    child.on('message', (msg) => {
-      if (!msg || typeof msg !== 'object') return
+    child.on('message', (raw) => {
+      /** @type {{ type?: string, msg?: string, platforms?: unknown, sources?: unknown, id?: unknown, ok?: unknown, data?: unknown }} */
+      const msg = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {}
+      if (!msg.type) return
       if (msg.type === 'debug') {
         if (process.env.XINGXING_LX_DEBUG === '1') {
           console.info('[lx-engine:' + config.id + ']', msg.msg)
@@ -161,23 +193,19 @@ function createIsolatedEngine(scriptText, config, state) {
         clearTimeout(initTimer)
         resolve({
           id: config.id,
-          platforms: msg.platforms || [],
-          sources: msg.sources || {},
+          platforms: Array.isArray(msg.platforms)
+            ? msg.platforms.filter((platform) => typeof platform === 'string')
+            : [],
+          sources:
+            msg.sources && typeof msg.sources === 'object' && !Array.isArray(msg.sources)
+              ? /** @type {Record<string, unknown>} */ (msg.sources)
+              : {},
           /**
- * @param {string} source
- * @param {string} action
- * @param {any} info
- */
-          /**
- * @param {string} source
- * @param {string} action
- * @param {any} info
- */
-          /**
- * @param {string} source
- * @param {string} action
- * @param {any} info
- */
+           * @param {string} source
+           * @param {string} action
+           * @param {Record<string, unknown>} info
+           * @returns {Promise<EngineCallResult>}
+           */
           call(source, action, info) {
             return new Promise((res, rej) => {
               if (dead) {
@@ -191,7 +219,7 @@ function createIsolatedEngine(scriptText, config, state) {
               pending.set(id, { resolve: res, reject: rej, timer })
               try {
                 child.postMessage({ type: 'call', id, source, action, info })
-              } catch (/** @type {any} */ err) {
+              } catch (err) {
                 clearTimeout(timer)
                 pending.delete(id)
                 rej(err)
@@ -206,17 +234,22 @@ function createIsolatedEngine(scriptText, config, state) {
         initFailed = true
         clearTimeout(initTimer)
         state.broken = true
-        reject(new Error(msg.msg || '音源子进程初始化失败'))
+        reject(new Error(typeof msg.msg === 'string' ? msg.msg : '音源子进程初始化失败'))
         return
       }
       if (msg.type === 'result') {
         gotResult = true
         state.crashes = 0
-        const entry = pending.get(msg.id)
+        const id = Number(msg.id)
+        const entry = pending.get(id)
         if (!entry) return
-        pending.delete(msg.id)
+        pending.delete(id)
         clearTimeout(entry.timer)
-        entry.resolve({ ok: !!msg.ok, data: msg.data, msg: msg.msg })
+        entry.resolve({
+          ok: Boolean(msg.ok),
+          data: msg.data,
+          msg: typeof msg.msg === 'string' ? msg.msg : undefined,
+        })
       }
     })
     child.on('exit', () => {
@@ -242,7 +275,7 @@ function createIsolatedEngine(scriptText, config, state) {
         label: config.label,
         allowedHosts: config.allowedHosts || [],
       })
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       dead = true
       clearTimeout(initTimer)
       reject(err)
@@ -251,7 +284,7 @@ function createIsolatedEngine(scriptText, config, state) {
 }
 
 /**
- * @param {Record<string, any>} config
+ * @param {EngineRuntimeConfig} config
  */
 async function assertScriptIntegrity(config) {
   const buf = await fs.promises.readFile(config.path)
@@ -262,18 +295,18 @@ async function assertScriptIntegrity(config) {
   return buf
 }
 
-/** @type {any} */
+/** @type {Promise<void>|null} */
 let primaryEnsurePromise = null
-/** @type {any} */
+/** @type {Promise<void>|null} */
 let secondaryEnsurePromise = null
-/** @type {any} */
+/** @type {Promise<void>|null} */
 let secondaryDownloadPromise = null
-/** @type {any} */
+/** @type {Promise<{ ok: boolean, msg?: string }>|null} */
 let secondaryWarmupPromise = null
 
 /* 内置副本只作为首次安装来源；运行时读写 userData/lx。复制后仍按当前锁定哈希校验，避免内置文件被换掉。 */
 /**
- * @param {Record<string, any>} config
+ * @param {EngineRuntimeConfig} config
  */
 async function copyBundledScript(config) {
   if (!config?.bundledPath) throw new Error(`${config?.label || '引擎'} 缺少内置脚本路径`)
@@ -287,14 +320,14 @@ async function copyBundledScript(config) {
   await fs.promises.writeFile(tmp, buf, { mode: 0o600 })
   try {
     await fs.promises.rename(tmp, config.path)
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {})
     throw err
   }
 }
 
 /**
- * @param {Record<string, any>} config
+ * @param {EngineRuntimeConfig} config
  */
 async function copyPrimaryScript(config) {
   return copyBundledScript(config)
@@ -305,7 +338,7 @@ async function copyPrimaryScript(config) {
  * 版本/哈希，都不能阻止内置副本覆盖运行目录里的旧脚本。
  */
 /**
- * @param {Record<string, any>} config
+ * @param {EngineRuntimeConfig} config
  */
 function hasActivePrimaryOverride(config) {
   const entry = getEngineOverride(config?.id)
@@ -322,7 +355,7 @@ function hasActivePrimaryOverride(config) {
  * 运行目录里的 CCNET 可能来自旧版本安装包，哈希已与当前锁定值不同。没有生效的签名覆盖时，用内置副本原位修复；有签名覆盖时保持文件不动，交给 assertScriptIntegrity 决定是否放行。
  */
 /**
- * @param {Record<string, any>} config
+ * @param {EngineRuntimeConfig} config
  */
 async function ensurePrimaryScript(config) {
   if (!config?.enabled) throw new Error(`${config?.label || '主引擎'} 未启用`)
@@ -348,7 +381,7 @@ async function ensurePrimaryScript(config) {
 
 /* 星海优先从内置副本复制；没有内置副本时才下载到 userData/lx。已存在的文件不覆盖：本地被改坏、或源站版本变了，都宁可拒绝加载，也不静默换脚本。 */
 /**
- * @param {Record<string, any>} config
+ * @param {EngineRuntimeConfig} config
  */
 async function downloadSecondaryScript(config) {
   if (!config?.sourceUrl) throw new Error('星海脚本缺少下载地址')
@@ -369,14 +402,14 @@ async function downloadSecondaryScript(config) {
   await fs.promises.writeFile(tmp, buf, { mode: 0o600 })
   try {
     await fs.promises.rename(tmp, config.path)
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {})
     throw err
   }
 }
 
 /**
- * @param {Record<string, any>} config
+ * @param {EngineRuntimeConfig} config
  */
 async function ensureSecondaryScript(config) {
   if (!config?.enabled) throw new Error(`${config?.label || '第二引擎'} 未启用`)
@@ -398,7 +431,7 @@ async function ensureSecondaryScript(config) {
 }
 
 /**
- * @param {Record<string, any>} config
+ * @param {EngineRuntimeConfig} config
  */
 async function ensureEngineFile(config) {
   if (fs.existsSync(config.path)) return
@@ -420,7 +453,7 @@ function warmup() {
     if (secondary?.enabled) tasks.push(ensureSecondaryScript(secondary))
     secondaryWarmupPromise = Promise.all(tasks)
       .then(() => ({ ok: true }))
-      .catch((err) => ({ ok: false, msg: err?.message || String(err) }))
+      .catch((err) => ({ ok: false, msg: err instanceof Error ? err.message : String(err) }))
       .finally(() => {
         secondaryWarmupPromise = null
       })
@@ -429,15 +462,17 @@ function warmup() {
 }
 
 /**
- * @param {any} input
+ * @param {unknown} input
+ * @returns {EngineRuntimeConfig|null}
  */
 function resolveEngineConfig(input) {
-  if (input && typeof input === 'object') return input
+  if (input && typeof input === 'object') return /** @type {EngineRuntimeConfig} */ (input)
   return getEngineConfig(input)
 }
 
 /**
- * @param {any} input
+ * @param {string|EngineRuntimeConfig} [input]
+ * @returns {Promise<EngineHandle>}
  */
 function getEngine(input = 'ccnet') {
   const config = resolveEngineConfig(input)

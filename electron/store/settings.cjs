@@ -553,7 +553,7 @@ function createSettings({
         const win = getMainWindow()
         if (win && !win.isDestroyed()) win.webContents.send('close-action-changed', action)
         return { ok: true }
-      } catch (/** @type {any} */ err) {
+      } catch (err) {
         // 写盘失败必须回滚内存值，否则界面提示失败但行为已变。
         appSettings.closeAction = prevAction
         console.error('[星星Music] 关窗行为写入失败:', errorMessage(err))
@@ -649,7 +649,7 @@ function createSettings({
             ok: true,
             settings: publicSettings(),
           }
-        } catch (/** @type {any} */ err) {
+        } catch (err) {
           appSettings = prev
           // 磁盘可能已写成功（写盘之后的步骤才失败）；把旧值重新原子写回，避免重启后新值复活。
           try {
@@ -710,7 +710,7 @@ function createSettings({
         await onCacheSettingsChanged?.(appSettings.cache)
         await onLibraryWatchChanged?.(appSettings.libraryWatch.folders)
         writeAppSettings()
-      } catch (/** @type {any} */ err) {
+      } catch (err) {
         appSettings = prev
         try {
           writeAppSettings()
@@ -755,7 +755,7 @@ function createSettings({
         appSettings.lyrics = next
         try {
           writeAppSettings()
-        } catch (/** @type {any} */ err) {
+        } catch (err) {
           appSettings.lyrics = prev
           console.error('[星星Music] 桌面歌词设置写入失败:', errorMessage(err))
           return { ok: false, msg: '设置保存失败' }
@@ -788,7 +788,7 @@ function createSettings({
     appSettings.cache = next
     try {
       writeAppSettings()
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       appSettings.cache = prev
       return { ok: false, msg: errorMessage(err) || '设置保存失败' }
     }
@@ -801,7 +801,7 @@ function createSettings({
     appSettings.cache = { ...prev, dir: '' }
     try {
       writeAppSettings()
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       appSettings.cache = prev
       return { ok: false, msg: errorMessage(err) || '设置保存失败' }
     }
@@ -820,7 +820,7 @@ function createSettings({
       await onMediaKeysChanged?.(next.mediaKeys)
       await onCloseActionChanged?.(next.closeAction)
       writeAppSettings()
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       appSettings = prev
       try {
         await onMediaKeysChanged?.(prev.mediaKeys)

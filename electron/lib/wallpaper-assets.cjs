@@ -24,7 +24,7 @@ async function pruneAssetDirs(rootDir, activeIds) {
   let entries
   try {
     entries = await fsp.readdir(rootDir, { withFileTypes: true })
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     const e = /** @type {NodeJS.ErrnoException} */ (err)
     if (e.code === 'ENOENT') return { ok: true, removed: 0 }
     throw err

@@ -39,7 +39,7 @@ function installIpcResultContract(ipcMain, { isTrustedSender } = {}) {
       }
       try {
         return await listener(event, ...args)
-      } catch (/** @type {any} */ err) {
+      } catch (err) {
         console.error(`[星星Music] IPC ${channel} 失败:`, normalizeError(err))
         return { ok: false, msg: normalizeError(err) }
       }

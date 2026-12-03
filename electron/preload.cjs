@@ -8,8 +8,9 @@ const { contextBridge, ipcRenderer } = require('electron')
 // 清理时不会把别人的监听一起摘掉。返回的清理函数是幂等的。
 const subscriptions = new Map()
 /**
+ * @template {unknown[]} Args
  * @param {string} channel
- * @param {(...args: any[]) => void} cb
+ * @param {(...args: Args) => void} cb
  * @returns {() => void}
  */
 function subscribe(channel, cb) {
@@ -33,8 +34,8 @@ function subscribe(channel, cb) {
       if (!channelMap.size && subscriptions.get(channel) === channelMap) subscriptions.delete(channel)
     }
   }
-  /** @param {import('electron').IpcRendererEvent} _e @param {...any} args */
-  const listener = (_e, ...args) => cb(...args)
+  /** @param {import('electron').IpcRendererEvent} _e @param {...unknown} args */
+  const listener = (_e, ...args) => cb(.../** @type {Args} */ (args))
   const entry = { listener, refs: 1 }
   channelMap.set(cb, entry)
   ipcRenderer.on(channel, listener)

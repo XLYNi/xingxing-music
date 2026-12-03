@@ -8,71 +8,74 @@ const { call, isLoggedIn, currentUser, errCode, clearSession } = require('./qish
 const secureStore = require('./secure-store.cjs')
 
 // 每次二维码建独立会话，旧弹窗的轮询不能作用到新码。
-/** @type {any} */
+/** @type {{ key: string, id: string, seq: number }|null} */
 let qrSession = null
 let createSeq = 0
 
 /**
- * @param {any} ipcMain
+ * @param {import('electron').IpcMain} ipcMain
  */
 function register(ipcMain) {
   // 创建二维码：先建车机扫码会话拿 key，再用 key 取 PNG data URL。
   ipcMain.handle('qishui-qr-create', async () => {
     const seq = ++createSeq
     try {
-      const started = await call('login_qr_key')
+      const started = /** @type {{key?: string}} */ (await call('login_qr_key'))
       const key = started?.key
       if (!key) return { ok: false, msg: '创建二维码失败' }
       if (seq !== createSeq) return { ok: false, code: 409, msg: '已被更新的二维码取代' }
-      const qr = await call('login_qr_create', { key })
+      const qr = /** @type {{imageUrl?: string}} */ (await call('login_qr_create', { key }))
       if (seq !== createSeq) return { ok: false, code: 409, msg: '已被更新的二维码取代' }
       // 新码覆盖旧 key，避免扫新码却轮询旧会话。
       qrSession = { key, id: crypto.randomUUID(), seq }
       return { ok: true, qrimg: qr?.imageUrl || '', qrurl: '', sessionId: qrSession.id }
-    } catch (/** @type {any} */ err) {
-      return { ok: false, msg: String(errCode(err) || err?.message || err) }
+    } catch (err) {
+      return { ok: false, msg: String(errCode(err) || (err instanceof Error ? err.message : err)) }
     }
   })
 
   // 轮询扫码状态
   ipcMain.handle(
     'qishui-qr-check',
-    /** @type {(_e: any, p1: any) => any} */ (
-      async (_e, { sessionId } = {}) => {
-        if (!qrSession) return { ok: false, code: 800, msg: '二维码会话已失效，请重新获取' }
-        if (sessionId !== qrSession.id)
-          return { ok: false, code: 409, msg: '二维码会话已更新，请以当前弹窗为准' }
-        const qrKey = qrSession.key
-        try {
-          const res = await call('login_qr_check', { key: qrKey })
-          const state = res?.state
-          if (state === 'confirmed') {
-            qrSession = null
-            // 库的 sessions.set 已写缓存，这里刷盘确保重启后登录态还在。
-            const flushed = await secureStore.flush()
-            if (!isLoggedIn() || flushed?.ok === false) {
-              return { ok: false, code: 500, msg: '登录态写入失败，请重试' }
-            }
-            return { ok: true, code: 200, msg: '登录成功' }
+    /** @type {(event: import('electron').IpcMainInvokeEvent, payload?: {sessionId?: string}) => Promise<{ok: boolean, code?: number, msg?: string}>} */
+    async (_e, { sessionId } = {}) => {
+      if (!qrSession) return { ok: false, code: 800, msg: '二维码会话已失效，请重新获取' }
+      if (sessionId !== qrSession.id)
+        return { ok: false, code: 409, msg: '二维码会话已更新，请以当前弹窗为准' }
+      const qrKey = qrSession.key
+      try {
+        const res = /** @type {{state?: string}} */ (await call('login_qr_check', { key: qrKey }))
+        const state = res?.state
+        if (state === 'confirmed') {
+          qrSession = null
+          // 库的 sessions.set 已写缓存，这里刷盘确保重启后登录态还在。
+          const flushed = await secureStore.flush()
+          if (!isLoggedIn() || flushed?.ok === false) {
+            return { ok: false, code: 500, msg: '登录态写入失败，请重试' }
           }
-          if (state === 'expired') {
-            qrSession = null
-            return { ok: false, code: 800, msg: '二维码已过期' }
-          }
-          if (state === 'error') {
-            qrSession = null
-            return { ok: false, code: 803, msg: '已取消登录' }
-          }
-          if (state === 'scanned') return { ok: false, code: 802, msg: '已扫码，请在手机上确认' }
-          // waiting / new
-          return { ok: false, code: 801, msg: '等待扫码' }
-        } catch (/** @type {any} */ err) {
-          // 库在 key 过期时会抛 unavailable：转成"重新获取"，不要让用户干等。
-          if (err?.code === 'unavailable') qrSession = null
-          return { ok: false, code: 500, msg: String(errCode(err) || err?.message || err) }
+          return { ok: true, code: 200, msg: '登录成功' }
+        }
+        if (state === 'expired') {
+          qrSession = null
+          return { ok: false, code: 800, msg: '二维码已过期' }
+        }
+        if (state === 'error') {
+          qrSession = null
+          return { ok: false, code: 803, msg: '已取消登录' }
+        }
+        if (state === 'scanned') return { ok: false, code: 802, msg: '已扫码，请在手机上确认' }
+        // waiting / new
+        return { ok: false, code: 801, msg: '等待扫码' }
+      } catch (err) {
+        // 库在 key 过期时会抛 unavailable：转成"重新获取"，不要让用户干等。
+        if (/** @type {{code?: string}} */ (err)?.code === 'unavailable') qrSession = null
+        return {
+          ok: false,
+          code: 500,
+          msg: String(errCode(err) || (err instanceof Error ? err.message : err)),
         }
       }
-    ),
+    },
   )
 
   // 退出登录：库的 logout 会 sessions.clear 并自动落盘。
@@ -111,7 +114,7 @@ function register(ipcMain) {
     let nickname = currentUser()?.nickname || ''
     let loggedIn = true
     try {
-      const user = await call('login_status')
+      const user = /** @type {import('qishui-music-api').QishuiUser} */ (await call('login_status'))
       if (user?.nickname) nickname = user.nickname
       loggedIn = isLoggedIn()
     } catch {

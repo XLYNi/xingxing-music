@@ -13,7 +13,7 @@ port.on('message', (message) => {
   try {
     const text = decryptQrc(String(message?.hex || ''))
     port.postMessage({ id, ok: true, text })
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     port.postMessage({
       id,
       ok: false,

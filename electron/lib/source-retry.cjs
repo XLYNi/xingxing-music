@@ -96,7 +96,7 @@ async function withSourceRetry(task, options = {}) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await task(attempt)
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       if (attempt >= attempts || !isRetryable(err)) throw err
       const delay = retryDelay(attempt, baseDelay, maxDelay)
       try {

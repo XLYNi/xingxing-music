@@ -10,36 +10,37 @@ const CCNET_REPO = 'chao921125/document'
 const CCNET_PATH = 'Source/lxmusic/CCNET.js'
 const CCNET_PAGE = `https://github.com/${CCNET_REPO}/blob/main/${CCNET_PATH}`
 const CCNET_COMMITS_API = `https://api.github.com/repos/${CCNET_REPO}/commits?path=${CCNET_PATH}&per_page=1`
-const CCNET_CDN = /** @type {(ref: any) => any} */ ((ref) => `https://cdn.jsdelivr.net/gh/${CCNET_REPO}@${ref}/${CCNET_PATH}`)
+const CCNET_CDN = /** @type {(ref: string) => string} */ ((ref) => `https://cdn.jsdelivr.net/gh/${CCNET_REPO}@${ref}/${CCNET_PATH}`)
 const XINGHAI_VERS_URL = 'https://zrcdy.dpdns.org/lx/vers.php'
 const GITHUB_HEADERS = {
   accept: 'application/vnd.github+json',
   'x-github-api-version': '2022-11-28',
 }
 
-/**
- * @param {unknown} err
- */
+/** @typedef {(url: string, options?: Record<string, unknown>) => Promise<{ body: unknown }>} RequestAsync */
+/** @typedef {{ id: string, label: string, version?: string, sha256?: string, allowedHosts?: string[], enabled?: boolean }} UpdateEngine */
+/** @typedef {{ sha?: string, commit?: { author?: { date?: string } } }} GithubCommit */
+/** @typedef {{ timeout?: number, label?: string, headers?: Record<string, string> }} JsonOptions */
+
+/** @param {unknown} err */
 function shortError(err) {
-  return String((/** @type {any} */ (err)?.message) || err || '未知错误').slice(0, 180)
+  return String(err instanceof Error ? err.message : err || '未知错误').slice(0, 180)
 }
 
-/**
- * @param {any} value
- */
+/** @param {unknown} value */
 function normalizeVersion(value) {
   return String(value || '')
     .trim()
     .replace(/^v/i, '')
 }
 
-/** 只比较数字段；3.2.22 > 3.2.9，3.7.0 > 3.6.1。预发布后缀不计入。  * @param {any} a
- * @param {any} b
- * @param {any} a
- * @param {any} b
+/**
+ * 只比较数字段；3.2.22 > 3.2.9，3.7.0 > 3.6.1。预发布后缀不计入。
+ * @param {unknown} a
+ * @param {unknown} b
 */
 function compareVersions(a, b) {
-  const parse = /** @type {(value: any) => any} */ ((value) =>
+  const parse = /** @type {(value: unknown) => number[]} */ ((value) =>
     normalizeVersion(value)
       .split(/[^0-9]+/)
       .filter(Boolean)
@@ -75,7 +76,7 @@ function parseCcnetMeta(text) {
 }
 
 /**
- * @param {any} value
+ * @param {unknown} value
  */
 function decodeHtml(value) {
   return String(value || '')
@@ -86,7 +87,8 @@ function decodeHtml(value) {
     .replace(/&gt;/g, '>')
 }
 
-/** 星海页面有多个产品段落；必须取「标准版」里的第一张表，不能拿 MusicFree 的版本。  * @param {any} html
+/** 星海页面有多个产品段落；必须取「标准版」里的第一张表，不能拿 MusicFree 的版本。
+ * @param {string} html
 */
 function parseXinghaiVersPage(html) {
   const source = String(html || '')
@@ -115,27 +117,20 @@ function sha256(buf) {
 }
 
 /**
- * @param {any} body
- * @param {any} label
- */
-/**
- * @param {any} body
- * @param {any} label
+ * @param {unknown} body
+ * @param {unknown} label
+ * @returns {Record<string, unknown>}
  */
 function parseGithubBody(body, label) {
-  if (!body || typeof body !== 'object') throw new Error(`${label} 返回格式不正确`)
-  return body
+  if (!body || typeof body !== 'object') throw new Error(`${String(label)} 返回格式不正确`)
+  return /** @type {Record<string, unknown>} */ (body)
 }
 
 /**
  * @param {string} url
- * @param {any} requestAsync
- * @param {Record<string, any>} options
- */
-/**
- * @param {string} url
- * @param {any} requestAsync
- * @param {Record<string, any>} options
+ * @param {RequestAsync} requestAsync
+ * @param {JsonOptions} [options]
+ * @returns {Promise<unknown>}
  */
 async function getJson(url, requestAsync, options = {}) {
   const { body } = await requestAsync(url, {
@@ -153,16 +148,13 @@ async function getJson(url, requestAsync, options = {}) {
 }
 
 /**
- * @param {any} requestAsync
- * @param {any} engine
- */
-/**
- * @param {any} requestAsync
- * @param {any} engine
+ * @param {RequestAsync} requestAsync
+ * @param {UpdateEngine} engine
  */
 async function checkCcnet(requestAsync, engine) {
   const commits = await getJson(CCNET_COMMITS_API, requestAsync, { label: 'CCNET 提交信息' })
-  const latestCommit = Array.isArray(commits) ? commits[0] : null
+  const list = Array.isArray(commits) ? /** @type {GithubCommit[]} */ (commits) : []
+  const latestCommit = list[0]
   if (!latestCommit?.sha) throw new Error('CCNET 提交信息缺少 sha')
   const cdnUrl = CCNET_CDN(latestCommit.sha)
   const { body: scriptBody } = await requestAsync(cdnUrl, {
@@ -197,12 +189,8 @@ async function checkCcnet(requestAsync, engine) {
 }
 
 /**
- * @param {any} requestAsync
- * @param {any} engine
- */
-/**
- * @param {any} requestAsync
- * @param {any} engine
+ * @param {RequestAsync} requestAsync
+ * @param {UpdateEngine} engine
  */
 async function checkXinghai(requestAsync, engine) {
   const { body } = await requestAsync(XINGHAI_VERS_URL, {
@@ -247,12 +235,13 @@ async function checkXinghai(requestAsync, engine) {
 }
 
 /**
- * @param {any} p0
+ * @param {{ requestAsync: RequestAsync }} p0
  */
 async function checkLxUpdates({ requestAsync }) {
-  const primary = /** @type {any} */ (getPrimaryEngine())
+  const primary = getPrimaryEngine()
+  if (!primary) throw new Error('主引擎配置缺失')
   const secondary = getSecondaryEngine()
-  /** @type {Array<{ id: string, label: string, run: () => Promise<any> }>} */
+  /** @type {Array<{ id: string, label: string, run: () => Promise<object> }>} */
   const tasks = [{ id: primary.id, label: primary.label, run: () => checkCcnet(requestAsync, primary) }]
   if (secondary?.enabled) {
     tasks.push({ id: secondary.id, label: secondary.label, run: () => checkXinghai(requestAsync, secondary) })
@@ -261,7 +250,7 @@ async function checkLxUpdates({ requestAsync }) {
     tasks.map(async (task) => {
       try {
         return await task.run()
-      } catch (/** @type {any} */ err) {
+      } catch (err) {
         return { id: task.id, ok: false, label: task.label, error: shortError(err) }
       }
     }),

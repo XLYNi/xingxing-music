@@ -23,10 +23,15 @@ const PROBE_HEADERS = {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
 }
 
+/** @typedef {{ bytes: number, bitrate: number, format: string }} QualitySize */
+/** @typedef {{ mid?: string|number, id?: string|number }} QualityTrack */
+
+/** @type {Map<string, { value: QualitySize|null, expires: number }>} */
 const cache = new Map()
 
 /**
  * @param {string} key
+ * @returns {{ hit: boolean, value: QualitySize|null }}
  */
 function cacheGet(key) {
   const entry = cache.get(key)
@@ -40,48 +45,31 @@ function cacheGet(key) {
 
 /**
  * @param {string} key
- * @param {any} value
- * @param {any} ttl
- */
-/**
- * @param {string} key
- * @param {any} value
- * @param {any} ttl
- */
-/**
- * @param {string} key
- * @param {any} value
- * @param {any} ttl
+ * @param {QualitySize|null} value
+ * @param {number} ttl
  */
 function cacheSet(key, value, ttl) {
-  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value)
+  if (cache.size >= CACHE_MAX) {
+    const oldest = cache.keys().next().value
+    if (oldest) cache.delete(oldest)
+  }
   cache.set(key, { value, expires: Date.now() + ttl })
 }
 
 /**
  * @param {string} source
- * @param {any} track
- * @param {any} quality
- */
-/**
- * @param {string} source
- * @param {any} track
- * @param {any} quality
- */
-/**
- * @param {string} source
- * @param {any} track
- * @param {any} quality
+ * @param {QualityTrack} track
+ * @param {string} quality
  */
 async function resolveSize(source, track, quality) {
   if (source === 'netease') {
-    const res = await neteaseSource.getPlayUrl(track?.mid, quality)
+    const res = await neteaseSource.getPlayUrl(String(track?.mid || ''), quality)
     if (!res?.ok || !res.url) return null
     const bytes = Number(res.size) || (await probeFileSize(res.url, { headers: PROBE_HEADERS }))
     return { bytes, bitrate: Number(res.bitrate) || 0, format: res.format || '' }
   }
   if (source === 'qq') {
-    const res = await qqmusic.getPlayUrl(track?.mid, quality)
+    const res = await qqmusic.getPlayUrl(String(track?.mid || ''), quality)
     if (!res?.ok || !res.url) return null
     const bytes = await probeFileSize(res.url, {
       headers: { ...PROBE_HEADERS, Referer: 'https://y.qq.com/' },
@@ -98,8 +86,8 @@ async function resolveSize(source, track, quality) {
     const res = await qishuiSource.getPlayUrl(track, quality)
     if (!res?.ok || !res.url) return null
     // 汽水 high 不是每首都真有；上游回退到更低档时不显示体积，否则菜单会把同一个 standard 文件当成 high 的体积。
-    const actualRank = /** @type {Record<string, any>} */ (QISHUI_QUALITY_RANK)[String(res.quality || '')]
-    const wantRank = /** @type {Record<string, any>} */ (QISHUI_QUALITY_RANK)[quality]
+    const actualRank = /** @type {Record<string, number>} */ (QISHUI_QUALITY_RANK)[String(res.quality || '')]
+    const wantRank = /** @type {Record<string, number>} */ (QISHUI_QUALITY_RANK)[quality]
     if (Number.isFinite(actualRank) && Number.isFinite(wantRank) && actualRank < wantRank) return null
     // 汽水冷启动要同时连两个 CDN 边缘，默认 4s 超时偶尔会把已拿到的档位误判成 0
     // 这里给 5s，并在 0 时重试一次同一档，仍受外层 12s 总超时保护。
@@ -110,61 +98,66 @@ async function resolveSize(source, track, quality) {
   return null
 }
 
+/** @typedef {{ isMainContentSender?: (event: import('electron').IpcMainInvokeEvent) => boolean }} QualitySizesDeps */
+
 /**
- * @param {any} ipcMain
- * @param {any} p1
+ * @param {import('electron').IpcMain} ipcMain
+ * @param {QualitySizesDeps} [deps]
  */
 function register(ipcMain, { isMainContentSender } = {}) {
   ipcMain.handle(
     'audio-quality-sizes',
-    /** @type {(event: import("electron").IpcMainEvent, p1: any) => any} */ (
-      async (event, { source, track, qualities } = {}) => {
-        if (typeof isMainContentSender === 'function' && !isMainContentSender(event))
-          return { ok: false, msg: '无权访问', sizes: {} }
-        const list = Array.isArray(qualities)
-          ? qualities.filter((q) => typeof q === 'string' && q).slice(0, 6)
-          : []
-        if (!source || !track || !list.length) {
-          return { ok: false, msg: '缺少音源、歌曲或档位', sizes: {} }
-        }
-        if (!SUPPORTED.has(source)) {
-          return { ok: false, msg: '该音源没有多档音质', sizes: {} }
-        }
-        const id = String(track.mid || track.id || '')
-        const sizes = {}
-        await Promise.all(
-          list.map(async (quality) => {
-            const key = `${source}:${id}:${quality}`
-            const cached = cacheGet(key)
-            if (cached.hit) {
-              ;/** @type {Record<string, any>} */ (sizes)[quality] = cached.value
-              return
-            }
-            let value = null
-            try {
-              // 汽水冷启动偶尔要多等一趟 CDN 连接；给 12s，其他源仍保持 8s。
-              const timeout = source === 'qishui' ? 12000 : PER_QUALITY_TIMEOUT
-              value = await withTimeoutOrNull(resolveSize(source, track, quality), timeout)
-            } catch {
-              value = null
-            }
-            if (value && value.bytes > 0) {
-              const normalized = {
-                bytes: value.bytes,
-                bitrate: value.bitrate || 0,
-                format: value.format || '',
-              }
-              cacheSet(key, normalized, OK_TTL)
-              ;/** @type {Record<string, any>} */ (sizes)[quality] = normalized
-            } else {
-              cacheSet(key, null, MISS_TTL)
-              ;/** @type {Record<string, any>} */ (sizes)[quality] = null
-            }
-          }),
-        )
-        return { ok: true, sizes }
+    /** @type {(event: import('electron').IpcMainInvokeEvent, payload?: { source?: unknown, track?: QualityTrack, qualities?: unknown }) => Promise<{ ok: boolean, msg?: string, sizes: Record<string, QualitySize|null> }>} */
+    async (event, { source, track, qualities } = {}) => {
+      if (typeof isMainContentSender === 'function' && !isMainContentSender(event))
+        return { ok: false, msg: '无权访问', sizes: {} }
+      const list = Array.isArray(qualities)
+        ? qualities
+            .filter((q) => typeof q === 'string' && q)
+            .map((q) => String(q))
+            .slice(0, 6)
+        : []
+      if (!source || !track || !list.length) {
+        return { ok: false, msg: '缺少音源、歌曲或档位', sizes: {} }
       }
-    ),
+      if (!SUPPORTED.has(String(source))) {
+        return { ok: false, msg: '该音源没有多档音质', sizes: {} }
+      }
+      const id = String(track.mid || track.id || '')
+      /** @type {Record<string, QualitySize|null>} */
+      const sizes = {}
+      await Promise.all(
+        list.map(async (quality) => {
+          const key = `${source}:${id}:${quality}`
+          const cached = cacheGet(key)
+          if (cached.hit) {
+            sizes[quality] = cached.value
+            return
+          }
+          let value = null
+          try {
+            // 汽水冷启动偶尔要多等一趟 CDN 连接；给 12s，其他源仍保持 8s。
+            const timeout = source === 'qishui' ? 12000 : PER_QUALITY_TIMEOUT
+            value = await withTimeoutOrNull(resolveSize(String(source), track, quality), timeout)
+          } catch {
+            value = null
+          }
+          if (value && value.bytes > 0) {
+            const normalized = {
+              bytes: value.bytes,
+              bitrate: value.bitrate || 0,
+              format: value.format || '',
+            }
+            cacheSet(key, normalized, OK_TTL)
+            sizes[quality] = normalized
+          } else {
+            cacheSet(key, null, MISS_TTL)
+            sizes[quality] = null
+          }
+        }),
+      )
+      return { ok: true, sizes }
+    },
   )
 }
 

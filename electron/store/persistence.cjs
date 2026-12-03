@@ -214,7 +214,7 @@ async function persistPlaylists(/** @type {unknown} */ data) {
     // 和本地曲库一样走异步原子写；beforeunload 的同步保存会递增版本，让尚未 rename 的旧异步快照主动放弃。
     const ok = await writePlaylistsAsync(clean, text)
     return ok ? { ok: true, data: clean } : { ok: false, msg: '歌单写入失败' }
-  } catch (/** @type {any} */ e) {
+  } catch (e) {
     return { ok: false, msg: '歌单校验/写入失败：' + errorMessage(e) }
   }
 }
@@ -230,7 +230,7 @@ function persistPlaylistsNow(/** @type {unknown} */ data) {
     const ok = writeFileAtomic(PLAYLISTS_FILE, text)
     if (ok) lastPlaylistsPersistedText = text
     return ok ? { ok: true, data: clean } : { ok: false, msg: '歌单写入失败' }
-  } catch (/** @type {any} */ e) {
+  } catch (e) {
     return { ok: false, msg: '歌单校验/写入失败：' + errorMessage(e) }
   }
 }
@@ -353,7 +353,7 @@ function register(ipcMain, { isMainContentSender }) {
         return { ok: false, data: null, msg: '本地曲库文件过大或不是普通文件' }
       const raw = await fsp.readFile(LOCAL_LIBRARY_FILE, 'utf8')
       return { ok: true, data: validateLocalLibrary(JSON.parse(raw)) }
-    } catch (/** @type {any} */ e) {
+    } catch (e) {
       if (isEnoent(e)) return { ok: true, data: null }
       try {
         await fsp.copyFile(LOCAL_LIBRARY_FILE, LOCAL_LIBRARY_FILE + '.corrupt-' + Date.now())
@@ -372,7 +372,7 @@ function register(ipcMain, { isMainContentSender }) {
       lastLocalLibraryText = text
       const ok = await writeLocalLibraryAsync(text)
       return ok ? { ok: true } : { ok: false, msg: '本地曲库写入失败' }
-    } catch (/** @type {any} */ e) {
+    } catch (e) {
       return { ok: false, msg: '本地曲库校验/写入失败：' + errorMessage(e) }
     }
   })
@@ -386,14 +386,14 @@ function register(ipcMain, { isMainContentSender }) {
         return { ok: false, data: [], msg: '歌单文件过大或不是普通文件' }
       }
       raw = await fsp.readFile(PLAYLISTS_FILE, 'utf8')
-    } catch (/** @type {any} */ e) {
+    } catch (e) {
       if (isEnoent(e)) return { ok: true, data: [] }
       return { ok: false, data: [], msg: '歌单文件读取失败：' + errorMessage(e) }
     }
     try {
       const data = JSON.parse(raw)
       return { ok: true, data: validatePlaylists(data) }
-    } catch (/** @type {any} */ e) {
+    } catch (e) {
       // 解析/校验失败绝不能当成"空歌单"静默继续：先留一份损坏原件，再向渲染层报错，渲染层据此不覆盖磁盘，用户仍可从备份里抢救。
       try {
         await fsp.copyFile(PLAYLISTS_FILE, PLAYLISTS_FILE + '.corrupt-' + Date.now())

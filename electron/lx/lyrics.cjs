@@ -41,8 +41,10 @@ async function searchLyricFallback(title, artist) {
   return lyric?.lyric ? lyric : null
 }
 
+/** @typedef {{ platform?: string, mid?: string|number, title?: string, artist?: string, musicInfo?: { name?: string, singer?: string, songmid?: string|number, id?: string|number } }} LyricTrack */
+
 /**
- * @param {any} track
+ * @param {LyricTrack} track
  */
 async function getLyric(track) {
   const platform = track.platform || 'tx'
@@ -52,7 +54,7 @@ async function getLyric(track) {
     const mid = info.songmid || info.id || track.mid
     if (mid) {
       try {
-        const lyric = await qqmusic.getLyric(mid)
+        const lyric = await qqmusic.getLyric(String(mid))
         if (lyric?.lyric) return { ok: true, ...lyric }
       } catch {
         /* 回落兜底 */
@@ -64,7 +66,7 @@ async function getLyric(track) {
     const id = info.id || track.mid
     if (id) {
       try {
-        const lyric = await neteaseLyricById(id)
+        const lyric = await neteaseLyricById(String(id))
         if (lyric) return { ok: true, ...lyric }
       } catch {
         /* 回落兜底 */
@@ -73,10 +75,10 @@ async function getLyric(track) {
   }
   // 酷我 / 酷狗 及上述失败情况：按歌名+歌手兜底
   try {
-    const lyric = await searchLyricFallback(track.title || info.name, track.artist || info.singer)
+    const lyric = await searchLyricFallback(String(track.title || info.name || ''), String(track.artist || info.singer || ''))
     if (lyric) return { ok: true, ...lyric }
-  } catch (/** @type {any} */ e) {
-    return { ok: false, msg: e.message || '未找到歌词' }
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : '未找到歌词' }
   }
   return { ok: false, msg: '未找到歌词' }
 }

@@ -28,11 +28,22 @@ const MAX_FILES = 20000
 const SCAN_BUDGET_MS = 8000
 const DEBOUNCE_MS = 900
 
-/** @type {any[]} */
+/** @typedef {{ path: string, name: string, mtimeMs: number, size: number }} AudioFileCandidate */
+/** @typedef {{ mtimeMs: number, size: number }} KnownFile */
+/** @typedef {{ getMainWindow?: () => import('electron').BrowserWindow|null, isMainContentSender: (event: import('electron').IpcMainEvent|import('electron').IpcMainInvokeEvent) => boolean, getFolders?: () => string[] }} LibraryWatchOptions */
+
+/** @param {unknown} error */
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** @type {string[]} */
 let folders = []
+/** @type {Map<string, fs.FSWatcher>} */
 let watchers = new Map()
+/** @type {Map<string, KnownFile>} */
 let known = new Map()
-/** @type {any} */
+/** @type {NodeJS.Timeout|null} */
 let scanTimer = null
 let scanning = false
 let rescanQueued = false
@@ -41,11 +52,11 @@ let getMainWindow = () => null
 
 /**
  * @param {string} channel
- * @param {any} payload
+ * @param {unknown} payload
  */
 /**
  * @param {string} channel
- * @param {any} payload
+ * @param {unknown} payload
  */
 function send(channel, payload) {
   try {
@@ -66,12 +77,12 @@ function isAudioName(name) {
  * @param {string} root
  */
 async function scanFolder(root) {
-  /** @type {any[]} */
+  /** @type {AudioFileCandidate[]} */
   const found = []
   const visited = new Set()
   const deadline = Date.now() + SCAN_BUDGET_MS
   let complete = true
-  const walk = /** @type {(dir: string, depth: number) => any} */ (
+  const walk = /** @type {(dir: string, depth: number) => Promise<void>} */ (
     async (dir, depth) => {
       if (depth > MAX_DEPTH) {
         complete = false
@@ -122,18 +133,14 @@ async function scanFolder(root) {
 }
 
 /**
- * @param {any} folder
- * @param {string} filePath
- */
-/**
- * @param {any} folder
+ * @param {string} folder
  * @param {string} filePath
  */
 function isInside(folder, filePath) {
   const norm =
     process.platform === 'win32'
-      ? /** @type {(s: any) => any} */ ((s) => s.toLowerCase())
-      : /** @type {(s: any) => any} */ ((s) => s)
+      ? /** @type {(s: string) => string} */ ((s) => s.toLowerCase())
+      : /** @type {(s: string) => string} */ ((s) => s)
   const f = norm(folder)
   const p = norm(filePath)
   return p === f || p.startsWith(f.endsWith(path.sep) ? f : f + path.sep)
@@ -141,11 +148,7 @@ function isInside(folder, filePath) {
 
 /**
  * @param {unknown} reason
- * @param {any} force
- */
-/**
- * @param {unknown} reason
- * @param {any} force
+ * @param {boolean} force
  */
 async function runScan(reason, force) {
   if (scanning) {
@@ -194,7 +197,7 @@ async function runScan(reason, force) {
     })
     const files = await enrichAudioFiles(
       changed,
-      /** @type {(p0: any) => any} */ (
+      /** @type {(progress: { parsed: number, total: number }) => void} */ (
         ({ parsed, total }) => {
           send('library-watch-status', {
             done: false,
@@ -211,9 +214,9 @@ async function runScan(reason, force) {
     send('library-watch-files', { files, removed, reason })
     send('library-watch-status', { done: true, changed: files.length, removed: removed.length, reason })
     return { ok: true, changed: files.length }
-  } catch (/** @type {any} */ err) {
-    send('library-watch-status', { done: true, error: err?.message || String(err), reason })
-    return { ok: false, msg: err?.message || String(err) }
+  } catch (err) {
+    send('library-watch-status', { done: true, error: errorMessage(err), reason })
+    return { ok: false, msg: errorMessage(err) }
   } finally {
     scanning = false
     if (rescanQueued) {
@@ -235,7 +238,7 @@ function scheduleScan(reason) {
 }
 
 /**
- * @param {any} folder
+ * @param {string} folder
  */
 function closeWatcher(folder) {
   const watcher = watchers.get(folder)
@@ -247,7 +250,7 @@ function closeWatcher(folder) {
 }
 
 /**
- * @param {any} folder
+ * @param {string} folder
  */
 function watchFolder(folder) {
   if (watchers.has(folder)) return
@@ -260,22 +263,22 @@ function watchFolder(folder) {
       closeWatcher(folder)
       send('library-watch-status', {
         done: true,
-        error: `监听中断：${err?.message || String(err)}`,
+        error: `监听中断：${errorMessage(err)}`,
         folder,
       })
     })
     watchers.set(folder, watcher)
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     send('library-watch-status', {
       done: true,
-      error: `无法监听 ${folder}：${err?.message || String(err)}`,
+      error: `无法监听 ${folder}：${errorMessage(err)}`,
       folder,
     })
   }
 }
 
 /**
- * @param {any} folder
+ * @param {string} folder
  */
 function pathKey(folder) {
   const s = path.normalize(String(folder || ''))
@@ -313,41 +316,31 @@ async function applyFolders(next) {
 }
 
 /**
- * @param {any} ipcMain
- * @param {any} p1
- */
-/**
- * @param {any} ipcMain
- * @param {any} p1
- */
-/**
- * @param {any} ipcMain
- * @param {any} p1
- */
-/**
- * @param {any} ipcMain
- * @param {any} p1
+ * @param {import('electron').IpcMain} ipcMain
+ * @param {LibraryWatchOptions} p1
  */
 function register(ipcMain, { getMainWindow: getWindow, isMainContentSender, getFolders }) {
   getMainWindow = typeof getWindow === 'function' ? getWindow : () => null
-  const allowed =
-    /** @type {(event: import("electron").IpcMainEvent | import("electron").IpcMainInvokeEvent) => any} */ (
-      (event) => isMainContentSender(event)
-    )
+  /** @type {(event: import('electron').IpcMainEvent|import('electron').IpcMainInvokeEvent) => boolean} */
+  const allowed = (event) => isMainContentSender(event)
 
   ipcMain.handle(
     'library-watch-choose',
     async (/** @type {import("electron").IpcMainInvokeEvent} */ event) => {
       if (!allowed(event)) return { ok: false }
-      const parent = /** @type {any} */ (getMainWindow())
-      const result = await dialog.showOpenDialog(parent, {
+      const parent = getMainWindow()
+      /** @type {import('electron').OpenDialogOptions} */
+      const openOptions = {
         title: '选择要监听的音乐文件夹',
         properties: ['openDirectory'],
-      })
+      }
+      const result = parent
+        ? await dialog.showOpenDialog(parent, openOptions)
+        : await dialog.showOpenDialog(openOptions)
       if (result.canceled || !result.filePaths?.length) return { ok: false, canceled: true }
       const folder = path.normalize(result.filePaths[0])
       const current = getFolders?.() || []
-      if (current.some(/** @type {(item: any) => any} */ ((item) => pathKey(item) === pathKey(folder))))
+      if (current.some((item) => pathKey(item) === pathKey(folder)))
         return { ok: false, msg: '这个文件夹已在监听列表中' }
       // 目录选择器确认后才登记；设置层只接受这里登记的监听根。
       trustedPaths.approve(folder)
@@ -355,16 +348,11 @@ function register(ipcMain, { getMainWindow: getWindow, isMainContentSender, getF
     },
   )
 
-  ipcMain.handle(
-    'library-watch-retry',
-    /** @type {(event: import("electron").IpcMainEvent, p1: any) => any} */ (
-      async (event, /** @type {{ force?: any }} */ { force } = {}) => {
-        if (!allowed(event)) return { ok: false }
-        if (!folders.length) return { ok: true, changed: 0 }
-        return runScan('manual', force !== false)
-      }
-    ),
-  )
+  ipcMain.handle('library-watch-retry', async (event, { force } = {}) => {
+    if (!allowed(event)) return { ok: false }
+    if (!folders.length) return { ok: true, changed: 0 }
+    return runScan('manual', force !== false)
+  })
 }
 
 module.exports = { register, applyFolders, isAudioName }

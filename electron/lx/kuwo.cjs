@@ -14,13 +14,17 @@ const KUWO_QUALITY_LABEL = Object.freeze({
   lossless: '无损',
 })
 
+/** @typedef {{ bitrate?: unknown, format?: unknown }} KuwoQualityData */
+/** @typedef {{ musicInfo?: { rid?: string|number, id?: string|number }, mid?: string|number }} KuwoTrack */
+/** @typedef {{ ok?: boolean, format?: unknown, bitrate?: unknown }} KuwoProbeInfo */
+
 /*
  * 酷我搜索接口给的是 web_albumpic_short（例如 120/72/30/1353970321.jpg），不是可直接使用的 URL。官方 CDN 同一路径把首段尺寸换成 300 即可拿到 300px
  * 专辑封面，实测 200 / image/jpeg；卡片和列表都能直接用。
  */
 /**
- * @param {any} short
- * @param {number} size
+ * @param {string|undefined} short
+ * @param {number} [size]
  */
 function kuwoAlbumCover(short, size = 300) {
   const raw = String(short || '').trim()
@@ -42,7 +46,7 @@ function kuwoAlbumCover(short, size = 300) {
 }
 
 /**
- * @param {any} track
+ * @param {KuwoTrack} track
  */
 function normalizeKuwoRid(track) {
   const raw = track?.musicInfo?.rid ?? track?.musicInfo?.id ?? track?.mid ?? ''
@@ -53,19 +57,15 @@ function normalizeKuwoRid(track) {
 }
 
 /**
- * @param {any} quality
+ * @param {string} quality
  */
 function toKuwoBr(quality) {
-  return /** @type {Record<string, any>} */ (KUWO_QUALITY_TO_BR)[quality] || KUWO_QUALITY_TO_BR.standard
+  return /** @type {Record<string, string>} */ (KUWO_QUALITY_TO_BR)[quality] || KUWO_QUALITY_TO_BR.standard
 }
 
 /**
- * @param {any} rid
- * @param {any} br
- */
-/**
- * @param {any} rid
- * @param {any} br
+ * @param {string|number} rid
+ * @param {string|number} br
  */
 function buildKuwoApiUrl(rid, br) {
   return (
@@ -78,7 +78,7 @@ function buildKuwoApiUrl(rid, br) {
 }
 
 /**
- * @param {any} data
+ * @param {KuwoQualityData|undefined} data
  */
 function describeKuwoQuality(data) {
   const bitrate = Number(data?.bitrate) || 0
@@ -90,12 +90,8 @@ function describeKuwoQuality(data) {
 }
 
 /**
- * @param {any} quality
- * @param {any} data
- */
-/**
- * @param {any} quality
- * @param {any} data
+ * @param {string} quality
+ * @param {KuwoQualityData|undefined} data
  */
 function kuwoQualityMeets(quality, data) {
   const bitrate = Number(data?.bitrate) || 0
@@ -109,10 +105,10 @@ function kuwoQualityMeets(quality, data) {
 }
 
 /**
- * @param {any} quality
+ * @param {string} quality
  */
 function kuwoQualityLabel(quality) {
-  return /** @type {Record<string, any>} */ (KUWO_QUALITY_LABEL)[quality] || KUWO_QUALITY_LABEL.standard
+  return /** @type {Record<string, string>} */ (KUWO_QUALITY_LABEL)[quality] || KUWO_QUALITY_LABEL.standard
 }
 
 const MP3_BITRATE_TABLE = Object.freeze({
@@ -163,12 +159,8 @@ function inspectAudioHead(buffer) {
 }
 
 /**
- * @param {any} contentLength
- * @param {any} durationSec
- */
-/**
- * @param {any} contentLength
- * @param {any} durationSec
+ * @param {string|number|undefined} contentLength
+ * @param {string|number|undefined} durationSec
  */
 function estimateBitrate(contentLength, durationSec) {
   const bytes = Number(contentLength) || 0
@@ -179,12 +171,8 @@ function estimateBitrate(contentLength, durationSec) {
 
 /* CCNET 的 URL 没了官方接口的 bitrate/format 字段，只能靠头部探测。standard 也要求至少 128k，避免把 48k AAC 当成标准档。 */
 /**
- * @param {any} quality
- * @param {any} info
- */
-/**
- * @param {any} quality
- * @param {any} info
+ * @param {string} quality
+ * @param {KuwoProbeInfo|undefined} info
  */
 function kuwoProbeMeets(quality, info) {
   if (!info || !info.ok) return false

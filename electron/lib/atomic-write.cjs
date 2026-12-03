@@ -23,7 +23,7 @@ function writeFileAtomic(file, text) {
     fd = null
     fs.renameSync(tmp, file)
     return true
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     try {
       if (fd != null) fs.closeSync(fd)
     } catch {}
@@ -62,7 +62,7 @@ async function writeFileAtomicAsync(file, text, { canCommit } = {}) {
     }
     await fsp.rename(tmp, file)
     return true
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     try {
       if (fh) await fh.close()
     } catch {}

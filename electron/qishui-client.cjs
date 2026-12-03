@@ -15,14 +15,14 @@ const { abortError } = require('./lib/search-session.cjs')
 const SESSION_PATH = dataFile('qishui-session.json')
 const DEVICE_PATH = dataFile('qishui-car-device.txt')
 
-/** @type {any} */
+/** @type {string|null} */
 let deviceId = null
-/** @type {any} */
+/** @type {import('qishui-music-api').QishuiSession|null} */
 let current = null
 let revision = 0
-/** @type {any} */
+/** @type {import('qishui-music-api').QishuiApi|null} */
 let api = null
-/** @type {any} */
+/** @type {typeof import('qishui-music-api')|null} */
 let lib = null
 let sessionLoaded = false
 // 汽水库把 fetch 的 signal 固定成 25s 超时，只能通过自定义 fetch 把调用方的取消
@@ -51,25 +51,24 @@ function readDeviceId() {
 }
 
 function persistSession() {
-  secureStore.writeJson(SESSION_PATH, { __schema: 'qishui-car.v1', session: current })
+  void secureStore.writeJson(SESSION_PATH, { __schema: 'qishui-car.v1', session: current })
 }
 
 // 库要求的同步会话仓库：每次 set/clear 都要递增 revision。
 const sessions = {
   get deviceId() {
-    return deviceId
+    return deviceId || ''
   },
   get revision() {
     return revision
   },
   get: () => current,
-  set: /** @type {(value: any) => any} */ (
-    (value) => {
-      current = value
-      revision += 1
-      persistSession()
-    }
-  ),
+  /** @param {import('qishui-music-api').QishuiSession} value */
+  set: (value) => {
+    current = value
+    revision += 1
+    persistSession()
+  },
   clear: () => {
     current = null
     revision += 1
@@ -84,7 +83,10 @@ function restoreSession() {
   sessionLoaded = true
   deviceId = deviceId || readDeviceId()
   try {
-    const saved = secureStore.readJson(SESSION_PATH, null)
+    const saved =
+      /** @type {{ __schema?: string, session?: import('qishui-music-api').QishuiSession }|null} */ (
+        secureStore.readJson(SESSION_PATH, null)
+      )
     const s = saved?.session
     if (saved?.__schema === 'qishui-car.v1' && s && s.deviceId === deviceId && s.ticket && s.userId) {
       current = s
@@ -97,17 +99,17 @@ function getApi() {
   const { createQishuiApi } = getLib()
   deviceId = readDeviceId()
   restoreSession()
-  const fetchWithCancel = /** @type {(url: string, init: any) => any} */ (
-    (url, init = {}) => {
-      const signal = requestSignal.getStore()
-      if (!signal) return globalThis.fetch(url, init)
-      if (signal.aborted) return Promise.reject(abortError())
-      const timeout = init.signal
-      const combined =
-        timeout && typeof AbortSignal.any === 'function' ? AbortSignal.any([timeout, signal]) : signal
-      return globalThis.fetch(url, { ...init, signal: combined })
-    }
-  )
+  /** @type {(input: URL|Request|string, init?: RequestInit) => Promise<Response>} */
+  const fetchWithCancel = (url, init = {}) => {
+    const signal = /** @type {AbortSignal|undefined} */ (requestSignal.getStore())
+    if (!signal) return globalThis.fetch(url, init)
+    if (signal.aborted) return Promise.reject(abortError())
+    const timeout = init.signal
+    const signals = [timeout, signal].filter((s) => s instanceof AbortSignal)
+    const combined =
+      signals.length > 1 && typeof AbortSignal.any === 'function' ? AbortSignal.any(signals) : signal
+    return globalThis.fetch(url, { ...init, signal: combined })
+  }
   api = createQishuiApi({ deviceId, sessions, fetch: fetchWithCancel, log: () => {} })
   return api
 }
@@ -134,21 +136,22 @@ const RETRYABLE_QISHUI_READS = new Set([
 ])
 
 /**
- * @param {any} err
+ * @param {unknown} err
  */
 function isQishuiTransient(err) {
-  const code = String(err?.code || '')
+  const code = String(/** @type {{code?: string}} */ (err)?.code || '')
   if (code === 'network' || code === 'invalid-response') return true
   // 库把 HTTP 429 归一成 unavailable（无 upstreamCode）；带 upstreamCode 的是业务拒绝，不重试。
-  if (code === 'unavailable' && !err?.upstreamCode) return true
+  if (code === 'unavailable' && !(/** @type {{upstreamCode?: string}} */ (err)?.upstreamCode)) return true
   return false
 }
 
 // 统一调用入口：库返回 { ok:false, error } 而不是 throw，这里转成 Error 便于上层分类。
 /**
- * @param {any} operation
- * @param {any} params
- * @param {Record<string, any>} options
+ * @param {import('qishui-music-api').QishuiOperation} operation
+ * @param {import('qishui-music-api').QishuiParams} [params]
+ * @param {{ signal?: AbortSignal|null, retry?: boolean }} [options]
+ * @returns {Promise<unknown>}
  */
 async function call(operation, params = {}, options = {}) {
   const signal = options.signal
@@ -156,7 +159,9 @@ async function call(operation, params = {}, options = {}) {
     if (signal?.aborted) throw abortError()
     const res = await requestSignal.run(signal, () => getApi().request(operation, params))
     if (!res?.ok) {
-      const err = /** @type {any} */ (new Error(res?.error?.message || '汽水车机接口调用失败'))
+      const err = /** @type {Error & { code?: string, upstreamCode?: string, stage?: string }} */ (
+        new Error(res?.error?.message || '汽水车机接口调用失败')
+      )
       err.code = res?.error?.code
       err.upstreamCode = res?.error?.upstreamCode
       err.stage = res?.error?.stage
@@ -188,20 +193,21 @@ function currentUser() {
 }
 
 /**
- * @param {any} err
+ * @param {unknown} err
  */
 function errCode(err) {
+  const data = /** @type {{ error?: { code?: string }, code?: string, message?: string }} */ (err)
   return String(
-    err?.error?.code || err?.code || (typeof err?.message === 'string' ? err.message : '') || err || '',
+    data?.error?.code || data?.code || (typeof data?.message === 'string' ? data.message : '') || err || '',
   )
 }
 
 // 只有明确的鉴权错误才提示重新登录；网络/上游临时错误不该把用户踢下线。
 /**
- * @param {any} err
+ * @param {unknown} err
  */
 function isAuthError(err) {
-  return err?.code === 'auth-required' || /auth-required/i.test(errCode(err))
+  return /** @type {{code?: string}} */ (err)?.code === 'auth-required' || /auth-required/i.test(errCode(err))
 }
 
 // 只清本地会话，不依赖远端 logout 成功（离线时也必须能退出）。

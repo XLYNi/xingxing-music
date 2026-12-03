@@ -33,6 +33,8 @@ const AAC_SAMPLE_RATES = [
   96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
 ]
 
+/** @typedef {{ offset: number, version: number, layer: number, bitrate: number, sampleRate: number, padding: number, frameSize: number, samplesPerFrame: number }} Mp3FrameHeader */
+
 /**
  * @param {Buffer} buffer
  */
@@ -61,11 +63,8 @@ function parseFlacDuration(buffer) {
 
 /**
  * @param {Buffer} buffer
- * @param {any} offset
- */
-/**
- * @param {Buffer} buffer
- * @param {any} offset
+ * @param {number} offset
+ * @returns {Mp3FrameHeader|null}
  */
 function readMp3FrameHeader(buffer, offset) {
   if (offset + 4 > buffer.length) return null
@@ -80,7 +79,7 @@ function readMp3FrameHeader(buffer, offset) {
   const versionKey = version === 3 ? 1 : 2
   const layerKey = layer === 3 ? 1 : layer === 2 ? 2 : 3
   const bitrate = MP3_BITRATES[versionKey]?.[layerKey]?.[bitrateIndex] || 0
-  const sampleRate = /** @type {Record<string, any>} */ (MP3_SAMPLE_RATES)[version]?.[sampleRateIndex] || 0
+  const sampleRate = /** @type {Record<number, number[]>} */ (MP3_SAMPLE_RATES)[version]?.[sampleRateIndex] || 0
   if (!bitrate || !sampleRate) return null
   const samplesPerFrame = layer === 3 ? 384 : layer === 1 && version !== 3 ? 576 : 1152
   const frameSize =
@@ -112,11 +111,7 @@ function findMp3Frame(buffer) {
 
 /**
  * @param {Buffer} buffer
- * @param {any} contentLength
- */
-/**
- * @param {Buffer} buffer
- * @param {any} contentLength
+ * @param {number} contentLength
  */
 function parseMp3Duration(buffer, contentLength) {
   const first = findMp3Frame(buffer)
@@ -200,11 +195,12 @@ function parseMp4Duration(buffer) {
 }
 
 /**
- * @param {{ head?: any, format?: string, bitrate?: any, contentLength?: any }} [opts]
+ * @param {{ head?: Buffer, format?: string, bitrate?: number, contentLength?: number }} [opts]
  */
 function estimateAudioDurationSec({ head, format, bitrate, contentLength } = {}) {
   const bytes = Number(contentLength) || 0
   const kbps = Number(bitrate) || 0
+  if (!head) return kbps > 0 && bytes > 0 ? (bytes * 8) / (kbps * 1000) : 0
   let duration = 0
   if (format === 'flac') duration = parseFlacDuration(head)
   else if (format === 'mp3') duration = parseMp3Duration(head, bytes)
@@ -218,12 +214,8 @@ function estimateAudioDurationSec({ head, format, bitrate, contentLength } = {})
 }
 
 /**
- * @param {any} actualSec
- * @param {any} expectedSec
- */
-/**
- * @param {any} actualSec
- * @param {any} expectedSec
+ * @param {number} actualSec
+ * @param {number} expectedSec
  */
 function isPreviewDuration(actualSec, expectedSec) {
   const actual = Number(actualSec) || 0
@@ -233,7 +225,7 @@ function isPreviewDuration(actualSec, expectedSec) {
 }
 
 /**
- * @param {any} seconds
+ * @param {number} seconds
  */
 function describeDuration(seconds) {
   const value = Number(seconds) || 0
@@ -241,12 +233,12 @@ function describeDuration(seconds) {
 }
 
 /**
- * @param {{ actualDurationSec?: any, expectedDurationSec?: any }} [opts]
+ * @param {{ actualDurationSec?: number, expectedDurationSec?: number }} [opts]
  */
 function describePreview({ actualDurationSec, expectedDurationSec } = {}) {
   return `落雪聚合只接受完整音频：检测到约 ${describeDuration(
-    actualDurationSec,
-  )} 的试听片段（曲目约 ${describeDuration(expectedDurationSec)}），已跳过`
+    Number(actualDurationSec) || 0,
+  )} 的试听片段（曲目约 ${describeDuration(Number(expectedDurationSec) || 0)}），已跳过`
 }
 
 module.exports = {

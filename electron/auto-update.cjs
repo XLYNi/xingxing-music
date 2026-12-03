@@ -3,16 +3,21 @@ const { app } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const { isPrivateHost } = require('./net/remote-guard.cjs')
 
+/** @typedef {{ state: string, version: string, checkedAt: number, message: string, downloadProgress: number }} UpdateStatus */
+/** @typedef {UpdateStatus & { configured: boolean, packaged: boolean, feedHost: string, publisherPinned: boolean }} UpdateSnapshot */
+/** @typedef {UpdateSnapshot & { ok: boolean }} UpdateResult */
+
 let configured = false
 let feedHost = ''
 let expectedPublisher = ''
-/** @type {any} */
+/** @type {((value: UpdateResult) => void)|null} */
 let pendingResolve = null
-/** @type {any} */
+/** @type {NodeJS.Timeout|null} */
 let pendingTimer = null
 let checkDeadline = 0
-/** @type {() => import("electron").BrowserWindow | null} */
+/** @type {() => import('electron').BrowserWindow | null} */
 let getWindow = () => null
+/** @type {UpdateStatus} */
 let status = { state: 'idle', version: '', checkedAt: 0, message: '', downloadProgress: 0 }
 
 function snapshot() {
@@ -32,7 +37,7 @@ function broadcast() {
 }
 
 /**
- * @param {Record<string, any>} next
+ * @param {Partial<UpdateStatus>} next
  */
 function settle(next) {
   status = { ...status, ...next, checkedAt: Date.now() }
@@ -48,7 +53,6 @@ function settle(next) {
 
 function bindEvents() {
   // 超时后旧检查仍可能迟到事件；已在 error 且没有等待中的 check 时忽略。
-  /** @type {any} */
   const staleCheck = () => !pendingResolve && status.state === 'error' && Date.now() > checkDeadline
   autoUpdater.on('checking-for-update', () => {
     status = { ...status, state: 'checking', message: '' }
@@ -90,7 +94,7 @@ function bindEvents() {
 }
 
 /**
- * @param {any} raw
+ * @param {unknown} raw
  */
 function validateFeedUrl(raw) {
   let u
@@ -109,7 +113,7 @@ function validateFeedUrl(raw) {
 }
 
 /**
- * @param {any} windowGetter
+ * @param {() => import('electron').BrowserWindow | null} windowGetter
  */
 function setupAutoUpdate(windowGetter) {
   if (typeof windowGetter === 'function') getWindow = windowGetter
@@ -128,7 +132,7 @@ function setupAutoUpdate(windowGetter) {
     // 未设置时保持“只检查、不自动安装”的降级路径，不伪装有签名校验。
     const publisherName = String(process.env.XINGXING_UPDATE_PUBLISHER || '').trim()
     expectedPublisher = publisherName
-    if (publisherName) /** @type {any} */ (autoUpdater).publisherName = publisherName
+    if (publisherName) /** @type {{ publisherName?: string }} */ (autoUpdater).publisherName = publisherName
     bindEvents()
     configured = true
     autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl })
@@ -142,9 +146,9 @@ function setupAutoUpdate(windowGetter) {
       console.warn('[auto-update] 检查失败', err?.message || err)
     })
     return true
-  } catch (/** @type {any} */ err) {
-    status = { ...status, state: 'error', message: String(err?.message || err) }
-    console.warn('[auto-update] 初始化失败', err?.message || err)
+  } catch (err) {
+    status = { ...status, state: 'error', message: err instanceof Error ? err.message : String(err) }
+    console.warn('[auto-update] 初始化失败', err instanceof Error ? err.message : err)
     return false
   }
 }
@@ -187,8 +191,8 @@ async function downloadUpdateNow() {
     // 只在用户明确点击下载时调用；不打开 autoDownload，避免后台静默拉包。
     await autoUpdater.downloadUpdate()
     return { ok: true, ...snapshot() }
-  } catch (/** @type {any} */ err) {
-    settle({ state: 'error', message: String(err?.message || err || '下载更新失败') })
+  } catch (err) {
+    settle({ state: 'error', message: err instanceof Error ? err.message : String(err || '下载更新失败') })
     return { ok: false, ...snapshot() }
   }
 }

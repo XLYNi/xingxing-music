@@ -71,7 +71,7 @@ function createTrayModule({
         },
         { tooltip: '下一首', icon: icon('next'), click: () => sendMediaCommand('next') },
       ])
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       console.error('[星星Music] 缩略图按钮设置失败:', err instanceof Error ? err.message : String(err))
     }
   }
@@ -111,7 +111,7 @@ function createTrayModule({
   function persistSettings() {
     try {
       writeSettings()
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       console.error('[星星Music] 托盘设置写入失败:', err instanceof Error ? err.message : String(err))
     }
   }
@@ -225,7 +225,7 @@ function createTrayModule({
     }
     try {
       tray = new Tray(TRAY_ICON)
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       console.error('[星星Music] 托盘创建失败:', err instanceof Error ? err.message : String(err))
       tray = null
       return

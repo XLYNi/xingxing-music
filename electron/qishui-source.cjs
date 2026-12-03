@@ -654,12 +654,18 @@ async function requestSceneFeed(playedMids, isFirst, sceneModeId) {
     let data = null
     if (scene) {
       try {
-        data = await call('feed', { queue: 'fm', scene, first: isFirst !== false, count: 15 })
+        data = /** @type {{ items?: QishuiRawTrack[], hasMore?: boolean }} */ (
+          await call('feed', { queue: 'fm', scene, first: isFirst !== false, count: 15 })
+        )
       } catch {
         data = null
       }
     }
-    if (!data?.items?.length) data = await call('feed', { queue: 'fm', first: isFirst !== false, count: 15 })
+    if (!data?.items?.length) {
+      data = /** @type {{ items?: QishuiRawTrack[], hasMore?: boolean }} */ (
+        await call('feed', { queue: 'fm', first: isFirst !== false, count: 15 })
+      )
+    }
     const list = excludeHeard(mapList(data?.items), playedMids)
     return {
       ok: true,

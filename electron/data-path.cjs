@@ -48,7 +48,7 @@ function migrateLegacy(dir, name) {
       } catch {}
       try {
         fs.unlinkSync(legacy)
-      } catch (/** @type {any} */ e) {
+      } catch (e) {
         if (SENSITIVE) {
           try {
             fs.unlinkSync(target)
@@ -69,7 +69,7 @@ function migrateLegacy(dir, name) {
         console.warn('[data-path] 旧明文与目标同时存在且目标未加密，保留待人工确认:', legacy)
       }
     }
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     console.warn('[data-path] migrate failed:', name, err instanceof Error ? err.message : String(err))
   }
   return target

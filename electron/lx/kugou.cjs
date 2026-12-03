@@ -10,8 +10,12 @@ const KUGOU_QUALITY_ORDER = Object.freeze({
   lossless: ['sqhash', 'hash320', 'hash'],
 })
 
+/** @typedef {{ musicInfo?: { hash?: unknown, '320hash'?: unknown, hash320?: unknown, sqhash?: unknown, name?: unknown, singer?: unknown }, mid?: unknown, title?: unknown, artist?: unknown }} KugouTrack */
+/** @typedef {{ extName?: unknown, bitRate?: unknown }} KugouTrackerBody */
+/** @typedef {{ title?: unknown, artist?: unknown, mid?: string|number }} QqCandidate */
+
 /**
- * @param {any} value
+ * @param {unknown} value
  */
 function normalizeKugouHash(value) {
   const hash = String(value || '').trim()
@@ -19,8 +23,8 @@ function normalizeKugouHash(value) {
 }
 
 /**
- * @param {any} track
- * @param {any} quality
+ * @param {KugouTrack} track
+ * @param {string} [quality]
  */
 function kugouHashes(track, quality = 'standard') {
   const info = track?.musicInfo || {}
@@ -29,11 +33,14 @@ function kugouHashes(track, quality = 'standard') {
     hash320: normalizeKugouHash(info['320hash'] || info.hash320),
     sqhash: normalizeKugouHash(info.sqhash),
   }
-  const order = /** @type {Record<string, any>} */ (KUGOU_QUALITY_ORDER)[quality] || KUGOU_QUALITY_ORDER.standard
+  const order = /** @type {Record<string, string[]>} */ (KUGOU_QUALITY_ORDER)[quality] || KUGOU_QUALITY_ORDER.standard
+  /** @type {string[]} */
   const out = []
   const seen = new Set()
+  /** @type {Record<string, string>} */
+  const hashValues = values
   for (const key of order) {
-    const hash = /** @type {Record<string, any>} */ (values)[key]
+    const hash = hashValues[key]
     const keyLower = hash.toLowerCase()
     if (!hash || seen.has(keyLower)) continue
     seen.add(keyLower)
@@ -43,7 +50,7 @@ function kugouHashes(track, quality = 'standard') {
 }
 
 /**
- * @param {any} hash
+ * @param {unknown} hash
  */
 function buildKugouTrackerUrl(hash) {
   const key = crypto.createHash('md5').update(String(hash) + 'kgcloudv2').digest('hex')
@@ -57,7 +64,7 @@ function buildKugouTrackerUrl(hash) {
 }
 
 /**
- * @param {any} body
+ * @param {KugouTrackerBody|undefined} body
  */
 function qualityFromKugouTracker(body) {
   const format = String(body?.extName || '').trim().toLowerCase()
@@ -71,7 +78,7 @@ function qualityFromKugouTracker(body) {
 
 /* tracker 返回的 CDN 是 http://fs*.tx.kugou.com；HTTPS 实测同样可用，统一升级可以避开 CSP 的 http 媒体限制，也避免混合内容被拦截。 */
 /**
- * @param {any} raw
+ * @param {unknown} raw
  */
 function normalizeKugouPlayUrl(raw) {
   try {
@@ -89,7 +96,7 @@ function normalizeKugouPlayUrl(raw) {
 }
 
 /**
- * @param {any} value
+ * @param {unknown} value
  */
 function simplifyMatchText(value) {
   return String(value || '')
@@ -102,7 +109,7 @@ function simplifyMatchText(value) {
 }
 
 /**
- * @param {any} value
+ * @param {unknown} value
  */
 function artistTokens(value) {
   return String(value || '')
@@ -116,17 +123,14 @@ function artistTokens(value) {
  * 当成目标歌曲播放。
  */
 /**
- * @param {any} candidates
- * @param {any} track
- */
-/**
- * @param {any} candidates
- * @param {any} track
+ * @param {QqCandidate[]|null|undefined} candidates
+ * @param {KugouTrack} track
  */
 function pickQqMatch(candidates, track) {
   const title = simplifyMatchText(track?.title || track?.musicInfo?.name)
   if (!title) return null
   const artists = artistTokens(track?.artist || track?.musicInfo?.singer)
+  /** @type {{ item: QqCandidate, score: number }[]} */
   const ranked = []
   for (const item of candidates || []) {
     const candidateTitle = simplifyMatchText(item?.title)

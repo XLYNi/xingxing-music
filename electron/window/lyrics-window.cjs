@@ -31,6 +31,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
   /** @type {import('electron').BrowserWindow | null} */
   let lyricsWindow = null
   /** @type {unknown} */
+  /** @type {Record<string, unknown>|null} */
   let lastLyricsData = null // 缓存最近一次歌词数据，窗口加载完成后补推，避免首帧空白
   /** @type {NodeJS.Timeout | null} */
   let lyricsHoverTimer = null // 主进程轮询穿透定时器
@@ -343,23 +344,24 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       closeLyricsWindow()
       return true
     })
-    ipcMain.on('desktop-lyrics-update', (event, /** @type {{ data?: any }} */ { data } = {}) => {
+    ipcMain.on('desktop-lyrics-update', (event, /** @type {{ data?: unknown }} */ { data } = {}) => {
       if (!isMainContentSender(event)) return
       // 渲染层只该送当前歌词的小对象；限制形状和体积，避免大 payload
       if (!data || typeof data !== 'object') return
+      const payload = /** @type {Record<string, unknown>} */ (data)
       let text
       try {
-        text = JSON.stringify(data)
+        text = JSON.stringify(payload)
       } catch {
         return
       }
       if (!text || text.length > 256 * 1024) return
-      lastLyricsData = data
+      lastLyricsData = payload
       if (lyricsWindow && !lyricsWindow.isDestroyed()) {
-        lyricsWindow.webContents.send('desktop-lyrics-data', data)
+        lyricsWindow.webContents.send('desktop-lyrics-data', payload)
       }
     })
-    ipcMain.on('desktop-lyrics-progress', (event, /** @type {{ data?: any }} */ { data } = {}) => {
+    ipcMain.on('desktop-lyrics-progress', (event, /** @type {{ data?: unknown }} */ { data } = {}) => {
       if (!isMainContentSender(event)) return
       if (lyricsWindow && !lyricsWindow.isDestroyed()) {
         lyricsWindow.webContents.send('desktop-lyrics-progress', data)
@@ -368,7 +370,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     // 歌词窗把锁定/菜单状态报给主进程：锁定后只留中央解锁胶囊可点，菜单展开时整窗暂时接管，否则点菜单外面会穿透到下层窗口。
     ipcMain.on(
       'desktop-lyrics-interaction',
-      (event, /** @type {{ locked?: any, menuOpen?: any }} */ { locked, menuOpen } = {}) => {
+      (event, /** @type {{ locked?: boolean, menuOpen?: boolean }} */ { locked, menuOpen } = {}) => {
         if (!isLyricsSender(event)) return
         lyricsLocked = !!locked
         lyricsMenuOpen = !!menuOpen
@@ -384,9 +386,9 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       endLyricsDrag()
     })
     // 浮窗里的上一首/播放/下一首、歌词提前/延后只发命令，播放状态仍由主窗口持有；主进程只做转发。
-    ipcMain.on('desktop-lyrics-command', (event, /** @type {{ cmd?: any }} */ { cmd } = {}) => {
+    ipcMain.on('desktop-lyrics-command', (event, /** @type {{ cmd?: string }} */ { cmd } = {}) => {
       if (!isLyricsSender(event)) return
-      if (!['prev', 'next', 'toggle', 'offset-back', 'offset-forward'].includes(cmd)) return
+      if (!cmd || !['prev', 'next', 'toggle', 'offset-back', 'offset-forward'].includes(cmd)) return
       const mainWindow = getMainWindow()
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('desktop-lyrics-command', cmd)
@@ -401,7 +403,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     // 歌词窗尺寸由渲染层实测后回报：高度包住当前双行（开菜单时临时加高），宽度包住这首歌最长的一句。主进程只做上下限与工作区夹取。
     ipcMain.on(
       'desktop-lyrics-fit',
-      (event, /** @type {{ width?: any, height?: any }} */ { width, height } = {}) => {
+      (event, /** @type {{ width?: number|string, height?: number|string }} */ { width, height } = {}) => {
         if (!isLyricsSender(event)) return
         if (!lyricsWindow || lyricsWindow.isDestroyed()) return
         // 拖动中不改尺寸：移动和 resize 同时进行会明显掉帧，松手后下一句歌词自然会再对齐一次。

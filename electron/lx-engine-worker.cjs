@@ -16,15 +16,29 @@ const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
+/**
+ * @typedef {{ method?: string, headers?: Record<string, string>, body?: unknown, form?: Record<string, string>, timeout?: number }} WorkerRequestOptions
+ * @typedef {{ body?: unknown, statusCode?: number, status?: number, headers?: Record<string, string|string[]|undefined> }} WorkerResponse
+ * @typedef {(err: Error|null, resp?: WorkerResponse, parsed?: unknown) => void} WorkerRequestCallback
+ * @typedef {(payload?: unknown) => unknown} EngineHandler
+ * @typedef {{ platforms: string[], sources: Record<string, unknown>, call: (source: string, action: string, info: Record<string, unknown>) => Promise<{ ok: boolean, data?: unknown, msg?: string }> }} BuiltEngine
+ * @typedef {{ type?: string, id?: number, script?: string, expectedSha256?: string, label?: string, filename?: string, allowedHosts?: unknown, source?: string, action?: string, info?: Record<string, unknown> }} WorkerMessage
+ */
+
+/** @param {unknown} error */
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
 // 每个引擎的允许域名；空数组表示沿用 CCNET 的“只做公网 SSRF 防护、不限制域名”。
 // 星海会连作者后端换 token，必须额外收紧到它声明的域名，避免脚本被替换后请求任意公网。
-/** @type {any[]} */
+/** @type {string[]} */
 let allowedHosts = []
 
 // 和主进程里的 lxsource 用同一套上限：响应体 32MB，超了直接掐断
 const MAX_BODY_BYTES = 32 * 1024 * 1024
 
-/** @param {...any} args */
+/** @param {unknown[]} args */
 function debugLog(...args) {
   if (process.env.XINGXING_LX_DEBUG !== '1') return
   try {
@@ -71,36 +85,37 @@ function assertRequestUrl(url) {
 
 /**
  * @param {string} url
- * @param {Record<string, any>} options
- * @param {(...args: any[]) => void} callback
+ * @param {WorkerRequestOptions|WorkerRequestCallback} [options]
+ * @param {WorkerRequestCallback} [callback]
  */
-/**
- * @param {string} url
- * @param {Record<string, any>} options
- * @param {(...args: any[]) => void} callback
- */
-function request(url, options = {}, callback) {
-  if (typeof options === 'function') {
-    callback = /** @type {(...args: any[]) => void} */ (options)
-    options = {}
-  }
+function request(url, options = {}, callback = () => {}) {
+  const requestOptions = /** @type {WorkerRequestOptions} */ (typeof options === 'function' ? {} : options)
+  const done = typeof options === 'function' ? options : callback
   try {
     assertRequestUrl(url)
-  } catch (/** @type {any} */ err) {
-    debugLog('request blocked', err.message)
+  } catch (err) {
+    debugLog('request blocked', errorMessage(err))
     try {
-      callback(err, { body: undefined }, undefined)
+      done(err instanceof Error ? err : new Error(String(err)), { body: undefined }, undefined)
     } catch {}
     return () => {}
   }
-  const method = (options.method || 'GET').toUpperCase()
-  const headers = Object.assign({}, options.headers || {})
-  let body = options.body
-  if (options.form) {
-    body = new URLSearchParams(options.form).toString()
+  const method = (requestOptions.method || 'GET').toUpperCase()
+  const headers = Object.assign({}, requestOptions.headers || {})
+  /** @type {string|Buffer|undefined} */
+  let body =
+    typeof requestOptions.body === 'string' || Buffer.isBuffer(requestOptions.body)
+      ? requestOptions.body
+      : undefined
+  if (requestOptions.form) {
+    body = new URLSearchParams(requestOptions.form).toString()
     headers['content-type'] = 'application/x-www-form-urlencoded'
-  } else if (body && typeof body === 'object') {
-    body = JSON.stringify(body)
+  } else if (
+    requestOptions.body &&
+    typeof requestOptions.body === 'object' &&
+    !Buffer.isBuffer(requestOptions.body)
+  ) {
+    body = JSON.stringify(requestOptions.body)
     headers['content-type'] = headers['content-type'] || 'application/json'
   }
   if (!headers['user-agent']) headers['user-agent'] = UA
@@ -114,7 +129,7 @@ function request(url, options = {}, callback) {
       ...(mod === https ? { rejectUnauthorized: true } : {}),
     },
     (res) => {
-      /** @type {any[]} */
+      /** @type {Buffer[]} */
       const chunks = []
       let total = 0
       let over = false
@@ -127,7 +142,7 @@ function request(url, options = {}, callback) {
             res.destroy()
           } catch {}
           try {
-            callback(
+            done(
               new Error('响应体过大（超过 ' + (MAX_BODY_BYTES >> 20) + ' MB）'),
               { body: undefined },
               undefined,
@@ -143,7 +158,7 @@ function request(url, options = {}, callback) {
         if (status < 200 || status >= 300) {
           debugLog('http status', status, new URL(String(url)).hostname)
           try {
-            callback(
+            done(
               Object.assign(new Error(`HTTP ${status || 'unknown'} ${url}`), { statusCode: status }),
               { body: undefined, statusCode: status, status },
               undefined,
@@ -151,8 +166,9 @@ function request(url, options = {}, callback) {
           } catch {}
           return
         }
-        /** @type {any} */
+        /** @type {string} */
         const text = Buffer.concat(chunks).toString('utf8')
+        /** @type {unknown} */
         let parsed
         try {
           parsed = JSON.parse(text)
@@ -161,9 +177,9 @@ function request(url, options = {}, callback) {
         }
         const resp = { body: parsed, statusCode: status, status, headers: res.headers }
         try {
-          callback(null, resp, parsed)
-        } catch (/** @type {any} */ e) {
-          callback(e, resp, parsed)
+          done(null, resp, parsed)
+        } catch (e) {
+          done(e instanceof Error ? e : new Error(String(e)), resp, parsed)
         }
       })
     },
@@ -171,28 +187,31 @@ function request(url, options = {}, callback) {
   req.on('error', (err) => {
     debugLog('request error', err.message)
     try {
-      callback(err, { body: undefined }, undefined)
+      done(err, { body: undefined }, undefined)
     } catch {}
   })
-  req.setTimeout(options.timeout || 15000, () => req.destroy(new Error('timeout')))
+  req.setTimeout(requestOptions.timeout || 15000, () => req.destroy(new Error('timeout')))
   if (body) req.write(body)
   req.end()
   return () => req.destroy()
 }
 
 /**
- * @param {any} script
- * @param {string} filename
+ * @param {string} script
+ * @param {string} [filename]
+ * @returns {BuiltEngine}
  */
 function buildEngine(script, filename = 'lx-engine.js') {
+  /** @type {Record<string, unknown>} */
   const sources = {}
-  /** @type {Record<string, any[]>} */
+  /** @type {Record<string, EngineHandler[]>} */
   const handlers = {}
   const head = script.slice(0, 800)
+  /** @type {Record<string, string>} */
   const info = {}
   for (const key of ['name', 'description', 'version', 'author', 'homepage']) {
     const m = head.match(new RegExp('@' + key + '\\s+(.+)'))
-    ;/** @type {Record<string, any>} */ (info)[key] = m ? m[1].trim() : ''
+    info[key] = m ? m[1].trim() : ''
   }
   info.rawScript = script
 
@@ -216,7 +235,7 @@ function buildEngine(script, filename = 'lx-engine.js') {
     utils: { buffer: Buffer, crypto },
     /**
      * @param {string} event
-     * @param {any} handler
+     * @param {EngineHandler} handler
      */
     on(event, handler) {
       if (!handlers[event]) handlers[event] = []
@@ -224,14 +243,16 @@ function buildEngine(script, filename = 'lx-engine.js') {
     },
     /**
      * @param {string} event
-     * @param {any} datas
+     * @param {unknown} datas
      */
     send(event, datas) {
-      if (event === 'inited') Object.assign(sources, (datas && datas.sources) || {})
+      if (event === 'inited' && datas && typeof datas === 'object' && 'sources' in datas) {
+        Object.assign(sources, /** @type {{sources?: Record<string, unknown>}} */ (datas).sources || {})
+      }
     },
     request,
   }
-  /** @type {Record<string, any>} */
+  /** @type {Record<string, unknown>} */
   const sandbox = {
     console: quietConsole,
     setTimeout,
@@ -276,42 +297,34 @@ function buildEngine(script, filename = 'lx-engine.js') {
     /**
      * @param {string} source
      * @param {string} action
-     * @param {any} callInfo
-     */
-    /**
-     * @param {string} source
-     * @param {string} action
-     * @param {any} callInfo
-     */
-    /**
-     * @param {string} source
-     * @param {string} action
-     * @param {any} callInfo
+     * @param {Record<string, unknown>} callInfo
      */
     call(source, action, callInfo) {
       return Promise.resolve()
         .then(() => reqHandler({ source, action, info: callInfo }))
         .then((data) => ({ ok: true, data }))
-        .catch((e) => ({ ok: false, msg: (e && e.message) || String(e) }))
+        .catch((e) => ({ ok: false, msg: errorMessage(e) }))
     },
   }
 }
 
-/** @type {any} */
+/** @type {BuiltEngine|null} */
 let engine = null
 // utilityProcess 的 MessagePort 关闭意味着主进程已退出/主动断连
 // 子进程不能变成孤儿继续跑第三方脚本。
 function shutdown(code = 0) {
   try {
-    ;/** @type {any} */ (process.parentPort)?.close?.()
+    ;/** @type {{ close?: () => void }} */ (process.parentPort).close?.()
   } catch {}
   process.exit(code)
 }
-;/** @type {any} */ (process.parentPort).on('close', () => process.exit(0))
+;/** @type {{ on: (event: string, handler: () => void) => void }} */ (process.parentPort).on('close', () =>
+  process.exit(0),
+)
 process.on('SIGTERM', () => process.exit(0))
 process.on('SIGINT', () => process.exit(0))
 process.parentPort.on('message', async (event) => {
-  const m = event && event.data
+  const m = /** @type {WorkerMessage|undefined} */ (event && event.data)
   if (!m || typeof m.type !== 'string') return
   if (m.type === 'init') {
     try {
@@ -323,9 +336,7 @@ process.parentPort.on('message', async (event) => {
       const hash = crypto.createHash('sha256').update(m.script, 'utf8').digest('hex')
       if (hash !== expected) throw new Error(`音源内核校验失败：${label} 的 SHA-256 与锁定值不一致`)
       allowedHosts = Array.isArray(m.allowedHosts)
-        ? m.allowedHosts
-            .map(/** @type {(h: any) => any} */ ((h) => String(h || '').toLowerCase()))
-            .filter(Boolean)
+        ? /** @type {string[]} */ (m.allowedHosts).map((h) => String(h || '').toLowerCase()).filter(Boolean)
         : []
       engine = buildEngine(m.script, String(m.filename || 'lx-engine.js'))
       process.parentPort.postMessage({
@@ -333,8 +344,8 @@ process.parentPort.on('message', async (event) => {
         platforms: engine.platforms,
         sources: engine.sources,
       })
-    } catch (/** @type {any} */ err) {
-      process.parentPort.postMessage({ type: 'init-error', msg: (err && err.message) || String(err) })
+    } catch (err) {
+      process.parentPort.postMessage({ type: 'init-error', msg: errorMessage(err) })
       // 初始化失败后不再保留一个空转的宿主进程；父进程会按崩溃计数决定是否重试。
       setTimeout(() => shutdown(1), 50)
     }
@@ -345,7 +356,7 @@ process.parentPort.on('message', async (event) => {
       process.parentPort.postMessage({ type: 'result', id: m.id, ok: false, msg: '音源引擎尚未初始化' })
       return
     }
-    const res = await engine.call(m.source, m.action, m.info)
+    const res = await engine.call(String(m.source || ''), String(m.action || ''), m.info || {})
     process.parentPort.postMessage({ type: 'result', id: m.id, ok: res.ok, data: res.data, msg: res.msg })
   }
 })

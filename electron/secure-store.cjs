@@ -8,11 +8,21 @@ const crypto = require('crypto')
 const { app, safeStorage } = require('electron')
 
 const PREFIX = 'SS1:'
+/** @type {Map<string, string>} */
 const cache = new Map()
+/** @type {Map<string, Promise<{ ok: boolean, error?: string }>>} */
 const pending = new Map()
+/** @type {Map<string, string>} */
 const failures = new Map()
 let encryptionAvailable = false
 let initialized = false
+
+/** @typedef {{ result: string, shouldReEncrypt: boolean }} DecryptResult */
+
+/** @param {unknown} error */
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
+}
 
 function canEncrypt() {
   return encryptionAvailable
@@ -44,7 +54,8 @@ async function detectEncryption() {
 }
 
 /**
- * @param {any} plain
+ * @param {string} plain
+ * @returns {Promise<Buffer>}
  */
 async function encryptString(plain) {
   if (typeof safeStorage.encryptStringAsync === 'function') {
@@ -54,7 +65,8 @@ async function encryptString(plain) {
 }
 
 /**
- * @param {any} encrypted
+ * @param {Buffer} encrypted
+ * @returns {Promise<DecryptResult>}
  */
 async function decryptString(encrypted) {
   if (typeof safeStorage.decryptStringAsync === 'function') {
@@ -68,11 +80,7 @@ async function decryptString(encrypted) {
 
 /**
  * @param {string} file
- * @param {any} plain
- */
-/**
- * @param {string} file
- * @param {any} plain
+ * @param {string} plain
  */
 async function persist(file, plain) {
   let payload = plain
@@ -80,11 +88,11 @@ async function persist(file, plain) {
     try {
       const encrypted = await encryptString(plain)
       payload = PREFIX + Buffer.from(encrypted).toString('base64')
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       // 加密器可用但本次加密失败，不等于系统不支持加密：拒绝静默降级为明文。
       // 保留上一次落盘内容，当前进程内仍用缓存维持登录态，由调用方决定是否提示。
-      console.error('[secure-store] 加密失败，拒绝明文落盘:', file, err && err.message ? err.message : err)
-      throw new Error('凭据加密失败，已阻止明文写入：' + (err && err.message ? err.message : err))
+      console.error('[secure-store] 加密失败，拒绝明文落盘:', file, errorMessage(err))
+      throw new Error('凭据加密失败，已阻止明文写入：' + errorMessage(err))
     }
   } else if (plain) {
     if (!plaintextAllowed()) {
@@ -96,6 +104,7 @@ async function persist(file, plain) {
   // 原子写：唯一临时名 + fsync，避免进程被杀/并发留下半截凭据或互相覆盖
   // 32 位随机后缀碰撞面偏小，改成 8 字节（64 位）；落盘后再补一次 0600。
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`
+  /** @type {import('fs').promises.FileHandle|null} */
   let fd = null
   try {
     fd = await fs.promises.open(tmp, 'w', 0o600)
@@ -109,7 +118,7 @@ async function persist(file, plain) {
     try {
       await fs.promises.chmod(file, 0o600)
     } catch {}
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     try {
       if (fd) await fd.close()
     } catch {}
@@ -123,15 +132,13 @@ async function persist(file, plain) {
 /**
  * @param {string} file
  * @param {string} text
- */
-/**
- * @param {string} file
- * @param {string} text
+ * @returns {Promise<{ ok: boolean, error?: string }>}
  */
 function write(file, text) {
   const plain = String(text || '')
   cache.set(file, plain)
-  const previous = pending.has(file) ? pending.get(file) : Promise.resolve()
+  const queued = pending.get(file)
+  const previous = queued === undefined ? Promise.resolve({ ok: true }) : queued
   const next = previous
     .catch(() => {})
     .then(async () => {
@@ -139,8 +146,8 @@ function write(file, text) {
         await persist(file, plain)
         failures.delete(file)
         return { ok: true }
-      } catch (/** @type {any} */ err) {
-        const msg = err && err.message ? err.message : String(err)
+      } catch (err) {
+        const msg = errorMessage(err)
         // 写失败必须可被调用方观察到；不再只 console.warn 后当成功。
         // 缓存仍保留当前登录态，但 flush/write 会把失败上报。
         failures.set(file, msg)
@@ -149,14 +156,14 @@ function write(file, text) {
       }
     })
   pending.set(file, next)
-  next.finally(() => {
+  void next.finally(() => {
     if (pending.get(file) === next) pending.delete(file)
   })
   return next
 }
 
 /**
- * @param {any} raw
+ * @param {string} raw
  */
 function decodeFallback(raw) {
   if (!raw.startsWith(PREFIX)) return raw
@@ -175,7 +182,7 @@ function decodeFallback(raw) {
  * @param {string} file
  */
 function read(file) {
-  if (cache.has(file)) return cache.get(file)
+  if (cache.has(file)) return cache.get(file) || ''
   try {
     return decodeFallback(fs.readFileSync(file, 'utf8'))
   } catch {
@@ -211,8 +218,8 @@ async function init(files = []) {
         if (decrypted.shouldReEncrypt && decrypted.result) {
           await write(file, decrypted.result)
         }
-      } catch (/** @type {any} */ err) {
-        console.warn('[secure-store] 解密失败，保留密文不覆盖:', file, err && err.message ? err.message : err)
+      } catch (err) {
+        console.warn('[secure-store] 解密失败，保留密文不覆盖:', file, errorMessage(err))
       }
       continue
     }
@@ -238,21 +245,19 @@ async function migrate(file) {
 }
 
 /**
+ * @template T
  * @param {string} file
- * @param {any} fallback
- */
-/**
- * @param {string} file
- * @param {any} fallback
+ * @param {T} fallback
+ * @returns {T}
  */
 function readJson(file, fallback) {
   const raw = read(file)
   if (!raw) return fallback
   try {
-    return JSON.parse(raw)
-  } catch (/** @type {any} */ err) {
+    return /** @type {T} */ (JSON.parse(raw))
+  } catch (err) {
     // JSON 损坏不能静默当成"没登录"。留日志并保留坏文件副本，便于用户恢复。
-    console.warn('[secure-store] JSON 解析失败，使用兜底值:', file, err && err.message ? err.message : err)
+    console.warn('[secure-store] JSON 解析失败，使用兜底值:', file, errorMessage(err))
     try {
       fs.copyFileSync(file, `${file}.corrupt-${Date.now()}`)
     } catch {}
@@ -262,11 +267,7 @@ function readJson(file, fallback) {
 
 /**
  * @param {string} file
- * @param {any} value
- */
-/**
- * @param {string} file
- * @param {any} value
+ * @param {unknown} value
  */
 function writeJson(file, value) {
   return write(file, JSON.stringify(value))

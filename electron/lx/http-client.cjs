@@ -17,61 +17,70 @@ const UA =
 // 响应体上限：音源接口正常只有几十 KB，给 32 MB 已经很宽松
 // 没有上限时一个恶意/异常响应就能把主进程内存吃满（vm 沙箱里的脚本可发起任意请求）
 const MAX_BODY_BYTES = 32 * 1024 * 1024
+
+/**
+ * @typedef {{ method?: string, headers?: Record<string, string>, body?: unknown, form?: Record<string, string>, timeout?: number, signal?: AbortSignal|null }} LxRequestOptions
+ * @typedef {{ body?: unknown, statusCode?: number, status?: number, headers?: Record<string, string|string[]|undefined> }} LxResponse
+ * @typedef {(err: Error|null, resp?: LxResponse, parsedBody?: unknown) => void} LxRequestCallback
+ */
+
+/** @param {unknown} error */
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
 /**
  * @param {string} url
- * @param {Record<string, any>} options
- * @param {(...args: any[]) => void} callback
+ * @param {LxRequestOptions|LxRequestCallback} [options]
+ * @param {LxRequestCallback} [callback]
  */
-/**
- * @param {string} url
- * @param {Record<string, any>} options
- * @param {(...args: any[]) => void} callback
- */
-function request(url, options = {}, callback) {
-  if (typeof options === 'function') {
-    callback = /** @type {(...args: any[]) => void} */ (options)
-    options = {}
-  }
-  if (typeof callback !== 'function') callback = () => {}
+function request(url, options = {}, callback = () => {}) {
+  const requestOptions = /** @type {LxRequestOptions} */ (typeof options === 'function' ? {} : options)
+  const done = typeof options === 'function' ? options : callback
   let u
   try {
     u = new URL(String(url))
   } catch {
-    process.nextTick(() => callback(new Error('无效的请求地址')))
+    process.nextTick(() => done(new Error('无效的请求地址')))
     return () => {}
   }
   // 统一 SSRF 校验。协议只允许 http(s)，主机名先拒私网，建连时再用 safeLookup 校验真实 DNS 结果，防止解析到内网。
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
-    process.nextTick(() => callback(new Error('不支持的请求协议')))
+    process.nextTick(() => done(new Error('不支持的请求协议')))
     return () => {}
   }
   if (isPrivateHost(u.hostname)) {
-    process.nextTick(() => callback(new Error('拒绝请求内网地址')))
+    process.nextTick(() => done(new Error('拒绝请求内网地址')))
     return () => {}
   }
-  const method = (options.method || 'GET').toUpperCase()
-  const headers = Object.assign({}, options.headers || {})
-  let body = options.body
-  if (options.form) {
-    body = new URLSearchParams(options.form).toString()
+  const method = (requestOptions.method || 'GET').toUpperCase()
+  const headers = Object.assign({}, requestOptions.headers || {})
+  /** @type {string|Buffer|undefined} */
+  let body =
+    typeof requestOptions.body === 'string' || Buffer.isBuffer(requestOptions.body)
+      ? requestOptions.body
+      : undefined
+  if (requestOptions.form) {
+    body = new URLSearchParams(requestOptions.form).toString()
     headers['content-type'] = 'application/x-www-form-urlencoded'
-  } else if (body && typeof body === 'object') {
-    body = JSON.stringify(body)
+  } else if (requestOptions.body && typeof requestOptions.body === 'object' && !Buffer.isBuffer(requestOptions.body)) {
+    body = JSON.stringify(requestOptions.body)
     headers['content-type'] = headers['content-type'] || 'application/json'
   }
   if (!headers['user-agent']) headers['user-agent'] = UA
   const mod = u.protocol === 'https:' ? https : http
   let settled = false
-  const finish = /** @type {(err: unknown, resp: any, parsedBody: any) => any} */ ((err, resp, parsedBody) => {
+  /** @type {LxRequestCallback} */
+  const finish = (err, resp, parsedBody) => {
     if (settled) return
     settled = true
     // 回调只能结算一次；catch 里绝不能拿同一个响应再调一次。
     try {
-      callback(err, resp, parsedBody)
-    } catch (/** @type {any} */ e) {
-      console.warn('[lxsource] request 回调异常:', e && e.message)
+      done(err, resp, parsedBody)
+    } catch (e) {
+      console.warn('[lxsource] request 回调异常:', errorMessage(e))
     }
-  })
+  }
   // 永远校验证书。此前遇到证书错误会"对这一次请求降级 insecure 重放"——
   // 那等于在任何证书告警时把整条链路交给中间人，而这些响应还会进 vm 执行。宁可失败。
   const req = mod.request(
@@ -83,7 +92,7 @@ function request(url, options = {}, callback) {
       ...(mod === https ? { rejectUnauthorized: true } : {}),
     },
     (res) => {
-      /** @type {any[]} */
+      /** @type {Buffer[]} */
       const chunks = []
       let total = 0
       let over = false
@@ -119,9 +128,10 @@ function request(url, options = {}, callback) {
           )
           return
         }
-        /** @type {any} */
+        /** @type {Buffer} */
         const buf = Buffer.concat(chunks)
         const text = buf.toString('utf8')
+        /** @type {unknown} */
         let parsed
         try {
           parsed = JSON.parse(text)
@@ -133,15 +143,14 @@ function request(url, options = {}, callback) {
     },
   )
   req.on('error', (err) => {
-    const e = /** @type {any} */ (err)
-    const code = String((e && e.code) || '') + ' ' + String((e && e.message) || '')
+    const code = String(/** @type {{ code?: string }} */ (err).code || '') + ' ' + String(err.message || '')
     const isCertErr = /CERT|UNABLE_TO_VERIFY|SELF_SIGNED|ALTNAME|ISSUER|certificate/i.test(code)
     if (mod === https && isCertErr) {
       err.message = `TLS 证书校验失败（已拒绝不安全重放）：${err.message}`
     }
     finish(err, { body: undefined }, undefined)
   })
-  if (options.timeout) req.setTimeout(options.timeout, () => req.destroy(new Error('timeout')))
+  if (requestOptions.timeout) req.setTimeout(requestOptions.timeout, () => req.destroy(new Error('timeout')))
   if (body) req.write(body)
   req.end()
   return () => req.destroy()
@@ -157,20 +166,19 @@ const MAX_QUEUED_REQUESTS = 260
 const DEFAULT_REQUEST_TIMEOUT_MS = 15000
 const QUEUE_WAIT_TIMEOUT_MS = 30000
 let activeRequests = 0
-/** @type {any[]} */
+/** @type {Array<() => void>} */
 const requestWaiters = []
 function drainRequestQueue() {
   while (activeRequests < MAX_ACTIVE_REQUESTS && requestWaiters.length) {
-    /** @type {any} */
     const next = requestWaiters.shift()
     try {
-      next()
+      next?.()
     } catch {}
   }
 }
 /**
  * @param {string} url
- * @param {Record<string, any>} options
+ * @param {LxRequestOptions} [options]
  */
 function requestAsync(url, options = {}) {
   const opts = Object.assign({ timeout: DEFAULT_REQUEST_TIMEOUT_MS }, options)
@@ -178,14 +186,15 @@ function requestAsync(url, options = {}) {
   return new Promise((resolve, reject) => {
     let settled = false
     let started = false
-    /** @type {any} */
+    /** @type {null|(() => void)} */
     let destroy = null
-    /** @type {any} */
+    /** @type {null|(() => void)} */
     let entry = null
-    /** @type {any} */
+    /** @type {NodeJS.Timeout|null} */
     let waitTimer = null
     const cleanup = () => signal?.removeEventListener('abort', onAbort)
-    const finish = /** @type {(err: unknown, resp?: any, body?: any) => any} */ ((err, resp, body) => {
+    /** @type {(err: Error|null, resp?: LxResponse, body?: unknown) => void} */
+    const finish = (err, resp, body) => {
       if (settled) return
       settled = true
       cleanup()
@@ -196,15 +205,14 @@ function requestAsync(url, options = {}) {
       } finally {
         if (started) drainRequestQueue()
       }
-    })
+    }
     const onAbort = () => {
       if (entry) {
-        /** @type {any} */
         const at = requestWaiters.indexOf(entry)
         if (at >= 0) requestWaiters.splice(at, 1)
         entry = null
       }
-      clearTimeout(waitTimer)
+      if (waitTimer) clearTimeout(waitTimer)
       try {
         destroy?.()
       } catch {}
@@ -223,8 +231,8 @@ function requestAsync(url, options = {}) {
       try {
         // request() 返回 destroy 句柄，取消时直接断开 socket。
         destroy = request(url, requestOptions, finish)
-      } catch (/** @type {any} */ err) {
-        finish(err)
+      } catch (err) {
+        finish(err instanceof Error ? err : new Error(String(err)))
       }
     }
     if (activeRequests < MAX_ACTIVE_REQUESTS) start()
@@ -235,12 +243,11 @@ function requestAsync(url, options = {}) {
       // 单请求 15s 不代表排队也能无限等；排队超过 30s 直接失败，避免页面卡在加载态。
       entry = () => {
         entry = null
-        clearTimeout(waitTimer)
+        if (waitTimer) clearTimeout(waitTimer)
         start()
       }
       waitTimer = setTimeout(() => {
         if (entry) {
-          /** @type {any} */
           const at = requestWaiters.indexOf(entry)
           if (at >= 0) requestWaiters.splice(at, 1)
           entry = null

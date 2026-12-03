@@ -96,7 +96,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
           return false
         })
       return windowStateWriteChain
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       console.error('[星星Music] 窗口状态写入失败:', err instanceof Error ? err.message : String(err))
       return Promise.resolve(false)
     }
@@ -232,7 +232,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
         windowStateSaveTimer = null
         mainWindow = null
       })
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       mainWindow = null
       throw err
     } finally {

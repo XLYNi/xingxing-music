@@ -37,6 +37,31 @@ const MAX_UNZIP_BYTES = 512 * 1024 * 1024
 const MAX_PROJECT_JSON_BYTES = 256 * 1024
 const MAX_PROJECT_DIRS = 160
 
+/**
+ * Wallpaper Engine 工程 project.json 的最小可读契约；其余字段由 WE 自己维护。
+ * @typedef {{ type?: string, title?: string, file?: string, preview?: string, [key: string]: unknown }} WeProjectJson
+ * @typedef {{ dir: string, projectFile: string }} ProjectDir
+ * @typedef {{
+ *   id: string,
+ *   title: string,
+ *   type: string,
+ *   supported: boolean,
+ *   reason?: string,
+ *   entryUrl?: string|null,
+ *   previewUrl?: string|null,
+ *   lum?: number,
+ *   source?: string
+ * }} WeProject
+ * @typedef {{ entries: string[], totalBytes: number, compressedBytes: number }} ZipMeta
+ * @typedef {{ n?: string, l?: number, c?: number }} ZipEntry
+ * @typedef {{ id: string, dir: string }} AssetDir
+ */
+
+/** @param {unknown} error */
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
 const MIME = {
   '.mp4': 'video/mp4',
   '.m4v': 'video/mp4',
@@ -114,16 +139,16 @@ function tokenSecret() {
   try {
     ensureWallpaperDir()
     fs.writeFileSync(file, buf, { mode: 0o600 })
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     // 只在本进程内保持稳定，明确记录原因；重启后旧 token 会失效。
-    console.error('[星星Music] 壁纸 token secret 写入失败，重启后已有壁纸链接会失效:', err?.message || err)
+    console.error('[星星Music] 壁纸 token secret 写入失败，重启后已有壁纸链接会失效:', errorMessage(err))
   }
   cachedTokenSecret = buf
   return buf
 }
 
 /**
- * @param {any} real
+ * @param {string} real
  */
 function tokenForReal(real) {
   return crypto
@@ -134,7 +159,7 @@ function tokenForReal(real) {
 }
 
 /**
- * @param {any} real
+ * @param {string} real
  */
 function legacyTokenForReal(real) {
   return crypto.createHash('sha1').update(String(real).toLowerCase()).digest('hex').slice(0, 16)
@@ -185,8 +210,8 @@ function saveRegistry() {
     ensureWallpaperDir()
     const file = path.join(wallpaperDir(), 'we-registry.json')
     fs.writeFileSync(file, JSON.stringify(registry || {}), 'utf8')
-  } catch (/** @type {any} */ e) {
-    console.error('[wallpaper] 工程索引写入失败:', e && e.message)
+  } catch (e) {
+    console.error('[wallpaper] 工程索引写入失败:', errorMessage(e))
   }
 }
 
@@ -213,17 +238,17 @@ function tokenForRoot(root) {
 /**
  * @param {string} token
  * @param {string} root
- * @param {any} abs
+ * @param {string} abs
  */
 /**
  * @param {string} token
  * @param {string} root
- * @param {any} abs
+ * @param {string} abs
  */
 /**
  * @param {string} token
  * @param {string} root
- * @param {any} abs
+ * @param {string} abs
  */
 function projectUrl(token, root, abs) {
   const rel = path.relative(root, abs)
@@ -258,7 +283,7 @@ function isWithin(root, file) {
 
 /**
  * @param {string} name
- * @param {any} fallback
+ * @param {string} fallback
  */
 function safeName(name, fallback = 'wallpaper') {
   let s = String(name || fallback)
@@ -293,11 +318,11 @@ function isVideo(file) {
 }
 
 /**
- * @param {any} imagePath
+ * @param {string} imagePath
  * @param {string} dir
  */
 /**
- * @param {any} imagePath
+ * @param {string} imagePath
  * @param {string} dir
  */
 async function makePoster(imagePath, dir) {
@@ -382,15 +407,15 @@ function safeArchiveEntry(name) {
 function isInside(root, target) {
   const norm =
     process.platform === 'win32'
-      ? /** @type {(s: any) => any} */ ((s) => s.toLowerCase())
-      : /** @type {(s: any) => any} */ ((s) => s)
+      ? /** @type {(s: string) => string} */ ((s) => s.toLowerCase())
+      : /** @type {(s: string) => string} */ ((s) => s)
   const base = norm(path.resolve(root))
   const full = norm(path.resolve(target))
   return full === base || full.startsWith(base.endsWith(path.sep) ? base : base + path.sep)
 }
 
 /**
- * @param {any} archive
+ * @param {string} archive
  */
 async function listArchiveEntries(archive) {
   const { stdout } = await execFileAsync('tar.exe', ['-tf', archive], { windowsHide: true, timeout: 30000 })
@@ -401,10 +426,10 @@ async function listArchiveEntries(archive) {
 
 // 读 zip 条目时同时拿解压后长度，拒绝 zip 炸弹；不再只列文件名。
 /**
- * @param {any} zip
+ * @param {string} zip
  */
 async function inspectZip(zip) {
-  const psQuote = /** @type {(s: any) => any} */ ((s) => "'" + String(s).replace(/'/g, "''") + "'")
+  const psQuote = /** @type {(s: string) => string} */ ((s) => "'" + String(s).replace(/'/g, "''") + "'")
   const command = [
     'Add-Type -AssemblyName System.IO.Compression.FileSystem;',
     `$z=[System.IO.Compression.ZipFile]::OpenRead(${psQuote(zip)});`,
@@ -438,7 +463,7 @@ async function inspectZip(zip) {
 }
 
 /**
- * @param {Record<string, any>} meta
+ * @param {ZipMeta} meta
  */
 function assertZipNotBomb(meta) {
   if (meta.totalBytes > MAX_UNZIP_BYTES) throw new Error('实况图包解压后体积异常')
@@ -452,11 +477,11 @@ function assertZipNotBomb(meta) {
 }
 
 /**
- * @param {any} archive
+ * @param {string} archive
  * @param {string} dir
  */
 /**
- * @param {any} archive
+ * @param {string} archive
  * @param {string} dir
  */
 async function extractLivp(archive, dir) {
@@ -473,15 +498,15 @@ async function extractLivp(archive, dir) {
     }
     await execFileAsync('tar.exe', ['-xf', archive, '-C', extracted], { windowsHide: true, timeout: 30000 })
     ok = true
-  } catch (/** @type {any} */ err) {
-    if (/非法路径|体积异常|压缩比异常|条目读取失败/.test(err && err.message)) throw err
+  } catch (err) {
+    if (/非法路径|体积异常|压缩比异常|条目读取失败/.test(errorMessage(err))) throw err
   }
   if (!ok) {
     // Windows 没有 tar 时退回 PowerShell；.livp 实际是 zip，先复制成 .zip 再解。
     const zip = path.join(dir, 'package.zip')
     try {
       await fsp.copyFile(archive, zip)
-      const psQuote = /** @type {(s: any) => any} */ ((s) => "'" + String(s).replace(/'/g, "''") + "'")
+      const psQuote = /** @type {(s: string) => string} */ ((s) => "'" + String(s).replace(/'/g, "''") + "'")
       const meta = await inspectZip(zip)
       assertZipNotBomb(meta)
       if (!meta.entries.every(safeArchiveEntry)) throw new Error('实况图包包含非法路径（绝对路径或 ..）')
@@ -496,16 +521,16 @@ async function extractLivp(archive, dir) {
         { windowsHide: true, timeout: 30000 },
       )
       ok = true
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       try {
         await fsp.rm(zip, { force: true })
       } catch {}
-      if (/非法路径|体积异常|压缩比异常|条目读取失败/.test(err && err.message)) throw err
+      if (/非法路径|体积异常|压缩比异常|条目读取失败/.test(errorMessage(err))) throw err
     }
   }
   if (!ok) throw new Error('实况图包解不开，请确认是完整的 .livp 文件')
   // 解压后再按 realpath 校验：拒绝符号链接和任何跳出解包目录的文件。
-  const checkTree = /** @type {(d: any, depth: number) => any} */ (
+  const checkTree = /** @type {(d: string, depth: number) => Promise<void>} */ (
     async (d, depth) => {
       if (depth > 6) throw new Error('实况图包目录层级异常')
       const entries = await fsp.readdir(d, { withFileTypes: true })
@@ -519,9 +544,9 @@ async function extractLivp(archive, dir) {
     }
   )
   await checkTree(extracted, 0)
-  /** @type {any[]} */
+  /** @type {string[]} */
   const files = []
-  const walk = /** @type {(d: any, depth: number) => any} */ (
+  const walk = /** @type {(d: string, depth: number) => Promise<void>} */ (
     async (d, depth) => {
       if (depth > 2) return
       let entries = []
@@ -543,13 +568,13 @@ async function extractLivp(archive, dir) {
 
 /**
  * @param {string[]} files
- * @param {any} titleHint
- * @param {any} presetAsset
+ * @param {string} [titleHint]
+ * @param {AssetDir|null} [presetAsset]
  */
 /**
  * @param {string[]} files
- * @param {any} titleHint
- * @param {any} presetAsset
+ * @param {string} [titleHint]
+ * @param {AssetDir|null} [presetAsset]
  */
 async function makeLiveFromFiles(files, titleHint, presetAsset = null) {
   const images = files.filter(isImage)
@@ -592,7 +617,7 @@ async function makeVideoFromFile(file) {
   const name = 'motion' + extOf(file)
   try {
     await fsp.copyFile(file, path.join(asset.dir, name))
-  } catch (/** @type {any} */ err) {
+  } catch (err) {
     try {
       await fsp.rm(asset.dir, { recursive: true, force: true })
     } catch {}
@@ -611,11 +636,11 @@ async function makeVideoFromFile(file) {
 
 /**
  * @param {string[]} files
- * @param {any} titleHint
+ * @param {string} [titleHint]
  */
 /**
  * @param {string[]} files
- * @param {any} [titleHint]
+ * @param {string} [titleHint]
  */
 async function importDynamicFiles(files, titleHint) {
   if (files.length === 1 && LIVE_EXTS.has(extOf(files[0]))) {
@@ -631,7 +656,7 @@ async function importDynamicFiles(files, titleHint) {
         titleHint || path.basename(archive, path.extname(archive)),
         asset,
       )
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       // 导入失败不能留下空/半成品素材目录。
       try {
         await fsp.rm(asset.dir, { recursive: true, force: true })
@@ -666,8 +691,9 @@ async function importDynamicFiles(files, titleHint) {
  * @param {() => import("electron").BrowserWindow | null} getWindow
  */
 async function pickDynamic(getWindow) {
-  const win = /** @type {any} */ (getWindow())
-  const result = await dialog.showOpenDialog(win, {
+  const win = getWindow()
+  /** @type {import('electron').OpenDialogOptions} */
+  const openOptions = {
     title: '选择动态壁纸',
     properties: ['openFile', 'multiSelections'],
     filters: [
@@ -693,19 +719,22 @@ async function pickDynamic(getWindow) {
       { name: '实况图包', extensions: ['livp'] },
       { name: '图片', extensions: ['jpg', 'jpeg', 'png', 'webp', 'avif', 'heic', 'heif'] },
     ],
-  })
+  }
+  const result = win
+    ? await dialog.showOpenDialog(win, openOptions)
+    : await dialog.showOpenDialog(openOptions)
   if (result.canceled || !result.filePaths?.length) return { ok: false, canceled: true }
   try {
     return await importDynamicFiles(result.filePaths)
-  } catch (/** @type {any} */ e) {
-    return { ok: false, msg: e?.message || '导入动态壁纸失败' }
+  } catch (e) {
+    return { ok: false, msg: errorMessage(e) || '导入动态壁纸失败' }
   }
 }
 
 // ---------- Wallpaper Engine 工程扫描 ----------
 
 /**
- * @param {any} p
+ * @param {unknown} p
  */
 function unescapeVdfPath(p) {
   // VDF 里的路径是双反斜杠；先还原成 Windows 路径
@@ -713,7 +742,7 @@ function unescapeVdfPath(p) {
 }
 
 /**
- * @param {any} vdfText
+ * @param {string} vdfText
  */
 function parseLibraryPaths(vdfText) {
   const paths = []
@@ -727,22 +756,20 @@ function parseLibraryPaths(vdfText) {
 }
 
 async function steamRoots() {
-  /** @type {any[]} */
+  /** @type {string[]} */
   const roots = []
-  /** @type {any} */
-  const add = /** @type {(p: any) => any} */ (
-    async (p) => {
-      if (!p) return
-      const resolved = path.resolve(p)
-      if (roots.some((x) => x.toLowerCase() === resolved.toLowerCase())) return
-      try {
-        await fsp.access(resolved)
-      } catch {
-        return
-      }
-      roots.push(resolved)
+  /** @type {(p: string|null|undefined) => Promise<void>} */
+  const add = async (p) => {
+    if (!p) return
+    const resolved = path.resolve(p)
+    if (roots.some((x) => x.toLowerCase() === resolved.toLowerCase())) return
+    try {
+      await fsp.access(resolved)
+    } catch {
+      return
     }
-  )
+    roots.push(resolved)
+  }
   await add(path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam'))
   await add(path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Steam'))
   await add(path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Steam'))
@@ -771,7 +798,7 @@ async function steamRoots() {
 /**
  * @param {string} root
  * @param {number} depth
- * @param {any} limit
+ * @param {number} limit
  */
 async function findProjectDirs(root, depth = 0, limit = MAX_PROJECT_DIRS) {
   // 除工程数上限外，再限制总目录数与总耗时，误选盘符根目录不会扫几分钟。
@@ -779,10 +806,10 @@ async function findProjectDirs(root, depth = 0, limit = MAX_PROJECT_DIRS) {
   const DEADLINE = Date.now() + 8000
   let dirs = 0
   let truncated = false
-  /** @type {any[] & { truncated?: boolean }} */
-  const found = /** @type {any[] & { truncated?: boolean }} */ ([])
+  /** @type {ProjectDir[] & { truncated?: boolean }} */
+  const found = []
   const seen = new Set()
-  const walk = /** @type {(dir: string, level: number) => any} */ (
+  const walk = /** @type {(dir: string, level: number) => Promise<void>} */ (
     async (dir, level) => {
       if (found.length >= limit || dirs >= MAX_DIRS || Date.now() > DEADLINE) {
         truncated = true
@@ -999,17 +1026,21 @@ async function scanWallpaperEngine(opts = {}) {
  * @param {() => import("electron").BrowserWindow | null} getWindow
  */
 async function pickWeFolder(getWindow) {
-  const win = /** @type {any} */ (getWindow())
-  const result = await dialog.showOpenDialog(win, {
+  const win = getWindow()
+  /** @type {import('electron').OpenDialogOptions} */
+  const openOptions = {
     title: '选择 Wallpaper Engine 工程文件夹',
     properties: ['openDirectory'],
-  })
+  }
+  const result = win
+    ? await dialog.showOpenDialog(win, openOptions)
+    : await dialog.showOpenDialog(openOptions)
   if (result.canceled || !result.filePaths?.length) return { ok: false, canceled: true }
   try {
     const res = await scanWallpaperEngine({ root: result.filePaths[0] })
     return { ...res, msg: res.projects.length ? '' : '这个文件夹里没有可导入的 project.json' }
-  } catch (/** @type {any} */ e) {
-    return { ok: false, msg: e?.message || '扫描工程失败' }
+  } catch (e) {
+    return { ok: false, msg: errorMessage(e) || '扫描工程失败' }
   }
 }
 
@@ -1018,15 +1049,15 @@ async function pickWeFolder(getWindow) {
 /**
  * @param {string} file
  * @param {Request} request
- * @param {any} webDoc
- * @param {any} noStore
+ * @param {boolean} webDoc
+ * @param {boolean} noStore
  * @param {string | null} [root]
  */
 /**
  * @param {string} file
  * @param {Request} request
- * @param {any} webDoc
- * @param {any} noStore
+ * @param {boolean} webDoc
+ * @param {boolean} noStore
  * @param {string | null} [root]
  */
 async function serveFile(file, request, webDoc = false, noStore = false, root = null) {
@@ -1080,7 +1111,9 @@ async function serveFile(file, request, webDoc = false, noStore = false, root = 
       })
     }
     const stream = fs.createReadStream(realFile, { start, end })
-    return new Response(/** @type {any} */ (Readable.toWeb(stream)), {
+    // Node 的 ReadableStream 与 DOM BodyInit 在类型层是两套声明；运行时 Electron 的 Response 直接接受 Web Stream。
+    const body = /** @type {BodyInit} */ (/** @type {unknown} */ (Readable.toWeb(stream)))
+    return new Response(body, {
       status: 206,
       headers: {
         ...headers,
@@ -1089,7 +1122,10 @@ async function serveFile(file, request, webDoc = false, noStore = false, root = 
       },
     })
   }
-  return new Response(/** @type {any} */ (Readable.toWeb(fs.createReadStream(realFile))), {
+  const body = /** @type {BodyInit} */ (
+    /** @type {unknown} */ (Readable.toWeb(fs.createReadStream(realFile)))
+  )
+  return new Response(body, {
     status: 200,
     headers: { ...headers, 'Content-Length': String(st.size) },
   })
@@ -1150,7 +1186,7 @@ async function handleProject(request) {
 // 16 位 asset id，其余本地导入目录全部回收；Wallpaper Engine 工程指向原目录，
 // 不复制到 wallpaperDir，因此不会被这里误删。
 /**
- * @param {any} activeIds
+ * @param {string[]} activeIds
  */
 async function pruneAssets(activeIds) {
   ensureWallpaperDir()
@@ -1159,7 +1195,7 @@ async function pruneAssets(activeIds) {
 
 /**
  * @param {() => import("electron").BrowserWindow | null} getWindow
- * @param {any} p1
+ * @param {{ isMainContentSender?: (event: import('electron').IpcMainInvokeEvent) => boolean }} [p1]
  */
 function register(getWindow, { isMainContentSender } = {}) {
   if (handlersRegistered) return

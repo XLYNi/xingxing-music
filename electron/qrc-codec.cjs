@@ -763,18 +763,17 @@ const KEY_COMPRESSION = [
  * </h2>
  * 它是结构类似DES的、但完全私有的分组密码算法。本实现仅用于 QRC 歌词解密，不应用于实际安全目的。
  */
-/** @type {any} */
-let Mode = {};
+/** @typedef {{ Encrypt: number, Decrypt: number, [key: number]: string }} QrcMode */
+/** @type {QrcMode} */
+let Mode = /** @type {QrcMode} */ ({});
 Mode[Mode.Encrypt = 0] = "Encrypt";
 Mode[Mode.Decrypt = 1] = "Decrypt";
 /**
  * 从8字节密钥中根据置换表提取位，生成一个 BigInt。这个函数对应原始C代码中的天书BITNUM宏，模拟 QQ 音乐特有的非标准的字节序处理方式。其将 8 字节密钥视为两个独立的、小端序的32位整数拼接而成。
  * 例如，要读取第0位（MSB），它实际访问的是 `key[3]` 的最高位。要读取第31位，它访问的是 `key[0]` 的最低位。@param key 8字节的密钥 Uint8Array
  * @param table 0-based 的位索引置换表
-  * @param {Uint8Array} key
- * @param {any} table
  * @param {Uint8Array} key
- * @param {any} table
+ * @param {ArrayLike<number>} table
 */
 function permuteFromKeyBytes(key, table) {
 	let output = 0n;
@@ -793,10 +792,8 @@ function permuteFromKeyBytes(key, table) {
 /**
  * 对一个存储在 BigInt 中的28位密钥部分进行循环左移。@param value 包含28位数据的高位的 BigInt
  * @param amount 左移的位数
-  * @param {any} value
- * @param {any} amount
- * @param {any} value
- * @param {any} amount
+ * @param {bigint} value
+ * @param {number} amount
 */
 function rotateLeft28Bit(value, amount) {
 	const BITS_28_MASK = 4294967280n;
@@ -807,10 +804,8 @@ function rotateLeft28Bit(value, amount) {
  * DES 密钥调度算法。从一个64位的主密钥（实际使用56位，每字节的最低位是奇偶校验位，被忽略）
  * 生成16个48位的轮密钥。@param key 8字节的DES密钥
  * @param mode 加密或解密模式
-  * @param {Uint8Array} key
- * @param {string} mode
  * @param {Uint8Array} key
- * @param {string} mode
+ * @param {number} mode
 */
 function keySchedule(key, mode) {
 	const schedule = new Int32Array(32);
@@ -978,7 +973,7 @@ const IP_RIGHT_TABLE = new Int32Array(2048);
 const INV_IP_LEFT_TABLE = new Int32Array(2048);
 const INV_IP_RIGHT_TABLE = new Int32Array(2048);
 function generatePermutationTables() {
-	const applyPermutation = /** @type {(input: any, rule: any) => any} */ ((input, rule) => {
+	const applyPermutation = /** @type {(input: bigint, rule: ArrayLike<number>) => bigint} */ ((input, rule) => {
 		let output = 0n;
 		for (let i = 0; i < 64; i++) {
 			const srcBit1Based = rule[i];
@@ -1000,12 +995,14 @@ function generatePermutationTables() {
 	}
 }
 generatePermutationTables();
-/** 计算 DES S-盒的查找索引。@param a 一个包含6位数据的 u8  * @param {any} a
+/** 计算 DES S-盒的查找索引。
+ * @param {number} a
 */
 function calculateSboxIndex(a) {
 	return a & 32 | (a & 31) >> 1 | (a & 1) << 4;
 }
-/** 对一个 32 位整数应用非标准的 P 盒置换规则。@param input S-盒代换后的 32 位中间结果  * @param {any} input
+/** 对一个 32 位整数应用非标准的 P 盒置换规则。
+ * @param {number} input
 */
 function applyQqPboxPermutation(input) {
 	let output = 0;
@@ -1045,14 +1042,8 @@ function generateEBoxTables() {
 }
 generateEBoxTables();
 /** DES 的 F 函数。  * @param {number} state
- * @param {any} keyHigh24
- * @param {any} keyLow24
- * @param {number} state
- * @param {any} keyHigh24
- * @param {any} keyLow24
- * @param {number} state
- * @param {any} keyHigh24
- * @param {any} keyLow24
+ * @param {number} keyHigh24
+ * @param {number} keyLow24
 */
 function fFunction(state, keyHigh24, keyLow24) {
 	const b0 = state >>> 24 & 255;
@@ -1068,15 +1059,9 @@ function fFunction(state, keyHigh24, keyLow24) {
 /**
  * DES 加密/解密单个64位数据块。@param input 8字节的输入数据块 (明文或密文)。@param output 8字节的可变切片，用于存储输出数据块 (密文或明文)。@param
  * keySchedule 一个包含16个轮密钥的向量的引用，每个轮密钥是6字节。
-  * @param {any} input
- * @param {any} output
- * @param {any} keySchedule
- * @param {any} input
- * @param {any} output
- * @param {any} keySchedule
- * @param {any} input
- * @param {any} output
- * @param {any} keySchedule
+  * @param {Uint8Array} input
+ * @param {Uint8Array} output
+ * @param {Int32Array} keySchedule
 */
 function desCrypt(input, output, keySchedule) {
 	let left = 0;
@@ -1118,7 +1103,7 @@ function desCrypt(input, output, keySchedule) {
  * @description
  * 包含一些工具函数。
  */
-/** 将十六进制字符串转换为 Uint8Array。  * @param {any} hex
+/** 将十六进制字符串转换为 Uint8Array。  * @param {string} hex
 */
 function hexToUint8Array(hex) {
 	const raw = String(hex || "")
@@ -1130,7 +1115,7 @@ function hexToUint8Array(hex) {
 	for (let i = 0; i < raw.length; i += 2) bytes[i / 2] = parseInt(raw.substring(i, i + 2), 16);
 	return bytes;
 }
-/** 将 Uint8Array 转换为十六进制字符串。  * @param {any} bytes
+/** 将 Uint8Array 转换为十六进制字符串。  * @param {Uint8Array} bytes
 */
 function uint8ArrayToHex(bytes) {
 	if (typeof Buffer !== "undefined") return Buffer.from(bytes).toString("hex");
@@ -1160,10 +1145,8 @@ var QqMusicCodec = class {
 			keySchedule(KEY_3, Mode.Encrypt)
 		];
 	}
-	/** 解密一个8字节的数据块。  * @param {any} input
- * @param {any} output
- * @param {any} input
- * @param {any} output
+	/** 解密一个8字节的数据块。  * @param {Uint8Array} input
+ * @param {Uint8Array} output
 */
 	decryptBlock(input, output) {
 		const temp1 = new Uint8Array(8);
@@ -1172,10 +1155,8 @@ var QqMusicCodec = class {
 		desCrypt(temp1, temp2, this.decryptSchedule[1]);
 		desCrypt(temp2, output, this.decryptSchedule[2]);
 	}
-	/** 加密一个8字节的数据块。  * @param {any} input
- * @param {any} output
- * @param {any} input
- * @param {any} output
+	/** 加密一个8字节的数据块。  * @param {Uint8Array} input
+ * @param {Uint8Array} output
 */
 	encryptBlock(input, output) {
 		const temp1 = new Uint8Array(8);
@@ -1189,10 +1170,8 @@ const CODEC = new QqMusicCodec();
 /**
  * 使用零字节对数据进行填充。QQ音乐使用的填充方案是零填充。@param data 需要填充的字节数据
  * @param blockSize 块大小，对于DES来说是8
-  * @param {any} data
- * @param {any} blockSize
- * @param {any} data
- * @param {any} blockSize
+  * @param {Uint8Array} data
+ * @param {number} blockSize
 */
 function zeroPad(data, blockSize) {
 	const paddingLen = (blockSize - data.length % blockSize) % blockSize;
@@ -1201,7 +1180,7 @@ function zeroPad(data, blockSize) {
 	paddedData.set(data, 0);
 	return paddedData;
 }
-/** 使用 Zlib 解压缩字节数据。同时会尝试移除头部的 UTF-8 BOM (0xEF 0xBB 0xBF)。  * @param {any} data
+/** 使用 Zlib 解压缩字节数据。同时会尝试移除头部的 UTF-8 BOM (0xEF 0xBB 0xBF)。  * @param {Uint8Array} data
 */
 function decompress(data) {
 	const decompressed = zlib.inflateSync(data, { maxOutputLength: 32 * 1024 * 1024 });
@@ -1213,7 +1192,7 @@ function decompress(data) {
  * 解密后可去头尾 XML 数据后通过调用 `parseQrc` 解析歌词行
  * @param hexData 十六进制格式的字符串，代表被加密的歌词数据
  * @returns 被解密出来的歌词字符串，是前后有 XML 混合的 QRC 歌词
-  * @param {any} encryptedHexString
+  * @param {string} encryptedHexString
 */
 function decryptQrc(encryptedHexString) {
 	const encryptedBytes = hexToUint8Array(encryptedHexString);
@@ -1232,7 +1211,7 @@ function decryptQrc(encryptedHexString) {
 /**
  * 对明文执行加密操作。@param plaintext 明文字符串
  * @returns 十六进制格式的字符串，代表被加密的歌词数据
-  * @param {any} plaintext
+  * @param {string} plaintext
 */
 function encryptQrc(plaintext) {
 	const paddedData = zeroPad(zlib.deflateSync(new TextEncoder().encode(plaintext)), DES_BLOCK_SIZE);

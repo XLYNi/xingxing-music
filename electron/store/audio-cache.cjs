@@ -255,7 +255,7 @@ function createAudioCache({
     const full = path.join(cacheDir, entry.file)
     try {
       await fsp.unlink(full)
-    } catch (/** @type {any} */ err) {
+    } catch (err) {
       // 文件已经不在时按删除成功处理；被播放器占用时保留索引，下一轮再清。
       if (!isErrno(err, 'ENOENT')) return false
     }
@@ -396,7 +396,7 @@ function createAudioCache({
       } catch {}
       try {
         await fsp.rename(src, dest)
-      } catch (/** @type {any} */ err) {
+      } catch (err) {
         if (!isErrno(err, 'EXDEV')) continue
         try {
           await fsp.copyFile(src, dest)
@@ -425,7 +425,7 @@ function createAudioCache({
         try {
           await migrateLegacyDir()
           await loadIndex()
-        } catch (/** @type {any} */ err) {
+        } catch (err) {
           // 一次失败不能让 Promise 永久处于 rejected：清空后下次调用可重试。
           initialized = null
           console.error('[星星Music] 音乐缓存初始化失败:', errorMessage(err))
@@ -818,7 +818,7 @@ function createAudioCache({
         await fsp.mkdir(cacheDir, { recursive: true })
         if (typeof openDir === 'function') await openDir(cacheDir)
         return { ok: true, dir: cacheDir }
-      } catch (/** @type {any} */ err) {
+      } catch (err) {
         return { ok: false, msg: errorMessage(err) || '打开缓存目录失败' }
       }
     })
