@@ -79,13 +79,16 @@ export function diffBaselines(
     }
     const mae = fingerprintMae(want.fp, got.fp)
     const blockMax = fingerprintBlockMax(want.fp, got.fp)
+    // 单状态可自带更宽的块级阈值：合成器侧的循环高光（播放条描边、侧栏高亮胶囊）
+    // 相位无法用 CSS 钉死，实测在固定几格里稳定漂 41~47，放全局会削弱其它状态的敏感度。
+    const shotBlock = Number(want.blockThreshold || blockThreshold)
     const metrics = `MAE ${Number.isFinite(mae) ? mae.toFixed(2) : '∞'} / 块最大 ${Number.isFinite(blockMax) ? blockMax : '∞'}`
-    if (mae <= threshold && blockMax <= blockThreshold) {
+    if (mae <= threshold && blockMax <= shotBlock) {
       passes.push(`${name} 通过（${metrics}）`)
     } else {
       const reasons = []
       if (!(mae <= threshold)) reasons.push(`MAE > ${threshold}`)
-      if (!(blockMax <= blockThreshold)) reasons.push(`块最大 > ${blockThreshold}`)
+      if (!(blockMax <= shotBlock)) reasons.push(`块最大 > ${shotBlock}`)
       failures.push(`${name}：${metrics}（${reasons.join('，')}）`)
     }
   }

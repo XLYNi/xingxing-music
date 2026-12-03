@@ -59,6 +59,8 @@ const normalize = (
     width: shot.width,
     height: shot.height,
     fp: shot.fp,
+    // 单状态块级阈值为可选覆盖项，只在该状态确实有无法钉死的合成器高光时才写。
+    ...(shot.blockThreshold ? { blockThreshold: shot.blockThreshold } : {}),
   })),
 })
 

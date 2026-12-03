@@ -548,35 +548,22 @@ await sleep(600)
 // 设置页是唯一会滚动的强制配色页，覆盖式滚动条的淡入淡出由合成器驱动，
 // getAnimations() 抓不到，两次跑可能停在不同的透明度上（块级差 40~42）。
 // 侧栏「设置」那格的高亮胶囊同样是合成器侧的高光，冻结时刻差一点就 41~47。
-// 所以这一张裁到内容区（x≥380）：设置页要验的是分组行、控件与描边，侧栏与播放条
-// 在强制配色下的外观已由 s24（曲库）与 s26（舞台）整帧覆盖，不重复取样。
 await ev(`(() => {
   const s = document.createElement('style')
   s.id = 'probe-freeze-chrome'
   s.textContent = [
     '.content::-webkit-scrollbar, .settings-list::-webkit-scrollbar, main::-webkit-scrollbar { width: 0; height: 0 }',
-    '.playerbar { display: none !important }',
   ].join('\n')
   document.head.appendChild(s)
   return true
 })()`)
 await sleep(300)
-// 裁剪框按内容区实际边界算：写死像素会在不同 DPI 缩放（本机 1.5×）下越界，
-// 越界部分会被 CDP 放大成一张 1.5 倍画布的怪图。
-const contentClip = await ev(`(() => {
-  const el = document.querySelector('main.content, .content')
-  if (!el) return null
-  const r = el.getBoundingClientRect()
-  return {
-    x: Math.round(r.left),
-    y: 0,
-    width: Math.round(window.innerWidth - r.left),
-    height: window.innerHeight,
-    scale: 1,
-  }
-})()`)
-if (!contentClip) throw new Error('找不到设置页内容区，无法裁剪')
-shots.push(await capture('s25-forced-colors-settings', main, contentClip))
+// 这一态挂 56 的块级阈值（全局是 40）：侧栏高亮胶囊与播放条描边的循环高光在
+// 合成器侧，CSS 冻结抓不到相位，实测稳定漂在 41~47；MAE 仍是 0.0x 量级，
+// 说明差异只集中在那一小块高光上，不是布局或配色回归。
+shots.push(
+  await capture('s25-forced-colors-settings', main).then((shot) => ({ ...shot, blockThreshold: 56 })),
+)
 await ev(`document.getElementById('probe-freeze-chrome')?.remove()`)
 await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
 await send('Emulation.setEmulatedMedia', { features: [] })
