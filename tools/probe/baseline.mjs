@@ -561,9 +561,22 @@ await ev(`(() => {
   return true
 })()`)
 await sleep(300)
-shots.push(
-  await capture('s25-forced-colors-settings', main, { x: 380, y: 0, width: 1240, height: 1083, scale: 1 }),
-)
+// 裁剪框按内容区实际边界算：写死像素会在不同 DPI 缩放（本机 1.5×）下越界，
+// 越界部分会被 CDP 放大成一张 1.5 倍画布的怪图。
+const contentClip = await ev(`(() => {
+  const el = document.querySelector('main.content, .content')
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  return {
+    x: Math.round(r.left),
+    y: 0,
+    width: Math.round(window.innerWidth - r.left),
+    height: window.innerHeight,
+    scale: 1,
+  }
+})()`)
+if (!contentClip) throw new Error('找不到设置页内容区，无法裁剪')
+shots.push(await capture('s25-forced-colors-settings', main, contentClip))
 await ev(`document.getElementById('probe-freeze-chrome')?.remove()`)
 await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
 await send('Emulation.setEmulatedMedia', { features: [] })
