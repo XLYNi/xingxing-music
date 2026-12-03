@@ -1,5 +1,5 @@
 {
-  "config": "src/**/*.{js,jsx,ts,tsx}",
+  "config": "src/**/*.{js,jsx,ts,tsx} + electron/**/*.cjs",
   "metric": "explicit-any-lines",
   "total": 0,
   "files": {}

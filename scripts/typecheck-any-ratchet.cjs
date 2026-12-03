@@ -10,7 +10,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const root = path.join(__dirname, '..')
-const srcDir = path.join(root, 'src')
+// 渲染层与主进程都要扫：Electron 的 .cjs 同样是手写 JSDoc，漏扫就会让 any 在门禁外回涨。
+const scanRoots = [path.join(root, 'src'), path.join(root, 'electron')]
 const baselinePath = path.join(root, 'typecheck-any-baseline.json')
 const update = process.argv.includes('--update')
 
@@ -24,14 +25,14 @@ function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) out.push(...walk(full))
-    else if (/\.(?:js|jsx|ts|tsx)$/.test(entry.name)) out.push(full)
+    else if (/\.(?:js|jsx|ts|tsx|cjs|mjs)$/.test(entry.name)) out.push(full)
   }
   return out
 }
 
 const current = {}
 let total = 0
-for (const file of walk(srcDir)) {
+for (const file of scanRoots.flatMap((dir) => walk(dir))) {
   const rel = path.relative(root, file).replaceAll('\\', '/')
   const count = fs
     .readFileSync(file, 'utf8')
@@ -45,7 +46,7 @@ for (const file of walk(srcDir)) {
 
 if (update) {
   const payload = {
-    config: 'src/**/*.{js,jsx,ts,tsx}',
+    config: 'src/**/*.{js,jsx,ts,tsx} + electron/**/*.cjs',
     metric: 'explicit-any-lines',
     total,
     files: current,

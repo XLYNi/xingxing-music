@@ -25,3 +25,25 @@ test('当前显式 any 未超出预算', () => {
   assert.equal(run.status, 0, run.stderr || run.stdout)
   assert.match(run.stdout, /\[any-ratchet\] 通过/)
 })
+
+test('预算范围同时覆盖渲染层与主进程', () => {
+  const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'))
+  assert.match(baseline.config, /src\/\*\*/)
+  assert.match(baseline.config, /electron\/\*\*\/\*\.cjs/)
+})
+
+test('Electron 里新增显式 any 会被门禁拦下', () => {
+  // 之前 Electron 不在扫描范围，清完 any 也没有任何机制防回涨；这条守住扫描根不被改窄。
+  const probe = path.join(root, 'electron', '_any_ratchet_probe.cjs')
+  try {
+    fs.writeFileSync(probe, '/** @param {any} value */\nmodule.exports = {}\n')
+    const run = spawnSync(process.execPath, [path.join(root, 'scripts/typecheck-any-ratchet.cjs')], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    assert.notEqual(run.status, 0, 'Electron 目录的显式 any 应使预算失败')
+    assert.match(run.stderr + run.stdout, /_any_ratchet_probe\.cjs/)
+  } finally {
+    fs.rmSync(probe, { force: true })
+  }
+})
