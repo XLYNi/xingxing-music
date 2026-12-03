@@ -6,52 +6,16 @@
  * - 全源搜索不等待最慢一路，按平台桶轮转交错合并，首批返回即结束「搜索中」；
  * - 官方平台只搜已登录的，落雪始终参与；官方全未登录时实际只搜落雪；
  * - 某音源 0 条时提示「已显示其他音源」。
+ * - 分页判定与跨页去重在 lib/searchPaging.js。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { errorText } from '../lib/errorText.js'
-
-const SEARCH_PAGE_SIZE = 20
-const SEARCH_MAX_PAGES = 8
-
+import { SEARCH_MAX_PAGES, SEARCH_PAGE_SIZE, hasNextPage, mergeUnique } from '../lib/searchPaging.js'
 /** @typedef {import('../types/models').SearchTrack} SearchTrack */
 /** @typedef {{ type: 'single' | 'global', kw: string, src?: string, platform?: string, page: number, sessionId: string }} SearchMode */
-/** @typedef {{ ok?: boolean, list?: SearchTrack[], hasMore?: boolean, total?: number, msg?: string, __timeout?: boolean }} SearchResponse */
+/** @typedef {import('../lib/searchPaging').SearchResponse} SearchResponse */
 /** @typedef {{ loggedIn?: boolean }} SourceStatus */
-
-// 搜索结果跨页去重用：同一平台同一曲目只在列表里出现一次。
-/** @param {SearchTrack} item @returns {string} */
-function resultKey(item) {
-  const source = item?.__source || ''
-  const platform = item?.platform || ''
-  const id = item?.mid || item?.id || item?.songmid || ''
-  return `${source}|${platform}|${id || `${item?.title || ''}@${item?.artist || ''}`}`
-}
-
-/** @param {SearchTrack[]} list @returns {SearchTrack[]} */
-function mergeUnique(list) {
-  /** @type {Set<string>} */
-  const seen = new Set()
-  /** @type {SearchTrack[]} */
-  const out = []
-  for (const item of list) {
-    const key = resultKey(item)
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(item)
-  }
-  return out
-}
-
-// 各源单页上限并不都是 20：优先信接口给的 hasMore/total，缺省才退回
-// “本页返回满一页”。只看 >=20 会把单页上限更小的源误判成没有更多。
-/** @param {SearchResponse} res @param {number} page @param {number} listLength @returns {boolean} */
-function hasNextPage(res, page, listLength) {
-  if (typeof res?.hasMore === 'boolean') return res.hasMore
-  const total = Number(res?.total)
-  if (Number.isFinite(total) && total >= 0) return page * SEARCH_PAGE_SIZE < total
-  return listLength >= SEARCH_PAGE_SIZE
-}
 
 /**
  * @param {{
