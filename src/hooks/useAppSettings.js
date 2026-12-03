@@ -5,12 +5,14 @@
  * 快捷键、媒体键与关窗行为。读取时先落默认值，再异步从主进程覆盖；
  * 写入采用乐观更新，保存失败回滚并向界面发 toast。
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { FONT_SCALES, DEFAULT_FONT_SCALE } from '../lib/prefs.ts'
 import { DEFAULT_AUDIO_QUALITY, normalizeAudioQuality } from '../lib/audioQuality.ts'
 import { DEFAULT_SHORTCUTS, normalizeShortcuts } from '../lib/shortcutKeys.js'
 import { PLAY_MODES } from '../lib/trackUtils.js'
+import { applyUISettingsToDom, normalizeUISettingsPayload } from '../lib/settingsLoad.js'
+import { createOptimisticChanger, createSettingsPatchWriter } from '../lib/settingsSave.js'
 import {
   DEFAULT_DOWNLOAD_PREFS,
   DEFAULT_GLASS_LEVEL,
@@ -131,60 +133,40 @@ export default function useAppSettings({
     root.style.setProperty('--lg-level', String(DEFAULT_GLASS_LEVEL))
     ElectronAPI()
       ?.getUISettings?.()
-      .then((/** @type {UISettingsPayload} */ s) => {
-        const t = s?.theme === 'dark' ? 'dark' : 'light'
-        const fontScaleValue = s?.fontScale
+      .then((/** @type {import('../types/settings').UISettingsPayload} */ payload) => {
+        const s = normalizeUISettingsPayload(payload)
+        const fontScaleValue = payload?.fontScale
         const f =
           typeof fontScaleValue === 'number' && FONT_SCALES.includes(fontScaleValue)
             ? fontScaleValue
             : DEFAULT_FONT_SCALE
-        const levelValue = s?.liquidGlass
-        const storedLevel =
-          typeof levelValue === 'number' && Number.isFinite(levelValue)
-            ? levelValue
-            : s?.reduceTransparency === true
-              ? 1
-              : DEFAULT_GLASS_LEVEL
-        const lg = Math.min(1, Math.max(0, storedLevel))
-        const aq = normalizeAudioQuality(s?.audioQuality)
-        const pb = { ...DEFAULT_PLAYBACK_PREFS, ...(s?.playback || {}) }
-        const dl = { ...DEFAULT_DOWNLOAD_PREFS, ...(s?.downloads || {}) }
-        const sys = { ...DEFAULT_SYSTEM_PREFS, ...(s?.system || {}) }
-        const srcPrefs = normalizeSourcePrefs(s?.sources)
-        const watch = normalizeLibraryWatch(s?.libraryWatch)
-        const keys = normalizeShortcuts(s?.shortcuts)
-        const motion = s?.reduceMotion === true
-
-        setTheme(t)
+        setTheme(s.theme)
         setFontScale(f)
-        setLiquidGlass(lg)
+        setLiquidGlass(s.liquidGlass)
+        const aq = normalizeAudioQuality(payload?.audioQuality)
         setAudioQuality(aq)
         audioQualityRef.current = aq
-        playbackPrefsRef.current = pb
-        setPlaybackPrefs(pb)
-        downloadPrefsRef.current = dl
-        setDownloadPrefs(dl)
-        systemPrefsRef.current = sys
-        setSystemPrefs(sys)
-        sourcePrefsRef.current = srcPrefs
-        setSourcePrefs(srcPrefs)
-        setLibraryWatch(watch)
-        shortcutsPrefsRef.current = keys
-        setShortcutsPrefs(keys)
-        setMediaKeys(s?.mediaKeys === true)
-        setReduceMotion(motion)
+        playbackPrefsRef.current = s.playback
+        setPlaybackPrefs(s.playback)
+        downloadPrefsRef.current = s.downloads
+        setDownloadPrefs(s.downloads)
+        systemPrefsRef.current = s.system
+        setSystemPrefs(s.system)
+        sourcePrefsRef.current = s.sources
+        setSourcePrefs(s.sources)
+        setLibraryWatch(s.libraryWatch)
+        shortcutsPrefsRef.current = s.shortcuts
+        setShortcutsPrefs(s.shortcuts)
+        setMediaKeys(s.mediaKeys)
+        setReduceMotion(s.reduceMotion)
         // 续播快照稍后会覆盖 playMode；没有快照时，默认模式就是启动模式。
-        if (Object.prototype.hasOwnProperty.call(PLAY_MODES, pb.defaultMode) && !restoredRef.current)
-          applyDefaultPlayMode(pb.defaultMode)
-        root.setAttribute('data-theme', t)
-        root.setAttribute('data-reduce-motion', motion ? 'true' : 'false')
-        root.style.setProperty('--fs', String(f))
-        root.style.setProperty('--lg-level', String(lg))
+        if (Object.prototype.hasOwnProperty.call(PLAY_MODES, s.playback.defaultMode) && !restoredRef.current)
+          applyDefaultPlayMode(s.playback.defaultMode)
+        applyUISettingsToDom(s, f)
         setSettingsReady(true)
       })
       .catch(() => setSettingsReady(true))
   }, [applyDefaultPlayMode, restoredRef])
-
   /** @type {(a: string) => Promise<void>} */
   const changeCloseAction = useCallback(
     async (a) => {
@@ -294,92 +276,61 @@ export default function useAppSettings({
     },
     [setToast],
   )
-
-  // 播放 / 下载 / 系统偏好共用一条“先乐观更新，写盘失败再回滚”的保存路径。
-  /** @type {(patch: Record<string, unknown>, failMessage: string) => Promise<import('../types/settings').SettingsSaveResult>} */
-  const saveSettingsPatch = useCallback(
-    (patch, failMessage) =>
-      Promise.resolve(ElectronAPI()?.setUISettings?.(patch))
-        .then((r) => {
-          if (r && r.ok === false) setToast({ text: r.msg || failMessage })
-          return r || { ok: false }
-        })
-        .catch(() => {
-          setToast({ text: failMessage })
-          return { ok: false }
-        }),
-    [setToast],
-  )
+  // 播放 / 下载 / 系统偏好只把 patch 发给主进程；音源与快捷键发归一化后的完整值。
+  const savePatch = useMemo(() => createSettingsPatchWriter(setToast), [setToast])
 
   /** @type {(patch: Partial<import('../types/settings').PlaybackPrefs>) => Promise<import('../types/settings').SettingsSaveResult>} */
-  const changePlaybackPrefs = useCallback(
-    async (patch) => {
-      if (!patch || typeof patch !== 'object') return { ok: true }
-      const prev = playbackPrefsRef.current
-      const next = { ...prev, ...patch }
-      playbackPrefsRef.current = next
-      setPlaybackPrefs(next)
-      const r = await saveSettingsPatch({ playback: patch }, '播放设置保存失败')
-      if (r.ok === false) {
-        playbackPrefsRef.current = prev
-        setPlaybackPrefs(prev)
-      }
-      return r
-    },
-    [saveSettingsPatch],
+  const changePlaybackPrefs = useMemo(
+    () =>
+      createOptimisticChanger({
+        ref: playbackPrefsRef,
+        set: setPlaybackPrefs,
+        key: 'playback',
+        failMessage: '播放设置保存失败',
+        save: savePatch,
+      }),
+    [savePatch],
   )
 
   /** @type {(patch: Partial<import('../types/settings').DownloadPrefs>) => Promise<import('../types/settings').SettingsSaveResult>} */
-  const changeDownloadPrefs = useCallback(
-    async (patch) => {
-      if (!patch || typeof patch !== 'object') return { ok: true }
-      const prev = downloadPrefsRef.current
-      const next = { ...prev, ...patch }
-      downloadPrefsRef.current = next
-      setDownloadPrefs(next)
-      const r = await saveSettingsPatch({ downloads: patch }, '下载设置保存失败')
-      if (r.ok === false) {
-        downloadPrefsRef.current = prev
-        setDownloadPrefs(prev)
-      }
-      return r
-    },
-    [saveSettingsPatch],
+  const changeDownloadPrefs = useMemo(
+    () =>
+      createOptimisticChanger({
+        ref: downloadPrefsRef,
+        set: setDownloadPrefs,
+        key: 'downloads',
+        failMessage: '下载设置保存失败',
+        save: savePatch,
+      }),
+    [savePatch],
   )
 
   /** @type {(patch: Partial<import('../types/settings').SystemPrefs>) => Promise<import('../types/settings').SettingsSaveResult>} */
-  const changeSystemPrefs = useCallback(
-    async (patch) => {
-      if (!patch || typeof patch !== 'object') return { ok: true }
-      const prev = systemPrefsRef.current
-      const next = { ...prev, ...patch }
-      systemPrefsRef.current = next
-      setSystemPrefs(next)
-      const r = await saveSettingsPatch({ system: patch }, '系统设置保存失败')
-      if (r.ok === false) {
-        systemPrefsRef.current = prev
-        setSystemPrefs(prev)
-      }
-      return r
-    },
-    [saveSettingsPatch],
+  const changeSystemPrefs = useMemo(
+    () =>
+      createOptimisticChanger({
+        ref: systemPrefsRef,
+        set: setSystemPrefs,
+        key: 'system',
+        failMessage: '系统设置保存失败',
+        save: savePatch,
+      }),
+    [savePatch],
   )
 
   /** @type {(next: import('../types/settings').SourcePrefs) => Promise<import('../types/settings').SettingsSaveResult>} */
-  const changeSourcePrefs = useCallback(
-    async (next) => {
-      const prev = sourcePrefsRef.current
-      const clean = normalizeSourcePrefs(next)
-      sourcePrefsRef.current = clean
-      setSourcePrefs(clean)
-      const r = await saveSettingsPatch({ sources: clean }, '音源设置保存失败')
-      if (r.ok === false) {
-        sourcePrefsRef.current = prev
-        setSourcePrefs(prev)
-      }
-      return r
-    },
-    [saveSettingsPatch],
+  const changeSourcePrefs = useMemo(
+    () =>
+      createOptimisticChanger({
+        ref: sourcePrefsRef,
+        set: setSourcePrefs,
+        key: 'sources',
+        failMessage: '音源设置保存失败',
+        save: savePatch,
+        normalize: normalizeSourcePrefs,
+        sendWhole: true,
+      }),
+    [savePatch],
   )
 
   /** @type {(folders: string[]) => Promise<import('../types/settings').SettingsSaveResult>} */
@@ -388,28 +339,26 @@ export default function useAppSettings({
       const prev = libraryWatch
       const clean = normalizeLibraryWatch({ folders })
       setLibraryWatch(clean)
-      const r = await saveSettingsPatch({ libraryWatch: clean }, '监听文件夹保存失败')
+      const r = await savePatch({ libraryWatch: clean }, '监听文件夹保存失败')
       if (r.ok === false) setLibraryWatch(prev)
       return r
     },
-    [libraryWatch, saveSettingsPatch],
+    [libraryWatch, savePatch],
   )
 
   /** @type {(next: Record<string, string>) => Promise<import('../types/settings').SettingsSaveResult>} */
-  const changeShortcuts = useCallback(
-    async (next) => {
-      const prev = shortcutsPrefsRef.current
-      const clean = normalizeShortcuts(next)
-      shortcutsPrefsRef.current = clean
-      setShortcutsPrefs(clean)
-      const r = await saveSettingsPatch({ shortcuts: clean }, '快捷键保存失败')
-      if (r.ok === false) {
-        shortcutsPrefsRef.current = prev
-        setShortcutsPrefs(prev)
-      }
-      return r
-    },
-    [saveSettingsPatch],
+  const changeShortcuts = useMemo(
+    () =>
+      createOptimisticChanger({
+        ref: shortcutsPrefsRef,
+        set: setShortcutsPrefs,
+        key: 'shortcuts',
+        failMessage: '快捷键保存失败',
+        save: savePatch,
+        normalize: normalizeShortcuts,
+        sendWhole: true,
+      }),
+    [savePatch],
   )
 
   /** @type {(on: boolean) => Promise<import('../types/settings').SettingsSaveResult>} */
@@ -417,11 +366,11 @@ export default function useAppSettings({
     async (on) => {
       const prev = mediaKeys
       setMediaKeys(on)
-      const r = await saveSettingsPatch({ mediaKeys: on }, '媒体键设置保存失败')
+      const r = await savePatch({ mediaKeys: on }, '媒体键设置保存失败')
       if (r.ok === false) setMediaKeys(prev)
       return r
     },
-    [mediaKeys, saveSettingsPatch],
+    [mediaKeys, savePatch],
   )
 
   /** @type {(on: boolean) => Promise<import('../types/settings').SettingsSaveResult>} */
@@ -430,14 +379,14 @@ export default function useAppSettings({
       const prev = reduceMotion
       setReduceMotion(on)
       document.documentElement.setAttribute('data-reduce-motion', on ? 'true' : 'false')
-      const r = await saveSettingsPatch({ reduceMotion: on }, '动效设置保存失败')
+      const r = await savePatch({ reduceMotion: on }, '动效设置保存失败')
       if (r.ok === false) {
         setReduceMotion(prev)
         document.documentElement.setAttribute('data-reduce-motion', prev ? 'true' : 'false')
       }
       return r
     },
-    [reduceMotion, saveSettingsPatch],
+    [reduceMotion, savePatch],
   )
 
   return {
