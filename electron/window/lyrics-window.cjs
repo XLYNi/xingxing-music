@@ -18,33 +18,51 @@ const LYRICS_MIN_H = 80
 const LYRICS_MAX_W = 1500
 const LYRICS_MAX_H = 700
 
+/**
+ * @param {{
+ *   getMainWindow: () => import('electron').BrowserWindow | null,
+ *   isMainContentSender: (event: import('electron').IpcMainEvent | import('electron').IpcMainInvokeEvent) => boolean,
+ *   lyricsPreloadPath: string,
+ *   lyricsHtmlPath: string,
+ * }} options
+ */
 function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPreloadPath, lyricsHtmlPath }) {
   const LYRICS_POS_FILE = dataFile('lyrics-position.json')
+  /** @type {import('electron').BrowserWindow | null} */
   let lyricsWindow = null
+  /** @type {unknown} */
   let lastLyricsData = null // 缓存最近一次歌词数据，窗口加载完成后补推，避免首帧空白
+  /** @type {NodeJS.Timeout | null} */
   let lyricsHoverTimer = null // 主进程轮询穿透定时器
   let lyricsHovered = false // 鼠标是否在歌词窗内（决定控制条浮出）
   let lyricsInteractive = false // 当前是否处于"可交互"状态（功能层命中）
   let lyricsLocked = false // 歌词位置是否锁定（锁定后只留中央解锁胶囊）
   let lyricsMenuOpen = false // 设置菜单是否展开（展开时整窗可点，保证点外能关闭）
+  /** @type {ReturnType<typeof createLyricsDragState> | null} */
   let lyricsDragState = null // 顶部拖动带正在拖动时的起始窗口/鼠标位置
   /*
    * 窗口横向锚点（窗口中心，DIP）：换句/缩放改尺寸时围绕它左右收放。用固定锚点而不是每次从当前 bounds 反推中心 —— 后者每改一次尺寸都会把
    * 舍入误差（1.5× DPI 下取整不是整数）累计进去，连滚几档滚轮窗口就会往一侧跑。
    */
+  /** @type {number | null} */
   let lyricsAnchorX = null
+  /** @type {NodeJS.Timeout | null} */
   let lyricsDragTimer = null
+  /** @type {NodeJS.Timeout | null} */
   let lyricsPosTimer = null
 
+  /** @returns {{ x: number, y: number } | null} */
   function readLyricsPos() {
     try {
-      const p = JSON.parse(require('fs').readFileSync(LYRICS_POS_FILE, 'utf8'))
-      if (Number.isFinite(p.x) && Number.isFinite(p.y)) return p
+      const p = /** @type {{ x?: number, y?: number }} */ (
+        JSON.parse(require('fs').readFileSync(LYRICS_POS_FILE, 'utf8'))
+      )
+      if (Number.isFinite(p.x) && Number.isFinite(p.y)) return { x: Number(p.x), y: Number(p.y) }
     } catch (_) {}
     return null
   }
 
-  function writeLyricsPos(sync = false) {
+  function writeLyricsPos(/** @type {boolean} */ sync = false) {
     if (!lyricsWindow || lyricsWindow.isDestroyed()) return
     const b = lyricsWindow.getBounds()
     const text = JSON.stringify({ x: b.x, y: b.y })
@@ -58,7 +76,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
    * 'moved' 在拖动期间每帧都来，不能每帧写盘；200ms 合并一次，关闭前必须强制落一次
    * （'close' 时窗口还活着，'closed' 时 getBounds 已经取不到）。
    */
-  function saveLyricsPos(immediate) {
+  function saveLyricsPos(/** @type {boolean} */ immediate = false) {
     if (immediate) {
       if (lyricsPosTimer) {
         clearTimeout(lyricsPosTimer)
@@ -205,8 +223,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     // 尺寸由页面实测后回报（desktop-lyrics-fit），这里只给首帧兜底值。
     const wa = screen.getPrimaryDisplay().workArea
     const saved = readLyricsPos()
-    const rawX = Number.isFinite(saved?.x) ? saved.x : Math.round(wa.x + (wa.width - LYRICS_W) / 2)
-    const rawY = Number.isFinite(saved?.y) ? saved.y : Math.round(wa.y + 80)
+    const rawX = saved && Number.isFinite(saved.x) ? saved.x : Math.round(wa.x + (wa.width - LYRICS_W) / 2)
+    const rawY = saved && Number.isFinite(saved.y) ? saved.y : Math.round(wa.y + 80)
     const pos = {
       x: Math.min(Math.max(rawX, wa.x), wa.x + wa.width - LYRICS_W),
       y: Math.min(Math.max(rawY, wa.y), wa.y + wa.height - LYRICS_H),
@@ -236,7 +254,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     lyricsLocked = false
     lyricsMenuOpen = false
     void lyricsWindow.loadFile(lyricsHtmlPath).catch((err) => {
-      console.warn('[lyrics-window] 加载桌面歌词页失败:', err?.message || err)
+      console.warn('[lyrics-window] 加载桌面歌词页失败:', err instanceof Error ? err.message : String(err))
     })
     // 首次贴合的横向锚点 = 建窗位置的中心；之后只在拖动结束时更新。
     lyricsAnchorX = pos.x + LYRICS_W / 2
@@ -286,6 +304,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     startLyricsHoverWatch()
   }
 
+  /** @param {import('electron').IpcMainEvent | import('electron').IpcMainInvokeEvent} event */
   function isLyricsSender(event) {
     return !!lyricsWindow && !lyricsWindow.isDestroyed() && event?.sender === lyricsWindow.webContents
   }
@@ -308,6 +327,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop-lyrics-hidden')
   }
 
+  /** @param {import('electron').IpcMain} ipcMain */
   function register(ipcMain) {
     ipcMain.handle('desktop-lyrics-open', (event) => {
       if (!isMainContentSender(event)) return false
@@ -373,9 +393,10 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       }
     })
     // 桌面歌词的“总在最前”开关：浮窗自己只存偏好，窗口层级仍由主进程管理。
-    ipcMain.on('desktop-lyrics-pin', (event, /** @type {{ on?: any }} */ { on } = {}) => {
-      if (!isLyricsSender(event)) return
-      lyricsWindow.setAlwaysOnTop(!!on, 'screen-saver')
+    ipcMain.on('desktop-lyrics-pin', (event, /** @type {{ on?: unknown }} */ { on } = {}) => {
+      const win = lyricsWindow
+      if (!win || win.isDestroyed() || !isLyricsSender(event)) return
+      win.setAlwaysOnTop(!!on, 'screen-saver')
     })
     // 歌词窗尺寸由渲染层实测后回报：高度包住当前双行（开菜单时临时加高），宽度包住这首歌最长的一句。主进程只做上下限与工作区夹取。
     ipcMain.on(
@@ -394,7 +415,10 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
         if (w === b.width && h === b.height) return
         // 宽度围绕中心：换句时窗口左右同时收放，视觉上文字不会横移。
         // 中心取固定锚点（拖动结束/新建时更新），不从当前 bounds 反推，避免逐次取整累积漂移。
-        const center = Number.isFinite(lyricsAnchorX) ? lyricsAnchorX : b.x + b.width / 2
+        const center =
+          typeof lyricsAnchorX === 'number' && Number.isFinite(lyricsAnchorX)
+            ? lyricsAnchorX
+            : b.x + b.width / 2
         const x = Math.min(Math.max(Math.round(center - w / 2), wa.x), wa.x + wa.width - w)
         const y = Math.min(Math.max(b.y, wa.y), wa.y + wa.height - h)
         lyricsWindow.setBounds({ x, y, width: w, height: h })

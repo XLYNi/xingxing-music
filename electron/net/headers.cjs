@@ -12,6 +12,7 @@ const { QISHUI_CDN_SUFFIXES } = require('./cdn-domains.cjs')
 // 域名清单统一在 cdn-domains.cjs，CSP 与本文件共用。
 
 // 必须按 hostname 后缀匹配：正则.test(整条 URL) 会让 365yg.com.evil.example 也命中，把 Referer 白送出去（也会误改无关第三方请求）。
+/** @param {string} url */
 function isQishuiCdn(url) {
   try {
     const h = new URL(url).hostname.toLowerCase()
@@ -31,6 +32,7 @@ const MEDIA_REFERER_RULES = [
   },
 ]
 
+/** @param {string} url */
 function mediaRefererFor(url) {
   try {
     const h = new URL(url).hostname.toLowerCase()
@@ -55,7 +57,7 @@ function installRefererOverride() {
         const lk = k.toLowerCase()
         if (lk === 'referer' || lk === 'origin') delete headers[k]
       }
-      headers['Referer'] = 'https://www.douyin.com/'
+      headers.Referer = 'https://www.douyin.com/'
       callback({ requestHeaders: headers })
       return
     }
@@ -66,7 +68,7 @@ function installRefererOverride() {
         const lk = k.toLowerCase()
         if (lk === 'referer' || lk === 'origin') delete headers[k]
       }
-      headers['Referer'] = mediaReferer
+      headers.Referer = mediaReferer
       callback({ requestHeaders: headers })
       return
     }
@@ -76,6 +78,7 @@ function installRefererOverride() {
 
 // CSP 字符串本体在 csp.cjs：主进程响应头与 Vite 注入的 index.html meta 共用同一份。
 
+/** @param {boolean} isDev */
 function installCsp(isDev) {
   const policy = buildCsp(isDev)
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {

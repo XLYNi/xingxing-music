@@ -428,13 +428,17 @@ export interface LyricsFlatApi {
   onDesktopLyricsSettings(cb: (settings: Partial<LyricsPrefs>) => void): Unsubscribe
 }
 
-export interface WindowApi {
+export interface WindowRawApi {
   minimize(): void
   maximize(): void
   isMaximized(): Promise<boolean>
-  onWindowMaximized(cb: (maximized: boolean) => void): Unsubscribe
   onMaximized(cb: (maximized: boolean) => void): Unsubscribe
   close(): void
+}
+
+/** 扁平视图在 raw 之外保留旧别名，调用点不用区分历史命名。 */
+export interface WindowFlatApi extends WindowRawApi {
+  onWindowMaximized(cb: (maximized: boolean) => void): Unsubscribe
 }
 
 export interface DataApi {
@@ -485,7 +489,7 @@ export type ElectronFlatApi = LibraryApi &
   AuthApi &
   PlaybackApi &
   LyricsFlatApi &
-  WindowApi &
+  WindowFlatApi &
   DataApi &
   SettingsApi &
   DangerApi
@@ -524,7 +528,7 @@ export interface ElectronRawApi {
   auth?: AuthApi
   playback?: PlaybackApi
   lyrics?: LyricsNamespaceApi
-  window?: WindowApi
+  window?: WindowRawApi
   data?: DataApi
   settings?: SettingsApi
   danger?: DangerApi

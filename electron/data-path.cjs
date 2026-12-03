@@ -5,9 +5,10 @@
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+/** @type {import('electron').App | null} */
 let app = null
 try {
-  app = require('electron').app
+  app = require('electron').app || null
 } catch (_) {
   /* 纯 node 环境（构建/测试）下无 app */
 }
@@ -15,6 +16,7 @@ try {
 const ROOT = path.join(__dirname, '..')
 const EXPLICIT_DIR = String(process.env.XINGXING_DATA_DIR || '').trim()
 
+/** @returns {string} */
 function dataDir() {
   if (EXPLICIT_DIR) return EXPLICIT_DIR
   if (app) {
@@ -30,6 +32,7 @@ function dataDir() {
   return path.join(os.tmpdir(), 'xingxing-music-data')
 }
 
+/** @param {string} dir @param {string} name @returns {string} */
 function migrateLegacy(dir, name) {
   const target = path.join(dir, name)
   const legacy = path.join(ROOT, name)
@@ -67,13 +70,14 @@ function migrateLegacy(dir, name) {
       }
     }
   } catch (err) {
-    console.warn('[data-path] migrate failed:', name, err && err.message)
+    console.warn('[data-path] migrate failed:', name, err instanceof Error ? err.message : String(err))
   }
   return target
 }
 
 let ensuredDir = ''
 const migratedNames = new Set()
+/** @param {string} name @returns {string} */
 function dataFile(name) {
   const dir = dataDir()
   // 模块加载期会连续调 dataFile 十几次，mkdir 与 legacy 探测只需要做一次。

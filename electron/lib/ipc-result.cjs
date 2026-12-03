@@ -4,9 +4,13 @@
  * 等已有大量按类型消费的调用，语义空值（如无封面 null）也保持原契约，避免为了形状统一引入大面积兼容层。
  */
 
+/** @param {unknown} err */
 function normalizeError(err) {
   if (err == null) return 'IPC 调用失败'
-  if (err && typeof err.message === 'string' && err.message) return err.message
+  if (err instanceof Error && err.message) return err.message
+  if (typeof err === 'object' && err && 'message' in err && typeof err.message === 'string' && err.message) {
+    return err.message
+  }
   if (typeof err === 'string' && err) return err
   if (typeof err === 'number' || typeof err === 'boolean') return String(err)
   try {

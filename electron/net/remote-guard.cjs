@@ -1,6 +1,7 @@
 /* SSRF 防线：封面代理与下载共用。主机名字面校验 + 建连前 DNS 解析校验，并把这次解析结果直接交给 socket 使用，避免“校验的公网、连的内网”。 */
 const dns = require('dns')
 
+/** @param {number} a @param {number} b @param {number} c */
 const isPrivateV4 = (a, b, c) => {
   if (a === 0 || a === 10 || a === 127) return true
   if (a === 169 && b === 254) return true
@@ -11,6 +12,7 @@ const isPrivateV4 = (a, b, c) => {
   if (a === 198 && (b === 18 || b === 19)) return true
   return false
 }
+/** @param {string} hostname */
 const isPrivateHost = (hostname) => {
   const h = String(hostname || '')
     .toLowerCase()
@@ -32,6 +34,7 @@ const isPrivateHost = (hostname) => {
   return false
 }
 
+/** @param {string} addr */
 function isPrivateAddress(addr) {
   const raw = String(addr || '')
   // 一律拒绝 IPv6 字面地址（与 isPrivateHost 保持同一策略）
@@ -43,23 +46,42 @@ function isPrivateAddress(addr) {
   return isPrivateV4(n[0], n[1], n[2]) || n[0] >= 224
 }
 
+/**
+ * @param {string} hostname
+ * @param {number | import('dns').LookupOptions | ((err: NodeJS.ErrnoException | null, address: string | import('dns').LookupAddress[], family?: number) => void)} [options]
+ * @param {(err: NodeJS.ErrnoException | null, address: string | import('dns').LookupAddress[], family?: number) => void} [callback]
+ */
 function safeLookup(hostname, options, callback) {
-  const opts = typeof options === 'number' ? { family: options } : options || {}
-  dns.lookup(hostname, { all: true, family: 0 }, (err, addrs) => {
-    if (err) return callback(err)
-    if (!addrs || !addrs.length) return callback(new Error('DNS 无结果'))
-    // 只允许连接 IPv4：本机/容器网络常见双栈 CDN，IPv6 字面地址一律不碰
-    // 有 IPv4 就挑 IPv4，纯 IPv6 主机直接拒绝，避免绕过内网校验。
-    if (opts.family === 6) return callback(new Error('不连接 IPv6 地址'))
-    // 任一 IPv4 解析结果落在内网就整体拒绝，防止 DNS 轮询混入内网地址。
-    if (addrs.some((a) => a.family === 4 && isPrivateAddress(a.address))) {
-      return callback(new Error('拒绝解析到内网地址'))
-    }
-    const v4 = addrs.filter((a) => a.family === 4)
-    if (!v4.length) return callback(new Error('DNS 无 IPv4 结果'))
-    if (opts.all) callback(null, v4)
-    else callback(null, v4[0].address, 4)
-  })
+  const done = typeof options === 'function' ? options : callback
+  if (!done) throw new TypeError('safeLookup 需要回调')
+  const opts = typeof options === 'object' && options ? options : {}
+  const wantAll = opts.all === true
+  const requestedFamily =
+    typeof options === 'number' ? options : 'family' in opts ? Number(opts.family) || 0 : 0
+  dns.promises
+    .lookup(hostname, { all: true, family: 0 })
+    .then((addrs) => {
+      if (!addrs.length) return done(new Error('DNS 无结果'), wantAll ? [] : '', 0)
+      // 只允许连接 IPv4：本机/容器网络常见双栈 CDN，IPv6 字面地址一律不碰
+      // 有 IPv4 就挑 IPv4，纯 IPv6 主机直接拒绝，避免绕过内网校验。
+      if (requestedFamily === 6) return done(new Error('不连接 IPv6 地址'), wantAll ? [] : '', 0)
+      // 任一 IPv4 解析结果落在内网就整体拒绝，防止 DNS 轮询混入内网地址。
+      if (addrs.some((a) => a.family === 4 && isPrivateAddress(a.address))) {
+        return done(new Error('拒绝解析到内网地址'), wantAll ? [] : '', 0)
+      }
+      const v4 = addrs.filter((a) => a.family === 4)
+      if (!v4.length) return done(new Error('DNS 无 IPv4 结果'), wantAll ? [] : '', 0)
+      // dns.lookup 的 all:true 形态回数组，默认形态回 address/family，两种都要兼容。
+      if (wantAll) return done(null, v4)
+      done(null, v4[0].address, 4)
+    })
+    .catch((err) => {
+      done(
+        err instanceof Error ? /** @type {NodeJS.ErrnoException} */ (err) : new Error(String(err)),
+        wantAll ? [] : '',
+        0,
+      )
+    })
 }
 
 module.exports = { isPrivateHost, isPrivateAddress, safeLookup }

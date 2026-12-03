@@ -4,6 +4,7 @@ const path = require('path')
 const fs = require('fs')
 const { pathToFileURL } = require('url')
 
+/** @type {Promise<Record<string, unknown>> | null} */
 let apiPromise = null
 
 function resolvePackageEntry() {
@@ -20,6 +21,7 @@ function resolvePackageEntry() {
   return entry
 }
 
+/** @returns {Promise<Record<string, unknown>>} */
 function loadQqMusicApi() {
   if (!apiPromise) {
     const entry = resolvePackageEntry()

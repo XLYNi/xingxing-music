@@ -6,7 +6,7 @@ const path = require('path')
 
 const approved = new Set()
 
-function normalize(value) {
+function normalize(/** @type {string} */ value) {
   if (typeof value !== 'string') return ''
   const raw = value.trim().replace(/\0/g, '')
   if (!raw || !path.isAbsolute(raw)) return ''
@@ -14,14 +14,14 @@ function normalize(value) {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
-function approve(value) {
+function approve(/** @type {string} */ value) {
   const key = normalize(value)
   if (!key) return ''
   approved.add(key)
   return value
 }
 
-function isApproved(value) {
+function isApproved(/** @type {string} */ value) {
   const key = normalize(value)
   return !!key && approved.has(key)
 }

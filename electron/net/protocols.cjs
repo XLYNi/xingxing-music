@@ -24,6 +24,7 @@ const AUDIO_EXTS = new Set([
   '.aiff',
   '.aif',
 ])
+/** @type {Record<string, string>} */
 const STATIC_MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -42,8 +43,10 @@ const STATIC_MIME = {
   '.ttf': 'font/ttf',
   '.map': 'application/json; charset=utf-8',
 }
+/** @param {string} p */
 const isAudioPath = (p) => AUDIO_EXTS.has(path.extname(String(p || '')).toLowerCase())
 // 盘符绝对路径判定独立成纯函数，handler 与测试共用。
+/** @param {string} p */
 const isDriveAudioPath = (p) => /^[A-Za-z]:[\\/]/.test(path.normalize(String(p || '')))
 
 // local-audio 只服务“用户通过对话框选过 / 已存在本地曲库里的音频”，不再让渲染层凭一条路径读取盘上任意音频或 UNC 共享。
@@ -51,11 +54,13 @@ const isDriveAudioPath = (p) => /^[A-Za-z]:[\\/]/.test(path.normalize(String(p |
 const allowedAudioPaths = new Set()
 let libraryAllowlistLoaded = false
 
+/** @param {string} p */
 function normPath(p) {
   const resolved = path.resolve(String(p || ''))
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
 
+/** @param {string} file */
 function rememberLocalAudioPath(file) {
   if (!file || !isAudioPath(file)) return
   try {
@@ -67,6 +72,7 @@ function rememberLocalAudioPath(file) {
   } catch (_) {}
 }
 
+/** @param {string[]} files */
 function rememberLocalAudioPaths(files) {
   for (const file of files || []) rememberLocalAudioPath(file)
 }
@@ -87,6 +93,7 @@ async function loadLibraryAllowlist() {
   }
 }
 
+/** @param {string} file */
 async function isAllowedAudioPath(file) {
   await loadLibraryAllowlist()
   if (allowedAudioPaths.has(normPath(file))) {
@@ -106,6 +113,9 @@ async function isAllowedAudioPath(file) {
     return false
   }
 }
+
+/** @param {import('stream').Readable} stream */
+const asBody = (stream) => /** @type {BodyInit} */ (/** @type {unknown} */ (Readable.toWeb(stream)))
 
 function registerSchemePrivileges() {
   /*
@@ -135,6 +145,7 @@ function registerSchemePrivileges() {
 }
 
 /* app://bundle/* 只读 dist 静态站点；路径必须落在 dist 根内，拒绝 .. 穿越。 */
+/** @param {string} distDir */
 function installAppProtocol(distDir) {
   const root = path.resolve(distDir)
   protocol.handle('app', async (request) => {
@@ -155,7 +166,7 @@ function installAppProtocol(distDir) {
       const stat = await fsp.stat(file)
       if (!stat.isFile()) return new Response(null, { status: 404 })
       const type = STATIC_MIME[path.extname(file).toLowerCase()] || 'application/octet-stream'
-      return new Response(Readable.toWeb(fs.createReadStream(file)), {
+      return new Response(asBody(fs.createReadStream(file)), {
         status: 200,
         headers: { 'Content-Type': type, 'Content-Length': String(stat.size), 'Cache-Control': 'no-cache' },
       })
@@ -165,7 +176,9 @@ function installAppProtocol(distDir) {
   })
 }
 
+/** @param {(url: string) => boolean} isAppUrl */
 function installLocalAudioProtocol(isAppUrl) {
+  /** @type {Record<string, string>} */
   const MIME = {
     '.mp3': 'audio/mpeg',
     '.m4a': 'audio/mp4',
@@ -232,7 +245,7 @@ function installLocalAudioProtocol(isAppUrl) {
         })
       }
       const stream = fs.createReadStream(file, { start, end })
-      return new Response(Readable.toWeb(stream), {
+      return new Response(asBody(stream), {
         status: 206,
         headers: {
           ...base,
@@ -248,7 +261,7 @@ function installLocalAudioProtocol(isAppUrl) {
         headers: { ...base, 'Content-Range': `bytes */${stat.size}` },
       })
     }
-    return new Response(Readable.toWeb(fs.createReadStream(file)), {
+    return new Response(asBody(fs.createReadStream(file)), {
       status: 200,
       headers: { ...base, 'Content-Length': String(stat.size) },
     })

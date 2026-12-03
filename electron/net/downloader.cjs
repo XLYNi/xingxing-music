@@ -15,10 +15,20 @@ function cancelledError() {
   return err
 }
 
+/** @param {unknown} err */
 function isCancelledError(err) {
-  return err?.code === 'ECANCELLED' || err?.name === 'AbortError'
+  const e = /** @type {{ code?: unknown, name?: unknown }} */ (err || {})
+  return e.code === 'ECANCELLED' || e.name === 'AbortError'
 }
 
+/**
+ * @param {string} url
+ * @param {string} dest
+ * @param {number} [redirects]
+ * @param {((progress: { received: number, total: number }) => void) | null} [onProgress]
+ * @param {AbortSignal | null} [signal]
+ * @returns {Promise<{ finalUrl: string, contentType: string, received: number }>}
+ */
 function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(cancelledError())
@@ -34,23 +44,29 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
     if (isPrivateHost(u.hostname)) return reject(new Error('拒绝下载内网地址'))
 
     const mod = u.protocol === 'https:' ? https : http
+    /** @type {Record<string, string>} */
     const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
     // 字节系 CDN 只放行 douyin 系 Referer；其余音源不带 Referer 反而更稳
     if (isQishuiCdn(url)) headers.Referer = 'https://www.douyin.com/'
 
+    /** @type {import('http').ClientRequest | null} */
     let req = null
+    /** @type {import('http').IncomingMessage | null} */
     let res = null
+    /** @type {import('fs').WriteStream | null} */
     let file = null
     let settled = false
     const cleanup = () => {
       if (signal) signal.removeEventListener('abort', onAbort)
     }
+    /** @param {{ finalUrl: string, contentType: string, received: number }} value */
     const finish = (value) => {
       if (settled) return
       settled = true
       cleanup()
       resolve(value)
     }
+    /** @param {Error} err */
     const fail = (err) => {
       if (settled) return
       settled = true
@@ -79,7 +95,8 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
         res.resume()
         return
       }
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+      const status = Number(res.statusCode) || 0
+      if (status >= 300 && status < 400 && res.headers.location) {
         res.resume()
         let nextUrl
         try {
@@ -92,9 +109,9 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
         settled = true
         return downloadTo(nextUrl, dest, redirects + 1, onProgress, signal).then(resolve, reject)
       }
-      if (res.statusCode !== 200) {
+      if (status !== 200) {
         res.resume()
-        return fail(new Error('下载失败 HTTP ' + res.statusCode))
+        return fail(new Error('下载失败 HTTP ' + status))
       }
       // 拦截“200 的 HTML 错误页”：不少音源防盗链会返回 200 text/html，
       // 照单全收会存成打不开的 .m4a，必须先按 content-type 拒绝。
@@ -113,6 +130,7 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
       let received = 0
       let lastProgressAt = 0
       // 下载进度节流到 200ms，避免边下边刷 IPC 把主进程/渲染层拖慢。
+      /** @param {boolean} [force] */
       const report = (force = false) => {
         if (typeof onProgress !== 'function') return
         const now = Date.now()
@@ -122,20 +140,21 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
           onProgress({ received, total: expected > 0 ? expected : 0 })
         } catch (_) {}
       }
-      res.on('data', (chunk) => {
+      res.on('data', (/** @type {Buffer} */ chunk) => {
         if (settled) return
         received += chunk.length
         report()
         if (received > MAX_DOWNLOAD_BYTES) {
-          res.destroy()
+          res?.destroy()
           fail(new Error('文件超过 512MB 上限'))
         }
       })
       res.on('aborted', () => fail(new Error('下载连接中断')))
       res.on('error', fail)
       file.on('finish', () =>
-        file.close(() => {
+        file?.close((err) => {
           if (settled) return
+          if (err) return fail(err)
           // Content-Length 明示时校验完整性，防止半截文件被当成功入库
           if (expected > 0 && received < expected) {
             return fail(new Error('下载不完整（' + received + '/' + expected + '）'))
@@ -150,7 +169,7 @@ function downloadTo(url, dest, redirects = 0, onProgress = null, signal = null) 
       res.pipe(file)
     })
     req.on('error', (err) => fail(signal?.aborted ? cancelledError() : err))
-    req.setTimeout(30000, () => req.destroy(new Error('下载超时')))
+    req.setTimeout(30000, () => req?.destroy(new Error('下载超时')))
   })
 }
 

@@ -2,6 +2,10 @@
 const path = require('path')
 const { fileURLToPath } = require('url')
 
+/**
+ * @param {{ isDev: boolean, distIndex: string, appUrl: string }} args
+ * @returns {(raw: string) => boolean}
+ */
 function createAppUrlGuard({ isDev, distIndex, appUrl }) {
   const index = appUrl ? null : path.resolve(distIndex)
   return function isAppUrl(raw) {

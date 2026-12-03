@@ -7,11 +7,17 @@ const http = require('http')
 const { isPrivateHost, safeLookup } = require('./remote-guard.cjs')
 const { isQishuiCdn } = require('./headers.cjs')
 
+/** @type {Map<string, { dataUrl: string, bytes: number }>} */
 const coverDataCache = new Map()
 let coverDataBytes = 0
 const COVER_CACHE_MAX_BYTES = 32 * 1024 * 1024 // 按字节而不是按条数：32 条 × 8MB 最坏 256MB
 const COVER_CACHE_MAX_ENTRIES = 48 // data URL 字符串还有 JS 对象/base64 开销，单靠字节预算不够
 
+/**
+ * @param {string} url
+ * @param {number} [redirects]
+ * @returns {Promise<string | null>}
+ */
 function fetchCoverBuffer(url, redirects = 0) {
   return new Promise((resolve) => {
     let u
@@ -24,17 +30,20 @@ function fetchCoverBuffer(url, redirects = 0) {
     if (isPrivateHost(u.hostname)) return resolve(null)
     const mod = u.protocol === 'https:' ? https : http
     let settled = false
+    /** @param {string | null} val */
     const done = (val) => {
       if (!settled) {
         settled = true
         resolve(val)
       }
     }
+    /** @type {Record<string, string>} */
     const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'image/*' }
     if (isQishuiCdn(url)) headers.Referer = 'https://www.douyin.com/'
     const req = mod.get(u, { headers, lookup: safeLookup }, (res) => {
+      const status = Number(res.statusCode) || 0
       // 很多封面 CDN 会 302 到实际图片域名；每跳都重新解析并做私网校验。
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 3) {
+      if (status >= 300 && status < 400 && res.headers.location && redirects < 3) {
         res.resume()
         let next
         try {
@@ -45,7 +54,7 @@ function fetchCoverBuffer(url, redirects = 0) {
         void fetchCoverBuffer(next, redirects + 1).then(done)
         return
       }
-      if (res.statusCode !== 200) {
+      if (status !== 200) {
         res.resume()
         return done(null)
       }
@@ -59,9 +68,10 @@ function fetchCoverBuffer(url, redirects = 0) {
         res.resume()
         return done(null)
       }
+      /** @type {Buffer[]} */
       const chunks = []
       let total = 0
-      res.on('data', (chunk) => {
+      res.on('data', (/** @type {Buffer} */ chunk) => {
         total += chunk.length
         if (total > 8 * 1024 * 1024) {
           res.destroy()
@@ -104,6 +114,7 @@ function register(ipcMain, { isMainContentSender } = {}) {
       if (coverDataCache.has(url)) {
         // Map 迭代顺序就是淘汰顺序：命中后必须挪到队尾，否则所谓 LRU 实际是 FIFO
         const hit = coverDataCache.get(url)
+        if (!hit) return null
         coverDataCache.delete(url)
         coverDataCache.set(url, hit)
         return hit.dataUrl
@@ -121,7 +132,9 @@ function register(ipcMain, { isMainContentSender } = {}) {
             (coverDataCache.size >= COVER_CACHE_MAX_ENTRIES ||
               coverDataBytes + dataUrl.length > COVER_CACHE_MAX_BYTES)
           ) {
-            const [k, rec] = coverDataCache.entries().next().value
+            const oldest = coverDataCache.entries().next()
+            if (oldest.done) break
+            const [k, rec] = oldest.value
             coverDataCache.delete(k)
             coverDataBytes -= rec.bytes
           }

@@ -4,6 +4,7 @@ const { dataFile } = require('../data-path.cjs')
 
 const CRASH_LOG_MAX = 2 * 1024 * 1024
 
+/** @param {string} file */
 function rotateCrashLogIfNeeded(file) {
   try {
     if (fs.statSync(file).size < CRASH_LOG_MAX) return
@@ -11,6 +12,7 @@ function rotateCrashLogIfNeeded(file) {
   } catch (_) {}
 }
 
+/** @param {string} kind @param {unknown} detail */
 function appendCrashLog(kind, detail) {
   try {
     const file = dataFile('crash.log')

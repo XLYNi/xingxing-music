@@ -1,26 +1,32 @@
 /*
- * 视觉回归指纹：PNG 截图按块平均降成 64×64 RGB 指纹，再以 base64 存进基线。
+ * 视觉回归指纹：PNG 截图按块统计 RGB 的均值、最小值与最大值，降成 96×96×9 指纹。
  *
  * 为什么不直接比 PNG 的 sha256：同一台机器能稳定，但 CI 与本地在字体栅格化、
  * 软件光栅批次上可能有极小差异，逐字节比较会把环境噪声报成视觉回归。
  * 为什么不用灰度：亮度相同的红/绿、蓝/黄在灰度上几乎一样，纯颜色改版会漏检。
- * 块平均保留 RGB 三通道，既能容忍抗锯齿差异，又能抓住布局、颜色、层级和尺寸变化。
- * 全局 MAE 会被大面积背景稀释，因此另外提供块级最大误差，专门抓局部小改动。
+ *
+ * 旧版只存块均值：一条 1px 的分隔线/描边被 20 多像素的块平均后只剩个位数差，
+ * 很容易落在阈值下面。这里在均值之外再存每块 RGB 的最小值与最大值：一条
+ * 1px 黑线会把 min 拉到 0，一条 1px 白线会把 max 推到 255，局部细节不再被
+ * 平均抹平。均值仍用于控制整体色差，min/max 用于抓细小的高对比变化。
  */
 import { PNG } from 'pngjs'
 
-export const FP_SIZE = 64
-export const FP_ALGORITHM = 'block-rgb-64'
+export const FP_SIZE = 96
+export const FP_CHANNELS = 9
+export const FP_ALGORITHM = 'block-rgb-range-96'
 export const DEFAULT_MAE_THRESHOLD = 2.5
 export const DEFAULT_BLOCK_THRESHOLD = 40
-const CHANNELS = 3
+const AVG_OFFSET = 0
+const MIN_OFFSET = 3
+const MAX_OFFSET = 6
 
 /** @param {Buffer} pngBuffer */
 export function fingerprintPng(pngBuffer) {
   const png = PNG.sync.read(pngBuffer)
   const { width, height, data } = png
   /** @type {Uint8Array} */
-  const out = new Uint8Array(FP_SIZE * FP_SIZE * CHANNELS)
+  const out = new Uint8Array(FP_SIZE * FP_SIZE * FP_CHANNELS)
   for (let by = 0; by < FP_SIZE; by++) {
     const y0 = Math.floor((by * height) / FP_SIZE)
     const y1 = Math.max(y0 + 1, Math.floor(((by + 1) * height) / FP_SIZE))
@@ -31,20 +37,41 @@ export function fingerprintPng(pngBuffer) {
       let g = 0
       let b = 0
       let count = 0
+      let minR = 255
+      let minG = 255
+      let minB = 255
+      let maxR = 0
+      let maxG = 0
+      let maxB = 0
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
           const i = (y * width + x) * 4
-          r += data[i]
-          g += data[i + 1]
-          b += data[i + 2]
+          const pr = data[i]
+          const pg = data[i + 1]
+          const pb = data[i + 2]
+          r += pr
+          g += pg
+          b += pb
+          if (pr < minR) minR = pr
+          if (pg < minG) minG = pg
+          if (pb < minB) minB = pb
+          if (pr > maxR) maxR = pr
+          if (pg > maxG) maxG = pg
+          if (pb > maxB) maxB = pb
           count++
         }
       }
-      const o = (by * FP_SIZE + bx) * CHANNELS
+      const o = (by * FP_SIZE + bx) * FP_CHANNELS
       const n = Math.max(1, count)
-      out[o] = Math.round(r / n)
-      out[o + 1] = Math.round(g / n)
-      out[o + 2] = Math.round(b / n)
+      out[o + AVG_OFFSET] = Math.round(r / n)
+      out[o + AVG_OFFSET + 1] = Math.round(g / n)
+      out[o + AVG_OFFSET + 2] = Math.round(b / n)
+      out[o + MIN_OFFSET] = minR
+      out[o + MIN_OFFSET + 1] = minG
+      out[o + MIN_OFFSET + 2] = minB
+      out[o + MAX_OFFSET] = maxR
+      out[o + MAX_OFFSET + 1] = maxG
+      out[o + MAX_OFFSET + 2] = maxB
     }
   }
   return {
@@ -58,7 +85,7 @@ export function fingerprintPng(pngBuffer) {
 function decodePair(a, b) {
   const left = Buffer.from(String(a || ''), 'base64')
   const right = Buffer.from(String(b || ''), 'base64')
-  if (left.length !== FP_SIZE * FP_SIZE * CHANNELS || right.length !== left.length) return null
+  if (left.length !== FP_SIZE * FP_SIZE * FP_CHANNELS || right.length !== left.length) return null
   return { left, right }
 }
 
@@ -72,19 +99,18 @@ export function fingerprintMae(a, b) {
 }
 
 /**
- * 每个 64×64 块取三通道最大差值，再取全图最大。
- * 一处按钮、图标或状态点的局部变色会被背景稀释掉全局 MAE，但会把这一块推高。
+ * 每个块取 9 个通道的最大差值，再取全图最大。
+ * 一处按钮、图标、状态点或 1px 描边的局部变色会被背景稀释掉全局 MAE，
+ * 但会把这一块的 min/max 通道推高。
  * @param {string} a @param {string} b
  */
 export function fingerprintBlockMax(a, b) {
   const pair = decodePair(a, b)
   if (!pair) return Number.POSITIVE_INFINITY
   let worst = 0
-  for (let i = 0; i < pair.left.length; i += CHANNELS) {
-    const dr = Math.abs(pair.left[i] - pair.right[i])
-    const dg = Math.abs(pair.left[i + 1] - pair.right[i + 1])
-    const db = Math.abs(pair.left[i + 2] - pair.right[i + 2])
-    worst = Math.max(worst, dr, dg, db)
+  for (let i = 0; i < pair.left.length; i++) {
+    const delta = Math.abs(pair.left[i] - pair.right[i])
+    if (delta > worst) worst = delta
   }
   return worst
 }

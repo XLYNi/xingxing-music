@@ -2,6 +2,22 @@
 const { app, Menu, Tray, nativeImage, globalShortcut } = require('electron')
 const path = require('path')
 
+/**
+ * @typedef {{ mediaKeys?: boolean, closeAction?: string }} TraySettingsPatch
+ * @typedef {{
+ *   assetsDir: string,
+ *   getMainWindow: () => import('electron').BrowserWindow | null,
+ *   createWindow: () => void,
+ *   getSettings: () => { mediaKeys?: boolean, closeAction?: string },
+ *   updateTraySettings?: (patch: TraySettingsPatch) => { ok?: boolean, msg?: string } | void | Promise<{ ok?: boolean, msg?: string } | void>,
+ *   writeSettings: () => void,
+ *   flushPlaybackState: () => void,
+ *   saveWindowState: () => void,
+ *   setQuitting: (value: boolean) => void,
+ *   isMainContentSender: (event: import('electron').IpcMainEvent) => boolean,
+ * }} TrayModuleOptions
+ */
+/** @param {TrayModuleOptions} options */
 function createTrayModule({
   assetsDir,
   getMainWindow,
@@ -15,20 +31,24 @@ function createTrayModule({
   isMainContentSender,
 }) {
   const TRAY_ICON = nativeImage.createFromPath(path.join(assetsDir, 'tray@2x.png'))
+  /** @type {import('electron').Tray | null} */
   let tray = null
   let trayPlaying = false // 托盘菜单播放/暂停文案同步
   let lastTrayTip = '' // 最近一次设置的托盘提示（Electron Tray 没有 getToolTip）
+  /** @type {import('electron').MenuItemConstructorOptions[]} */
   let lastMenuTemplate = []
+  /** @type {Set<string>} */
   const registeredMediaKeys = new Set()
+  /** @type {Map<string, import('electron').NativeImage>} */
   const thumbIconCache = new Map()
 
   // 通知渲染层执行播放控制（托盘菜单 / 全局键 / 缩略图按钮共用一条通道）
-  function sendMediaCommand(action) {
+  function sendMediaCommand(/** @type {string} */ action) {
     const win = getMainWindow()
     if (win && !win.isDestroyed()) win.webContents.send('media-command', action)
   }
 
-  function thumbIcon(name) {
+  function thumbIcon(/** @type {string} */ name) {
     let icon = thumbIconCache.get(name)
     if (!icon) {
       icon = nativeImage.createFromPath(path.join(assetsDir, name + '.png'))
@@ -52,7 +72,7 @@ function createTrayModule({
         { tooltip: '下一首', icon: icon('next'), click: () => sendMediaCommand('next') },
       ])
     } catch (err) {
-      console.error('[星星Music] 缩略图按钮设置失败:', err && err.message)
+      console.error('[星星Music] 缩略图按钮设置失败:', err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -72,6 +92,7 @@ function createTrayModule({
     // 默认关闭，仅在用户在托盘菜单里显式开启后注册（持久化到 appSettings.mediaKeys）。
     unregisterMediaKeys()
     if (getSettings().mediaKeys !== true) return
+    /** @type {[string, string][]} */
     const bindings = [
       ['MediaPlayPause', 'toggle'],
       ['MediaTrackNext', 'next'],
@@ -91,13 +112,13 @@ function createTrayModule({
     try {
       writeSettings()
     } catch (err) {
-      console.error('[星星Music] 托盘设置写入失败:', err && err.message)
+      console.error('[星星Music] 托盘设置写入失败:', err instanceof Error ? err.message : String(err))
     }
   }
 
   // 托盘不能直接改 settings 对象：统一交给设置模块校验、落盘、执行副作用并广播，
   // 否则设置页会读到旧值，媒体键也不会重新注册。
-  function applyTrayPatch(patch) {
+  function applyTrayPatch(/** @type {TraySettingsPatch} */ patch) {
     const fallback = () => {
       const settings = getSettings()
       if (patch.mediaKeys !== undefined) settings.mediaKeys = patch.mediaKeys
@@ -117,14 +138,14 @@ function createTrayModule({
       return
     }
     Promise.resolve(updateTraySettings(patch))
-      .then((res) => {
+      .then((/** @type {{ ok?: boolean, msg?: string } | void } */ res) => {
         // 写盘/副作用失败时恢复菜单勾选，不能显示“已开启”而实际没生效。
         refreshMenu()
         if (res && res.ok === false) console.error('[星星Music] 托盘设置保存失败:', res.msg)
       })
       .catch((err) => {
         refreshMenu()
-        console.error('[星星Music] 托盘设置保存失败:', err && err.message)
+        console.error('[星星Music] 托盘设置保存失败:', err instanceof Error ? err.message : String(err))
       })
   }
 
@@ -205,7 +226,7 @@ function createTrayModule({
     try {
       tray = new Tray(TRAY_ICON)
     } catch (err) {
-      console.error('[星星Music] 托盘创建失败:', err && err.message)
+      console.error('[星星Music] 托盘创建失败:', err instanceof Error ? err.message : String(err))
       tray = null
       return
     }
@@ -228,10 +249,13 @@ function createTrayModule({
     })
   }
 
-  function register(ipcMain) {
+  function register(/** @type {import('electron').IpcMain} */ ipcMain) {
     // 渲染层同步播放状态，用于托盘菜单/缩略图按钮的播放/暂停文案
     ipcMain.on('media-state', (event, payload) => {
-      const state = payload && payload.state
+      const state =
+        payload && typeof payload === 'object'
+          ? /** @type {{ state?: { playing?: boolean, title?: string } }} */ (payload).state
+          : null
       if (!isMainContentSender(event)) return
       const playing = !!state?.playing
       const title = String(state?.title || '')
@@ -258,10 +282,11 @@ function createTrayModule({
     return lastMenuTemplate.map((item) => item.label).filter(Boolean)
   }
 
-  function clickMenuLabel(label) {
+  function clickMenuLabel(/** @type {string} */ label) {
     const item = lastMenuTemplate.find((entry) => entry.label === label)
     if (!item || typeof item.click !== 'function') return false
-    item.click()
+    const click = /** @type {() => void} */ (/** @type {unknown} */ (item.click))
+    click()
     return true
   }
 

@@ -6,10 +6,20 @@
  * 这里不碰 BrowserWindow，方便用普通 node:test 覆盖边缘与重锚逻辑。
  */
 
+/** @param {unknown} value @param {number} [fallback] */
 function finite(value, fallback = 0) {
   const n = Number(value)
   return Number.isFinite(n) ? n : fallback
 }
+
+/**
+ * @typedef {{
+ *   x: number, y: number, width: number, height: number,
+ *   cursorX: number, cursorY: number,
+ *   minX: number, maxX: number, minY: number, maxY: number,
+ *   lastX: number, lastY: number,
+ * }} LyricsDragState
+ */
 
 /**
  * @param {{
@@ -17,6 +27,7 @@ function finite(value, fallback = 0) {
  *   cursor?: { x?: number, y?: number },
  *   workArea?: { x?: number, y?: number, width?: number, height?: number },
  * }} [input]
+ * @returns {LyricsDragState}
  */
 function createLyricsDragState({ bounds, cursor, workArea } = {}) {
   const b = bounds || {}
@@ -44,6 +55,11 @@ function createLyricsDragState({ bounds, cursor, workArea } = {}) {
   }
 }
 
+/**
+ * @param {LyricsDragState} state
+ * @param {{ x?: number, y?: number }} [pointer]
+ * @returns {{ state: LyricsDragState, x: number, y: number, moved: boolean }}
+ */
 function stepLyricsDrag(state, pointer) {
   const p = pointer || {}
   const cursorX = finite(p.x, state.cursorX)

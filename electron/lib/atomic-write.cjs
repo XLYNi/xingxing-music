@@ -1,17 +1,16 @@
-/*
- * 状态文件一律原子写：先写唯一 .tmp 再 fsync + rename，避免写到一半崩溃留下截断的 JSON。固定 .tmp 会让两个并发保存互相覆盖/rename 失败，所以临时文件名带 pid +
- * 随机串。
- */
 const fs = require('fs')
 const fsp = require('fs').promises
 const crypto = require('crypto')
 
+/** @param {string} file */
 function tempName(file) {
   return `${file}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`
 }
 
+/** @param {string} file @param {string} text @returns {boolean} */
 function writeFileAtomic(file, text) {
   const tmp = tempName(file)
+  /** @type {number | null} */
   let fd = null
   try {
     fd = fs.openSync(tmp, 'wx', 0o600)
@@ -31,7 +30,7 @@ function writeFileAtomic(file, text) {
     try {
       fs.unlinkSync(tmp)
     } catch (_) {}
-    console.error('[星星Music] 状态文件写入失败:', file, err && err.message)
+    console.error('[星星Music] 状态文件写入失败:', file, err instanceof Error ? err.message : String(err))
     return false
   }
 }
@@ -45,6 +44,7 @@ function writeFileAtomic(file, text) {
  */
 async function writeFileAtomicAsync(file, text, { canCommit } = {}) {
   const tmp = tempName(file)
+  /** @type {import('fs').promises.FileHandle | null} */
   let fh = null
   try {
     fh = await fsp.open(tmp, 'wx', 0o600)
@@ -54,7 +54,6 @@ async function writeFileAtomicAsync(file, text, { canCommit } = {}) {
     } catch (_) {}
     await fh.close()
     fh = null
-    // 允许调用方在 rename 前放弃：旧快照写完后若已有更新的同步保存落盘，就不能再把旧内容 rename 到目标文件上。
     if (canCommit && !canCommit()) {
       try {
         await fsp.unlink(tmp)
@@ -70,7 +69,7 @@ async function writeFileAtomicAsync(file, text, { canCommit } = {}) {
     try {
       await fsp.unlink(tmp)
     } catch (_) {}
-    console.error('[星星Music] 状态文件异步写入失败:', file, err && err.message)
+    console.error('[星星Music] 状态文件异步写入失败:', file, err instanceof Error ? err.message : String(err))
     return false
   }
 }

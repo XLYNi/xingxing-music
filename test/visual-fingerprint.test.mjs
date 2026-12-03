@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PNG } from 'pngjs'
 import {
+  FP_CHANNELS,
   FP_SIZE,
   fingerprintBlockMax,
   fingerprintMae,
@@ -32,12 +33,12 @@ function grayPng(width, height) {
   return png
 }
 
-test('视觉指纹：固定 64×64×RGB，尺寸随截图记录，颜色不被灰度压掉', () => {
+test('视觉指纹：固定 96×96×RGB 均值+范围，尺寸随截图记录，颜色不被灰度压掉', () => {
   const shot = fingerprintPng(solidPng(255, 0, 0))
   assert.equal(shot.width, 96)
   assert.equal(shot.height, 48)
   const fp = Buffer.from(shot.fp, 'base64')
-  assert.equal(fp.length, FP_SIZE * FP_SIZE * 3)
+  assert.equal(fp.length, FP_SIZE * FP_SIZE * FP_CHANNELS)
   assert.deepEqual([fp[0], fp[1], fp[2]], [255, 0, 0])
 })
 
@@ -67,6 +68,21 @@ test('视觉指纹：单块局部变色被块最大误差抓住，而全局 MAE 
   const b = fingerprintPng(PNG.sync.write(dot))
   assert.ok(fingerprintMae(a.fp, b.fp) < 2.5)
   assert.ok(fingerprintBlockMax(a.fp, b.fp) > 40)
+})
+
+test('视觉指纹：1px 细线被 min/max 通道抓住，即使块均值几乎不变', () => {
+  const gray = grayPng(96, 96)
+  const line = grayPng(96, 96)
+  for (let x = 0; x < 96; x++) {
+    const i = (40 * 96 + x) * 4
+    line.data[i] = 0
+    line.data[i + 1] = 0
+    line.data[i + 2] = 0
+  }
+  const a = fingerprintPng(PNG.sync.write(gray))
+  const b = fingerprintPng(PNG.sync.write(line))
+  assert.ok(fingerprintMae(a.fp, b.fp) < 2.5, '整图平均差应被大面积背景稀释')
+  assert.ok(fingerprintBlockMax(a.fp, b.fp) > 40, '1px 黑线应把块内最小值拉到 0')
 })
 
 test('视觉指纹：损坏或缺失指纹返回 Infinity，不会误判通过', () => {

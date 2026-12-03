@@ -12,6 +12,7 @@ import useSearch from './useSearch.js'
 import useSearchContextValue from './useSearchContextValue.js'
 
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').SearchTrack} SearchTrack */
 /** @typedef {{
  *   statuses: Record<string, { loggedIn?: boolean }>,
  *   localLibrary: Track[],
@@ -25,7 +26,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
   const [lxPlatform, setLxPlatform] = useState('')
   const [allFilter, setAllFilter] = useState('') // 全源搜索结果的来源筛选
   const [keyword, setKeyword] = useState('')
-  const [searchResults, setSearchResults] = useState(/** @type {Track[]} */ ([]))
+  const [searchResults, setSearchResults] = useState(/** @type {SearchTrack[]} */ ([]))
   const [searching, setSearching] = useState(false)
   const [searchErr, setSearchErr] = useState('')
   const [searchNotice, setSearchNotice] = useState('') // 部分音源无结果时的温和提示（非错误）
@@ -33,9 +34,9 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
   const [searchHistory, setSearchHistory] = useLocalStorageList('xx-search-history')
   const searchTokenRef = useRef(0) // 搜索令牌，让过期结果无法覆盖最新结果
 
-  /** 搜索结果来自各家原始返回，进入共享状态前统一按 Track 形状收口。 */
-  /** @param {import('./useSearch.js').SearchTrack[]} value */
-  const putSearchResults = (value) => setSearchResults(/** @type {Track[]} */ (value))
+  /** 搜索结果保持音源原始形状，进入展示/播放前统一用 toOnlineTrack 收口。 */
+  /** @param {SearchTrack[]} value */
+  const putSearchResults = (value) => setSearchResults(value)
 
   const {
     doSearch,

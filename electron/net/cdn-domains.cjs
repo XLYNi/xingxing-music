@@ -20,6 +20,7 @@ const QISHUI_CDN_SUFFIXES = [
   'pstatp.com',
 ]
 
+/** @param {unknown} hostname @param {string[]} suffixes */
 function hostMatches(hostname, suffixes) {
   const h = String(hostname || '').toLowerCase()
   return suffixes.some((s) => h === s || h.endsWith('.' + s))

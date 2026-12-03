@@ -2,8 +2,8 @@
   "extends": "./tsconfig.check.json",
   "compilerOptions": {
     "checkJs": true,
-    "strict": false,
-    "noImplicitAny": false,
+    "strict": true,
+    "noImplicitAny": true,
     "noEmit": true
   },
   "include": ["electron/net/**/*.cjs", "electron/lib/**/*.cjs", "src/lib/**/*.js"]

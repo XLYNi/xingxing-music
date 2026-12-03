@@ -7,6 +7,7 @@
 import { useMemo } from 'react'
 
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').SearchTrack} SearchTrack */
 /**
  * @typedef {{
  *   allFilter: string,
@@ -25,7 +26,7 @@ import { useMemo } from 'react'
  *   searchHasMore: boolean,
  *   searchHistory: string[],
  *   searchNotice: string,
- *   searchResults: Track[],
+ *   searchResults: SearchTrack[],
  *   searchRows: Track[],
  *   searchSort: string,
  *   searchSources: string[],
@@ -33,7 +34,7 @@ import { useMemo } from 'react'
  *   searchingMore: boolean,
  *   setAllFilter: import('react').Dispatch<import('react').SetStateAction<string>>,
  *   setSearchErr: import('react').Dispatch<import('react').SetStateAction<string>>,
- *   setSearchResults: import('react').Dispatch<import('react').SetStateAction<Track[]>>,
+ *   setSearchResults: import('react').Dispatch<import('react').SetStateAction<SearchTrack[]>>,
  *   setSearchSort: import('react').Dispatch<import('react').SetStateAction<string>>,
  *   setSearching: import('react').Dispatch<import('react').SetStateAction<boolean>>,
  * }} SearchContextValueArgs

@@ -3,6 +3,7 @@ import { withListKey } from '../lib/trackUtils.js'
 import { toOnlineTrack } from '../lib/trackParse.js'
 
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').SearchTrack} SearchTrack */
 /** @typedef {import('../types/models').FeedBoard} FeedBoard */
 /** @typedef {import('../types/models').DetailList} DetailList */
 /** @typedef {import('../types/models').DiscoverState} DiscoverState */
@@ -20,7 +21,7 @@ const conv = (list, src) =>
 /**
  * @typedef {Object} SourceListsArgs
  * @property {string} nav
- * @property {Track[]} searchResults
+ * @property {SearchTrack[]} searchResults
  * @property {Track[] | null} lxHot
  * @property {string | null} [lxPlatform]
  * @property {FeedBoard[] | null} lxToplists

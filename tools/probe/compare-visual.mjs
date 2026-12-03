@@ -20,11 +20,13 @@ import {
   fingerprintMae,
 } from './visualFingerprint.mjs'
 import { diffBaselines } from './visualBaseline.mjs'
+import { approvalProblems, screenshotProblems, verifyBaselineProvenance } from './visualProvenance.mjs'
 
 const root = path.join(import.meta.dirname, '..', '..')
 const outDir = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : '_probe/baseline'
 const update = process.argv.includes('--update')
-const approve = process.argv.includes('--approve') || process.env.XINGXING_VISUAL_APPROVE === '1'
+const approve = process.argv.includes('--approve')
+const allowDirty = process.argv.includes('--allow-dirty') || process.env.XINGXING_VISUAL_ALLOW_DIRTY === '1'
 const currentPath = path.join(root, outDir, 'baseline.json')
 const baselinePath = path.join(root, 'tools', 'probe', 'visual-baseline.json')
 const threshold = Number(process.env.XINGXING_VISUAL_MAE || DEFAULT_MAE_THRESHOLD)
@@ -40,13 +42,16 @@ if (!Array.isArray(current.shots) || !current.shots.length) {
   process.exit(1)
 }
 
-const normalize = (/** @type {{ shots: Array<Record<string, unknown>> }} */ input) => ({
-  version: 2,
+const normalize = (
+  /** @type {{ shots: Array<Record<string, unknown>>, provenance?: Record<string, unknown> }} */ input,
+) => ({
+  version: 3,
   algorithm: FP_ALGORITHM,
   size: FP_SIZE,
   threshold,
   blockThreshold,
   approvedAt: new Date().toISOString(),
+  provenance: input.provenance,
   shots: input.shots.map((shot) => ({
     name: shot.name,
     hash: shot.hash,
@@ -100,6 +105,23 @@ function reviewSummary() {
   return lines
 }
 
+if (update && approve) {
+  const problems = [
+    ...approvalProblems(current.provenance, { allowDirty }),
+    ...screenshotProblems(path.join(root, outDir), current.shots),
+  ]
+  if (current.algorithm !== FP_ALGORITHM) {
+    problems.push(
+      `巡检算法 ${current.algorithm || '未知'} 与当前 ${FP_ALGORITHM} 不一致，请重新运行 test:visual:update`,
+    )
+  }
+  if (problems.length) {
+    console.error('[visual-diff] 拒绝批准基线：')
+    for (const line of problems) console.error(`  - ${line}`)
+    process.exit(1)
+  }
+}
+
 if (update) {
   console.log(`[visual-diff] 基线变更摘要（${newShots.size} 个状态）：`)
   for (const line of reviewSummary()) console.log(`  - ${line}`)
@@ -122,6 +144,12 @@ if (!fs.existsSync(baselinePath)) {
   console.error(
     `[visual-diff] 缺少基线 ${path.relative(root, baselinePath)}，先运行 npm run test:visual:update 审阅，再 test:visual:approve`,
   )
+  process.exit(1)
+}
+const provenanceFailures = verifyBaselineProvenance(oldBaseline, root)
+if (provenanceFailures.length) {
+  console.error('[visual-diff] 基线来源校验失败：')
+  for (const line of provenanceFailures) console.error(`  - ${line}`)
   process.exit(1)
 }
 const { failures, passes, notes } = diffBaselines(oldBaseline, current, threshold, blockThreshold)

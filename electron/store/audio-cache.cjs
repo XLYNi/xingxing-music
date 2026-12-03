@@ -27,6 +27,30 @@ const MAX_TRACK_TEXT = 200
 const MAX_URL_LENGTH = 4096
 const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.flac', '.wav', '.ogg', '.aac', '.opus', '.wma'])
 const CACHE_SOURCES = new Set(['qq', 'netease', 'qishui', 'lx'])
+/** @typedef {'qq' | 'netease' | 'lx' | 'qishui'} AudioSource
+ * @typedef {Record<string, unknown>} TrackInput
+ * @typedef {{ file: string, size: number, atime: number, quality: string, source: string, title: string, artist: string, album: string, platform: string, cachedAt: number }} CacheEntry
+ * @typedef {{ key: string, track: TrackInput, quality: string, url: string, controller: AbortController, generation: number, done: Promise<void> | null, progress: { received: number, total: number } }} CacheJob
+ * @typedef {{ enabled: boolean, limitBytes: number }} CachePrefs
+ * @typedef {{ dir?: string, migrateFrom?: string, getSettings?: () => { cache?: { enabled?: boolean, limitGb?: number } }, downloadTo?: typeof defaultDownloadTo, onCached?: (file: string) => void, onChanged?: () => void, maxBytes?: number }} AudioCacheOptions
+ */
+
+/** @param {unknown} value @returns {Record<string, unknown>} */
+function asRecord(value) {
+  return value && typeof value === 'object' ? /** @type {Record<string, unknown>} */ (value) : {}
+}
+
+/** @param {unknown} err @returns {string} */
+function errorMessage(err) {
+  return err instanceof Error ? err.message : String(err)
+}
+
+/** @param {unknown} err @param {string} code */
+function isErrno(err, code) {
+  return err instanceof Error && /** @type {NodeJS.ErrnoException} */ (err).code === code
+}
+
+/** @type {Record<AudioSource, string[]>} */
 const QUALITY_ALLOWLIST = {
   qq: ['standard', 'high', 'lossless'],
   netease: ['standard', 'higher', 'exhigh', 'lossless'],
@@ -34,7 +58,7 @@ const QUALITY_ALLOWLIST = {
   qishui: ['standard', 'high'],
 }
 
-function cleanText(value, max = MAX_TRACK_TEXT) {
+function cleanText(/** @type {unknown} */ value, /** @type {number} */ max = MAX_TRACK_TEXT) {
   const text = String(value == null ? '' : value)
   return Array.from(text)
     .map((ch) => (ch.charCodeAt(0) < 32 ? ' ' : ch))
@@ -43,45 +67,47 @@ function cleanText(value, max = MAX_TRACK_TEXT) {
     .slice(0, max)
 }
 
+/** @param {unknown} source @returns {AudioSource | ''} */
 function normalizeSource(source) {
-  return CACHE_SOURCES.has(source) ? source : ''
+  return CACHE_SOURCES.has(/** @type {AudioSource} */ (source)) ? /** @type {AudioSource} */ (source) : ''
 }
 
-function normalizeQuality(source, quality) {
-  const allowed = QUALITY_ALLOWLIST[source]
+function normalizeQuality(/** @type {AudioSource | ''} */ source, /** @type {unknown} */ quality) {
+  const allowed = source ? QUALITY_ALLOWLIST[source] : null
   const value = cleanText(quality, 32)
   if (!allowed) return 'standard'
   return allowed.includes(value) ? value : 'standard'
 }
 
-function trackIdentity(track) {
-  const source = normalizeSource(track?.source)
+function trackIdentity(/** @type {unknown} */ track) {
+  const t = asRecord(track)
+  const source = normalizeSource(t.source)
   if (!source) return null
-  const platform = source === 'lx' ? cleanText(track?.platform, 32) : ''
-  const id = cleanText(track?.mid || track?.id || track?.key, 240)
-  const fallback = `${cleanText(track?.title, 80)}|${cleanText(track?.artist, 80)}`
+  const platform = source === 'lx' ? cleanText(t.platform, 32) : ''
+  const id = cleanText(t.mid || t.id || t.key, 240)
+  const fallback = `${cleanText(t.title, 80)}|${cleanText(t.artist, 80)}`
   const identity = id || fallback
   if (!identity) return null
   return { source, platform, identity }
 }
 
-function cacheKey(track, quality) {
+function cacheKey(/** @type {unknown} */ track, /** @type {unknown} */ quality) {
   const info = trackIdentity(track)
   if (!info) return null
-  return `${info.source}|${info.platform}|${info.identity}|${normalizeQuality(info.source, quality)}`
+  return `${info.source}|${info.platform}|${info.identity}|${normalizeQuality(/** @type {AudioSource} */ (info.source), quality)}`
 }
 
-function cacheKeyPrefix(track) {
+function cacheKeyPrefix(/** @type {unknown} */ track) {
   const info = trackIdentity(track)
   if (!info) return ''
   return `${info.source}|${info.platform}|${info.identity}|`
 }
 
-function hashKey(key) {
+function hashKey(/** @type {string} */ key) {
   return crypto.createHash('sha256').update(key).digest('hex').slice(0, 32)
 }
 
-function validHttpUrl(value) {
+function validHttpUrl(/** @type {unknown} */ value) {
   if (typeof value !== 'string' || !value || value.length > MAX_URL_LENGTH) return false
   try {
     const u = new URL(value)
@@ -91,15 +117,15 @@ function validHttpUrl(value) {
   }
 }
 
-function isAudioFile(name) {
+function isAudioFile(/** @type {unknown} */ name) {
   return typeof name === 'string' && AUDIO_EXTS.has(path.extname(name).toLowerCase())
 }
 
-function validCacheFileName(name) {
+function validCacheFileName(/** @type {unknown} */ name) {
   return typeof name === 'string' && /^[a-f0-9]{32}\.[a-z0-9]+$/.test(name) && isAudioFile(name)
 }
 
-function pickExt(finalUrl, contentType) {
+function pickExt(/** @type {string} */ finalUrl, /** @type {unknown} */ contentType) {
   let ext = ''
   try {
     const m = new URL(finalUrl).pathname.match(/\.([a-zA-Z0-9]{2,5})$/)
@@ -117,44 +143,63 @@ function pickExt(finalUrl, contentType) {
   return ext
 }
 
-function localAudioUrl(file) {
+function localAudioUrl(/** @type {string} */ file) {
   return 'local-audio:///' + encodeURIComponent(String(file))
 }
 
-function createAudioCache(
-  /** @type {{ dir?: string, migrateFrom?: string, getSettings?: () => any, downloadTo?: Function, onCached?: Function, onChanged?: Function, maxBytes?: number }} */
-  { dir, migrateFrom, getSettings, downloadTo = defaultDownloadTo, onCached, onChanged, maxBytes } = {},
-) {
+/**
+ * @param {AudioCacheOptions} [options]
+ */
+function createAudioCache({
+  dir,
+  migrateFrom,
+  getSettings,
+  downloadTo = defaultDownloadTo,
+  onCached,
+  onChanged,
+  maxBytes,
+} = {}) {
   let cacheDir = path.resolve(dir || path.join(dataDir(), CACHE_DIR_NAME))
   let indexFile = path.join(cacheDir, INDEX_NAME)
   // 自定义目录首次启动时，把旧默认目录里的索引与音频搬过来；搬完再读索引。
   let migrateSource = migrateFrom ? path.resolve(migrateFrom) : ''
-  const fixedLimitBytes = Number.isFinite(maxBytes) && maxBytes > 0 ? Math.floor(maxBytes) : 0
+  const fixedLimitBytes =
+    typeof maxBytes === 'number' && Number.isFinite(maxBytes) && maxBytes > 0 ? Math.floor(maxBytes) : 0
+  /** @type {Map<string, CacheEntry>} */
   let entries = new Map()
   let totalBytes = 0
   let enabled = true
   let limitBytes = fixedLimitBytes || CACHE_DEFAULT_LIMIT_GB * 1024 * 1024 * 1024
   let generation = 0
+  /** @type {CacheJob | null} */
   let activeJob = null
+  /** @type {NodeJS.Timeout | null} */
   let indexTimer = null
   let indexWriteChain = Promise.resolve()
+  /** @type {Promise<void> | null} */
   let initialized = null
+  /** @type {Map<string, CacheJob>} */
   const pending = new Map()
 
   function readPrefs() {
+    /** @type {{ enabled?: boolean, limitGb?: number } | null} */
     let cache = null
     try {
       cache = getSettings?.()?.cache || null
     } catch (_) {}
     const nextEnabled = cache?.enabled !== false
-    const limitGb = CACHE_LIMIT_GB.includes(cache?.limitGb) ? cache.limitGb : CACHE_DEFAULT_LIMIT_GB
+    const limitGbValue = cache?.limitGb
+    const limitGb =
+      typeof limitGbValue === 'number' && CACHE_LIMIT_GB.includes(limitGbValue)
+        ? limitGbValue
+        : CACHE_DEFAULT_LIMIT_GB
     return {
       enabled: nextEnabled,
       limitBytes: fixedLimitBytes || limitGb * 1024 * 1024 * 1024,
     }
   }
 
-  function applyPrefs(prefs = readPrefs()) {
+  function applyPrefs(/** @type {CachePrefs} */ prefs = readPrefs()) {
     const changed = enabled !== prefs.enabled || limitBytes !== prefs.limitBytes
     enabled = prefs.enabled
     limitBytes = prefs.limitBytes
@@ -190,8 +235,7 @@ function createAudioCache(
   }
 
   function indexPayload() {
-    const out = {}
-    for (const key of [...entries.keys()].sort()) out[key] = entries.get(key)
+    const out = Object.fromEntries(entries)
     return JSON.stringify({ version: CACHE_VERSION, entries: out })
   }
 
@@ -205,7 +249,7 @@ function createAudioCache(
     return write
   }
 
-  async function removeEntry(key) {
+  async function removeEntry(/** @type {string} */ key) {
     const entry = entries.get(key)
     if (!entry) return false
     const full = path.join(cacheDir, entry.file)
@@ -213,7 +257,7 @@ function createAudioCache(
       await fsp.unlink(full)
     } catch (err) {
       // 文件已经不在时按删除成功处理；被播放器占用时保留索引，下一轮再清。
-      if (err?.code !== 'ENOENT') return false
+      if (!isErrno(err, 'ENOENT')) return false
     }
     entries.delete(key)
     totalBytes = Math.max(0, totalBytes - entry.size)
@@ -234,6 +278,7 @@ function createAudioCache(
   }
 
   async function cleanupStaleParts() {
+    /** @type {string[]} */
     let names = []
     try {
       names = await fsp.readdir(cacheDir)
@@ -256,14 +301,20 @@ function createAudioCache(
 
   async function loadIndex() {
     await fsp.mkdir(cacheDir, { recursive: true })
+    /** @type {unknown} */
     let parsed = null
     try {
       parsed = JSON.parse(await fsp.readFile(indexFile, 'utf8'))
     } catch (_) {}
-    const rawEntries = parsed?.version === CACHE_VERSION && parsed?.entries ? parsed.entries : {}
+    const parsedRecord = asRecord(parsed)
+    const rawEntries =
+      parsedRecord.version === CACHE_VERSION
+        ? asRecord(parsedRecord.entries)
+        : /** @type {Record<string, unknown>} */ ({})
     let changed = false
-    for (const [key, raw] of Object.entries(rawEntries)) {
-      if (typeof key !== 'string' || key.length > 1024 || !raw || typeof raw !== 'object') {
+    for (const [key, rawValue] of Object.entries(rawEntries)) {
+      const raw = asRecord(rawValue)
+      if (typeof key !== 'string' || key.length > 1024 || !rawValue || typeof rawValue !== 'object') {
         changed = true
         continue
       }
@@ -271,7 +322,7 @@ function createAudioCache(
         changed = true
         continue
       }
-      const full = path.join(cacheDir, raw.file)
+      const full = path.join(cacheDir, String(raw.file))
       let stat = null
       try {
         stat = await fsp.stat(full)
@@ -280,10 +331,11 @@ function createAudioCache(
         changed = true
         continue
       }
+      /** @type {CacheEntry} */
       const entry = {
-        file: raw.file,
+        file: String(raw.file),
         size: stat.size,
-        atime: Number.isFinite(raw.atime) ? raw.atime : Date.now(),
+        atime: Number.isFinite(Number(raw.atime)) ? Number(raw.atime) : Date.now(),
         quality: cleanText(raw.quality, 32),
         source: cleanText(raw.source, 16),
         // 缓存管理列表需要可读信息；旧索引没有这些字段时留空，由 key 反推兜底。
@@ -291,14 +343,14 @@ function createAudioCache(
         artist: cleanText(raw.artist, 200),
         album: cleanText(raw.album, 200),
         platform: cleanText(raw.platform, 32),
-        cachedAt: Number.isFinite(raw.cachedAt) ? raw.cachedAt : 0,
+        cachedAt: Number.isFinite(Number(raw.cachedAt)) ? Number(raw.cachedAt) : 0,
       }
       entries.set(key, entry)
       totalBytes += entry.size
       try {
         onCached?.(full)
       } catch (_) {}
-      if (stat.size !== raw.size) changed = true
+      if (stat.size !== Number(raw.size)) changed = true
     }
     await cleanupStaleParts()
     if (limitBytes < totalBytes) await evict()
@@ -311,18 +363,20 @@ function createAudioCache(
     if (!migrateSource || migrateSource === cacheDir) return
     const source = migrateSource
     migrateSource = ''
+    /** @type {unknown} */
     let parsed = null
     try {
       parsed = JSON.parse(await fsp.readFile(path.join(source, INDEX_NAME), 'utf8'))
       await fsp.access(indexFile)
       return // 新目录已有索引，说明迁移过或用户已开始使用，不能覆盖
     } catch (_) {}
-    const rawEntries = parsed?.version === CACHE_VERSION && parsed?.entries ? parsed.entries : null
+    const parsedRecord = asRecord(parsed)
+    const rawEntries = parsedRecord.version === CACHE_VERSION ? asRecord(parsedRecord.entries) : null
     if (!rawEntries) return
     const names = [
       ...new Set(
         Object.values(rawEntries)
-          .map((raw) => raw?.file)
+          .map((raw) => String(asRecord(raw).file))
           .filter(validCacheFileName),
       ),
     ]
@@ -343,7 +397,7 @@ function createAudioCache(
       try {
         await fsp.rename(src, dest)
       } catch (err) {
-        if (err?.code !== 'EXDEV') continue
+        if (!isErrno(err, 'EXDEV')) continue
         try {
           await fsp.copyFile(src, dest)
           await fsp.unlink(src)
@@ -355,7 +409,10 @@ function createAudioCache(
     await fsp.rmdir(source).catch(() => {})
   }
 
-  function setDir(nextDir, /** @type {{ migrateFrom?: string }} */ { migrateFrom: nextMigrateFrom } = {}) {
+  function setDir(
+    /** @type {string} */ nextDir,
+    /** @type {{ migrateFrom?: string }} */ { migrateFrom: nextMigrateFrom } = {},
+  ) {
     if (initialized) throw new Error('缓存已初始化，不能切换目录')
     cacheDir = path.resolve(nextDir || path.join(dataDir(), CACHE_DIR_NAME))
     indexFile = path.join(cacheDir, INDEX_NAME)
@@ -371,7 +428,7 @@ function createAudioCache(
         } catch (err) {
           // 一次失败不能让 Promise 永久处于 rejected：清空后下次调用可重试。
           initialized = null
-          console.error('[星星Music] 音乐缓存初始化失败:', err?.message || err)
+          console.error('[星星Music] 音乐缓存初始化失败:', errorMessage(err))
           throw err
         }
       })()
@@ -381,7 +438,7 @@ function createAudioCache(
     return initialized
   }
 
-  async function getCached(track, quality) {
+  async function getCached(/** @type {unknown} */ track, /** @type {unknown} */ quality) {
     await init()
     const prefs = readPrefs()
     applyPrefs(prefs)
@@ -408,7 +465,11 @@ function createAudioCache(
     return { path: full, size: entry.size, quality: quality || entry.quality, url: localAudioUrl(full) }
   }
 
-  async function put(track, quality, url) {
+  async function put(
+    /** @type {unknown} */ track,
+    /** @type {unknown} */ quality,
+    /** @type {unknown} */ url,
+  ) {
     await init()
     const prefs = readPrefs()
     applyPrefs(prefs)
@@ -417,7 +478,7 @@ function createAudioCache(
     if (!key) return { ok: false, msg: '曲目信息不足，无法缓存' }
     if (!validHttpUrl(url)) return { ok: false, msg: '缓存地址无效' }
     if (entries.has(key)) {
-      const entry = entries.get(key)
+      const entry = /** @type {CacheEntry} */ (entries.get(key))
       let stat = null
       try {
         stat = await fsp.stat(path.join(cacheDir, entry.file))
@@ -432,11 +493,12 @@ function createAudioCache(
       scheduleIndexWrite()
     }
     if (pending.has(key)) return { ok: true, queued: true }
+    /** @type {CacheJob} */
     const job = {
       key,
-      track,
-      quality: normalizeQuality(track.source, quality),
-      url,
+      track: asRecord(track),
+      quality: normalizeQuality(normalizeSource(asRecord(track).source), quality),
+      url: String(url),
       controller: new AbortController(),
       generation,
       done: null,
@@ -456,6 +518,7 @@ function createAudioCache(
       return
     }
     const job = pending.values().next().value
+    if (!job) return
     pending.delete(job.key)
     activeJob = job
     job.done = (async () => {
@@ -466,7 +529,7 @@ function createAudioCache(
           job.url,
           tmp,
           0,
-          (p) => {
+          (/** @type {{ received?: unknown, total?: unknown }} */ p) => {
             job.progress = {
               received: Math.max(0, Number(p?.received) || 0),
               total: Math.max(0, Number(p?.total) || 0),
@@ -525,7 +588,7 @@ function createAudioCache(
     job.done.catch(() => {})
   }
 
-  async function invalidate(track, quality) {
+  async function invalidate(/** @type {unknown} */ track, /** @type {unknown} */ quality) {
     await init()
     const exact = quality ? cacheKey(track, quality) : ''
     const prefix = cacheKeyPrefix(track)
@@ -581,7 +644,7 @@ function createAudioCache(
   }
 
   // 设置页缓存列表：按最近使用排序，只暴露可读元数据，不把内部文件路径交给渲染层。
-  async function list({ limit = 200 } = {}) {
+  async function list(/** @type {{ limit?: number }} */ { limit = 200 } = {}) {
     await init()
     const max = Math.max(1, Math.min(500, Number(limit) || 200))
     const items = [...entries.entries()]
@@ -605,7 +668,7 @@ function createAudioCache(
     return { ok: true, items, count: entries.size, usedBytes: totalBytes, limitBytes }
   }
 
-  async function remove(key) {
+  async function remove(/** @type {string} */ key) {
     await init()
     if (typeof key !== 'string' || !key || key.length > 1024) return { ok: false, msg: '缓存标识无效' }
     const entry = entries.get(key)
@@ -658,19 +721,26 @@ function createAudioCache(
 
   async function whenIdle() {
     while (activeJob || pending.size) {
-      if (activeJob) await activeJob.done.catch(() => {})
-      else await new Promise((resolve) => setImmediate(resolve))
+      if (activeJob) {
+        const done = activeJob.done
+        if (done) await done.catch(() => {})
+        else await new Promise((resolve) => setImmediate(resolve))
+      } else {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
     }
     await flush()
   }
 
   return {
-    applySettings: (cache) =>
+    applySettings: (/** @type {{ enabled?: boolean, limitGb?: number } | null} */ cache) =>
       applyPrefs({
         enabled: cache?.enabled !== false,
         limitBytes:
           fixedLimitBytes ||
-          (CACHE_LIMIT_GB.includes(cache?.limitGb) ? cache.limitGb : CACHE_DEFAULT_LIMIT_GB) *
+          (typeof cache?.limitGb === 'number' && CACHE_LIMIT_GB.includes(cache.limitGb)
+            ? cache.limitGb
+            : CACHE_DEFAULT_LIMIT_GB) *
             1024 *
             1024 *
             1024,
@@ -692,16 +762,17 @@ function createAudioCache(
     whenIdle,
   }
 
-  function register(
-    ipcMain,
-    /** @type {{ isMainContentSender?: Function, openDir?: Function }} */
-    { isMainContentSender, openDir } = {},
-  ) {
+  /**
+   * @param {import('electron').IpcMain} ipcMain
+   * @param {{ isMainContentSender?: (event: import('electron').IpcMainInvokeEvent) => boolean, openDir?: (dir: string) => void | Promise<void> }} [options]
+   */
+  function register(ipcMain, { isMainContentSender, openDir } = {}) {
+    /** @param {import('electron').IpcMainInvokeEvent} event */
     const allowed = (event) =>
       typeof isMainContentSender === 'function' ? isMainContentSender(event) : false
     ipcMain.handle(
       'audio-cache-get',
-      async (event, /** @type {{ track?: any, quality?: any }} */ { track, quality } = {}) => {
+      async (event, /** @type {{ track?: unknown, quality?: unknown }} */ { track, quality } = {}) => {
         if (!allowed(event)) return { ok: false }
         const hit = await getCached(track, quality)
         return hit ? { ok: true, url: hit.url, quality: hit.quality, size: hit.size } : { ok: false }
@@ -711,7 +782,7 @@ function createAudioCache(
       'audio-cache-put',
       async (
         event,
-        /** @type {{ track?: any, quality?: any, url?: any }} */ { track, quality, url } = {},
+        /** @type {{ track?: unknown, quality?: unknown, url?: unknown }} */ { track, quality, url } = {},
       ) => {
         if (!allowed(event)) return { ok: false }
         return put(track, quality, url)
@@ -719,7 +790,7 @@ function createAudioCache(
     )
     ipcMain.handle(
       'audio-cache-invalidate',
-      async (event, /** @type {{ track?: any, quality?: any }} */ { track, quality } = {}) => {
+      async (event, /** @type {{ track?: unknown, quality?: unknown }} */ { track, quality } = {}) => {
         if (!allowed(event)) return { ok: false }
         return invalidate(track, quality)
       },
@@ -728,12 +799,13 @@ function createAudioCache(
       if (!allowed(event)) return { ok: false }
       return info()
     })
-    ipcMain.handle('audio-cache-list', async (event, /** @type {{ limit?: any }} */ { limit } = {}) => {
+    ipcMain.handle('audio-cache-list', async (event, /** @type {{ limit?: number }} */ { limit } = {}) => {
       if (!allowed(event)) return { ok: false }
       return list({ limit })
     })
-    ipcMain.handle('audio-cache-remove', async (event, /** @type {{ key?: any }} */ { key } = {}) => {
+    ipcMain.handle('audio-cache-remove', async (event, /** @type {{ key?: string }} */ { key } = {}) => {
       if (!allowed(event)) return { ok: false }
+      if (typeof key !== 'string') return { ok: false }
       return remove(key)
     })
     ipcMain.handle('audio-cache-clear', async (event) => {
@@ -747,7 +819,7 @@ function createAudioCache(
         if (typeof openDir === 'function') await openDir(cacheDir)
         return { ok: true, dir: cacheDir }
       } catch (err) {
-        return { ok: false, msg: err?.message || '打开缓存目录失败' }
+        return { ok: false, msg: errorMessage(err) || '打开缓存目录失败' }
       }
     })
   }

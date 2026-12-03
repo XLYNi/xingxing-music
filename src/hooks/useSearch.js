@@ -13,7 +13,7 @@ import { ElectronAPI } from '../lib/trackUtils.js'
 const SEARCH_PAGE_SIZE = 20
 const SEARCH_MAX_PAGES = 8
 
-/** @typedef {{ __source?: string, platform?: string, mid?: string, id?: string, songmid?: string, title?: string, artist?: string, [field: string]: unknown }} SearchTrack */
+/** @typedef {import('../types/models').SearchTrack} SearchTrack */
 /** @typedef {{ type: 'single' | 'global', kw: string, src?: string, platform?: string, page: number, sessionId: string }} SearchMode */
 /** @typedef {{ ok?: boolean, list?: SearchTrack[], hasMore?: boolean, total?: number, msg?: string, __timeout?: boolean }} SearchResponse */
 /** @typedef {{ loggedIn?: boolean }} SourceStatus */

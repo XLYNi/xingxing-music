@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ASPECT_TOLERANCE, diffBaselines } from '../tools/probe/visualBaseline.mjs'
 
-const fp = (value) => Buffer.alloc(64 * 64 * 3, value).toString('base64')
+const fp = (value) => Buffer.alloc(96 * 96 * 9, value).toString('base64')
 const shot = (name, overrides = {}) => ({
   name,
   hash: `${name}-hash`,
@@ -53,7 +53,7 @@ test('指纹差异超过阈值失败，损坏指纹按无穷大处理', () => {
 })
 
 test('全局 MAE 很低但单块剧变仍然失败', () => {
-  const base = Buffer.alloc(64 * 64 * 3, 100)
+  const base = Buffer.alloc(96 * 96 * 9, 100)
   const dot = Buffer.from(base)
   dot[0] = 255
   dot[1] = 0

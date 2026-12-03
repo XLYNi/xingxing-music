@@ -21,6 +21,21 @@ export interface Track {
   [field: string]: unknown
 }
 
+/** 音源返回的原始搜索条目；进入列表前由 toOnlineTrack 归一成 Track。 */
+export interface SearchTrack {
+  __source?: string
+  platform?: string
+  mid?: string
+  id?: string
+  songmid?: string
+  title?: string
+  artist?: string
+  image?: string | null
+  duration?: number
+  musicInfo?: Record<string, unknown>
+  [field: string]: unknown
+}
+
 export interface Playlist {
   id: string
   name: string

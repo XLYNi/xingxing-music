@@ -25,6 +25,7 @@ function kwstreamOrigin() {
   }
 }
 
+/** @param {boolean} isDev */
 function buildCsp(isDev) {
   return (
     "default-src 'self'; " +
@@ -66,6 +67,7 @@ function buildCsp(isDev) {
   )
 }
 
+/** @param {string} html @param {boolean} isDev */
 function injectCsp(html, isDev) {
   const policy = buildCsp(isDev)
   if (!String(html).includes(CSP_PLACEHOLDER)) {

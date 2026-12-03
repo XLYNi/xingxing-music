@@ -26,12 +26,14 @@ const PRIVATE_V4 = [
   ['240.0.0.0', 4],
 ]
 
+/** @param {string} ip @returns {number | null} */
 function ipv4ToInt(ip) {
   const parts = String(ip).split('.').map(Number)
   if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null
   return ((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]
 }
 
+/** @param {string} ip */
 function isPrivateV4(ip) {
   const n = ipv4ToInt(ip)
   if (n === null) return true
@@ -43,6 +45,7 @@ function isPrivateV4(ip) {
   })
 }
 
+/** @param {string} ip */
 function isPrivateV6(ip) {
   const raw = String(ip).toLowerCase().split('%')[0]
   if (raw === '::' || raw === '::1') return true
@@ -66,6 +69,7 @@ function isPrivateV6(ip) {
   return false
 }
 
+/** @param {string} ip */
 function isPrivateAddress(ip) {
   const version = net.isIP(String(ip))
   if (version === 4) return isPrivateV4(ip)
@@ -73,6 +77,7 @@ function isPrivateAddress(ip) {
   return true
 }
 
+/** @param {unknown} hostname */
 function normalizeHostname(hostname) {
   return String(hostname || '')
     .trim()
@@ -80,6 +85,7 @@ function normalizeHostname(hostname) {
     .toLowerCase()
 }
 
+/** @param {unknown} hostname */
 function isBlockedHostname(hostname) {
   const host = normalizeHostname(hostname)
   if (!host) return true
@@ -88,6 +94,7 @@ function isBlockedHostname(hostname) {
   return false
 }
 
+/** @param {string} hostname */
 function isPrivateMediaHost(hostname) {
   if (isBlockedHostname(hostname)) return true
   if (net.isIP(hostname)) return isPrivateAddress(hostname)
@@ -98,6 +105,9 @@ function isPrivateMediaHost(hostname) {
  * 校验并解析一个远端 URL。
  * 返回固定解析地址，调用方应把该地址通过 request 的 lookup 传给底层连接，
  * 避免“校验后用域名再解析一次”的 DNS rebinding 窗口。
+ * @param {string} rawUrl
+ * @param {{ allowHttp?: boolean, allowPorts?: number[] }} [options]
+ * @returns {Promise<{ url: URL, hostname: string, address: string, family: number }>}
  */
 async function resolveSafeRemoteUrl(rawUrl, { allowHttp = true, allowPorts = [80, 443] } = {}) {
   let url
@@ -125,9 +135,15 @@ async function resolveSafeRemoteUrl(rawUrl, { allowHttp = true, allowPorts = [80
   return { url, hostname, address: records[0].address, family: records[0].family }
 }
 
+/**
+ * @param {string} address
+ * @param {number} family
+ * @returns {(hostname: string, options: unknown, callback?: (err: NodeJS.ErrnoException | null, address: string, family: number) => void) => void}
+ */
 function pinnedLookup(address, family) {
   return (_hostname, _options, callback) => {
     const cb = typeof _options === 'function' ? _options : callback
+    if (typeof cb !== 'function') throw new Error('缺少 DNS 回调')
     cb(null, address, family)
   }
 }

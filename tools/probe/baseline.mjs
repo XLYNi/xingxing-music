@@ -1,7 +1,9 @@
 /* 静态截图基线：只跑「页面级」状态，不碰动画、不钉帧。给 CSS 去重提供像素比对参照：改前存一份，改后逐状态算 MAE。侧栏项一律按 .side-nav 里的文字定位，避免坐标落到歌单行。 */
 import fs from 'node:fs'
 import crypto from 'node:crypto'
-import { fingerprintPng } from './visualFingerprint.mjs'
+import path from 'node:path'
+import { FP_ALGORITHM, fingerprintPng } from './visualFingerprint.mjs'
+import { collectProvenance } from './visualProvenance.mjs'
 
 const outDir = process.argv[2] || '_probe/baseline'
 fs.mkdirSync(outDir, { recursive: true })
@@ -41,6 +43,16 @@ async function connect(url) {
 const main = await connect(page.webSocketDebuggerUrl)
 const { send, ev } = main
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// 巡检只关心稳定帧：鼠标悬停、胶囊回弹、输入光标闪烁都会让同一状态两帧不同，
+// 冻结过渡与光标后再连拍，避免把动画相位写进基线。s20 会显式设置动画 currentTime。
+await ev(`(() => {
+  const style = document.createElement('style')
+  style.dataset.probeFreeze = '1'
+  style.textContent = '*,*::before,*::after{transition:none!important;caret-color:transparent!important}'
+  document.head.appendChild(style)
+  return true
+})()`)
 
 async function clickRect(rect) {
   if (!rect) return false
@@ -275,7 +287,130 @@ await send('Emulation.setDeviceMetricsOverride', {
 await sleep(900)
 shots.push(await capture('s10-narrow-library'))
 await send('Emulation.clearDeviceMetricsOverride')
+// 扩展巡检在下方插入
 await sleep(700)
+
+async function waitForFn(expr, ms = 12000) {
+  const t0 = Date.now()
+  while (Date.now() - t0 < ms) {
+    if (await ev(expr)) return true
+    await sleep(200)
+  }
+  return false
+}
+
+async function runSearch(keyword) {
+  const ok = await ev(`(() => {
+    const form = document.querySelector('.global-search')
+    const input = form?.querySelector('input')
+    if (!form || !input) return false
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    setter.call(input, ${JSON.stringify(keyword)})
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    form.requestSubmit()
+    return true
+  })()`)
+  if (!ok) throw new Error('找不到全局搜索框，无法建立搜索页基线')
+  await sleep(600)
+  await waitForFn(`!document.querySelector('.global-search')?.getAttribute('aria-busy')`, 20000)
+  await waitFor('.content-head', 5000)
+}
+
+async function hoverSel(sel) {
+  const r = await ev(
+    `(() => { const e = document.querySelector('${sel}'); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [Math.round(b.left + Math.min(160, b.width / 2)), Math.round(b.top + b.height / 2)] })()`,
+  )
+  if (!r) return false
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1] })
+  await sleep(500)
+  return true
+}
+
+// 11 搜索页：全源结果、来源筛选与搜索历史只在提交关键词后出现。
+// 线上结果数量和封面随网络变化，固定切到本地曲库只保留一条 fixture 结果，
+// 这样既覆盖搜索页布局，又不会把 CDN 波动写进视觉基线。
+await runSearch('Smoke Tone')
+await waitForFn(`document.querySelectorAll('.track-row').length > 0`, 20000)
+const hasLocalFilter = await waitForFn(
+  `[...document.querySelectorAll('.filter-row button')].some((e) => e.textContent.trim() === '本地曲库')`,
+  20000,
+)
+if (hasLocalFilter) {
+  await clickTextIn('.filter-row', '本地曲库')
+  await waitForFn(`document.querySelectorAll('.track-row').length === 1`, 10000)
+}
+await sleep(900)
+shots.push(await capture('s11-search'))
+
+// 12-15 四个此前没有基线的页面：下载、歌单、最近播放、账号
+await clickNav('下载管理')
+await waitFor('.content-head', 5000)
+await sleep(700)
+shots.push(await capture('s12-downloads'))
+
+await clickNav('我的喜欢')
+await waitFor('.content-head', 5000)
+await sleep(700)
+shots.push(await capture('s13-playlist'))
+
+await clickNav('最近播放')
+await waitFor('.content-head', 5000)
+await sleep(700)
+shots.push(await capture('s14-history'))
+
+await clickNav('账号')
+await waitFor('.account-list', 5000)
+await sleep(700)
+shots.push(await capture('s15-account'))
+
+// 16 确认弹窗：播放队列的非空清空动作，检查遮罩、危险按钮与焦点陷阱
+await clickNav('播放队列')
+await waitFor('.content-head', 5000)
+await sleep(400)
+const clearQueue = await clickTextIn('.content-head', '清空队列')
+if (!clearQueue) throw new Error('播放队列没有「清空队列」，无法建立确认弹窗基线')
+const confirmReady = await waitFor('.confirm-modal', 4000)
+if (!confirmReady) throw new Error('确认弹窗没有展开')
+await sleep(500)
+shots.push(await capture('s16-confirm-dialog'))
+await clickSel('.confirm-actions .soft-btn')
+await sleep(400)
+
+// 17-18 hover / focus：静态截图抓不到的状态，单独固定鼠标与焦点
+await clickNav('本地曲库')
+await waitFor('.track-row', 5000)
+await sleep(700)
+if (!(await hoverSel('.track-row'))) throw new Error('曲库没有可 hover 的曲目行')
+shots.push(await capture('s17-hover-track'))
+await ev(
+  `(() => { const input = document.querySelector('.global-search input'); if (!input) return false; input.focus(); return document.activeElement === input })()`,
+)
+await sleep(400)
+shots.push(await capture('s18-focus-search'))
+
+// 19 高 DPI：同一布局在 deviceScaleFactor=2 下的栅格化结果
+await send('Emulation.setDeviceMetricsOverride', {
+  width: 810,
+  height: 542,
+  deviceScaleFactor: 2,
+  mobile: false,
+})
+// 尺寸切换后旧坐标可能落到侧栏项上，先把鼠标移出交互区再拍。
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
+await sleep(900)
+shots.push(await capture('s19-hidpi-library'))
+await send('Emulation.clearDeviceMetricsOverride')
+await sleep(700)
+
+// 20 动画中间态：所有 Web Animation 暂停在 180ms，固定舞台展开过程中的一帧
+if (!(await openStage())) throw new Error('无法展开舞台，不能建立动画中间态基线')
+await sleep(120)
+await ev(`document.getAnimations().forEach((a) => { try { a.pause(); a.currentTime = 180 } catch (_) {} })`)
+await sleep(200)
+shots.push(await capture('s20-stage-mid-animation'))
+await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
+await clickTextIn('.stage-sheet', '收起')
+await sleep(1200)
 
 // 深色巡检：token 计算值相等不代表逐屏没有漏底；库页、舞台、设置页各拍一张。
 await setTheme('dark')
@@ -321,7 +456,7 @@ if (lyricsOpened) {
   })
   await ev(`window.electronAPI?.lyrics?.update?.({
     title: 'Smoke Tone',
-    theme: 'light',
+    theme: 'dark',
     playing: true,
     index: 1,
     offset: 0,
@@ -332,7 +467,8 @@ if (lyricsOpened) {
     ],
   })`)
   await sleep(1200)
-  shots.push(await capture('l1-lyrics-light', lyrics))
+  // 桌面歌词是叠在桌面上的内容层，固定深色文字/描边保证可读性；这里只验证深色态。
+  shots.push(await capture('l1-lyrics-dark', lyrics))
   lyrics.ws.close()
   await ev('window.electronAPI?.lyrics?.close?.()')
   await sleep(500)
@@ -340,7 +476,17 @@ if (lyricsOpened) {
 
 fs.writeFileSync(
   `${outDir}/baseline.json`,
-  JSON.stringify({ at: new Date().toISOString(), algorithm: 'block-rgb-64', shots }, null, 2),
+  JSON.stringify(
+    {
+      version: 3,
+      at: new Date().toISOString(),
+      algorithm: FP_ALGORITHM,
+      provenance: collectProvenance(path.join(import.meta.dirname, '..', '..')),
+      shots,
+    },
+    null,
+    2,
+  ),
 )
 console.log('saved', outDir)
 main.ws.close()

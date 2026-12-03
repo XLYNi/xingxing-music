@@ -13,12 +13,14 @@ import {
   fingerprintBlockMax,
   fingerprintMae,
 } from './visualFingerprint.mjs'
+import { approvalProblems, screenshotProblems } from './visualProvenance.mjs'
 
 const root = path.join(import.meta.dirname, '..', '..')
 const currentPath = path.join(root, '_probe', 'baseline', 'baseline.json')
 const baselinePath = path.join(root, 'tools', 'probe', 'visual-baseline.json')
 const threshold = Number(process.env.XINGXING_VISUAL_MAE || DEFAULT_MAE_THRESHOLD)
 const blockThreshold = Number(process.env.XINGXING_VISUAL_BLOCK || DEFAULT_BLOCK_THRESHOLD)
+const allowDirty = process.argv.includes('--allow-dirty') || process.env.XINGXING_VISUAL_ALLOW_DIRTY === '1'
 
 if (!fs.existsSync(currentPath)) {
   console.error('[visual-approve] 没有待批准的巡检结果，请先运行 npm run test:visual:update')
@@ -27,6 +29,20 @@ if (!fs.existsSync(currentPath)) {
 const current = JSON.parse(fs.readFileSync(currentPath, 'utf8'))
 if (!Array.isArray(current.shots) || !current.shots.length) {
   console.error('[visual-approve] 巡检结果没有截图，拒绝写入基线')
+  process.exit(1)
+}
+const problems = [
+  ...approvalProblems(current.provenance, { allowDirty }),
+  ...screenshotProblems(path.dirname(currentPath), current.shots),
+]
+if (current.algorithm !== FP_ALGORITHM) {
+  problems.push(
+    `巡检算法 ${current.algorithm || '未知'} 与当前 ${FP_ALGORITHM} 不一致，请重新运行 npm run test:visual:update`,
+  )
+}
+if (problems.length) {
+  console.error('[visual-approve] 拒绝审批：')
+  for (const line of problems) console.error(`  - ${line}`)
   process.exit(1)
 }
 const baseline = fs.existsSync(baselinePath)
@@ -68,12 +84,13 @@ for (const name of oldShots.keys()) {
 }
 
 const next = {
-  version: 2,
+  version: 3,
   algorithm: FP_ALGORITHM,
   size: FP_SIZE,
   threshold,
   blockThreshold,
   approvedAt: new Date().toISOString(),
+  provenance: current.provenance,
   shots: current.shots.map((/** @type {Record<string, unknown>} */ shot) => ({
     name: shot.name,
     hash: shot.hash,

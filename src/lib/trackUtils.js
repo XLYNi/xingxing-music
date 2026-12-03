@@ -17,7 +17,7 @@
 /** @typedef {import('../types/electronApi').ElectronFlatApi} ElectronFlatApi */
 /** @typedef {import('../types/electronApi').SearchNamespaceApi} SearchNamespaceApi */
 /** @typedef {import('../types/electronApi').LyricsNamespaceApi} LyricsNamespaceApi */
-/** @typedef {import('../types/electronApi').WindowApi} WindowApi */
+/** @typedef {import('../types/electronApi').WindowRawApi} WindowRawApi */
 /** @type {ElectronRawApi | null} */
 let flatRaw = null
 /** @type {ElectronFlatApi | null} */
@@ -33,7 +33,7 @@ export const ElectronAPI = () => {
   const cache = raw.cache || {}
   const media = raw.media || {}
   const src = raw.sources || {}
-  const win = /** @type {WindowApi} */ (raw.window || {})
+  const win = /** @type {WindowRawApi} */ (raw.window || {})
   const lyr = /** @type {LyricsNamespaceApi} */ (raw.lyrics || {})
   const search = /** @type {SearchNamespaceApi} */ (raw.search || {})
   const auth = raw.auth || {}

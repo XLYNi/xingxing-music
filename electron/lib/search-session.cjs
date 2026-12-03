@@ -9,8 +9,10 @@
  * destroy socket，汽水通过注入自定义 fetch 合并 signal。即使底层仍有个别请求
  * 在超时前收尾，也不会再返回渲染层或参与本轮合并。
  */
+/** @type {Map<string, AbortController>} */
 const sessions = new Map()
 
+/** @returns {NodeJS.ErrnoException} */
 function abortError() {
   const err = /** @type {NodeJS.ErrnoException} */ (new Error('搜索已取消'))
   err.name = 'AbortError'
@@ -18,6 +20,11 @@ function abortError() {
   return err
 }
 
+/**
+ * @param {string} sessionId
+ * @param {string} source
+ * @returns {{ signal: AbortSignal | null, finish: () => void }}
+ */
 function beginSearchRequest(sessionId, source) {
   const id = typeof sessionId === 'string' ? sessionId.trim() : ''
   if (!id) return { signal: null, finish: () => {} }
@@ -35,6 +42,7 @@ function beginSearchRequest(sessionId, source) {
   }
 }
 
+/** @param {string | undefined} sessionId @returns {number} */
 function cancelSearchSession(sessionId) {
   const id = typeof sessionId === 'string' ? sessionId.trim() : ''
   if (!id) return 0
@@ -49,6 +57,12 @@ function cancelSearchSession(sessionId) {
   return count
 }
 
+/**
+ * @template T
+ * @param {Promise<T> | T} promise
+ * @param {AbortSignal | null} signal
+ * @returns {Promise<T>}
+ */
 function abortable(promise, signal) {
   if (!signal) return Promise.resolve(promise)
   if (signal.aborted) return Promise.reject(abortError())
@@ -72,6 +86,13 @@ function abortable(promise, signal) {
   })
 }
 
+/**
+ * @template T
+ * @param {string} sessionId
+ * @param {string} source
+ * @param {(signal: AbortSignal | null) => Promise<T> | T} task
+ * @returns {Promise<T>}
+ */
 async function withSearchRequest(sessionId, source, task) {
   const { signal, finish } = beginSearchRequest(sessionId, source)
   try {

@@ -8,6 +8,11 @@ const fsp = require('fs').promises
 
 const ASSET_ID = /^[a-f0-9]{16}$/
 
+/**
+ * @param {string} rootDir
+ * @param {string[]} activeIds
+ * @returns {Promise<{ ok: true, removed: number }>}
+ */
 async function pruneAssetDirs(rootDir, activeIds) {
   const keep = new Set(
     (Array.isArray(activeIds) ? activeIds : [])
@@ -15,11 +20,13 @@ async function pruneAssetDirs(rootDir, activeIds) {
       .filter((id) => ASSET_ID.test(id)),
   )
   let removed = 0
+  /** @type {import('fs').Dirent[]} */
   let entries
   try {
     entries = await fsp.readdir(rootDir, { withFileTypes: true })
   } catch (err) {
-    if (err?.code === 'ENOENT') return { ok: true, removed: 0 }
+    const e = /** @type {NodeJS.ErrnoException} */ (err)
+    if (e.code === 'ENOENT') return { ok: true, removed: 0 }
     throw err
   }
   for (const entry of entries) {

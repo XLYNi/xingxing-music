@@ -10,7 +10,19 @@ const { resolveSafeRemoteUrl, pinnedLookup } = require('./safe-remote-url.cjs')
 const DEFAULT_TIMEOUT = 4000
 const MAX_REDIRECTS = 3
 
+/**
+ * @typedef {{ bytes: number, status?: number }} SizeProbe
+ * @typedef {{ url: URL, address: string, family: number }} SafeTarget
+ * @param {string} url
+ * @param {string} method
+ * @param {Record<string, string>} headers
+ * @param {number} timeout
+ * @param {number} redirects
+ * @param {boolean} [allowPrivate]
+ * @returns {Promise<SizeProbe>}
+ */
 async function once(url, method, headers, timeout, redirects, allowPrivate = false) {
+  /** @type {SafeTarget} */
   let safe
   try {
     if (allowPrivate) {
@@ -25,6 +37,7 @@ async function once(url, method, headers, timeout, redirects, allowPrivate = fal
   }
   return new Promise((resolve) => {
     let settled = false
+    /** @param {SizeProbe} value */
     const done = (value) => {
       if (settled) return
       settled = true
@@ -32,8 +45,10 @@ async function once(url, method, headers, timeout, redirects, allowPrivate = fal
     }
     const target = safe.url
     const mod = target.protocol === 'http:' ? http : https
+    /** @type {import('https').RequestOptions} */
     const requestOptions = { method, headers }
     if (safe.address) requestOptions.lookup = pinnedLookup(safe.address, safe.family)
+    /** @type {import('http').ClientRequest | null} */
     let req = null
     try {
       req = mod.request(target, requestOptions, (res) => {
@@ -71,12 +86,17 @@ async function once(url, method, headers, timeout, redirects, allowPrivate = fal
       done({ bytes: 0 })
       return
     }
-    req.setTimeout(timeout, () => req.destroy(new Error('size probe timeout')))
+    req.setTimeout(timeout, () => req?.destroy(new Error('size probe timeout')))
     req.on('error', () => done({ bytes: 0 }))
     req.end()
   })
 }
 
+/**
+ * @param {string} url
+ * @param {{ timeout?: number, headers?: Record<string, string>, allowPrivate?: boolean }} [options]
+ * @returns {Promise<number>}
+ */
 async function probeFileSize(url, { timeout = DEFAULT_TIMEOUT, headers = {}, allowPrivate = false } = {}) {
   if (!url) return 0
   const head = await once(url, 'HEAD', headers, timeout, MAX_REDIRECTS, allowPrivate)
