@@ -18,6 +18,8 @@ import { spawnSync } from 'node:child_process'
 const SOURCE_ROOTS = [
   'src',
   'electron/window',
+  'electron/desktop-lyrics.html',
+  'electron/desktop-lyrics.js',
   'tools/probe/visualFingerprint.mjs',
   'tools/probe/visualBaseline.mjs',
   'tools/probe/baseline.mjs',

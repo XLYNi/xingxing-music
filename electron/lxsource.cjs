@@ -26,6 +26,11 @@ const { withSearchRequest } = require('./lib/search-session.cjs')
 function register(ipcMain, { getSourceSettings, getMainWindow } = {}) {
   configureSourceSettings(getSourceSettings)
   ipcMain.handle('lx-search', async (_e, { keyword, platform, count, all, page, sessionId } = {}) => {
+    // 视觉巡检用固定 fixture：不走线上搜索，保证多来源、封面和分页的像素基线可复现。
+    if (process.env.XINGXING_FIXTURE === '1') {
+      const { visualLxSearchFixture } = require('./lib/visual-search-fixture.cjs')
+      return { ...visualLxSearchFixture(platform), platforms: ['tx', 'kw'] }
+    }
     try {
       return await withSearchRequest(sessionId, `lx:${platform || 'all'}`, async (signal) => {
         // all=true：聚合歌单用，分页拉全（有多少接多少，重叠词走缓存去重）；否则普通单页搜索。

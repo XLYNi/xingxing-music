@@ -6,16 +6,22 @@
  * 记录当前基线：存量诊断允许逐步减少，任何新增文件或新增诊断都会让质量门失败。
  *
  * 更新基线：node scripts/typecheck-strict-ratchet.cjs --update
+ * 指定配置：node scripts/typecheck-strict-ratchet.cjs --config <tsconfig> --baseline <json>
  */
 const { spawnSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')
 
 const root = path.join(__dirname, '..')
-const config = 'tsconfig.strict-ui.json'
-const baselinePath = path.join(root, 'typecheck-strict-baseline.json')
+const argv = process.argv.slice(2)
+function argValue(name) {
+  const index = argv.indexOf(name)
+  return index >= 0 ? argv[index + 1] : ''
+}
+const config = argValue('--config') || 'tsconfig.strict-ui.json'
+const baselinePath = path.join(root, argValue('--baseline') || 'typecheck-strict-baseline.json')
 const tscPath = require.resolve('typescript/bin/tsc')
-const update = process.argv.includes('--update')
+const update = argv.includes('--update')
 
 function runTsc() {
   const result = spawnSync(process.execPath, [tscPath, '-p', config, '--pretty', 'false'], {

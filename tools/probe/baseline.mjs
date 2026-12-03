@@ -326,19 +326,15 @@ async function hoverSel(sel) {
   return true
 }
 
-// 11 搜索页：全源结果、来源筛选与搜索历史只在提交关键词后出现。
-// 线上结果数量和封面随网络变化，固定切到本地曲库只保留一条 fixture 结果，
-// 这样既覆盖搜索页布局，又不会把 CDN 波动写进视觉基线。
+// 11 搜索页：全源结果、封面、来源筛选、搜索历史与“加载更多”。
+// 视觉 Electron 带 XINGXING_FIXTURE=1，主进程 lx-search 会返回固定的多来源
+// fixture；不依赖线上搜索的曲目数、封面 CDN 与分页，像素基线才是可复现的。
 await runSearch('Smoke Tone')
-await waitForFn(`document.querySelectorAll('.track-row').length > 0`, 20000)
-const hasLocalFilter = await waitForFn(
-  `[...document.querySelectorAll('.filter-row button')].some((e) => e.textContent.trim() === '本地曲库')`,
-  20000,
+await waitForFn(`document.querySelectorAll('.track-row').length >= 5`, 20000)
+await waitForFn(
+  `[...document.querySelectorAll('.filter-row button')].some((e) => e.textContent.trim() === '落雪聚合')`,
+  10000,
 )
-if (hasLocalFilter) {
-  await clickTextIn('.filter-row', '本地曲库')
-  await waitForFn(`document.querySelectorAll('.track-row').length === 1`, 10000)
-}
 await sleep(900)
 shots.push(await capture('s11-search'))
 
@@ -456,8 +452,8 @@ if (lyricsOpened) {
   })
   await ev(`window.electronAPI?.lyrics?.update?.({
     title: 'Smoke Tone',
-    theme: 'dark',
-    playing: true,
+    theme: 'light',
+    playing: false,
     index: 1,
     offset: 0,
     lines: [
@@ -466,9 +462,23 @@ if (lyricsOpened) {
       { text: '把星星留在掌心', time: 10, end: 15 },
     ],
   })`)
-  await sleep(1200)
-  // 桌面歌词是叠在桌面上的内容层，固定深色文字/描边保证可读性；这里只验证深色态。
-  shots.push(await capture('l1-lyrics-dark', lyrics))
+  await sleep(900)
+  // 浅色与深色是同一内容层的两套可读性 token，都要被基线实际覆盖。
+  shots.push(await capture('l1-lyrics-light', lyrics))
+  await ev(`window.electronAPI?.lyrics?.update?.({
+    title: 'Smoke Tone',
+    theme: 'dark',
+    playing: false,
+    index: 1,
+    offset: 0,
+    lines: [
+      { text: '夜色落在玻璃上', time: 0, end: 5 },
+      { text: '让光慢慢流过去', trans: 'Let the light drift by', time: 5, end: 10 },
+      { text: '把星星留在掌心', time: 10, end: 15 },
+    ],
+  })`)
+  await sleep(500)
+  shots.push(await capture('l2-lyrics-dark', lyrics))
   lyrics.ws.close()
   await ev('window.electronAPI?.lyrics?.close?.()')
   await sleep(500)

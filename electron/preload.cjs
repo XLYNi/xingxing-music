@@ -7,6 +7,11 @@ const { contextBridge, ipcRenderer } = require('electron')
 // 同一 channel + 同一回调只注册一次；用引用计数让多个订阅者各自
 // 清理时不会把别人的监听一起摘掉。返回的清理函数是幂等的。
 const subscriptions = new Map()
+/**
+ * @param {string} channel
+ * @param {(...args: any[]) => void} cb
+ * @returns {() => void}
+ */
 function subscribe(channel, cb) {
   if (typeof cb !== 'function') return () => {}
   let channelMap = subscriptions.get(channel)
@@ -28,6 +33,7 @@ function subscribe(channel, cb) {
       if (!channelMap.size && subscriptions.get(channel) === channelMap) subscriptions.delete(channel)
     }
   }
+  /** @param {import('electron').IpcRendererEvent} _e @param {...any} args */
   const listener = (_e, ...args) => cb(...args)
   const entry = { listener, refs: 1 }
   channelMap.set(cb, entry)
@@ -49,6 +55,7 @@ function subscribe(channel, cb) {
  * 单独收进 danger，便于后续按窗口裁剪与二次确认。渲染层需要的扁平视图由
  * src/lib/trackUtils.js 的 ElectronAPI 适配，调用点无需逐个改。
  */
+/** @type {import('../src/types/electronApi').LibraryApi} */
 const library = {
   openAudioFiles: () => ipcRenderer.invoke('open-audio-files'),
   imageDataUrl: (url) => ipcRenderer.invoke('image-data-url', { url }),
@@ -66,6 +73,7 @@ const library = {
   onAudioScanProgress: (cb) => subscribe('audio-scan-progress', cb),
 }
 
+/** @type {import('../src/types/electronApi').DownloadsApi} */
 const downloads = {
   downloadTrack: (track, quality) => ipcRenderer.invoke('download-track', { track, quality }),
   cancelDownload: (id) => ipcRenderer.invoke('download-cancel', { id }),
@@ -76,6 +84,7 @@ const downloads = {
 }
 
 // 音乐缓存：渲染层只传曲目/音质/取流地址，目录和空间计算全在主进程。
+/** @type {import('../src/types/electronApi').CacheApi} */
 const cache = {
   getCachedAudio: (track, quality) => ipcRenderer.invoke('audio-cache-get', { track, quality }),
   putAudioCache: (track, quality, url) => ipcRenderer.invoke('audio-cache-put', { track, quality, url }),
@@ -91,15 +100,18 @@ const cache = {
 }
 
 // 媒体能力探测：主进程只看响应头，渲染层用它决定 Web Audio 是否安全接管在线源。
+/** @type {import('../src/types/electronApi').MediaApi} */
 const media = {
   checkMediaCors: (url) => ipcRenderer.invoke('media-cors-check', { url }),
 }
 
+/** @type {import('../src/types/electronApi').SearchNamespaceApi} */
 const search = {
   // 只发不等结果：取消是控制信号，失败也不该阻塞渲染层。
   cancel: (sessionId) => ipcRenderer.send('search-cancel', { sessionId }),
 }
 
+/** @type {import('../src/types/electronApi').SourcesApi} */
 const sources = {
   qq: {
     qqSearch: (keyword, page, count, sessionId) =>
@@ -163,6 +175,7 @@ const sources = {
   },
 }
 
+/** @type {import('../src/types/electronApi').AuthApi} */
 const auth = {
   loginQrCreate: (type) => ipcRenderer.invoke('login-qr-create', { type }),
   loginQrCheck: (sessionId) => ipcRenderer.invoke('login-qr-check', { sessionId }),
@@ -170,6 +183,7 @@ const auth = {
   loginStatus: () => ipcRenderer.invoke('login-status'),
 }
 
+/** @type {import('../src/types/electronApi').PlaybackApi} */
 const playback = {
   loadPlaybackState: () => ipcRenderer.invoke('playback-state-load'),
   savePlaybackState: (state) => ipcRenderer.invoke('playback-state-save', { state }),
@@ -185,6 +199,7 @@ const playback = {
   onMediaCommand: (cb) => subscribe('media-command', cb),
 }
 
+/** @type {import('../src/types/electronApi').LyricsNamespaceApi} */
 const lyrics = {
   open: () => ipcRenderer.invoke('desktop-lyrics-open'),
   close: () => ipcRenderer.invoke('desktop-lyrics-close'),
@@ -199,19 +214,22 @@ const lyrics = {
   onSettings: (cb) => subscribe('lyrics-settings-changed', cb),
 }
 
+/** @type {import('../src/types/electronApi').WindowRawApi} */
 const windowApi = {
   minimize: () => ipcRenderer.send('window-minimize'),
   maximize: () => ipcRenderer.send('window-maximize'),
   isMaximized: () => ipcRenderer.invoke('window-is-maximized'),
-  onMaximized: (cb) => subscribe('window-maximized', (v) => cb(!!v)),
+  onMaximized: (cb) => subscribe('window-maximized', (/** @type {unknown} */ v) => cb(!!v)),
   close: () => ipcRenderer.send('window-close'),
 }
 
+/** @type {import('../src/types/electronApi').DataApi} */
 const data = {
   loadPlaylists: () => ipcRenderer.invoke('playlists-load'),
   loadLocalLibrary: () => ipcRenderer.invoke('local-library-load'),
 }
 
+/** @type {import('../src/types/electronApi').SettingsApi} */
 const settings = {
   getCloseAction: () => ipcRenderer.invoke('get-close-action'),
   setCloseAction: (action) => ipcRenderer.invoke('set-close-action', { action }),
@@ -235,6 +253,7 @@ const settings = {
 }
 
 /* 高危写入：删除下载、整份歌单/曲库覆盖、关窗同步落盘。主进程侧各自已有路径与形状校验；这里先按命名空间隔离，后续可接二次确认。 */
+/** @type {import('../src/types/electronApi').DangerApi} */
 const danger = {
   deleteDownload: (filePath) => ipcRenderer.invoke('downloads-delete', { filePath }),
   savePlaylists: (payload) => ipcRenderer.invoke('playlists-save', { data: payload }),

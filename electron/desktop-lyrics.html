@@ -68,6 +68,24 @@
         --empty-fg: rgba(255, 255, 255, 0.68);
         transition: color 140ms var(--ease);
       }
+      /* 浅色主题同样是内容层：不加卡片底，只用暖白描边和轻阴影保证落在浅色壁纸上仍可读。 */
+      html[data-theme='light'] body {
+        color: #182033;
+        --lyric-fg: #182033;
+        --next-fg: #2e5e8c;
+        --cur-base: #1f5d99;
+        --cur-fill: #a45f00;
+        --trans-fg: rgba(24, 32, 51, 0.68);
+        --lyric-stroke: rgba(255, 255, 255, 0.92);
+        --next-shadow: 0 1px 2px rgba(255, 255, 255, 0.92), 0 0 7px rgba(255, 255, 255, 0.48);
+        --cur-shadow: 0 1px 2px rgba(255, 255, 255, 0.96), 0 0 11px rgba(255, 255, 255, 0.56);
+        --trans-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+        --ctrl-bg: rgba(255, 255, 255, 0.72);
+        --ctrl-border: rgba(20, 30, 50, 0.16);
+        --ctrl-fg: rgba(24, 32, 51, 0.86);
+        --ctrl-hover: rgba(20, 30, 50, 0.08);
+        --empty-fg: rgba(24, 32, 51, 0.62);
+      }
       body.is-locked {
         -webkit-app-region: no-drag;
         cursor: default;

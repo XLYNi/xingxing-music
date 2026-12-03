@@ -29,6 +29,22 @@ test('来源哈希随视觉源码内容变化，删除文件也会变化', () =>
   fs.rmSync(root, { recursive: true, force: true })
 })
 
+test('桌面歌词 HTML/JS 也纳入视觉来源哈希', () => {
+  const root = tempRoot()
+  fs.mkdirSync(path.join(root, 'electron'))
+  const html = path.join(root, 'electron', 'desktop-lyrics.html')
+  const js = path.join(root, 'electron', 'desktop-lyrics.js')
+  fs.writeFileSync(html, '<html data-theme="dark"></html>')
+  fs.writeFileSync(js, 'document.documentElement.dataset.theme = "dark"\n')
+  const before = computeSourceHash(root)
+  fs.writeFileSync(html, '<html data-theme="light"></html>')
+  assert.notEqual(before, computeSourceHash(root))
+  const afterHtml = computeSourceHash(root)
+  fs.writeFileSync(js, 'document.documentElement.dataset.theme = "light"\n')
+  assert.notEqual(afterHtml, computeSourceHash(root))
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
 test('脏工作区默认拒绝审批，显式 allowDirty 才放行', () => {
   assert.match(approvalProblems({ dirty: true }, {}).join('\n'), /未提交改动/)
   assert.deepEqual(approvalProblems({ dirty: true }, { allowDirty: true }), [])
