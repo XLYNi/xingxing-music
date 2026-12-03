@@ -23,3 +23,24 @@ jobs:
       - run: npm run build
       - run: npm run smoke
       - run: npm run test:runtime
+
+  visual:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    needs: verify
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:visual
+      - name: Upload visual baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-baseline-${{ github.run_id }}
+          path: _probe/baseline
+          if-no-files-found: warn
+          retention-days: 14

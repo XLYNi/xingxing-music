@@ -11,9 +11,13 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "node:check": "node scripts/check-node-version.cjs",
+    "predev": "npm run node:check",
     "dev": "vite",
     "lint": "eslint --max-warnings=0 --report-unused-disable-directives src electron scripts vite.config.js vitest.config.js tools test",
+    "prebuild": "npm run node:check",
     "build": "vite build",
+    "pretest": "npm run node:check",
     "test": "node scripts/css-check.cjs && node scripts/css-architecture-check.cjs && node scripts/root-copies-check.cjs && node tools/probe/css-dead-classes.mjs --gate && npm run lint && node --test test/*.test.mjs && npm run test:ui",
     "test:ui": "vitest run",
     "test:runtime": "node scripts/runtime-electron.cjs",
@@ -23,12 +27,16 @@
     "check": "npm run test && npm run format:check && npm run typecheck && npm run build",
     "electron": "electron .",
     "start": "concurrently -k \"npm:dev\" \"node scripts/electron-wait.cjs\"",
+    "predist": "npm run node:check",
     "dist": "node scripts/lx-license-check.cjs && npm run build && electron-builder --win",
+    "predist:dir": "npm run node:check",
     "dist:dir": "node scripts/lx-license-check.cjs && npm run build && electron-builder --dir",
     "format": "prettier --write src electron scripts test tools vite.config.js vitest.config.js eslint.config.js package.json README.md .github",
     "format:check": "prettier --check src electron scripts test tools vite.config.js vitest.config.js eslint.config.js package.json README.md .github",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.check.json && tsc -p tsconfig.checkjs.json && tsc -p tsconfig.checkjs-store.json && tsc -p tsconfig.checkjs-ui.json",
+    "pretypecheck": "npm run node:check",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.check.json && tsc -p tsconfig.checkjs.json && tsc -p tsconfig.checkjs-store.json && tsc -p tsconfig.checkjs-ui.json && npm run typecheck:strict",
     "typecheck:ui": "tsc -p tsconfig.checkjs-ui.json",
+    "typecheck:strict": "node scripts/typecheck-strict-ratchet.cjs",
     "audit:prod": "npm audit --omit=dev --registry=https://registry.npmjs.org"
   },
   "dependencies": {

@@ -1,0 +1,719 @@
+{
+  "config": "tsconfig.strict-ui.json",
+  "typescript": "5.9.3",
+  "total": 2355,
+  "files": {
+    "src/App.jsx": {
+      "TS2339": 9,
+      "TS2353": 2,
+      "TS7005": 1,
+      "TS7006": 1
+    },
+    "src/components/AccountCard.jsx": {
+      "TS2349": 1,
+      "TS7053": 2
+    },
+    "src/components/Dialogs.jsx": {
+      "TS2322": 7,
+      "TS7006": 5,
+      "TS7031": 47,
+      "TS7053": 2
+    },
+    "src/components/HeaderSearch.jsx": {
+      "TS7006": 2,
+      "TS7031": 7
+    },
+    "src/components/ModalMask.jsx": {
+      "TS7031": 1
+    },
+    "src/components/PlayAllButtons.jsx": {
+      "TS7006": 1,
+      "TS7031": 3
+    },
+    "src/components/PlayerBar.jsx": {
+      "TS2322": 3,
+      "TS2339": 2,
+      "TS2345": 1,
+      "TS7005": 1,
+      "TS7006": 11,
+      "TS7034": 1,
+      "TS7053": 5
+    },
+    "src/components/PlayerSettingsPopover.jsx": {
+      "TS7006": 1,
+      "TS7053": 2
+    },
+    "src/components/ProgressBar.jsx": {
+      "TS2322": 1,
+      "TS7006": 1,
+      "TS7031": 3
+    },
+    "src/components/QualityMenu.jsx": {
+      "TS2339": 3,
+      "TS2353": 1,
+      "TS7006": 4,
+      "TS7031": 9
+    },
+    "src/components/Sidebar.jsx": {
+      "TS7031": 22
+    },
+    "src/components/SleepCountdown.jsx": {
+      "TS7006": 1,
+      "TS7031": 2
+    },
+    "src/components/StageLayer.jsx": {
+      "TS7031": 14
+    },
+    "src/components/TrackContextMenu.jsx": {
+      "TS2322": 1,
+      "TS7006": 3,
+      "TS7031": 12
+    },
+    "src/components/VirtualTrackList.jsx": {
+      "TS2339": 1,
+      "TS7006": 3,
+      "TS7031": 8
+    },
+    "src/components/WindowControls.jsx": {
+      "TS7031": 1
+    },
+    "src/hooks/playerContextKeys.js": {
+      "TS7006": 3
+    },
+    "src/hooks/useAccountContextValue.js": {
+      "TS7031": 3
+    },
+    "src/hooks/useAppActionsValue.js": {
+      "TS7031": 4
+    },
+    "src/hooks/useAppChrome.js": {
+      "TS2339": 9,
+      "TS7006": 3
+    },
+    "src/hooks/useAppearanceContextValue.js": {
+      "TS7031": 17
+    },
+    "src/hooks/useAppNotifications.js": {
+      "TS2353": 2,
+      "TS7006": 3
+    },
+    "src/hooks/useAppSettings.js": {
+      "TS2322": 1,
+      "TS7006": 20,
+      "TS7031": 6,
+      "TS7053": 1
+    },
+    "src/hooks/useAppShortcuts.js": {
+      "TS7006": 6,
+      "TS7031": 17
+    },
+    "src/hooks/useAudioEvents.js": {
+      "TS7006": 1,
+      "TS7031": 22
+    },
+    "src/hooks/useAudioQualitySwitch.js": {
+      "TS7006": 2,
+      "TS7031": 5
+    },
+    "src/hooks/useAutoCrossfade.js": {
+      "TS7031": 8
+    },
+    "src/hooks/useDiscoverDomain.js": {
+      "TS2339": 1,
+      "TS2345": 1,
+      "TS7005": 1,
+      "TS7006": 2,
+      "TS7031": 6
+    },
+    "src/hooks/useDiscoverFeeds.js": {
+      "TS7006": 32,
+      "TS7019": 1,
+      "TS7031": 5,
+      "TS7053": 19
+    },
+    "src/hooks/useDownloadContextValue.js": {
+      "TS7031": 8
+    },
+    "src/hooks/useDownloads.js": {
+      "TS18046": 1,
+      "TS2339": 4,
+      "TS2345": 1,
+      "TS7006": 9,
+      "TS7031": 6
+    },
+    "src/hooks/useDownloadsDomain.js": {
+      "TS7031": 6
+    },
+    "src/hooks/useEndlessFeed.js": {
+      "TS7005": 2,
+      "TS7006": 7,
+      "TS7031": 7,
+      "TS7034": 2,
+      "TS7053": 16
+    },
+    "src/hooks/useEqualizer.js": {
+      "TS2339": 3,
+      "TS7006": 8,
+      "TS7031": 7,
+      "TS7053": 1
+    },
+    "src/hooks/useExploreContextValue.js": {
+      "TS7031": 11
+    },
+    "src/hooks/useHistoryContextValue.js": {
+      "TS7031": 3
+    },
+    "src/hooks/useLibraryContextValue.js": {
+      "TS7031": 16
+    },
+    "src/hooks/useLibraryDomain.js": {
+      "TS7006": 2,
+      "TS7031": 1
+    },
+    "src/hooks/useLocalLibrary.js": {
+      "TS7006": 7,
+      "TS7031": 1
+    },
+    "src/hooks/useLocalLibraryActions.js": {
+      "TS2339": 2,
+      "TS2349": 1,
+      "TS7006": 15,
+      "TS7031": 15
+    },
+    "src/hooks/useLocalStorageList.js": {
+      "TS7006": 5
+    },
+    "src/hooks/useLoginSession.js": {
+      "TS18046": 1,
+      "TS2322": 4,
+      "TS2339": 1,
+      "TS2349": 2,
+      "TS2353": 2,
+      "TS7006": 2,
+      "TS7053": 4
+    },
+    "src/hooks/useLxExplore.js": {
+      "TS2339": 1,
+      "TS2345": 5,
+      "TS7006": 1
+    },
+    "src/hooks/useLyrics.js": {
+      "TS2339": 13,
+      "TS2345": 1,
+      "TS2353": 2,
+      "TS7005": 2,
+      "TS7006": 19,
+      "TS7031": 9,
+      "TS7034": 2,
+      "TS7053": 1
+    },
+    "src/hooks/useLyricsPreferences.js": {
+      "TS7006": 4,
+      "TS7031": 1
+    },
+    "src/hooks/useModalFocus.js": {
+      "TS7005": 1,
+      "TS7006": 4,
+      "TS7034": 1
+    },
+    "src/hooks/useNavigationContextValue.js": {
+      "TS7031": 4
+    },
+    "src/hooks/useOverlayExclusivity.js": {
+      "TS7031": 17,
+      "TS7053": 2
+    },
+    "src/hooks/usePlaybackHistory.js": {
+      "TS7031": 1
+    },
+    "src/hooks/usePlaybackKernel.js": {
+      "TS2322": 1,
+      "TS2339": 3,
+      "TS7005": 1,
+      "TS7006": 5,
+      "TS7031": 36,
+      "TS7034": 1
+    },
+    "src/hooks/usePlaybackRequests.js": {
+      "TS7005": 1,
+      "TS7006": 15,
+      "TS7031": 11,
+      "TS7034": 1
+    },
+    "src/hooks/usePlaybackRestore.js": {
+      "TS7006": 7,
+      "TS7031": 25,
+      "TS7053": 3
+    },
+    "src/hooks/usePlaybackSession.js": {
+      "TS7006": 6,
+      "TS7031": 55
+    },
+    "src/hooks/usePlaybackToggle.js": {
+      "TS7031": 6
+    },
+    "src/hooks/usePlaybackUiState.js": {
+      "TS7006": 3,
+      "TS7031": 2
+    },
+    "src/hooks/usePlayerActionsContextValue.js": {
+      "TS7031": 29
+    },
+    "src/hooks/usePlayerSettingsMorph.js": {
+      "TS18047": 5,
+      "TS2322": 1,
+      "TS2339": 32,
+      "TS7006": 11
+    },
+    "src/hooks/usePlayerStateContextValue.js": {
+      "TS7031": 11
+    },
+    "src/hooks/usePlaylistDialogs.js": {
+      "TS2339": 3,
+      "TS2353": 1,
+      "TS7031": 4
+    },
+    "src/hooks/usePlaylists.js": {
+      "TS2322": 3,
+      "TS2339": 3,
+      "TS2349": 2,
+      "TS7006": 68,
+      "TS7031": 1
+    },
+    "src/hooks/useQueueMutations.js": {
+      "TS7006": 20,
+      "TS7031": 26
+    },
+    "src/hooks/useSearch.js": {
+      "TS18046": 4,
+      "TS2322": 4,
+      "TS2339": 12,
+      "TS2345": 4,
+      "TS7005": 3,
+      "TS7006": 27,
+      "TS7031": 14,
+      "TS7034": 2,
+      "TS7053": 6
+    },
+    "src/hooks/useSearchContextValue.js": {
+      "TS7031": 21
+    },
+    "src/hooks/useSearchDomain.js": {
+      "TS2339": 1,
+      "TS7006": 2,
+      "TS7031": 4
+    },
+    "src/hooks/useSettingsContextValue.js": {
+      "TS7031": 22
+    },
+    "src/hooks/useSourceLists.js": {
+      "TS7006": 3,
+      "TS7031": 10
+    },
+    "src/hooks/useStageMorph.js": {
+      "TS2322": 2,
+      "TS2339": 9,
+      "TS7006": 6,
+      "TS7031": 2
+    },
+    "src/hooks/useSystemMedia.js": {
+      "TS7006": 3
+    },
+    "src/hooks/useTrackContextMenu.js": {
+      "TS2339": 7,
+      "TS2353": 1,
+      "TS7006": 16,
+      "TS7031": 15
+    },
+    "src/hooks/useTrackNavigation.js": {
+      "TS7006": 1,
+      "TS7031": 9
+    },
+    "src/hooks/useWallpaper.js": {
+      "TS2339": 1,
+      "TS2345": 10,
+      "TS2353": 1,
+      "TS7006": 4,
+      "TS7031": 2
+    },
+    "src/hooks/useWindowMaximized.js": {
+      "TS7006": 2
+    },
+    "src/lib/audioFade.js": {
+      "TS7006": 2
+    },
+    "src/lib/audioLoad.js": {
+      "TS2810": 1,
+      "TS7005": 1,
+      "TS7006": 4,
+      "TS7034": 1
+    },
+    "src/lib/crossfade.js": {
+      "TS2339": 3,
+      "TS7006": 8,
+      "TS7031": 6
+    },
+    "src/lib/discoverCache.js": {
+      "TS7006": 2,
+      "TS7053": 2
+    },
+    "src/lib/libraryDedupe.js": {
+      "TS7006": 3
+    },
+    "src/lib/libraryTarget.js": {
+      "TS7006": 2
+    },
+    "src/lib/lyricsOffset.js": {
+      "TS7006": 3
+    },
+    "src/lib/mediaCors.js": {
+      "TS7006": 1
+    },
+    "src/lib/playbackCommit.js": {
+      "TS7006": 2,
+      "TS7031": 22
+    },
+    "src/lib/playbackResolve.js": {
+      "TS7006": 6
+    },
+    "src/lib/playbackRollback.js": {
+      "TS2810": 1,
+      "TS7031": 24
+    },
+    "src/lib/playbackSnapshot.js": {
+      "TS7006": 9,
+      "TS7031": 10,
+      "TS7053": 1
+    },
+    "src/lib/playbackStore.js": {
+      "TS2322": 1,
+      "TS7006": 3
+    },
+    "src/lib/queueOps.js": {
+      "TS7006": 19
+    },
+    "src/lib/resolveUrl.js": {
+      "TS2339": 1,
+      "TS7006": 26,
+      "TS7053": 1
+    },
+    "src/lib/settingsNormalize.js": {
+      "TS7005": 1,
+      "TS7006": 4,
+      "TS7034": 1,
+      "TS7053": 1
+    },
+    "src/lib/shortcutKeys.js": {
+      "TS7005": 1,
+      "TS7006": 6,
+      "TS7034": 1,
+      "TS7053": 1
+    },
+    "src/lib/shuffleBag.js": {
+      "TS18048": 19,
+      "TS2345": 1
+    },
+    "src/lib/sourceDetail.js": {
+      "TS7006": 4
+    },
+    "src/lib/streamResolver.js": {
+      "TS2349": 1,
+      "TS7006": 3,
+      "TS7031": 2
+    },
+    "src/lib/trackParse.js": {
+      "TS7006": 5
+    },
+    "src/lib/trackUtils.js": {
+      "TS7005": 2,
+      "TS7006": 18,
+      "TS7034": 2
+    },
+    "src/lib/withTimeout.js": {
+      "TS7005": 1,
+      "TS7006": 1,
+      "TS7034": 1
+    },
+    "src/main.jsx": {
+      "TS7006": 3
+    },
+    "src/pages/AccountPage.jsx": {
+      "TS2339": 2,
+      "TS7006": 5
+    },
+    "src/pages/DownloadsPage.jsx": {
+      "TS2339": 1,
+      "TS2349": 2,
+      "TS7006": 12
+    },
+    "src/pages/HistoryPage.jsx": {
+      "TS2349": 1,
+      "TS7006": 2
+    },
+    "src/pages/LibraryPage.jsx": {
+      "TS2339": 4,
+      "TS2353": 2,
+      "TS7006": 7
+    },
+    "src/pages/PlaylistPage.jsx": {
+      "TS2339": 5,
+      "TS2349": 2,
+      "TS7006": 29
+    },
+    "src/pages/QueuePage.jsx": {
+      "TS2349": 2,
+      "TS7006": 10
+    },
+    "src/pages/SearchPage.jsx": {
+      "TS7006": 5,
+      "TS7053": 1
+    },
+    "src/pages/settings/AboutSettings.jsx": {
+      "TS2339": 6,
+      "TS7031": 2
+    },
+    "src/pages/settings/CacheSettings.jsx": {
+      "TS18047": 2,
+      "TS2339": 35,
+      "TS2349": 3,
+      "TS7006": 6,
+      "TS7053": 1
+    },
+    "src/pages/settings/constants.js": {
+      "TS7006": 2
+    },
+    "src/pages/settings/CustomSourceSettings.jsx": {
+      "TS2339": 22,
+      "TS2349": 1,
+      "TS7006": 7,
+      "TS7053": 1
+    },
+    "src/pages/settings/DownloadSettings.jsx": {
+      "TS2339": 1,
+      "TS7006": 3
+    },
+    "src/pages/settings/EngineSettings.jsx": {
+      "TS2339": 2,
+      "TS7006": 2
+    },
+    "src/pages/settings/LyricsSettings.jsx": {
+      "TS7006": 6
+    },
+    "src/pages/settings/PlaybackSettings.jsx": {
+      "TS2339": 3,
+      "TS7006": 5
+    },
+    "src/pages/settings/QualitySettings.jsx": {
+      "TS7006": 4
+    },
+    "src/pages/settings/SetSwitch.jsx": {
+      "TS7031": 3
+    },
+    "src/pages/settings/SourceSettings.jsx": {
+      "TS7006": 7,
+      "TS7053": 4
+    },
+    "src/pages/settings/SystemSettings.jsx": {
+      "TS7006": 3,
+      "TS7031": 1
+    },
+    "src/pages/settings/useAppUpdate.js": {
+      "TS2339": 1,
+      "TS7006": 1
+    },
+    "src/pages/settings/useCustomEngines.js": {
+      "TS2339": 1,
+      "TS7006": 3
+    },
+    "src/pages/settings/useEngineUpdates.js": {
+      "TS2339": 2,
+      "TS7006": 1
+    },
+    "src/pages/settings/useOutputDevices.js": {
+      "TS2345": 1
+    },
+    "src/pages/settings/useShortcutRecording.js": {
+      "TS7006": 1,
+      "TS7031": 3
+    },
+    "src/pages/SourcePage.jsx": {
+      "TS2322": 1,
+      "TS2339": 2,
+      "TS7006": 14,
+      "TS7053": 2
+    },
+    "src/pages/StagePage.jsx": {
+      "TS18047": 1,
+      "TS2322": 1,
+      "TS2339": 2,
+      "TS7006": 3
+    },
+    "src/ui/AppContent.jsx": {
+      "TS7031": 1,
+      "TS7053": 1
+    },
+    "src/ui/AppContexts.jsx": {
+      "TS7006": 2
+    },
+    "src/ui/AppFrame.jsx": {
+      "TS7031": 6
+    },
+    "src/ui/AppOverlays.jsx": {
+      "TS7031": 6
+    },
+    "src/ui/AppShell.jsx": {
+      "TS7031": 19
+    },
+    "src/ui/AppSidebar.jsx": {
+      "TS7031": 6
+    },
+    "src/ui/ConfirmDialog.jsx": {
+      "TS2322": 4,
+      "TS2339": 13,
+      "TS2349": 3,
+      "TS2353": 1,
+      "TS7006": 3,
+      "TS7031": 1
+    },
+    "src/ui/customWall.js": {
+      "TS18047": 3,
+      "TS7005": 2,
+      "TS7006": 21,
+      "TS7034": 1
+    },
+    "src/ui/discSpin.js": {
+      "TS7006": 3
+    },
+    "src/ui/dragAutoscroll.js": {
+      "TS2339": 3,
+      "TS7005": 3,
+      "TS7006": 4,
+      "TS7034": 2
+    },
+    "src/ui/dragGhost.js": {
+      "TS7005": 5,
+      "TS7006": 17,
+      "TS7034": 1,
+      "TS7053": 1
+    },
+    "src/ui/ErrorBoundary.jsx": {
+      "TS2339": 2,
+      "TS7006": 4
+    },
+    "src/ui/fieldBridge.js": {
+      "TS7006": 2
+    },
+    "src/ui/Glass.jsx": {
+      "TS2339": 15,
+      "TS7005": 1,
+      "TS7006": 2,
+      "TS7034": 1
+    },
+    "src/ui/glassSurface.js": {
+      "TS18047": 8,
+      "TS2339": 17,
+      "TS2531": 1,
+      "TS7005": 2,
+      "TS7006": 27,
+      "TS7034": 1
+    },
+    "src/ui/glassSurfaces.js": {
+      "TS7005": 2,
+      "TS7006": 3,
+      "TS7034": 1
+    },
+    "src/ui/Icon.jsx": {
+      "TS7006": 1,
+      "TS7031": 1,
+      "TS7053": 3
+    },
+    "src/ui/LikedContext.jsx": {
+      "TS2339": 1,
+      "TS2349": 1,
+      "TS7006": 2
+    },
+    "src/ui/liquidMath.js": {
+      "TS7006": 12
+    },
+    "src/ui/liquidPath.js": {
+      "TS7006": 8
+    },
+    "src/ui/LiquidSlider.jsx": {
+      "TS2322": 1,
+      "TS2339": 15,
+      "TS2349": 4,
+      "TS2721": 1,
+      "TS7006": 8,
+      "TS7031": 4
+    },
+    "src/ui/liquidStage.js": {
+      "TS7006": 19
+    },
+    "src/ui/NavLiquid.jsx": {
+      "TS18047": 5,
+      "TS2322": 1,
+      "TS2339": 31,
+      "TS7005": 6,
+      "TS7006": 9,
+      "TS7034": 2
+    },
+    "src/ui/pressFx.js": {
+      "TS2339": 3,
+      "TS7005": 3,
+      "TS7006": 5,
+      "TS7034": 1
+    },
+    "src/ui/psDevHooks.js": {
+      "TS7031": 2
+    },
+    "src/ui/psMorph.js": {
+      "TS18047": 3,
+      "TS7006": 22
+    },
+    "src/ui/SegLiquid.jsx": {
+      "TS2322": 2,
+      "TS2339": 31,
+      "TS2349": 3,
+      "TS7005": 6,
+      "TS7006": 5,
+      "TS7031": 7,
+      "TS7034": 2
+    },
+    "src/ui/shapeSDF.js": {
+      "TS7006": 10
+    },
+    "src/ui/spring.js": {
+      "TS7006": 7
+    },
+    "src/ui/springTokens.js": {
+      "TS7006": 2
+    },
+    "src/ui/stageDevHooks.js": {
+      "TS7006": 2,
+      "TS7031": 2
+    },
+    "src/ui/stageShape.js": {
+      "TS2339": 7,
+      "TS7006": 6,
+      "TS7031": 4
+    },
+    "src/ui/Wall.jsx": {
+      "TS18046": 1,
+      "TS2322": 1,
+      "TS2339": 10,
+      "TS2349": 1,
+      "TS7005": 4,
+      "TS7006": 6,
+      "TS7031": 1,
+      "TS7034": 4
+    },
+    "src/ui/wallPresets.js": {
+      "TS7006": 1
+    },
+    "src/ui/wheelSmooth.js": {
+      "TS2339": 3,
+      "TS2769": 1,
+      "TS7006": 8
+    }
+  }
+}

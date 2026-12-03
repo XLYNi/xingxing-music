@@ -12,7 +12,11 @@
 
 ## 开发
 
-开发与 CI 的基线是 Node.js 24 LTS（`engines: >=24 <25`）。`.nvmrc` / `.node-version` 已锁定 24；本机质量门已在 Node.js 24.22.1 / npm 11.19.1 上跑通，与 `packageManager: npm@11.19.1` 一致。
+开发与 CI 的基线是 Node.js 24 LTS（`engines: >=24 <25`）。`.nvmrc` / `.node-version` 已锁定 24；本机质量门已在 Node.js 24.22.1 / npm 11.19.1 上跑通，与 `packageManager: npm@11.19.1` 一致。`npm run node:check` 会作为 test/typecheck/build/dev/dist 的前置检查，PATH 先命中 Node 22 时会直接失败，不会静默用错版本。`.npmrc` 同时开启 `engine-strict`。Agent 沙箱若仍先命中 Node 22，先在当前 PowerShell 前置系统 Node：
+
+```powershell
+$env:PATH = 'C:\Program Files\nodejs;' + $env:PATH
+```
 
 ```bash
 npm install
@@ -38,7 +42,7 @@ node_modules/electron/dist/electron.exe . --remote-debugging-port=9222
 npm run lint         # src/electron/scripts/vite/tools/test；.ts 已接 TypeScript ESLint 解析器，CCNET.js 忽略
 npm run test         # CSS 静态检查（组件裸 hex 必须为 0）+ lint + node:test + Vitest 组件测试
 npm run test:ui      # 仅 Vitest（jsdom + Testing Library）
-npm run typecheck    # 严格检查 .ts；net/lib、src/lib、store/window、组件/hooks、页面/App 走渐进 checkJs
+npm run typecheck    # 严格检查 .ts；net/lib、src/lib、store/window、组件/hooks、页面/App 走渐进 checkJs；最后跑 src 全量 strict 基线棘轮
 npm run format:check # Prettier
 npm run verify:lx    # 校验 CCNET 内置副本与已存在的运行副本、星海脚本的 SHA-256
 npm run test:runtime # 自启 5173 + Electron 9222：刷新页面后巡检 11 页 console；已有 9222 时复用
@@ -50,9 +54,9 @@ npm run check        # test + format:check + typecheck + build
 
 > 根目录再出现同名旧 CSS/JS 副本会被 `npm run test` 拦截；组件 CSS 再写裸十六进制颜色也会被拦截（颜色只能定义在 `src/design/tokens.css`）。`dist`/`dist:dir` 在检测到 `CCNET.js` 时默认拒绝打包，避免把来源未核实的第三方内核直接分发出去。
 >
-> CI（windows-latest）跑 `test`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`；独立打包 job 仍受 CCNET/星海授权闸门约束，未在授权确认前启用。
+> CI（windows-latest）跑 `test`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`；独立的 `visual` job 在 verify 之后跑 `test:visual`，并上传 `_probe/baseline` 截图 artifact。独立打包 job 仍受 CCNET/星海授权闸门约束，未在授权确认前启用。
 
-> 已知质量门禁边界：`src/hooks/**` 与 `electron/**` 已启用类型感知的 `no-floating-promises` / `no-misused-promises`；其余文件仍是 recommended 规则。`.tsx` 没有接入 TypeScript ESLint 解析器，`electron/lx/CCNET.js`（第三方生成文件）不参与 lint；TypeScript 严格覆盖 `audioQuality.ts`/`prefs.ts`/`timeStore.ts`，`.js/.jsx/.cjs` 由 `tsconfig.check.json` 做语法/模块解析，`electron/net`、`electron/lib` 与 `src/lib` 纯模块由 `tsconfig.checkjs.json` 做渐进 `checkJs`，`electron/store` 与 `electron/window` 的 7 个核心文件由 `tsconfig.checkjs-store.json` 覆盖，`src/components/**/*.jsx`、`src/hooks/**/*.js`、`src/pages/**/*.jsx` 与 `src/App.jsx` 及其导入的 `src/ui` 依赖由 `tsconfig.checkjs-ui.json` 覆盖。`downloads`、`library-files`、`library-watch` 因依赖旧音源适配器，暂未进入门禁；共享边界（`EntryCard`/`ScenarioCard`/`AccountCard`/`PlayerBar`/`PlayerSettingsPopover`/`TrackRow`/`SettingsGroup`/`PlaybackArea` 与 `useSystemMedia`）已全部补具名 props 类型，页面与 hooks 内部实现仍是宽松类型。通过 lint/typecheck 不等于全仓类型安全，详见 `TYPECHECK.md`。
+> 已知质量门禁边界：`src/hooks/**` 与 `electron/**` 已启用类型感知的 `no-floating-promises` / `no-misused-promises`；其余文件仍是 recommended 规则。`.tsx` 没有接入 TypeScript ESLint 解析器，`electron/lx/CCNET.js`（第三方生成文件）不参与 lint；TypeScript 严格覆盖 `audioQuality.ts`/`prefs.ts`/`timeStore.ts`，`.js/.jsx/.cjs` 由 `tsconfig.check.json` 做语法/模块解析，`electron/net`、`electron/lib` 与 `src/lib` 纯模块由 `tsconfig.checkjs.json` 做渐进 `checkJs`，`electron/store` 与 `electron/window` 的 7 个核心文件由 `tsconfig.checkjs-store.json` 覆盖，`src/components/**/*.jsx`、`src/hooks/**/*.js`、`src/pages/**/*.jsx` 与 `src/App.jsx` 及其导入的 `src/ui` 依赖由 `tsconfig.checkjs-ui.json` 覆盖。`tsconfig.strict-ui.json` 对 `src` 全量开启 strict，`typecheck:strict` 用 `typecheck-strict-baseline.json` 锁定 2355 条存量诊断（157 个文件）：只能减少，新增文件或新增诊断即失败，不能用 `@ts-nocheck` 绕过。共享边界（`EntryCard`/`ScenarioCard`/`AccountCard`/`PlayerBar`/`PlayerSettingsPopover`/`TrackRow`/`SettingsGroup`/`PlaybackArea` 与 `useSystemMedia`）已全部补具名 props 类型，页面与 hooks 内部实现仍是宽松类型。通过 lint/typecheck 不等于全仓类型安全，详见 `TYPECHECK.md`。
 
 > 汽水试听策略：当前接受上游只返回 30/60 秒 `preview` 文件，按试听段从 0 播放，不跨源补整首；开通 VIP 后上游若返回完整文件，现有链路会自然播放整首，不需要改代码。下载链路会保留 `preview` 标记，避免把试听文件误当完整版。
 >
