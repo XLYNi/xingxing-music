@@ -63,12 +63,6 @@ const SOURCE_NAVS = ['qq', 'lx', 'netease', 'qishui']
  *     >,
  *     setShowShortcuts: BoolSetter,
  *     setShowLyricDialog: BoolSetter,
- *     setPlaylistDialog: ReturnType<
- *       typeof import('../hooks/useLibraryDomain.js').default
- *     >['setPlaylistDialog'],
- *     setAddToPlaylistFor: ReturnType<
- *       typeof import('../hooks/useLibraryDomain.js').default
- *     >['setAddToPlaylistFor'],
  *     showShortcuts: boolean,
  *     shortcutsRef: DivRef,
  *     showLyricDialog: boolean,

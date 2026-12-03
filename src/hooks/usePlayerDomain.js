@@ -2,8 +2,8 @@
  * 播放领域装配
  *
  * 把「引用袋 + 界面状态 + 设置 + 资料库/搜索/下载/历史」接到 usePlaybackSession，
- * 再补上播放条要用的派生（当前曲目、是否已喜欢、下一首预告、媒体元信息）和两条与
- * 播放强绑定的副作用（输出设备重放、静态列表登记）。App 只拿一个 player 对象，
+ * 再补上播放条要用的派生（当前曲目、是否已喜欢、下一首预告、媒体元信息）和输出设备
+ * 重放这一条副作用。静态列表登记留在 App（它同时持有搜索与下载列表）。App 只拿一个 player 对象，
  * 会话那五十多个依赖不再摊在根组件里。
  *
  * 入参刻意用 Pick 而不是整份领域对象：调用点只交出真正会被读到的字段，
@@ -29,7 +29,7 @@ import usePlaybackSession from './usePlaybackSession.js'
  *   settings: Pick<AppSettings, 'audioQualityRef' | 'playbackPrefs' | 'settingsReady'>,
  *   notices: Pick<AppNotices, 'setToast' | 'setPlayErr'>,
  *   library: Pick<LibraryDomain, 'likedKeys' | 'localLibrary' | 'moveTrackInPlaylist' | 'toggleTrackLike'>,
- *   history: Pick<PlaybackHistory, 'history' | 'setHistory'>,
+ *   history: Pick<PlaybackHistory, 'setHistory'>,
  *   lyricsPrefs: Pick<LyricsPreferences, 'setLyricOffset'>,
  *   playlist: Track[],
  *   currentIndex: number,
@@ -69,9 +69,7 @@ export default function usePlayerDomain({
     audioGraphRef,
     audioEpoch,
     setAudioEpoch,
-    queueSelected,
     setQueueSelected,
-    queueSelectMode,
     setQueueSelectMode,
     setPlayMode,
     setPlaybackRate,
@@ -128,18 +126,6 @@ export default function usePlayerDomain({
       setToast({ text: '当前系统不支持切换输出设备' })
     }
   }, [audioEpoch, playbackPrefs.outputDevice, setToast, audioRef])
-
-  /*
-   * 静态列表的 local / queue / history 三项由这里登记；all（搜索结果）与
-   * downloads（下载列表）依赖下游领域，仍由 App 在拿到它们后登记，避免
-   * 与本 hook 形成循环依赖。
-   */
-  useEffect(() => {
-    const map = contextListsRef.current
-    map.local = library.localLibrary
-    map.queue = playlist
-    map.history = history.history
-  }, [library.localLibrary, playlist, history.history, contextListsRef])
 
   const session = usePlaybackSession({
     audioRef,
@@ -206,8 +192,5 @@ export default function usePlayerDomain({
     toggleCurrentLike,
     nextUp,
     meta,
-    playlist,
-    queueSelected,
-    queueSelectMode,
   }
 }
