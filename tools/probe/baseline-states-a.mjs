@@ -131,8 +131,9 @@ export async function captureMainStates(ctx) {
   await waitForFn(`!document.querySelector('.player-settings-pop')`, 3000)
   await sleep(300)
 
-  // 9 右键菜单：portal 到 body 的独立功能玻璃，不能被主列表裁切
-  const menuOpened = await rightClickSel('.track-row .track-row-hit')
+  // 9 右键菜单：portal 到 body 的独立功能玻璃，不能被主列表裁切。
+  // 点位取行中心（右键仍落在行内命中层上），菜单跟随指针，锚在行上才不会随命中层尺寸漂移。
+  const menuOpened = await rightClickSel('.track-row')
   const menuReady = menuOpened && (await waitFor('.ctx-menu', 4000))
   if (!menuReady) throw new Error('右键菜单没有展开，无法建立 context menu 基线')
   await sleep(500)

@@ -232,6 +232,10 @@ export default function DownloadsPage() {
                 className="track-row-hit"
                 tabIndex={extra ? extra.tabIndex : i === 0 ? 0 : -1}
                 aria-label={`播放 ${f.name}`}
+                onMouseDown={(e) => {
+                  // 与 TrackRow 一致：右键不抢焦点，菜单打开时不该顺带点亮行内控件。
+                  if (e.button !== 0) e.preventDefault()
+                }}
                 onFocus={(e) => {
                   // 和 TrackRow 同一套 roving：只在列表容器内重置，焦点行进入 Tab 序。
                   const btn = e.currentTarget

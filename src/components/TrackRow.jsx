@@ -134,6 +134,11 @@ const TrackRow = memo(
           className="track-row-hit"
           tabIndex={tabIndex != null ? tabIndex : index === 0 ? 0 : -1}
           aria-label={`${selectMode ? (selected ? '已选择，取消选择' : '未选择，选择') : '播放'} ${track.title || ''}`}
+          onMouseDown={(e) => {
+            // 右键不抢焦点：Chromium 会把“非指针方式获得的焦点”判成键盘焦点，
+            // 菜单一开，焦点环和行内操作就跟着亮，和悬停语义打架。
+            if (e.button !== 0) e.preventDefault()
+          }}
           onFocus={(e) => {
             const btn = e.currentTarget
             // 只在真正的列表容器里做 roving，避免把 Empty / loading 之类兄弟节点当成行

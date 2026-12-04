@@ -8,7 +8,11 @@
     opacity: 0.9;
     pointer-events: auto;
   }
-  .track-row:focus-within .row-remove {
+  /*
+   * 行内操作只在该行获得键盘可见焦点时展开：鼠标点一下也会把焦点落到命中层，
+   * 若用 :focus-within，点过的行会一直挂着“移除”，和悬停语义打架。
+   */
+  .track-row:has(:focus-visible) .row-remove {
     opacity: 0.9;
     pointer-events: auto;
   }

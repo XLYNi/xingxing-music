@@ -198,7 +198,9 @@ for (const [label, navText] of [
 console.log('nav library (context menu) =', await clickNav('本地曲库'))
 await sleep(900)
 if (!(await ensureCurrentTrack())) throw new Error('没有可播放曲目，无法巡检右键菜单')
-await rightClickSel('.track-row .track-row-hit')
+// 右键点位取列表行本身：菜单锚在指针处，用行中心才能钉住不变量；
+// 命中层是行内绝对定位元素，尺寸随边框/内边距浮动，拿它当锚点等于把像素基线绑在实现细节上。
+await rightClickSel('.track-row')
 if (!(await waitFor('.ctx-menu', 4000))) throw new Error('右键菜单没有展开')
 state('context-menu', await audit('context-menu'))
 
