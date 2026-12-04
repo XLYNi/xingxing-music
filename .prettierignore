@@ -7,6 +7,7 @@ electron/lx/xinghai-music-sourcev3.2.22.js
 electron/lx/host-allowlist.cjs
 electron/lx/kugou.cjs
 electron/qrc-codec.cjs
+electron/qrc-tables.cjs
 package-lock.json
 *.log
 *.png
