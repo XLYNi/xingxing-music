@@ -1,0 +1,135 @@
+/* QQ 音乐 IPC：搜索、播放、歌词、QRC、收藏、雷达/电台/榜单，含视觉 fixture 分支。 */
+const { errorMessage } = require('./lib/errors.cjs')
+const { withSearchRequest } = require('./lib/search-session.cjs')
+const { search } = require('./qqmusic-search.cjs')
+const { getPlayUrl } = require('./qqmusic-play.cjs')
+const { getLyric, getQrcForTrack } = require('./qqmusic-lyric.cjs')
+const { getFavorite } = require('./qqmusic-account.cjs')
+const { getGuess, getRadioTrack, getHot } = require('./qqmusic-recommend.cjs')
+
+/** @typedef {import('./qqmusic-types.cjs').QqIpcHandler} QqIpcHandler */
+/**
+ * @param {import('electron').IpcMain} ipcMain
+ */
+function register(ipcMain) {
+  ipcMain.handle(
+    'qq-search',
+    /** @type {QqIpcHandler} */ (
+      async (_e, { keyword, page, count, sessionId } = {}) => {
+        try {
+          return {
+            ok: true,
+            list: await withSearchRequest(String(sessionId || ''), 'qq', (signal) =>
+              search(String(keyword || ''), page || 1, count || 20, signal),
+            ),
+          }
+        } catch (err) {
+          return {
+            ok: false,
+            aborted: err instanceof Error && err.name === 'AbortError',
+            msg: errorMessage(err),
+            list: [],
+          }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'qq-playurl',
+    /** @type {QqIpcHandler} */ (
+      async (_e, { mid, quality } = {}) => {
+        try {
+          return await getPlayUrl(String(mid || ''), quality || 'standard')
+        } catch (err) {
+          return { ok: false, msg: errorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'qq-lyric',
+    /** @type {QqIpcHandler} */ (
+      async (_e, { mid } = {}) => {
+        try {
+          return { ok: true, ...(await getLyric(String(mid || ''))) }
+        } catch (err) {
+          return { ok: false, msg: errorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'qq-qrc',
+    /** @type {QqIpcHandler} */ (
+      async (_e, { opts } = {}) => {
+        try {
+          return await getQrcForTrack(opts || {})
+        } catch (err) {
+          return { ok: false, msg: errorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'qq-favorite',
+    /** @type {QqIpcHandler} */ (
+      async (_e, { limit, start } = {}) => {
+        try {
+          return await getFavorite(limit || 0, start || 0)
+        } catch (err) {
+          return { ok: false, msg: errorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'qq-guess',
+    /** @type {QqIpcHandler} */ (
+      async (_e, { pages, limit, startPage, excludeMids } = {}) => {
+        try {
+          if (process.env.XINGXING_FIXTURE === '1') {
+            const { visualQqFixture } = require('./lib/visual-source-fixture.cjs')
+            return visualQqFixture('guess')
+          }
+          return await getGuess(pages || 0, limit || 0, startPage || 0, excludeMids || [])
+        } catch (err) {
+          return { ok: false, msg: errorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'qq-radio-track',
+    /** @type {QqIpcHandler} */ (
+      async (_e, { pages, limit, startPage, excludeMids } = {}) => {
+        try {
+          if (process.env.XINGXING_FIXTURE === '1') {
+            const { visualQqFixture } = require('./lib/visual-source-fixture.cjs')
+            return visualQqFixture('radio')
+          }
+          return await getRadioTrack(pages || 0, limit || 0, startPage || 0, excludeMids || [])
+        } catch (err) {
+          return { ok: false, msg: errorMessage(err) }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'qq-hot',
+    /** @type {QqIpcHandler} */ (
+      async (_e, { limit } = {}) => {
+        try {
+          if (process.env.XINGXING_FIXTURE === '1') {
+            const { visualQqFixture } = require('./lib/visual-source-fixture.cjs')
+            return visualQqFixture('hot')
+          }
+          return await getHot(limit || 0)
+        } catch (err) {
+          return { ok: false, msg: errorMessage(err) }
+        }
+      }
+    ),
+  )
+}
+
+module.exports = { register }
