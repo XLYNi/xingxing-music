@@ -175,24 +175,8 @@
     box-shadow: inset 0 0 0 1px var(--ios-content-line);
     backdrop-filter: none;
   }
-  .settings-list .settings-group-surface .set-row {
-    position: relative;
-    padding: calc(var(--s-3-5) * var(--ui-scale)) calc(var(--s-4) * var(--ui-scale));
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  .settings-list .settings-group-surface .set-row + .set-row::before {
-    content: '';
-    position: absolute;
-    left: 16px;
-    right: 16px;
-    top: 0;
-    height: 1px;
-    background: var(--ios-separator);
-    pointer-events: none;
-  }
+  /* 组内每一行透明、只留分隔线的规则写在 design/content-layer.css 的 .set-row 段：
+     它必须与 .set-row 卡片样式同处 content 层，放在 legacy.liquid 会被层序压掉。 */
   .set-label {
     display: flex;
     flex-direction: column;

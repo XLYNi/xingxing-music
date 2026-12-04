@@ -13,6 +13,31 @@
     border-color: transparent;
   }
 
+  /*
+   * 设置页是「整组一张卡」：外框由 .settings-group-surface 画，组内每一行只留分隔线。
+   * 这条必须留在 content 层 —— 同规则的副本若放在 legacy.liquid，会因层序更低而被上面
+   * 的 .set-row 卡片样式压掉，每行自己再画一层背景与内描边，看上去就是两层框。
+   */
+  .settings-list .settings-group-surface .set-row {
+    position: relative;
+    padding: calc(var(--s-3-5) * var(--ui-scale)) calc(var(--s-4) * var(--ui-scale));
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .settings-list .settings-group-surface .set-row + .set-row::before {
+    content: '';
+    position: absolute;
+    left: calc(var(--s-4) * var(--ui-scale));
+    right: calc(var(--s-4) * var(--ui-scale));
+    top: 0;
+    height: 1px;
+    background: var(--ios-separator);
+    pointer-events: none;
+  }
+
   .account-card {
     display: flex;
     align-items: center;
