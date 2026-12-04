@@ -39,6 +39,9 @@ export default [
       ],
       'no-empty': ['warn', { allowEmptyCatch: true }],
       'no-cond-assign': ['warn', 'except-parens'],
+      // 可滚动 region 需要 tabIndex 才能用键盘滚动（axe scrollable-region-focusable）。
+      // 只放行 region，其余非交互元素仍禁止进 Tab 序。
+      'jsx-a11y/no-noninteractive-tabindex': ['error', { roles: ['region'] }],
     },
   },
 
