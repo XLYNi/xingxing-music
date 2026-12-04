@@ -43,6 +43,26 @@ export default function NavLiquid() {
       return { x: r.left - n.left, y: r.top - n.top, w: r.width, h: r.height }
     }
 
+    /*
+     * 目标项与它的矩形在「事件发生时」算一次就缓存住，tick 里不再查 DOM、也不再读布局。
+     * 原来每帧都要 querySelector 找 active 项 + getBoundingClientRect，切到落雪聚合
+     * 那种一次插入几十张卡的瞬间，每一帧都强制整页重排，实测把一帧顶到 160ms。
+     */
+    /** @type {HTMLElement | null} */
+    let targetEl = null
+    /** @type {NavRect | null} */
+    let targetRect = null
+    let sheetOpen = false
+    /* 只标脏，真正的查询/测量留到下一帧 tick 开头做。React 提交完 DOM 仍在同一帧里，
+     * 若在 MutationObserver 回调里立刻量矩形，等于在绘制前多插一次强制布局。 */
+    let needsMeasure = true
+    const refreshTarget = () => {
+      targetEl = activeEl()
+      targetRect = targetEl ? rectOf(targetEl) : null
+      sheetOpen = !!document.querySelector('.stage-sheet')
+      needsMeasure = false
+    }
+
     const cur = { x: 0, y: 0, w: 0, h: 0 }
     const vel = { x: 0, y: 0, w: 0, h: 0 }
     let primed = false
@@ -283,6 +303,7 @@ export default function NavLiquid() {
       raf = 0
     }
     const wake = () => {
+      needsMeasure = true
       start()
     }
     /** @param {number} now */
@@ -292,17 +313,17 @@ export default function NavLiquid() {
         stop()
         return
       }
+      if (needsMeasure) refreshTarget()
       const dt = Math.min(48, now - last)
       last = now
 
-      const el = activeEl()
       /*
        * 打开「正在播放」浮层后 view 变成 'stage'，侧栏没有任何 active 项。
        * 此时胶囊应停在上次落住的位置（随后被面膜盖住），不能直接归零，
        * 否则看起来像点封面后侧栏气泡消失。只有没有浮层且没有选中项
        * （例如侧栏收起）时才隐藏。
        */
-      if (!el && !document.querySelector('.stage-sheet')) {
+      if (!targetEl && !sheetOpen) {
         pill.style.opacity = '0'
         stop()
         return
@@ -321,12 +342,12 @@ export default function NavLiquid() {
         return
       }
       // active 切到按下项后就不用再顶着了（按住/拖动期间必须保留，否则跟手时拿不到矩形）
-      if (!pressed && !dragging && pressEl && el === pressEl) {
+      if (!pressed && !dragging && pressEl && targetEl === pressEl) {
         pressEl = null
         pressRect = null
       }
       // 没有选中项（浮层打开中）时目标就是当前位置，胶囊不动也不消失
-      const t = pressRect || (el ? rectOf(el) : { ...cur })
+      const t = pressRect || targetRect || { ...cur }
 
       if (!primed || reduceMotion) {
         cur.x = t.x
@@ -401,6 +422,8 @@ export default function NavLiquid() {
       }
       raf = requestAnimationFrame(tick)
     }
+    // 首帧先把目标项和矩形量好，否则 primed 之前会从 0,0 飞过来。
+    refreshTarget()
     start()
 
     /* 选中项 class、侧栏尺寸、窗口缩放都不会触发上面的指针事件，单独观察；只监听 class 属性，避免 tick 写 style 时反过来把自己唤醒。 */
