@@ -114,6 +114,21 @@ describe('AppOverlays', () => {
     expect(container.querySelector('audio')).toBe(container.lastElementChild)
   })
 
+  it('EQ 拆线时整根音频元素重建，ref 指向新元素', () => {
+    const ref = { current: null }
+    const props = makeProps({ audio: { epoch: 0, audioRef: ref } })
+    const { container, rerender } = render(<AppOverlays {...props} />)
+    const first = container.querySelector('audio')
+    expect(first).not.toBeNull()
+    expect(ref.current).toBe(first)
+
+    props.audio = { epoch: 1, audioRef: ref }
+    rerender(<AppOverlays {...props} />)
+    const second = container.querySelector('audio')
+    expect(second).not.toBe(first)
+    expect(ref.current).toBe(second)
+  })
+
   it('加入歌单弹层在歌单命名弹层打开时让位，关闭后恢复', () => {
     const props = makeProps()
     props.playlistDialogs.addTarget = [{ key: 'a' }, { key: 'b' }]

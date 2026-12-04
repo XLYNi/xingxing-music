@@ -5,6 +5,7 @@
  * 壁纸 → 快捷键 → 歌词 → 歌单 → 加入歌单 → 右键菜单 → audio。
  */
 import TrackContextMenu from '../components/TrackContextMenu.jsx'
+import AudioOutlet from './AudioOutlet.jsx'
 import {
   ShortcutsDialog,
   LyricDialog,
@@ -169,9 +170,8 @@ export default function AppOverlays({
         downloadProgress={contextMenu.downloadProgress}
       />
 
-      {/* key 随 EQ 拆线递增，React 卸载旧元素挂载全新元素，彻底解除 Web Audio 接管 */}
-      {/* eslint-disable-next-line jsx-a11y/media-has-caption -- 音乐播放器没有字幕轨，也不需要 */}
-      <audio key={audio.epoch} ref={audio.audioRef} preload="metadata" />
+      {/* key 随 EQ 拆线递增：换 key 让 React 卸载旧元素、挂载全新元素，彻底解除 Web Audio 接管 */}
+      <AudioOutlet key={audio.epoch} audioRef={audio.audioRef} />
     </>
   )
 }

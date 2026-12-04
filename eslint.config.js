@@ -45,6 +45,13 @@ export default [
     },
   },
 
+  // 纯音乐播放器的音频出口没有、也不可能有字幕轨：media-has-caption 只对承载
+  // 对白/解说的媒体成立。豁免收敛到这一个文件，其余文件仍受该规则约束。
+  {
+    files: ['src/ui/AudioOutlet.jsx'],
+    rules: { 'jsx-a11y/media-has-caption': 'off' },
+  },
+
   // 渲染层 TypeScript：此前 .ts 既不在 lint 也不接 typescript-eslint 解析器。
   // 只做语法与非类型感知规则，避免引入需要 projectService 的慢检查。
   {
