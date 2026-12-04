@@ -132,7 +132,7 @@ export async function captureMainStates(ctx) {
   await sleep(300)
 
   // 9 右键菜单：portal 到 body 的独立功能玻璃，不能被主列表裁切
-  const menuOpened = await rightClickSel('.track-row')
+  const menuOpened = await rightClickSel('.track-row .track-row-hit')
   const menuReady = menuOpened && (await waitFor('.ctx-menu', 4000))
   if (!menuReady) throw new Error('右键菜单没有展开，无法建立 context menu 基线')
   await sleep(500)

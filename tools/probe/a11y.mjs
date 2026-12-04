@@ -198,7 +198,7 @@ for (const [label, navText] of [
 console.log('nav library (context menu) =', await clickNav('本地曲库'))
 await sleep(900)
 if (!(await ensureCurrentTrack())) throw new Error('没有可播放曲目，无法巡检右键菜单')
-await rightClickSel('.track-row')
+await rightClickSel('.track-row .track-row-hit')
 if (!(await waitFor('.ctx-menu', 4000))) throw new Error('右键菜单没有展开')
 state('context-menu', await audit('context-menu'))
 

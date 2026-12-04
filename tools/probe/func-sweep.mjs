@@ -117,7 +117,7 @@ await step('搜索「周杰伦」', async () => {
 await clickNav('播放队列')
 await step('队列页点一行', async () => {
   console.log('  行数 =', await ev(`document.querySelectorAll('.queue-list .track-row').length`))
-  await clickSel('.queue-list .track-row', 0)
+  await clickSel('.queue-list .track-row .track-row-hit', 0)
   await sleep(300)
 })
 

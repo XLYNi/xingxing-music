@@ -178,7 +178,8 @@ export function createPageActions(client) {
     const clicked = await ev(`(() => {
       const row = document.querySelector('.track-row')
       if (!row) return false
-      row.click()
+      const hit = row.querySelector('.track-row-hit') || row
+      hit.click()
       return true
     })()`)
     if (!clicked) return false
