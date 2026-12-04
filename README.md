@@ -151,8 +151,7 @@ npm run dist
 
 - 未配置代码签名证书时会跳过签名（Windows SmartScreen 会提示未知发布者）；正式分发前应配置证书。
 - 自动更新使用 HTTPS generic feed；`XINGXING_UPDATE_URL` 只接受公网 HTTPS、443 端口、无账号密码的地址。设置 `XINGXING_UPDATE_PUBLISHER` 后，electron-updater 会用该发布者名校验 Windows 安装包签名；未设置时不做应用内签名校验，设置页“数据与关于”会显示更新源主机，并提示安装前确认来源可信。
-- NSIS 卸载默认**保留** `%APPDATA%\星星Music`（歌单、本地曲库索引、登录态、播放现场），
-  避免升级/重装时误删用户数据；需要彻底清理时由用户手动删除该目录。
+- NSIS 卸载**不会删除** `%APPDATA%\xingxing-music`（`deleteAppDataOnUninstall: false`）。该目录存着歌单、本地曲库索引、登录态、播放现场；目录名固定为 `xingxing-music`，不随显示名「星星Music」变化（`electron/main.cjs` 用 `app.setPath('userData', …)` 显式锚定）。需要彻底清理时由用户手动删除该目录。
 
 ## 已知安全权衡
 
