@@ -35,6 +35,10 @@ export async function captureSecondaryStates(ctx) {
     10000,
   )
   await sleep(900)
+  // 搜索结果行会随封面/来源标签落位而上下移动；鼠标如果停在行上，hover 按钮
+  // 会落到不同的一行，s11 就会拍出两种完全不同的右侧控件。拍前把指针移出列表。
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
+  await sleep(300)
   shots.push(await capture('s11-search'))
 
   // 12-15 四个此前没有基线的页面：下载、歌单、最近播放、账号
@@ -122,9 +126,9 @@ export async function captureSecondaryStates(ctx) {
   }
   if (!hidpiShot) throw new Error(`s19 视口尺寸持续抖动：最后两次 ${lastSize} / 已放弃`)
   if (hidpiShot.width !== 1620) throw new Error(`s19 宽度异常：${hidpiShot.width}`)
-  // 2 倍 DPR 下同一处合成器侧高光（侧栏高亮胶囊）的通道差也翻倍，实测 96–182，
-  // 故单状态放宽块级阈值；尺寸仍由上面的连续两次一致来保证。
-  shots.push({ ...hidpiShot, blockThreshold: 200 })
+  // 2 倍 DPR 只改变栅格密度；侧栏胶囊的几何已经由 NavLiquid 收敛时精确落位，
+  // 连续两次干净巡检 s19 逐像素一致，不再给它单状态块级豁免。
+  shots.push(hidpiShot)
   await send('Emulation.clearDeviceMetricsOverride')
   await sleep(700)
 

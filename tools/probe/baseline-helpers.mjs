@@ -114,7 +114,12 @@ export async function createBaselineHelpers({ outDir }) {
   async function hasCurrentTrack() {
     return ev(`(() => {
     const title = document.querySelector('.bar-title')?.textContent?.trim() || ''
-    return !!title && !title.includes('未播放') && !!document.querySelector('.bar-cover-btn')
+    const audio = document.querySelector('audio')
+    // 只看标题会把“恢复现场失败、只剩标题”的坏状态也当成有曲目，后续舞台和
+    // 播放条基线就会把错误提示一起拍进去。必须同时确认没有播放错误、时长已就绪。
+    const err = !!document.querySelector('.nav-err')
+    const ready = !!audio && Number.isFinite(audio.duration) && audio.duration > 0
+    return !!title && !title.includes('未播放') && !!document.querySelector('.bar-cover-btn') && !err && ready
   })()`)
   }
 

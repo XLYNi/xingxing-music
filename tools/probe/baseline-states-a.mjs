@@ -33,6 +33,9 @@ export async function captureMainStates(ctx) {
   const hasTrack = await ensureCurrentTrack()
   console.log('current track =', hasTrack)
   if (!hasTrack) throw new Error('本地曲库没有可播放曲目，无法建立 stage/disc 基线')
+  // 恢复现场失败时页面会留一条 .nav-err；把它拍进基线等于把偶发错误当成设计。
+  if (await ev('!!document.querySelector(".nav-err")'))
+    throw new Error('播放错误提示未清除，拒绝建立视觉基线')
 
   // 先暂停：播放中每秒时间与进度都在变，截图就不可能逐像素一致
   {
@@ -44,6 +47,17 @@ export async function captureMainStates(ctx) {
       await sleep(400)
     }
   }
+  // 暂停只冻结时间，不保证进度归零；上一次自动恢复可能已经走到 0.1–0.4s，
+  // 进度旋钮会停在不同的像素上。截图前统一回到 0，避免把启动时序写进基线。
+  const reset = await ev(`(() => {
+    const audio = document.querySelector('audio')
+    if (!audio) return false
+    audio.pause()
+    try { audio.currentTime = 0 } catch { return false }
+    return true
+  })()`)
+  console.log('reset =', reset)
+  await sleep(250)
   // 暂停后唱片还有一阶惯性，等它收住再拍，避免把旋转相位带进基线。
   await sleep(3200)
   const s1 = await capture('s1-library')
