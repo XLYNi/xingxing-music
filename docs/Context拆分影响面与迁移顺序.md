@@ -18,8 +18,8 @@
 - 页面只订阅所需 Context：`DownloadsPage` 只取动作；`HistoryPage/LibraryPage/SearchPage` 只取 `current/isPlaying`；`QueuePage` 取队列状态与动作；`PlaylistPage` 取拖拽/播放动作；`SourcePage` 取切歌/播放全部；`StagePage` 取播放态与歌词。
 - `PlayerStateContext.detailList` 已移除；`PlaylistPage/SourcePage` 的 `detailList` 改从 `LibraryContext` 取，避免播放态与资料库字段漂移。
 - `playerContextKeys.js` 是 state/action 键的唯一共享清单，契约测试会同时检查生产 Provider 与测试夹具。
-- 质量门：`npm run check` 全绿（Node 358、UI 68、typecheck、build）；`npm run smoke` 与 `npm run test:runtime` 均通过，后者现在会自启 Vite 与 Electron 9222，不再要求手工准备两个进程。
-- `src` 内 js/jsx 已无 ≥450 行文件（最大 `useDiscoverFeeds.js`/`useQueueMutations.js` 446 行）；`electron/` 与 CSS 尚未纳入这条行数口径。
+- 质量门：`npm run check` 全绿（Node 362、UI 68、typecheck、build）；`npm run smoke` 与 `npm run test:runtime` 均通过，后者现在会自启 Vite 与 Electron 9222，不再要求手工准备两个进程。
+- `src`、`electron`、CSS 与探针/测试侧均无 ≥450 行源码文件（当前最大 449 行：`electron/store/audio-cache.cjs` 与 `electron/lx/boards.cjs`）；视觉探针拆为 helpers + 状态 A/B + 歌词四模块，播放内核测试 harness 独立。
 - 运行时与可访问性探针的两处自身缺陷已修：`did-fail-load` 不再把 ERR_ABORTED(-3) 当成“连不上开发服务器”（否则 reload 会把窗口跳成 data: 错误页、CDP 巡检失联），`runtime-regression`/`audit` 改为轮询 target 与 `document.readyState`；`checkFocusOrder` 接受 `.titlebar-controls` 作为 `.app` 之外的合法外壳焦点区。
 - 检查点提交 `a4b45c8 fix: finish review follow-ups and widen type gates` 已落库（父提交 `2478277`），此后 A-2/A-3 收口提交到 `c9284ca`；下载入队收敛、渐进 `checkJs`、CSS 门槛修正、更新发布者入口与文档已一并提交；未打包、未发布；H-20 证书/签名、feed 哈希校验与 CCNET/星海再分发授权按用户要求搁置。
 
