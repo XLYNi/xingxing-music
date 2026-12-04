@@ -14,11 +14,14 @@
  * 入口：npm run test:a11y（scripts/visual-electron.cjs --a11y 负责起 Vite + Electron）
  */
 import { connect, ensureAxe, sleep, createPageActions } from './a11y-helpers.mjs'
+import { auditWorstCaseContrast, FLOOR } from './a11y-contrast.mjs'
 
 const BLOCKING = new Set(['serious', 'critical'])
-// axe 对半透明玻璃叠壁纸无法算出确定对比度；这两类 incomplete 在 38 态里长期存在，
-// 属于设计本身的测量盲区，只能靠视觉人工复核。其余规则的 incomplete 仍按阻断处理。
-const INCOMPLETE_ALLOW = new Set(['color-contrast', 'label-content-name-mismatch'])
+// axe 对半透明玻璃叠壁纸无法算出确定对比度，所以 color-contrast 的 incomplete 不再靠人眼看：
+// 同一状态下再按真实像素算一遍（a11y-contrast.mjs），低于可读下限即阻断，
+// 3.0~4.5 之间只记台账——内容层没有底色，AA 要达标得先做视觉改版，不在质量门里偷跑。
+// label-content-name-mismatch 曾经也在豁免里，但它的成因是字形按钮的文本节点，属于可修项，现已修掉。
+const INCOMPLETE_ALLOW = new Set(['color-contrast'])
 const RUN_ONLY = { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
 
 const list = await (await fetch('http://127.0.0.1:9222/json/list')).json()
@@ -77,13 +80,37 @@ async function auditOn(client, label, skipContrast = false) {
   }))`)
   const found = Array.isArray(raw?.violations) ? raw.violations : []
   const incomplete = Array.isArray(raw?.incomplete) ? raw.incomplete : []
+  // 玻璃叠壁纸的对比度由这里接盘：axe 判不了的，按真实像素算到底。
+  // fails 是「低于可读下限」的阻断项；warns 是没到 AA 但可读的台账。
+  const contrast = skipContrast ? { fails: [], warns: [] } : await auditWorstCaseContrast(client)
+  const contrastFails = contrast.fails
+  const contrastWarns = contrast.warns
   const blockingItems = found.filter((v) => BLOCKING.has(v.impact))
   const blockingIncomplete = incomplete.filter((v) => BLOCKING.has(v.impact) && !INCOMPLETE_ALLOW.has(v.id))
+  const contrastItem =
+    contrastFails.length > 0
+      ? [
+          {
+            id: 'contrast-unreadable',
+            impact: 'serious',
+            nodes: contrastFails.length,
+            targets: contrastFails.slice(0, 3).map((f) => `${f.selector} "${f.text}" ${f.ratio}:1/${FLOOR}`),
+          },
+        ]
+      : []
   console.log(
-    `[a11y] ${label}: ${blockingItems.length || blockingIncomplete.length ? 'FAIL' : 'ok'}（${found.length} 条违规，其中阻断 ${blockingItems.length}；待人工判定 ${incomplete.length}，其中阻断 ${blockingIncomplete.length}）`,
+    `[a11y] ${label}: ${
+      blockingItems.length || blockingIncomplete.length || contrastItem.length ? 'FAIL' : 'ok'
+    }（${found.length} 条违规，其中阻断 ${blockingItems.length}；待人工判定 ${incomplete.length}，其中阻断 ${blockingIncomplete.length}；不可读 ${contrastFails.length}；未达 AA 台账 ${contrastWarns.length}）`,
   )
   for (const v of found) {
     console.log(`  - ${v.impact.padEnd(8)} ${v.id} ×${v.nodes}  ${v.targets.join(' | ')}`)
+  }
+  for (const f of contrastFails.slice(0, 6)) {
+    console.log(`  ! ${f.ratio}:1 < ${FLOOR}  ${f.selector} "${f.text}"  色 ${f.color}`)
+  }
+  for (const f of contrastWarns.slice(0, 3)) {
+    console.log(`  ~ ${f.ratio}:1 未达 AA ${f.aa}  ${f.selector} "${f.text}"  色 ${f.color}`)
   }
   for (const v of incomplete) {
     const blocked = BLOCKING.has(v.impact) && !INCOMPLETE_ALLOW.has(v.id)
@@ -91,7 +118,7 @@ async function auditOn(client, label, skipContrast = false) {
       `  ? ${String(v.impact).padEnd(8)} ${v.id} ×${v.nodes}（${blocked ? '阻断' : '需人工判定'}，不计入通过）`,
     )
   }
-  return [...blockingItems, ...blockingIncomplete]
+  return [...blockingItems, ...blockingIncomplete, ...contrastItem]
 }
 
 const blocking = []
@@ -244,7 +271,10 @@ await send('Emulation.setEmulatedMedia', {
   features: [{ name: 'forced-colors', value: 'active' }],
 })
 await sleep(700)
-state('forced-colors', await audit('forced-colors'))
+// 强制配色下作者色被 UA 在绘制期整体替换：计算样式里仍是 rgb(255,255,255) 的白字，
+// 画到屏上是黑字白底，像素采样反而会报出 1:1 的假失败。该态只查名字、角色、结构，
+// 对比度交给系统调色板自己保证。
+state('forced-colors', await auditOn(main, 'forced-colors', true))
 await send('Emulation.setEmulatedMedia', { features: [] })
 
 // 放大对比度偏好：文字与描边被加强，不能出现互相吃掉的边框。

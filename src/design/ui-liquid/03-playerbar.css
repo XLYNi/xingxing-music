@@ -308,6 +308,11 @@
     line-height: 1;
     letter-spacing: 0;
   }
+  /* 字形走伪元素：按钮本身不留文本节点，可访问名（aria-label=桌面歌词）与可见文字
+     就不会被 2.5.3 判成不匹配。字形只是装饰，朗读语义由 aria-label 承担。 */
+  .playerbar .bar-word::before {
+    content: '词';
+  }
   .playerbar .bar-icon-btn.on .bar-word {
     border-color: rgba(47, 42, 61, 0.58);
   }
@@ -339,6 +344,16 @@
   .playerbar .bar-calib button:hover {
     background: rgba(255, 255, 255, 0.5);
     color: var(--bar-ink);
+  }
+  /* 与桌面歌词键同一套处理：− / + / ↺ 都是字形装饰，语义由 aria-label 承担。 */
+  .playerbar .bar-calib .calib-down::before {
+    content: '−';
+  }
+  .playerbar .bar-calib .calib-up::before {
+    content: '+';
+  }
+  .playerbar .bar-calib .reset::before {
+    content: '↺';
   }
   .playerbar .bar-calib .val {
     width: 26px;

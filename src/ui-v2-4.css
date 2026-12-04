@@ -117,6 +117,14 @@
     width: 15px;
     height: 15px;
   }
+  /* 关闭键的 × 由伪元素画：按钮里不再有文本节点，可见文字为空，
+     「可见文字必须包含在可访问名里」这条规则对字形按钮就不再适用。 */
+  .modal-close::before {
+    content: '×';
+  }
+  .modal-close:has(.ic)::before {
+    content: none;
+  }
   .modal-close:hover {
     background: rgba(var(--surface), 0.4);
     color: var(--text);

@@ -32,9 +32,7 @@ export default function ModalHead({
         onClick={onClose}
         disabled={closeDisabled}
         aria-label={closeLabel}
-      >
-        ×
-      </button>
+      />
     </div>
   )
 }

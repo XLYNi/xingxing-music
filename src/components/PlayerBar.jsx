@@ -336,39 +336,37 @@ export default function PlayerBar({
           />
         </div>
         {/* 歌词时间校准从浮层搬到这里：− 0.0s +（点一下 ±0.5s，非 0 时右侧出现 ↺ 重置）
-            常驻在条上，不用先进浮层才能调 */}
+            常驻在条上，不用先进浮层才能调。
+            三个字形都走 CSS 伪元素而不是文本节点：字形是装饰，语义全由 aria-label 承担；
+            留文本节点会让 2.5.3 的「可见文字必须包含在可访问名里」在字形按钮上无解。 */}
         <div
           className={`bar-calib ${lyricOffset !== 0 ? 'dirty' : ''}`}
           title={`歌词时间校准：正数=歌词提前，负数=歌词延后（±${LYRIC_OFFSET_LIMIT}s，每下 0.5s）`}
         >
           <button
             type="button"
+            className="calib-down"
             title="歌词延后 0.5 秒"
             aria-label="歌词延后"
             onClick={() => setLyricOffset((/** @type {number} */ v) => stepLyricOffset(v, -0.5))}
-          >
-            −
-          </button>
+          />
           {/* -0 会从 Math.round((x-0.5)*10)/10 和浮点运算里溜进来，
               直接 toFixed 会显示成 "-0.0s"；这里先归零再格式化。 */}
           <span className="val">{lyricOffsetText}</span>
           <button
             type="button"
+            className="calib-up"
             title="歌词提前 0.5 秒"
             aria-label="歌词提前"
             onClick={() => setLyricOffset((/** @type {number} */ v) => stepLyricOffset(v, 0.5))}
-          >
-            +
-          </button>
+          />
           <button
             type="button"
             className="reset"
             title="重置偏移"
             aria-label="重置偏移"
             onClick={() => setLyricOffset(0)}
-          >
-            ↺
-          </button>
+          />
         </div>
         <button
           type="button"
@@ -394,9 +392,7 @@ export default function PlayerBar({
           title={desktopLyrics ? '关闭桌面歌词' : '开启桌面歌词'}
           aria-label="桌面歌词"
         >
-          <span className="bar-word" aria-hidden="true">
-            词
-          </span>
+          <span className="bar-word" aria-hidden="true" />
         </button>
         <button
           type="button"

@@ -72,9 +72,7 @@ export default function PlayerSettingsPopover({
           {/* 标题与关闭按钮让弹层可以自主关闭，不必只依赖点遮罩。 */}
           <div className="ps-head">
             <h3>播放设置</h3>
-            <button type="button" className="modal-close" onClick={close} aria-label="关闭播放设置">
-              ×
-            </button>
+            <button type="button" className="modal-close" onClick={close} aria-label="关闭播放设置" />
           </div>
           <div className="ps-row">
             <span className="ps-label">播放速度</span>

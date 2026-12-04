@@ -30,7 +30,7 @@
     --float-shadow: 0 18px 46px rgba(60, 45, 85, 0.22), 0 4px 14px rgba(60, 45, 85, 0.12);
 
     --text: #2c2c3a;
-    --muted: #5f5f6b;
+    --muted: #4c4c57;
     --line: rgba(var(--surface), 0.55);
 
     --z-ctx-mask: 900;
@@ -178,7 +178,7 @@
     --text-secondary: #67616f;
     --text-subtle: #9a9aa6;
     --text-hint: #777784;
-    --text-nav: #4e4e5a;
+    --text-nav: #3f3f4b;
     --text-disabled: #4a4a58;
     --text-on-media: var(--text);
 
