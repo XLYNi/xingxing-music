@@ -5,12 +5,14 @@
  * 30+ 个上游请求，所以内存缓存 3 分钟、磁盘快照 24 小时；快照过期后先用旧图，
  * 再后台刷新。
  */
-const fs = require('fs')
-const path = require('path')
-const { writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
-const { getEngineStatePath } = require('./engines.cjs')
 const { requestAsync } = require('./http-client.cjs')
 const { cachedSearchAll } = require('./search.cjs')
+const {
+  KW_BOARDS_FILE,
+  OFFICIAL_BOARDS_FILE,
+  makeBoardGroup,
+  readBoardsSnapshot,
+} = require('./boards-cache.cjs')
 
 /**
  * 榜单曲目：与 SearchTrack 同形，musicInfo 允许各平台数值型 id。
@@ -50,102 +52,9 @@ const { cachedSearchAll } = require('./search.cjs')
 /** @typedef {{ topinfo?: { ListName?: string }, songlist?: { data?: TxTrack }[] }} QqBoardResponse */
 
 // ---------- 真实榜单：网易 toplist + 酷狗 rank ----------
-// CCNET.js 音源脚本只提供 musicUrl（取播放地址），本身没有任何歌单 / 榜单接口。
-// 这里改为直接访问网易 / 酷狗各自的公开榜单 API 拿到榜单曲目，再把每首歌构造成落雪可播的 track（platform + musicInfo），交给现有音源解析播放地址。
-// 榜单数据来自各平台官方公开接口，文案在渲染层如实标注来源平台。
-// 不再按固定数量截断：榜单真实有多少首就接入多少首（如网易热歌榜 200、酷狗 TOP500 500）。
-// 仅保留一个宽松的绝对安全上限，防止接口异常返回超大数组撑爆内存 / 卡死渲染。
+// CCNET 脚本只提供取流地址，榜单改为直接访问各平台公开接口，再把曲目构造成
+// 落雪可播的 track；不按固定数量截断，只留安全上限防止异常响应撑爆内存。
 const LX_BOARD_HARD_CAP = 1000
-const TOPLIST_CACHE_TTL = 3 * 60 * 1000
-
-/*
- * 榜单快照落盘：每次启动第一次进落雪，都要重新拉 30+ 个上游请求（约 1–1.5 秒）。把上一次成功结果写到数据目录，下次启动先用快照秒开，超过 5 分钟再后台刷新；快照最长保留 24 小时，过期就阻塞重拉，
- * 避免长期停在旧榜。
- */
-const BOARDS_CACHE_VERSION = 1
-const BOARDS_DISK_FRESH = 5 * 60 * 1000
-const BOARDS_DISK_MAX_AGE = 24 * 60 * 60 * 1000
-const BOARDS_CACHE_DIR = path.dirname(getEngineStatePath())
-const OFFICIAL_BOARDS_FILE = path.join(BOARDS_CACHE_DIR, 'toplist-official.json')
-const KW_BOARDS_FILE = path.join(BOARDS_CACHE_DIR, 'toplist-kw.json')
-
-/**
- * @param {string} file
- * @returns {Promise<{ t: number, boards: Board[] } | null>}
- */
-async function readBoardsSnapshot(file) {
-  try {
-    const raw = await fs.promises.readFile(file, 'utf8')
-    const data = /** @type {{ v?: number, t?: number, boards?: Board[] }} */ (JSON.parse(raw))
-    if (!data || data.v !== BOARDS_CACHE_VERSION || !Array.isArray(data.boards)) return null
-    const t = Number(data.t) || 0
-    if (!t || Date.now() - t > BOARDS_DISK_MAX_AGE) return null
-    const boards = data.boards.filter(
-      (b) => b && typeof b === 'object' && Array.isArray(b.tracks) && b.tracks.length > 0,
-    )
-    if (!boards.length) return null
-    return { t, boards }
-  } catch {
-    return null
-  }
-}
-
-/**
- * @param {string} file
- * @param {Board[]} boards
- */
-function saveBoardsSnapshot(file, boards) {
-  try {
-    fs.mkdirSync(BOARDS_CACHE_DIR, { recursive: true })
-  } catch {}
-  const text = JSON.stringify({ v: BOARDS_CACHE_VERSION, t: Date.now(), boards })
-  // 1 MB 左右的 JSON 走异步原子写，不阻塞主进程事件循环。
-  writeFileAtomicAsync(file, text).catch(() => {})
-}
-
-/**
- * @param {{ file: string, load: () => Promise<Board[]> }} options
- * @returns {() => Promise<BoardResult>}
- */
-function makeBoardGroup({ file, load }) {
-  /** @type {{ t: number, p: Promise<BoardResult> } | null} */
-  let memory = null
-  /** @type {Promise<BoardResult> | null} */
-  let inflight = null
-  const refresh = () => {
-    if (inflight) return inflight
-    const p = (async () => {
-      const boards = await load()
-      return { ok: boards.length > 0, boards, msg: boards.length ? '' : '榜单暂时无法加载' }
-    })()
-    inflight = p
-    const entry = { t: Date.now(), p }
-    memory = entry
-    p.then((res) => {
-      if (res.ok) saveBoardsSnapshot(file, res.boards)
-      else if (memory === entry) memory = null
-    })
-      .catch(() => {
-        if (memory === entry) memory = null
-      })
-      .finally(() => {
-        if (inflight === p) inflight = null
-      })
-    return p
-  }
-  return async () => {
-    if (memory && Date.now() - memory.t < TOPLIST_CACHE_TTL) return memory.p
-    const snap = await readBoardsSnapshot(file)
-    if (snap) {
-      const res = { ok: true, boards: snap.boards, msg: '' }
-      memory = { t: Date.now(), p: Promise.resolve(res) }
-      // 快照只在启动/缓存过期时用；数据超过 5 分钟就顺手在后台刷新，本次先用旧图。
-      if (Date.now() - snap.t > BOARDS_DISK_FRESH) refresh().catch(() => {})
-      return res
-    }
-    return refresh()
-  }
-}
 
 /**
  * @param {WyTrack} t
