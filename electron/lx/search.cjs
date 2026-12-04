@@ -152,9 +152,9 @@ async function searchKw(keyword, page = 1, signal) {
   let json = /** @type {KwResponse} */ ({})
   if (typeof body === 'string') {
     try {
-      // 故意匹配控制字符：接口偶尔回带 \x00-\x1F 的脏字符，直接 JSON.parse 会失败
-      // eslint-disable-next-line no-control-regex
-      const cleaned = body.replace(/[\x00-\x1F]/g, '')
+      // 故意剔除控制字符：接口偶尔回带 \p{Cc} 类脏字符，直接 JSON.parse 会失败。
+      // 用 Unicode 属性转义代替字面量控制字符，既覆盖 C0/C1，也不用压 eslint 规则。
+      const cleaned = body.replace(/\p{Cc}/gu, '')
       // 先按标准 JSON 解析。只有确实解析失败才把单引号转双引号，否则合法 JSON 里的撇号（如 Don't Stop）会被全局替换成双引号而解析失败。
       try {
         json = /** @type {KwResponse} */ (JSON.parse(cleaned))
