@@ -37,16 +37,23 @@ function visualBoardsFixture() {
   return { ok: true, boards, cached: false, msg: '' }
 }
 
-/** QQ 页：热歌 / 猜你喜欢 / 雷达推荐都用固定曲目。 @param {'hot'|'guess'|'radio'} kind */
+/** QQ 页：热歌 / 猜你喜欢 / 雷达推荐都用固定曲目。
+ *
+ * 推荐卡会从池里随机挑一首做预览，池只有一首才能保证每次截图一致；
+ * 卡片本身一次只展示一首，缩成一曲不改变版式。
+ * @param {'hot'|'guess'|'radio'} kind
+ */
 function visualQqFixture(kind) {
-  const list = [0, 1, 2].map((i) => ({
-    mid: `visual-qq-${kind}-${i + 1}`,
-    title: NAMES[i],
-    artist: ARTISTS[i],
-    album: 'Visual Fixture',
-    duration: 190 + i * 9,
-    image: COVER,
-  }))
+  const list = [
+    {
+      mid: `visual-qq-${kind}-1`,
+      title: NAMES[0],
+      artist: ARTISTS[0],
+      album: 'Visual Fixture',
+      duration: 190,
+      image: COVER,
+    },
+  ]
   if (kind === 'hot') return { ok: true, name: '巅峰榜·热歌', total: 300, list }
   return {
     ok: true,
@@ -59,16 +66,22 @@ function visualQqFixture(kind) {
   }
 }
 
-/** 汽水页：推荐流与场景电台各三首，封面固定。 @param {'feed'|'scene'} kind */
+/** 汽水页：推荐流与场景电台各一曲，封面固定。
+ *
+ * 同 QQ 推荐卡：池保持单曲，避免随机预览下标让基线漂移。
+ * @param {'feed'|'scene'} kind
+ */
 function visualQishuiFixture(kind) {
-  const list = [0, 1, 2].map((i) => ({
-    mid: `visual-qishui-${kind}-${i + 1}`,
-    title: NAMES[i],
-    artist: ARTISTS[i],
-    album: 'Visual Fixture',
-    duration: 200 + i * 8,
-    image: COVER,
-  }))
+  const list = [
+    {
+      mid: `visual-qishui-${kind}-1`,
+      title: NAMES[0],
+      artist: ARTISTS[0],
+      album: 'Visual Fixture',
+      duration: 200,
+      image: COVER,
+    },
+  ]
   return { ok: true, list, total: list.length, hasMore: true }
 }
 

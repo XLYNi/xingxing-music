@@ -14,20 +14,20 @@ test('visual source fixture：榜单固定 10 张卡，曲目字段完整', () =
   }
 })
 
-test('visual source fixture：QQ 热歌/猜你喜欢/雷达返回固定曲目', () => {
+test('visual source fixture：QQ 热歌/猜你喜欢/雷达返回单曲，预览下标无随机空间', () => {
   for (const kind of ['hot', 'guess', 'radio']) {
     const data = visualQqFixture(kind)
     assert.equal(data.ok, true)
-    assert.ok(data.list.length >= 3)
+    assert.equal(data.list.length, 1)
     assert.ok(data.list.every((track) => track.mid && track.image.startsWith('data:image/svg')))
   }
 })
 
-test('visual source fixture：汽水推荐流与场景电台返回固定曲目', () => {
+test('visual source fixture：汽水推荐流与场景电台返回单曲', () => {
   for (const kind of ['feed', 'scene']) {
     const data = visualQishuiFixture(kind)
     assert.equal(data.ok, true)
-    assert.equal(data.list.length, 3)
+    assert.equal(data.list.length, 1)
   }
 })
 
