@@ -213,8 +213,6 @@ export default function DownloadsPage() {
             /** @type {number} */ i,
             /** @type {import('../types/models').TrackRowExtra} */ extra,
           ) => (
-            // 复合行：内含两个原生按钮，故用 group + roving tabindex（仅首行入 Tab 序）
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 下载行内含两个原生按钮，listitem 只承载 roving 焦点与行级播放手势
             <div
               className="track-row download-row"
               key={f.path}
@@ -223,70 +221,75 @@ export default function DownloadsPage() {
               ref={extra?.rowRef}
               aria-posinset={i + 1}
               aria-setsize={extra?.setSize || -1}
-              onClick={(e) => {
-                if (e.detail > 1) return
-                if (selectMode) {
-                  toggleOne(f.path)
-                  return
-                }
-                playFromList(dlTracks, i, { replaceQueue: true })
-              }}
               role="listitem"
-              tabIndex={extra ? extra.tabIndex : i === 0 ? 0 : -1}
-              aria-label={`播放 ${f.name}`}
-              onFocus={(e) => {
-                // 和 TrackRow 同一套 roving：只在列表容器内重置，焦点行进入 Tab 序。
-                const row = e.currentTarget
-                const list = row.closest('.track-list') || row.parentElement
-                if (list) {
-                  for (const el of list.querySelectorAll(':scope > [role="listitem"][tabindex]')) {
-                    if (el !== row && el instanceof HTMLElement) el.tabIndex = -1
+            >
+              {/*
+               * 整行命中层：点击/键盘语义由原生按钮承担，下载行的勾选与两个文件操作
+               * 按钮都是它的兄弟，压在命中层上方，不会互相嵌套。
+               */}
+              <button
+                type="button"
+                className="track-row-hit"
+                tabIndex={extra ? extra.tabIndex : i === 0 ? 0 : -1}
+                aria-label={`播放 ${f.name}`}
+                onFocus={(e) => {
+                  // 和 TrackRow 同一套 roving：只在列表容器内重置，焦点行进入 Tab 序。
+                  const btn = e.currentTarget
+                  const list = btn.closest('.track-list') || btn.closest('[role="list"]')
+                  if (list) {
+                    for (const el of list.querySelectorAll(
+                      ':scope > [role="listitem"] > .track-row-hit[tabindex]',
+                    )) {
+                      if (el !== btn && el instanceof HTMLElement) el.tabIndex = -1
+                    }
                   }
-                }
-                row.tabIndex = 0
-              }}
-              onKeyDown={(e) => {
-                /* 行里还有两个真按钮：键盘事件会冒泡上来，只处理行自己收的键，否则在"删除"上按 Enter 会同时播放 + 删除。 */
-                if (e.target !== e.currentTarget) return
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
-                  e.preventDefault()
-                  if (extra?.onNavigate) {
-                    extra.onNavigate(
-                      e.key === 'ArrowDown'
-                        ? i + 1
-                        : e.key === 'ArrowUp'
-                          ? i - 1
-                          : e.key === 'Home'
-                            ? 'start'
-                            : 'end',
-                    )
+                  btn.tabIndex = 0
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+                    e.preventDefault()
+                    if (extra?.onNavigate) {
+                      extra.onNavigate(
+                        e.key === 'ArrowDown'
+                          ? i + 1
+                          : e.key === 'ArrowUp'
+                            ? i - 1
+                            : e.key === 'Home'
+                              ? 'start'
+                              : 'end',
+                      )
+                      return
+                    }
+                    const list =
+                      e.currentTarget.closest('.track-list') || e.currentTarget.closest('[role="list"]')
+                    const rows = list
+                      ? [...list.querySelectorAll(':scope > [role="listitem"] > .track-row-hit[tabindex]')]
+                      : []
+                    if (!rows?.length) return
+                    let at = Array.prototype.indexOf.call(rows, e.currentTarget)
+                    if (e.key === 'ArrowDown') at += 1
+                    else if (e.key === 'ArrowUp') at -= 1
+                    else if (e.key === 'Home') at = 0
+                    else at = rows.length - 1
+                    at = Math.max(0, Math.min(rows.length - 1, at))
+                    const targetRow = rows[at]
+                    if (targetRow instanceof HTMLElement) targetRow.focus()
+                  }
+                }}
+                onClick={(e) => {
+                  if (e.detail > 1) return
+                  if (selectMode) {
+                    toggleOne(f.path)
                     return
                   }
-                  const list = e.currentTarget.closest('.track-list') || e.currentTarget.parentElement
-                  const rows = list ? [...list.querySelectorAll(':scope > [role="listitem"][tabindex]')] : []
-                  if (!rows?.length) return
-                  let at = Array.prototype.indexOf.call(rows, e.currentTarget)
-                  if (e.key === 'ArrowDown') at += 1
-                  else if (e.key === 'ArrowUp') at -= 1
-                  else if (e.key === 'Home') at = 0
-                  else at = rows.length - 1
-                  at = Math.max(0, Math.min(rows.length - 1, at))
-                  const targetRow = rows[at]
-                  if (targetRow instanceof HTMLElement) targetRow.focus()
-                  return
-                }
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  if (selectMode) toggleOne(f.path)
-                  else playFromList(dlTracks, i, { replaceQueue: true })
-                }
-              }}
-              onDoubleClick={(e) => {
-                if (selectMode || (e.target instanceof Element && e.target.closest('button'))) return
-                // 只进播放页；第二次 click 已被上面的 detail 守卫拦住，不会二次起播
-                setView('stage')
-              }}
-            >
+                  playFromList(dlTracks, i, { replaceQueue: true })
+                }}
+                onDoubleClick={() => {
+                  if (selectMode) return
+                  // 只进播放页；第二次 click 已被上面的 detail 守卫拦住，不会二次起播
+                  setView('stage')
+                }}
+              />
               {selectMode ? (
                 <input
                   type="checkbox"

@@ -66,79 +66,19 @@ const TrackRow = memo(
   }) {
     const { liked, toggle: toggleLike } = useTrackLike(track)
     return (
-      // 行本身是复合控件：内部有真 <button type="button">（删除），所以不能声明 role=button
-      // 用 group + roving tabindex 提供键盘入口，交互规则由下方显式按键处理。
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 复合行内含原生按钮，listitem 上只承载 roving 焦点与行级播放/选择手势
+      /*
+       * 行本身是 listitem，只保留列表身份；可点击语义交给铺满整行的透明原生按钮。
+       * 这样内部的红心/移除按钮仍是兄弟节点，不会出现 role=button 套 button。
+       */
       <div
         className={`track-row ${active ? 'active' : ''} ${drag ? 'draggable' : ''} ${selectMode ? 'select-mode' : ''} ${selected ? 'selected' : ''}`}
-        /*
-         * 行里已有原生 <button type="button">（移除）：外层不能再声明 role="button"，否则构成嵌套按钮。role=group + tabIndex 保留整行的键盘可达性，
-         * Enter/Space 逻辑不变。
-         */
         role="listitem"
         ref={rowRef}
         data-track-index={index}
         data-index={index}
         aria-posinset={index + 1}
         aria-setsize={setSize || -1}
-        /* roving tabindex：整页几百行时每行都 tabIndex=0 会让 Tab 键陷在列表里。列表只有首行进入 Tab 序列，方向键在行间移动并把焦点行的 tabIndex 置 0。 */
-        tabIndex={tabIndex != null ? tabIndex : index === 0 ? 0 : -1}
-        aria-label={`${selectMode ? (selected ? '已选择，取消选择' : '未选择，选择') : '播放'} ${track.title || ''}`}
         aria-current={active ? 'true' : undefined}
-        onFocus={(e) => {
-          const row = e.currentTarget
-          // 只在真正的列表容器里做 roving，避免把 Empty / loading 之类兄弟节点当成行
-          const list = row.closest('.track-list') || row.parentElement
-          if (list) {
-            for (const el of list.querySelectorAll(':scope > [role="listitem"][tabindex]')) {
-              if (el !== row && el instanceof HTMLElement) el.tabIndex = -1
-            }
-          }
-          row.tabIndex = 0
-          onRowFocus?.(index)
-        }}
-        onKeyDown={(e) => {
-          /* 行里还有删除按钮：键盘事件会冒泡过来，只处理行自己收的键 */
-          if (e.target !== e.currentTarget) return
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
-            e.preventDefault()
-            // 虚拟列表里 Home/End 必须跳到真正的首尾，而不是当前窗口的首尾
-            if (onNavigate && (e.key === 'Home' || e.key === 'End')) {
-              onNavigate(e.key === 'Home' ? 'start' : 'end')
-              return
-            }
-            const list = e.currentTarget.closest('.track-list') || e.currentTarget.parentElement
-            const rows = list ? [...list.querySelectorAll(':scope > [role="listitem"][tabindex]')] : []
-            if (!rows.length) {
-              if (onNavigate) onNavigate(index + (e.key === 'ArrowUp' ? -1 : 1))
-              return
-            }
-            let at = rows.indexOf(e.currentTarget)
-            if (at < 0) at = 0
-            // 焦点走到已挂载窗口的边缘时，交给虚拟列表滚到下一行
-            if (onNavigate && e.key === 'ArrowUp' && at === 0) {
-              onNavigate(index - 1)
-              return
-            }
-            if (onNavigate && e.key === 'ArrowDown' && at === rows.length - 1) {
-              onNavigate(index + 1)
-              return
-            }
-            if (e.key === 'ArrowDown') at += 1
-            else if (e.key === 'ArrowUp') at -= 1
-            else if (e.key === 'Home') at = 0
-            else at = rows.length - 1
-            at = Math.max(0, Math.min(rows.length - 1, at))
-            const targetRow = rows[at]
-            if (targetRow instanceof HTMLElement) targetRow.focus()
-            return
-          }
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            if (selectMode) onToggleSelect?.(index)
-            else onPlay(listId, index)
-          }
-        }}
         draggable={!!drag}
         onDragStart={
           drag
@@ -184,25 +124,81 @@ const TrackRow = memo(
               }
             : undefined
         }
-        onClick={(e) => {
-          // 双击的第二次 click 不再触发播放/选择，避免"双击一次播两次"
-          if (e.detail > 1) return
-          if (selectMode) onToggleSelect?.(index)
-          else onPlay(listId, index)
-        }}
-        onDoubleClick={(e) => {
-          if (selectMode) return
-          // 删除按钮上的双击不得冒泡成"打开播放页"
-          if (e.target instanceof Element && e.target.closest('button')) return
-          onDoubleClick?.(track, index, listId)
-        }}
-        onContextMenu={(e) => {
-          // 右键落在行内按钮上时保留按钮自己的菜单语义，不打开曲目菜单
-          if (e.target instanceof Element && e.target.closest('button')) return
-          e.preventDefault()
-          onContextMenu?.(e, track, index, listId)
-        }}
       >
+        {/*
+         * 整行命中层：透明原生按钮，承担点击、双击、右键与键盘导航。
+         * 红心/移除按钮在它上层（z-index 更高），彼此是兄弟，不会嵌套。
+         */}
+        <button
+          type="button"
+          className="track-row-hit"
+          tabIndex={tabIndex != null ? tabIndex : index === 0 ? 0 : -1}
+          aria-label={`${selectMode ? (selected ? '已选择，取消选择' : '未选择，选择') : '播放'} ${track.title || ''}`}
+          onFocus={(e) => {
+            const btn = e.currentTarget
+            // 只在真正的列表容器里做 roving，避免把 Empty / loading 之类兄弟节点当成行
+            const list = btn.closest('.track-list') || btn.closest('[role="list"]')
+            if (list) {
+              for (const el of list.querySelectorAll(
+                ':scope > [role="listitem"] > .track-row-hit[tabindex]',
+              )) {
+                if (el !== btn && el instanceof HTMLElement) el.tabIndex = -1
+              }
+            }
+            btn.tabIndex = 0
+            onRowFocus?.(index)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+              e.preventDefault()
+              // 虚拟列表里 Home/End 必须跳到真正的首尾，而不是当前窗口的首尾
+              if (onNavigate && (e.key === 'Home' || e.key === 'End')) {
+                onNavigate(e.key === 'Home' ? 'start' : 'end')
+                return
+              }
+              const list = e.currentTarget.closest('.track-list') || e.currentTarget.closest('[role="list"]')
+              const rows = list
+                ? [...list.querySelectorAll(':scope > [role="listitem"] > .track-row-hit[tabindex]')]
+                : []
+              if (!rows.length) {
+                if (onNavigate) onNavigate(index + (e.key === 'ArrowUp' ? -1 : 1))
+                return
+              }
+              let at = rows.indexOf(e.currentTarget)
+              if (at < 0) at = 0
+              // 焦点走到已挂载窗口的边缘时，交给虚拟列表滚到下一行
+              if (onNavigate && e.key === 'ArrowUp' && at === 0) {
+                onNavigate(index - 1)
+                return
+              }
+              if (onNavigate && e.key === 'ArrowDown' && at === rows.length - 1) {
+                onNavigate(index + 1)
+                return
+              }
+              if (e.key === 'ArrowDown') at += 1
+              else if (e.key === 'ArrowUp') at -= 1
+              else if (e.key === 'Home') at = 0
+              else at = rows.length - 1
+              at = Math.max(0, Math.min(rows.length - 1, at))
+              const targetRow = rows[at]
+              if (targetRow instanceof HTMLElement) targetRow.focus()
+            }
+          }}
+          onClick={(e) => {
+            // 双击的第二次 click 不再触发播放/选择，避免"双击一次播两次"
+            if (e.detail > 1) return
+            if (selectMode) onToggleSelect?.(index)
+            else onPlay(listId, index)
+          }}
+          onDoubleClick={() => {
+            if (selectMode) return
+            onDoubleClick?.(track, index, listId)
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            onContextMenu?.(e, track, index, listId)
+          }}
+        />
         <span className="row-index">
           {/* 批量模式把勾选框放到行首（序号位置），符合从左往右选择的直觉。 */}
           {selectMode ? (

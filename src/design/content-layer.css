@@ -405,4 +405,39 @@
       animation: none;
     }
   }
+
+  /*
+   * 列表行命中层。
+   *
+   * listitem 不再承载鼠标/键盘监听，整行的点击与键盘语义由内部透明的原生
+   * button 承担；红心、移除、下载勾选等真控件压在命中层上方，保持各自独立。
+   */
+  .track-row {
+    position: relative;
+  }
+
+  .track-row-hit {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-raised-2);
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    appearance: none;
+    background: transparent;
+    color: transparent;
+    cursor: pointer;
+  }
+
+  .track-row-hit:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .track-row > .row-like,
+  .track-row > .row-remove,
+  .track-row > .row-check {
+    position: relative;
+    z-index: var(--z-raised-3);
+  }
 }

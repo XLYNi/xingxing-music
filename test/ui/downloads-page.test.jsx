@@ -98,7 +98,7 @@ describe('DownloadsPage', () => {
     setElectron()
     const downloadsTracks = [{ key: 'local:C:\\Music\\a.mp3', title: 'a' }]
     const { playFromList } = renderPage({ downloadsTracks })
-    fireEvent.click(screen.getByRole('listitem', { name: '播放 a.mp3' }))
+    fireEvent.click(screen.getByRole('button', { name: '播放 a.mp3' }))
     expect(playFromList).toHaveBeenCalledWith(downloadsTracks, 0, { replaceQueue: true })
   })
 

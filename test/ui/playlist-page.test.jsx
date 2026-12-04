@@ -84,7 +84,7 @@ describe('PlaylistPage', () => {
     confirmMock.mockResolvedValue(true)
     const { removeTracksFromPlaylist, setToast } = renderPage()
     fireEvent.click(screen.getByRole('button', { name: '批量管理' }))
-    fireEvent.click(screen.getByRole('listitem', { name: /未选择，选择 七里香/ }))
+    fireEvent.click(screen.getByRole('button', { name: /未选择，选择 七里香/ }))
     fireEvent.click(screen.getByRole('button', { name: /移除所选（1）/ }))
     await waitFor(() => expect(removeTracksFromPlaylist).toHaveBeenCalledWith('p1', ['b']))
     expect(setToast).toHaveBeenCalledWith({ text: '已移除 1 首歌曲' })
