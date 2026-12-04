@@ -25,7 +25,7 @@ describe('streamResolver', () => {
     assert.equal(loads, 1)
   })
 
-  it('在线源装载失败后会作废旧地址并重新取流', async () => {
+  it('装载阶段遇到不可解码的音频才作废旧地址', async () => {
     let resolves = 0
     let invalidates = 0
     let retries = 0
@@ -36,7 +36,10 @@ describe('streamResolver', () => {
         return { url: `https://cdn.test/${attempt}.mp3` }
       },
       load: async (cached, attempt) => {
-        if (attempt === 0) throw new Error('音频解码失败')
+        if (attempt === 0) {
+          // audioLoad 在 audio.error.code 为 3/4 时打这个标记
+          throw Object.assign(new Error('音频解码失败'), { mediaFatal: true })
+        }
         return cached.url
       },
       invalidate: () => {
@@ -52,6 +55,32 @@ describe('streamResolver', () => {
     assert.equal(resolves, 2)
     assert.equal(invalidates, 1)
     assert.equal(retries, 1)
+  })
+
+  it('超时与自动播放被拒只换地址重试，不清掉已缓存的音频', async () => {
+    let invalidates = 0
+    let loads = 0
+    const out = await resolveStreamWithRetry({
+      maxAttempts: 3,
+      resolve: async (attempt) => ({ url: `https://cdn.test/${attempt}.mp3` }),
+      load: async (cached, attempt) => {
+        loads += 1
+        if (attempt === 0) throw new Error('音频加载超时')
+        if (attempt === 1) {
+          const e = new Error('play() failed because the user did not interact')
+          e.name = 'NotAllowedError'
+          throw e
+        }
+        return cached.url
+      },
+      invalidate: () => {
+        invalidates += 1
+      },
+      wait: noWait,
+    })
+    assert.equal(out.status, 'ok')
+    assert.equal(loads, 3)
+    assert.equal(invalidates, 0, '超时/自动播放被拒不该删磁盘缓存')
   })
 
   it('本地文件重试复用第一次解析结果，不触发在线缓存失效', async () => {

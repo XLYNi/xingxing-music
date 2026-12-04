@@ -55,7 +55,12 @@ export function waitForAudioReady(
     }
     const onError = () => {
       cleanup()
-      reject(new Error('音频解码失败'))
+      // 只有 3(DECODE) / 4(SRC_NOT_SUPPORTED) 能证明这份音频本身不可用，值得清缓存；
+      // 2(NETWORK) 是链路问题，删掉已下好的缓存只会让下次重新下载。
+      const code = Number(audio?.error?.code) || 0
+      const err = /** @type {Error & { mediaFatal?: boolean }} */ (new Error('音频解码失败'))
+      err.mediaFatal = code === 3 || code === 4
+      reject(err)
     }
     const timer = setTimeout(
       () => {

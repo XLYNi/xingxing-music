@@ -53,11 +53,14 @@ export async function resolveStreamWithRetry({
 
   for (let attempt = 0; attempt < limit; attempt++) {
     if (isStale()) return cancelled(attempt, cached)
+    // 记录失败发生在“取流”还是“装载”：两者含义不同，见下面 catch 的注释。
+    let phase = /** @type {'resolve' | 'load'} */ ('resolve')
     try {
       // 本地文件只在第一次解析，重试复用同一个地址；在线源每次重试都重新取流，
       // 否则坏 CDN 节点会被同一个签名 URL 反复命中。
       if (!cached || (attempt > 0 && !isLocal)) cached = await resolve(attempt)
       if (isStale()) return cancelled(attempt + 1, cached)
+      phase = 'load'
       const result = await load(cached, attempt)
       if (isStale()) return cancelled(attempt + 1, cached)
       return { status: 'ok', result, cached, attempts: attempt + 1 }
@@ -68,8 +71,14 @@ export async function resolveStreamWithRetry({
       if (isDefinitiveResolveError(error)) {
         return { status: 'failed', error, cached, attempts: attempt + 1, definitive: true }
       }
-      // 这次地址已确认不可用（可能是缓存里的旧节点），先清掉再重试。
-      if (!isLocal) invalidate()
+      // 取流失败：说明地址拿不到，内存里的旧地址不该再复用，清掉。
+      // 装载失败：只有 audioLoad 打了 mediaFatal（解码失败/来源不支持）才证明
+      // 这份音频本身不可用；10 秒超时、自动播放被拒、EQ 前置检查失败都只换地址重试，
+      // 否则网络抖一次就把已经下好的歌从磁盘抹掉，下次还得重新下载。
+      const fatalMedia = /** @type {{ mediaFatal?: boolean }} */ (error)?.mediaFatal === true
+      if (!isLocal && (phase === 'resolve' || fatalMedia)) {
+        invalidate()
+      }
       if (attempt < limit - 1) {
         // 调用方在这里摘监听、暂停坏源；然后再等一小段，避免连续打上游。
         if (onRetry) await onRetry({ error, attempt, cached })
