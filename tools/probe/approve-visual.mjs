@@ -16,7 +16,12 @@ import {
 import { approvalProblems, screenshotProblems } from './visualProvenance.mjs'
 
 const root = path.join(import.meta.dirname, '..', '..')
-const currentPath = path.join(root, '_probe', 'baseline', 'baseline.json')
+// 与 test:visual:update 共用同一个输出目录。原先固定读 _probe/baseline，
+// 自定义 XINGXING_VISUAL_OUT 跑出来的结果会被忽略，审批实际盖章的是上一轮旧图与旧 provenance。
+const outDir = process.env.XINGXING_VISUAL_OUT
+  ? path.resolve(root, process.env.XINGXING_VISUAL_OUT)
+  : path.join(root, '_probe', 'baseline')
+const currentPath = path.join(outDir, 'baseline.json')
 const baselinePath = path.join(root, 'tools', 'probe', 'visual-baseline.json')
 const threshold = Number(process.env.XINGXING_VISUAL_MAE || DEFAULT_MAE_THRESHOLD)
 const blockThreshold = Number(process.env.XINGXING_VISUAL_BLOCK || DEFAULT_BLOCK_THRESHOLD)
