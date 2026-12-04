@@ -10,8 +10,10 @@
   [data-theme='dark'] .playerbar .bar-artist {
     color: rgba(255, 255, 255, 0.55);
   }
-  /* 条长高到 76：列表末尾让位，滚到底也不会被盖住 */
-  .content .track-list {
+  /* 条长高到 76：列表末尾让位，滚到底也不会被盖住。
+     只对「自己就是滚动容器」的列表生效——落雪页里的热度推荐也带 .track-list，
+     但它嵌在 .lx-home 里由外层滚动，套上遮罩会把自身末尾渐隐、并多顶出一段空白。 */
+  .content > .track-list {
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
