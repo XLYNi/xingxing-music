@@ -12,15 +12,15 @@
       to bottom,
       transparent 0,
       var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
+      var(--mask-opaque) calc(100% - var(--bar-safe, 96px)),
+      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
       var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
+      var(--mask-opaque) calc(100% - var(--bar-safe, 96px)),
+      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
     );
 
     padding: calc(var(--s-4) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
@@ -31,6 +31,10 @@
     padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
       calc(var(--s-1) * var(--ui-scale));
     gap: calc(var(--s-3) * var(--ui-scale));
+    /* 榜单/主题卡行高 241px，列间距保持 12px，行间距收窄到 6px：
+       1620×1083 下三行能收在播放岛上方；更矮窗口里盖不住的尾行，
+       由 .lx-home 的底部遮罩在岛顶处裁掉。 */
+    row-gap: calc(var(--s-1-5) * var(--ui-scale));
   }
 
   /* ---------- 入口卡（我的收藏 / 热歌榜 / 榜单 / 歌单） */

@@ -279,8 +279,7 @@
     padding-bottom: calc(var(--s-2) * var(--ui-scale));
   }
   .lx-group-title {
-    padding: calc(var(--s-3-5) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
-      calc(var(--s-1) * var(--ui-scale));
+    padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) 0;
     font-size: var(--t-md);
     font-weight: 600;
     color: var(--text);

@@ -161,10 +161,34 @@ export async function createBaselineHelpers({ outDir }) {
     }
   }
 
-  /** @param {string} name @param {{ send: (method: string, params?: unknown) => Promise<any> }} [client] */
-  async function capture(name, client = main, clip = null) {
-    // 等画面稳定：连拍两张，hash 相同才落盘（避免动画残影/旋转相位混进基线）
+  /** @param {string} name @param {{ send: (method: string, params?: unknown) => Promise<any>, ev: (expr: string) => Promise<any> }} [client] */
+  async function capture(name, client = main, clip = null, animationAt = null) {
+    // 动画相位不交给“等它自己停”：有限动画直接 finish 到终态，无限循环
+    // （骨架 shimmer、旋转指示）暂停在 0ms。s20 需要中间帧时传 animationAt=180。
+    await client.ev(`(() => {
+      const at = ${animationAt == null ? 'null' : Number(animationAt)}
+      for (const a of document.getAnimations()) {
+        try {
+          const end = a.effect?.getComputedTiming?.().endTime
+          if (at !== null) {
+            a.pause()
+            a.currentTime = at
+          } else if (!Number.isFinite(end)) {
+            a.pause()
+            a.currentTime = 0
+          } else {
+            a.finish()
+          }
+        } catch (_) {
+          // 已结束或不可控的动画跳过，不影响其余状态
+        }
+      }
+      return document.getAnimations().length
+    })()`)
+    // 等画面稳定：连续三张 hash 相同才落盘。只连拍两张时，合成器偶发的一帧
+    // 相位漂移也会被当成稳定；三张能把这类“假稳定”筛掉。
     let prev = null
+    let same = 0
     for (let i = 0; i < 8; i++) {
       await sleep(260)
       const a = await client.send(
@@ -173,7 +197,9 @@ export async function createBaselineHelpers({ outDir }) {
       )
       const buf = Buffer.from(a.result.data, 'base64')
       const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)
-      if (prev && prev.hash === hash) {
+      if (prev && prev.hash === hash) same += 1
+      else same = 0
+      if (same >= 2) {
         fs.writeFileSync(`${outDir}/${name}.png`, prev.buf)
         console.log(name, hash, prev.buf.length, 'stable')
         return { name, hash, bytes: prev.buf.length, ...fingerprintPng(prev.buf) }

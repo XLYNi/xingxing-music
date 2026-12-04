@@ -133,7 +133,7 @@ export async function captureSecondaryStates(ctx) {
   await sleep(120)
   await ev(`document.getAnimations().forEach((a) => { try { a.pause(); a.currentTime = 180 } catch (_) {} })`)
   await sleep(200)
-  shots.push(await capture('s20-stage-mid-animation'))
+  shots.push(await capture('s20-stage-mid-animation', main, null, 180))
   await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
   await clickTextIn('.stage-sheet', '收起')
   await sleep(1200)

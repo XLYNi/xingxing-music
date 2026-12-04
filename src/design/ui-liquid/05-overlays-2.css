@@ -382,6 +382,17 @@
     scrollbar-width: thin;
     scrollbar-color: rgba(120, 110, 160, 0.34) transparent;
   }
+  /* 滚动区自身可聚焦，但 Chrome 默认的 auto 焦点环会铺满整块列表。
+     改成 2px 内缩的功能色细环，键盘用户仍能看见焦点，不再出现黑块。 */
+  .shortcuts-list:focus,
+  .shortcuts-list:focus-visible {
+    outline: 2px solid rgba(110, 98, 168, 0.92);
+    outline-offset: -2px;
+  }
+  [data-theme='dark'] .shortcuts-list:focus,
+  [data-theme='dark'] .shortcuts-list:focus-visible {
+    outline-color: rgba(196, 188, 255, 0.95);
+  }
   .shortcuts-list::-webkit-scrollbar {
     width: 6px;
   }

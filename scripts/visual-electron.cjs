@@ -128,6 +128,11 @@ waitOn({ resources: ['http://127.0.0.1:5173'], timeout: 30000 })
       [
         root,
         '--disable-gpu',
+        // 固定 sRGB 与灰度字体栅格：Windows 的 ClearType 次像素抗锯齿会随
+        // 文本落点产生彩色边缘，跨次巡检能差出几十的块级差值。视觉门只比像素，
+        // 用确定性栅格比“更漂亮但漂移”的渲染更有价值。
+        '--force-color-profile=srgb',
+        '--disable-lcd-text',
         // 视觉巡检窗口可能被 IDE/浏览器遮住；Chromium 默认会节流被遮挡窗口的
         // rAF，播放设置弹层的退场动画会卡在第一帧，遮罩一直吃掉后续点击。
         '--disable-renderer-backgrounding',

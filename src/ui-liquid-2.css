@@ -5,33 +5,35 @@
       to bottom,
       transparent 0,
       var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
+      var(--mask-opaque) calc(100% - var(--bar-safe)),
+      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
       var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
+      var(--mask-opaque) calc(100% - var(--bar-safe)),
+      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
     );
 
     padding-bottom: var(--bar-safe);
   }
+  /* 滚动内容在悬浮岛顶边裁断：最后 8px 从 --bar-safe 过渡到岛顶，
+     保证矮窗口里榜单尾行不会从玻璃条里透出来。 */
   .content .lx-home {
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
       var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
+      var(--mask-opaque) calc(100% - var(--bar-safe)),
+      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
       var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
+      var(--mask-opaque) calc(100% - var(--bar-safe)),
+      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
     );
 
     padding-bottom: var(--bar-safe);
