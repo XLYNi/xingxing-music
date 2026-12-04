@@ -1,0 +1,421 @@
+/* 03-playerbar.css 第 2/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
+@layer ui-liquid {
+  [data-theme='dark'] .playerbar .bar-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--on-strong);
+  }
+  [data-theme='dark'] .playerbar .bar-progress .time {
+    color: rgba(255, 255, 255, 0.55);
+  }
+  [data-theme='dark'] .playerbar .bar-artist {
+    color: rgba(255, 255, 255, 0.55);
+  }
+  /* 条长高到 76：列表末尾让位，滚到底也不会被盖住 */
+  .content .track-list {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
+    );
+    padding-top: calc(var(--s-2) * var(--ui-scale));
+    padding-bottom: calc(var(--bar-h) + var(--bar-inset));
+  }
+  /* ---------------------------------------------- 页内分段选择器：轨道 + 选中面
+   平台 / 来源 / 排序 / 主题 / 字号 —— 选中态是一枚会滑动、会压缩、会回弹的奶白玻璃胶囊，
+   由 SegLiquid.jsx 逐帧写内联样式；未选只是文字，悬停不加底（底由胶囊承担）。
+   搜索历史那排是标签不是选项，不参与。
+
+   【结构】轨道 + 选中面。
+   iOS 的分段控件是两层：浅灰轨道 + 白色选中面。选中面的可见性来自「它与轨道的差」，
+   不来自自身亮度 —— 白面若直接坐在白 92% 的内容卡上，选中态就会消失。
+   轨道只做 1px 内缩 + 2px padding，不改变任何雪球/弹簧手感。 */
+  .seg-liquid {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    padding: calc(var(--s-half) * var(--ui-scale));
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.13);
+    box-shadow:
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.55),
+      inset 0 1px 2px rgba(58, 50, 74, 0.07);
+  }
+  [data-theme='dark'] .seg-liquid {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow:
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+      inset 0 1px 2px rgba(0, 0, 0, 0.28);
+  }
+  .seg-liquid-pill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, width, height;
+    transition: opacity var(--ios-dur-hover) var(--ios-ease-out);
+  }
+  .seg-liquid-face.is-press {
+    transform: scale(1.08, 0.8);
+    transition-duration: 0.085s;
+    transition-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  .seg-liquid-face.is-drag {
+    transform: scale(1.02, 0.96);
+    transition-duration: 0.1s;
+  }
+  .seg-liquid-face.is-rebound {
+    animation: nav-pill-rebound 0.55s cubic-bezier(0.33, 0, 0.25, 1);
+  }
+  .seg-liquid.is-pill-drag {
+    cursor: grabbing;
+  }
+  .seg-liquid.is-pill-drag button {
+    cursor: grabbing;
+  }
+  .seg-liquid button:hover {
+    background: transparent;
+    color: var(--text);
+  }
+  .seg-liquid button.is-on {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .seg-liquid button.is-on:hover {
+    color: var(--accent);
+  }
+  .seg-liquid button:disabled {
+    opacity: 0.38;
+  }
+  [data-theme='dark'] .seg-liquid button {
+    color: rgba(255, 255, 255, 0.58);
+  }
+  [data-theme='dark'] .seg-liquid button:hover {
+    background: transparent;
+    color: rgba(255, 255, 255, 0.92);
+  }
+  [data-theme='dark'] .seg-liquid button.is-on {
+    color: rgba(255, 255, 255, 0.95);
+  }
+  /* ------------------------------------------------------------- 主按钮
+   这里原本有一段"深墨玻璃"版本（渐变底 + 白字 + 内侧高光），
+   已被文末「主按钮：全部收成透明描边」那一段完整覆盖（用户样板是「添加文件夹」：
+   无填充、细描边、墨色字），连同它的 :hover / :disabled 一起删掉了。
+   图标描边色也统一到文件后面「主按钮」那一段（.soft-btn.primary .ic, .login-btn .ic）。 */
+  /* 场景卡来源小字：橙色 → 次要文字 */
+  .scenario-src {
+    font-weight: 500;
+    font-size: var(--t-cap);
+    color: var(--muted);
+  }
+  .row-checkbox.checked {
+    background: rgba(52, 44, 66, 0.9);
+    border-color: rgba(52, 44, 66, 0.9);
+  }
+  html[data-theme='dark'] .row-checkbox.checked {
+    background: rgba(52, 44, 66, 0.9);
+    border-color: rgba(52, 44, 66, 0.9);
+  }
+  .track-row.selected {
+    border-color: transparent;
+
+    background: rgba(255, 255, 255, 0.58);
+    box-shadow: inset 2px 0 0 rgba(60, 52, 76, 0.55);
+  }
+  .track-row.selected:hover {
+    border-color: transparent;
+
+    background: rgba(255, 255, 255, 0.58);
+    box-shadow: inset 2px 0 0 rgba(60, 52, 76, 0.55);
+  }
+  .track-row.select-mode.selected:hover {
+    background: rgba(255, 255, 255, 0.58);
+    box-shadow: inset 2px 0 0 rgba(60, 52, 76, 0.55);
+  }
+  html[data-theme='dark'] .track-row.selected {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.34);
+  }
+  html[data-theme='dark'] .track-row.selected:hover {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.34);
+  }
+  html[data-theme='dark'] .track-row.select-mode.selected:hover {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.34);
+  }
+  /* 播放条上"开启态"的图标：橙色退成群青灰，只留字重 */
+  .controls button.on {
+    color: var(--text);
+    background: rgba(var(--surface), 0.44);
+  }
+  /* 滑杆（进度 / 音量 / 均衡器）：橙色填充换深墨，跟主按钮同一支笔 */
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    outline: none;
+    cursor: pointer;
+
+    height: 4px;
+    border-radius: calc(var(--r-2xs) * var(--ui-scale));
+
+    background: linear-gradient(
+      to right,
+      rgba(58, 50, 74, 0.92) var(--fill, 50%),
+      rgba(46, 40, 62, 0.22) var(--fill, 50%)
+    );
+  }
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--on-strong);
+    opacity: 0.85;
+    transition:
+      opacity var(--ios-dur-hover) var(--ios-ease-out),
+      transform var(--ios-dur-hover) var(--ios-ease-out);
+
+    background: rgba(58, 50, 74, 0.95);
+    box-shadow: 0 2px 6px rgba(30, 22, 48, 0.28);
+  }
+  html[data-theme='dark'] input[type='range'] {
+    background: linear-gradient(
+      to right,
+      rgba(255, 255, 255, 0.74) var(--fill, 50%),
+      rgba(255, 255, 255, 0.14) var(--fill, 50%)
+    );
+  }
+  /* 正在播放行：序号与右侧播放标使用墨色，靠字重区分，不靠颜色 */
+  .track-row.active .row-index {
+    opacity: 1;
+    color: rgba(60, 52, 76, 0.92);
+  }
+  .track-row.active .row-play {
+    opacity: 1;
+    pointer-events: auto;
+    color: rgba(60, 52, 76, 0.88);
+  }
+  html[data-theme='dark'] .track-row.active .row-index {
+    color: rgba(255, 255, 255, 0.86);
+  }
+  html[data-theme='dark'] .track-row.active .row-play {
+    color: rgba(255, 255, 255, 0.82);
+  }
+  /* 账号卡：直接显示平台官方 App 图标，不再套一层白色占位字方块 */
+  .account-icon {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: transparent;
+    border: 0;
+    box-shadow: 0 4px 10px -8px rgba(46, 30, 74, 0.38);
+  }
+  .account-icon > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+  }
+  .logout-btn {
+    font-size: var(--t-cap);
+    padding: calc(var(--s-1-5) * var(--ui-scale)) calc(var(--s-3-25) * var(--ui-scale));
+    white-space: nowrap;
+    transition:
+      background-color var(--ios-dur-hover) var(--ios-ease-out),
+      border-color var(--ios-dur-hover) var(--ios-ease-out),
+      color var(--ios-dur-hover) var(--ios-ease-out),
+      box-shadow var(--ios-dur-hover) var(--ios-ease-out),
+      transform var(--ios-dur-hover) var(--ios-ease-out);
+
+    background: rgba(255, 255, 255, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    color: var(--text-secondary);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  }
+  .logout-btn:hover {
+    background: rgba(255, 255, 255, 0.9);
+    border-color: rgba(255, 255, 255, 0.95);
+    color: var(--text);
+  }
+  html[data-theme='dark'] .logout-btn {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: rgba(255, 255, 255, 0.66);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  html[data-theme='dark'] .logout-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.32);
+    color: rgba(255, 255, 255, 0.92);
+  }
+  /* 登录弹层的「切换平台」：标签一行、胶囊一行居中（弹层内宽只有 ~210，一行放不下） */
+  .login-switch {
+    display: flex;
+    align-items: center;
+    margin-top: calc(var(--s-3-5) * var(--ui-scale));
+    padding-top: calc(var(--s-3) * var(--ui-scale));
+    border-top: 1px solid var(--glass-line);
+    font-size: var(--t-cap);
+    color: var(--text-subtle);
+
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(var(--s-2) * var(--ui-scale));
+  }
+  .login-switch-label {
+    font-size: var(--t-cap);
+    color: var(--muted);
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+  }
+  .seg-liquid button {
+    position: relative;
+    z-index: var(--z-raised, 1);
+    height: 26px;
+    padding: 0 calc(var(--s-2-75) * var(--ui-scale));
+    border: 0;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-secondary);
+    font-weight: 500;
+    font-size: var(--t-sm);
+    letter-spacing: 0.1px;
+    transition: color var(--ios-dur-hover) var(--ios-ease-out);
+    white-space: nowrap;
+  }
+  /* 登录弹层扫码提示：单行居中，圆点在左；字号 11.5px，保证“特大”字号下
+     也不会折行。状态只用深浅与绿色区分，超时不染红，由文案说明。 */
+  .qr-hint {
+    display: flex;
+    justify-content: center;
+    gap: calc(var(--s-1-75) * var(--ui-scale));
+    margin-top: calc(var(--s-3-5) * var(--ui-scale));
+    color: var(--text-hint);
+    text-align: center;
+
+    align-items: center;
+    white-space: nowrap;
+    font-size: var(--t-sm);
+  }
+  .qr-hint .qr-status-dot {
+    margin-top: 0;
+    background: rgba(92, 84, 106, 0.55);
+  }
+  .qr-hint.scanned .qr-status-dot {
+    background: rgba(58, 50, 74, 0.88);
+  }
+  .qr-hint.success .qr-status-dot {
+    background: var(--success);
+    animation: none;
+  }
+  .qr-hint.expired .qr-status-dot {
+    background: rgba(92, 84, 106, 0.55);
+    animation: none;
+  }
+  .qr-hint.error .qr-status-dot {
+    background: rgba(92, 84, 106, 0.55);
+    animation: none;
+  }
+  html[data-theme='dark'] .qr-hint .qr-status-dot {
+    background: rgba(255, 255, 255, 0.46);
+  }
+  html[data-theme='dark'] .qr-hint.scanned .qr-status-dot {
+    background: rgba(255, 255, 255, 0.82);
+  }
+  html[data-theme='dark'] .qr-hint.expired .qr-status-dot {
+    background: rgba(255, 255, 255, 0.46);
+  }
+  html[data-theme='dark'] .qr-hint.error .qr-status-dot {
+    background: rgba(255, 255, 255, 0.46);
+  }
+  /* 请求超时那层：文案回墨色，"重新获取"跟主按钮同一块深墨玻璃 */
+  .qr-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(var(--surface), 0.93);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--s-3) * var(--ui-scale));
+
+    color: var(--text);
+    font-size: var(--t-md);
+  }
+  .qr-overlay button {
+    height: 28px;
+    padding: 0 calc(var(--s-3-5) * var(--ui-scale));
+    border: 1px solid rgba(255, 255, 255, 0.17);
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    color: var(--on-strong);
+    font-size: var(--t-sm);
+    background: linear-gradient(180deg, rgba(62, 53, 78, 0.93) 0%, rgba(41, 34, 54, 0.95) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.15),
+      0 8px 20px -13px rgba(26, 18, 44, 0.6);
+  }
+  html[data-theme='dark'] .qr-overlay button {
+    height: 28px;
+    padding: 0 calc(var(--s-3-5) * var(--ui-scale));
+    border: 1px solid rgba(255, 255, 255, 0.17);
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    color: var(--on-strong);
+    font-size: var(--t-sm);
+    background: linear-gradient(180deg, rgba(62, 53, 78, 0.93) 0%, rgba(41, 34, 54, 0.95) 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.15),
+      0 8px 20px -13px rgba(26, 18, 44, 0.6);
+  }
+  .qr-overlay button:hover {
+    background: linear-gradient(180deg, rgba(76, 66, 94, 0.95) 0%, rgba(50, 42, 66, 0.96) 100%);
+  }
+  /* 身份色 1：标题栏 logo（品牌橙，唯一保留的橙） */
+  .brand-star {
+    font-size: var(--t-base);
+    line-height: 1;
+    color: var(--brand-orange);
+    text-shadow: 0 1px 4px rgba(214, 108, 82, 0.32);
+  }
+  .titlebar-brand .ic {
+    width: var(--i-sm);
+    height: var(--i-sm);
+    color: var(--brand-orange);
+  }
+  /* 来源小标签圆点：QQ 使用品牌绿，落雪 / 网易 / 汽水各自的颜色不受影响
+     （选择器更具体）。 */
+  .src-tag::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--brand-qq);
+  }
+  .soft-btn.danger {
+    background: rgba(120, 116, 134, 0.17);
+    border: 1px solid rgba(196, 85, 63, 0.22);
+    color: var(--danger);
+    box-shadow: none;
+  }
+}

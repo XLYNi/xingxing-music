@@ -1,0 +1,398 @@
+/* styles.css 第 2/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
+@layer styles {
+  .scenario-text {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    z-index: var(--z-raised, 1);
+    /* 文本区本身是主操作按钮：去掉原生按钮底色/边框，保留整块可点。 */
+    appearance: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  /* tone 不再提供悬停阴影与标签底色；8 个场景共用 content-layer 的同一套卡面。 */
+  /* 黑胶底盘已被 ui-liquid.css 关闭（display:none），几何、伪元素与旋转动画一并删除 */
+  .scenario-nav.prev {
+    left: 6px;
+  }
+  .scenario-nav.next {
+    right: 6px;
+  }
+  /* 参考图：歌名与来源在卡片下方，来源为绿色 */
+  /* 预览封面"荐"角标已被 ui-liquid.css 关闭（display:none），几何与配色一并删除 */
+  .entry-cover > img + .entry-open {
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  }
+  /* 平台色统一压暗到「白字 ≥4.5:1」：色相保留，亮度下调 */
+  .entry-badge.badge-wy {
+    background: var(--badge-wy);
+  }
+  .entry-badge.badge-kg {
+    background: var(--badge-kg);
+  }
+  .entry-badge.badge-kw {
+    background: var(--badge-kw);
+  }
+  .entry-badge.badge-tx {
+    background: var(--badge-tx);
+  }
+  .entry-badge.badge-hot {
+    background: rgba(150, 90, 200, 0.85);
+  }
+  .filter-row button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .filter-row button:disabled:hover {
+    background: none;
+  }
+  .history-row button {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .history-row .history-clear {
+    color: var(--muted);
+    margin-left: auto;
+  }
+  /* ---------- 统一列表行 ---------- */
+  /* 时长独立成列；队列删除按钮命中区 26px */
+  /* 批量管理勾选框——常驻可见，选中态用主色填充 */
+  /* 可拖拽行在序号左侧显示把手提示（hover 时显现 ⋮⋮，与数字叠加淡出） */
+  .track-row.draggable .row-index {
+    position: relative;
+  }
+  .track-row.draggable:hover .row-index {
+    color: transparent;
+  }
+  /* 队列行密度收紧到 ~46px，100 首翻页成本更低 */
+  .queue-list .track-row {
+    padding: calc(var(--s-1-25) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    gap: calc(var(--s-2-5) * var(--ui-scale));
+  }
+  .queue-list .row-cover {
+    width: 32px;
+    height: 32px;
+  }
+  .playing-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: calc(var(--s-half) * var(--ui-scale));
+    height: 12px;
+  }
+  .playing-bars i {
+    display: block;
+    width: 2px;
+    background: var(--accent);
+    border-radius: 1px;
+    animation: bar 1s ease-in-out infinite;
+  }
+  .playing-bars i:nth-child(1) {
+    height: 60%;
+    animation-delay: 0s;
+  }
+  .playing-bars i:nth-child(2) {
+    height: 100%;
+    animation-delay: 0.2s;
+  }
+  .playing-bars i:nth-child(3) {
+    height: 75%;
+    animation-delay: 0.4s;
+  }
+  @keyframes bar {
+    0%,
+    100% {
+      transform: scaleY(0.5);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+  /* ---------- 空状态 ---------- */
+  .empty-hint span {
+    font-size: var(--t-sm);
+    line-height: 1.6;
+    max-width: 260px;
+  }
+  /* 空状态登录按钮的顶部间距 */
+  .empty-hint > .soft-btn {
+    margin-top: calc(var(--s-1-5) * var(--ui-scale));
+  }
+  /* ---------- 账号 ---------- */
+  .account-list {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-2-5) * var(--ui-scale));
+    padding: calc(var(--s-4) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale));
+  }
+  .account-sync {
+    margin: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
+      calc(var(--s-5) * var(--ui-scale));
+    padding: calc(var(--s-4) * var(--ui-scale));
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.06);
+    border: 1px solid rgba(120, 116, 134, 0.14);
+  }
+  .account-sync-title {
+    font-size: var(--t-md);
+    font-weight: 600;
+    color: var(--text);
+  }
+  .account-sync-desc {
+    margin-top: calc(var(--s-1-5) * var(--ui-scale));
+    font-size: var(--t-cap);
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .account-sync-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    margin-top: calc(var(--s-3) * var(--ui-scale));
+  }
+  .account-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .account-name {
+    font-size: var(--t-md);
+    font-weight: 500;
+  }
+  .account-state {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-1-5) * var(--ui-scale));
+    font-size: var(--t-cap);
+    color: var(--muted);
+    margin-top: calc(var(--s-1) * var(--ui-scale));
+  }
+  .login-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--status-idle);
+    flex-shrink: 0;
+  }
+  .login-dot.on {
+    background: var(--success);
+    box-shadow: 0 0 0 3px rgba(92, 192, 122, 0.18);
+  }
+  .login-dot.unknown {
+    background: var(--status-warn);
+    box-shadow: 0 0 0 3px rgba(215, 165, 74, 0.18);
+  }
+  /* ---------- 正在播放：黑胶 + 歌词分栏详情页 ---------- */
+  .stage {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    z-index: var(--z-raised, 1);
+    display: flex;
+    flex-direction: column;
+    /* 左右内边距 34→24，配合下方网格缩小最小需求，确保 minWidth 820 窗口不裁右列 */
+    padding: calc(var(--s-6) * var(--ui-scale));
+    overflow: hidden;
+  }
+  .stage-inner {
+    flex: 1;
+    min-height: 0;
+    /* 最小列宽 220/280 + gap 46 = 546，加 padding 68 需 614，超过最小窗口 content 566 导致右列被裁。
+     收紧至 170/220 + gap 22 = 412，加 padding 48 = 460，在 820px 最小窗口下留有余量。 */
+    display: grid;
+    grid-template-columns: minmax(170px, 0.85fr) minmax(220px, 1.15fr);
+    align-items: center;
+    gap: calc(var(--s-5-5) * var(--ui-scale));
+    max-width: 940px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  /* 左：唱片 + 封面 */
+  .stage-art {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+  }
+  /* 右：信息 + 歌词 */
+  .stage-info {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: 100%;
+  }
+  /* 标题/歌手/徽章/歌词头为固定高度，不参与压缩；只让歌词区滚动，避免歌名被 flex 挤扁后 overflow 裁切 */
+  .stage-badges {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-2-5) * var(--ui-scale));
+    margin-bottom: calc(var(--s-3-5) * var(--ui-scale));
+  }
+  .stage-source.lx {
+    background: linear-gradient(135deg, var(--stage-lx-from), var(--brand-lx));
+    box-shadow: 0 3px 10px rgba(74, 143, 122, 0.35);
+  }
+  .stage-source.qishui {
+    background: linear-gradient(135deg, var(--stage-qishui-from), var(--brand-qishui));
+    box-shadow: 0 3px 10px rgba(47, 126, 196, 0.35);
+  }
+  .stage-source.local {
+    background: linear-gradient(135deg, var(--stage-local-from), var(--stage-local-to));
+    box-shadow: 0 3px 10px rgba(125, 134, 220, 0.35);
+  }
+  .stage-counter {
+    font-size: var(--t-cap);
+    color: var(--muted);
+  }
+  .stage-title {
+    user-select: text;
+
+    flex-shrink: 0;
+    font-size: clamp(var(--t-24), 3vw, var(--t-4xl));
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.5px;
+    color: var(--stage-title);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 2px rgba(var(--surface), 0.6);
+  }
+  .stage-artist {
+    user-select: text;
+    flex-shrink: 0;
+    font-size: var(--t-base);
+    color: var(--muted);
+    margin-top: calc(var(--s-2) * var(--ui-scale));
+  }
+  /* 换歌词入口 + 手动歌词标记 */
+  .lyric-manual-tag {
+    font-style: normal;
+    font-size: var(--t-2xs);
+    font-weight: 600;
+    color: var(--accent);
+    margin-left: calc(var(--s-1-5) * var(--ui-scale));
+    padding: calc(var(--s-0-25) * var(--ui-scale)) calc(var(--s-1-25) * var(--ui-scale));
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+    background: var(--accent-soft);
+    letter-spacing: 0;
+  }
+  .stage-lyrics {
+    position: relative; /* 让 active 行的 offsetTop 相对歌词容器自身，滚动定位才准确 */
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: calc(var(--s-2) * var(--ui-scale));
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      var(--mask-opaque) 12%,
+      var(--mask-opaque) 84%,
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      var(--mask-opaque) 12%,
+      var(--mask-opaque) 84%,
+      transparent 100%
+    );
+  }
+  /* 末尾留白由 useLyrics 按歌词框实际高度写入 --lyric-tail：最后一句也要能滚到
+   偏上的阅读线（22%），而不是只滚到容器底部；无歌词时不产生留白。 */
+  .stage-lyrics:has(.lyric-line)::after {
+    content: '';
+    display: block;
+    height: var(--lyric-tail, 0px);
+    pointer-events: none;
+  }
+  /* 歌词按 Apple Music 的阅读方式：左对齐，不把每句居中；
+   当前句只做亮度与字重强调，滚动锚点由 useLyrics 控制在歌词框上部约 22%。 */
+  .stage-lyrics .lyric-line {
+    padding: calc(var(--s-1-75) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    cursor: pointer;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    text-align: left;
+    transition: background var(--ios-dur-hover) var(--ios-ease-out);
+  }
+  .stage-lyrics .lyric-line:hover {
+    background: rgba(var(--surface), 0.4);
+  }
+  .stage-lyrics .lyric-text {
+    display: block;
+    font-size: var(--t-base);
+    line-height: 1.55;
+    color: var(--lyric-text);
+    transition:
+      color 0.25s var(--ios-ease-out),
+      font-size 0.25s var(--ios-ease-out);
+  }
+  .stage-lyrics .lyric-trans {
+    display: block;
+    font-size: var(--t-sm);
+    line-height: 1.5;
+    color: var(--lyric-trans);
+    margin-top: calc(var(--s-half) * var(--ui-scale));
+    transition: color 0.25s var(--ios-ease-out);
+  }
+  .stage-lyrics .lyric-line.active .lyric-text {
+    color: var(--lyric-active);
+    font-size: var(--t-title);
+    font-weight: 600;
+    text-shadow: 0 1px 3px rgba(var(--surface), 0.7);
+  }
+  .stage-lyrics .lyric-line.active .lyric-trans {
+    color: var(--accent);
+  }
+  .stage-lyrics-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: calc(var(--s-1-5) * var(--ui-scale));
+    color: var(--lyric-empty);
+  }
+  .stage-lyrics-empty > span {
+    font-size: var(--t-4xl);
+    color: var(--lyric-empty-strong);
+  }
+  .stage-lyrics-empty p {
+    font-size: var(--t-md);
+    color: var(--icon-muted);
+  }
+  .stage-lyrics-empty small {
+    font-size: var(--t-cap);
+  }
+  .playerbar > .bar-info {
+    position: relative;
+    z-index: var(--z-raised, 1);
+  }
+  .playerbar > .bar-center {
+    position: relative;
+    z-index: var(--z-raised, 1);
+  }
+  .playerbar > .bar-volume {
+    position: relative;
+    z-index: var(--z-raised, 1);
+  }
+  .bar-text {
+    min-width: 0;
+  }
+  /* 标题行用 flex，标题自身省略，徽标独立常驻不被截断 */
+  .bar-title-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-1-5) * var(--ui-scale));
+    min-width: 0;
+  }
+  /* 取流/缓冲中的轻量指示，避免"点了没反应" */
+}

@@ -17,8 +17,15 @@ import path from 'node:path'
 
 const FILES = [
   'src/styles.css',
+  'src/styles-2.css',
+  'src/styles-3.css',
   'src/ui-v2.css',
+  'src/ui-v2-2.css',
+  'src/ui-v2-3.css',
+  'src/ui-v2-4.css',
   'src/ui-liquid.css',
+  'src/ui-liquid-2.css',
+  'src/ui-liquid-3.css',
   'src/design/tokens.css',
   'src/design/content-layer.css',
   'src/design/functional-layer.css',

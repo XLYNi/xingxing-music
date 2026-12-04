@@ -7,7 +7,6 @@
    * 折射与扩散，Glass.jsx 只是挂载壳。圆角外的裁切由 border-radius /
    * corner-shape 决定。
    */
-
   /* 壁纸层 */
   .wall-canvas {
     position: fixed;
@@ -18,7 +17,6 @@
     display: block;
     pointer-events: none;
   }
-
   /* 动态壁纸层：和静态 shader 同处壁纸层，UI（侧栏/标题栏/播放条）都在它上面。
    视频不参与帧处理，直接用 <video>；Web 工程用受限 iframe，两者都不可点。 */
   .wall-live {
@@ -75,7 +73,6 @@
   .wall-live-fail-card {
     pointer-events: auto;
   }
-
   .wall-live-fail {
     position: absolute;
     inset: 0;
@@ -131,7 +128,6 @@
     mix-blend-mode: soft-light;
     display: none;
   }
-
   /* `.app::before/::after` 两个光斑早已 display:none，整套尺寸/滤镜/
    46s+58s 动画声明没有任何渲染输出，已整块删除；`float-a/float-b` 也一并删除。 */
   [data-theme='dark'] .side-nav {
@@ -139,22 +135,17 @@
       inset 0 0 0 1px rgba(255, 255, 255, 0.16),
       0 18px 44px -16px rgba(58, 50, 74, 0.22);
   }
-
   [data-theme='dark'] .playerbar {
     box-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, 0.16),
       0 18px 44px -16px rgba(58, 50, 74, 0.22);
   }
-
   /* 内容区直接铺在壁纸上（类似 Apple Music 的 full-bleed 内容 + 悬浮控件），
      只有侧栏和播放条保留玻璃面板。 */
-
   /* 内容贴在壁纸上后，页头分隔线要更淡，否则像卡片的边 */
-
   /* ---------------------------------------------- 侧栏液态胶囊指示器
    胶囊由 NavLiquid 用弹簧驱动（位置/尺寸每帧写内联样式），
    CSS 只管"材质"和按下/回弹这类瞬间形变。 */
-
   /* 按下：只有形变——纵向收、横向涨，像按在果冻上；不叠任何阴影或压暗 */
   .nav-pill-face.is-press {
     transform: scale(1.08, 0.8);
@@ -207,11 +198,9 @@
     background: transparent;
     box-shadow: none;
   }
-
   .side-nav .nav-item.active:hover {
     background: transparent;
   }
-
   /* 玻璃画布：fixed 定位，位置尺寸由 JS 按宿主面板的 rect 写内联样式 */
   .glass-layer {
     position: fixed;
@@ -219,17 +208,14 @@
     pointer-events: none;
     contain: strict;
   }
-
   /* ---------------------------------------------- 按下/松开：只有形变
    不叠柔光、不叠高光扫过、不加阴影——按下去看到的就是胶囊被压扁，
    松开走一次过冲回弹。 */
-
   /* ---------------------------------------------- HIG 对齐：栏内不画"卡片"
    · 选中项 = 唯一的不透明胶囊；未选中项完全透明，没有边框、没有底色
    · 强调色只用在选中项的图标与文字上，不再整块填渐变（那会造成"两个选中"） */
   /* 侧栏的唯一几何定义处。width / gap / flex 容器 / 滚动
    从 styles.css 的旧块并过来；padding 用这里的最终值。 */
-
   .side-nav .nav-item.active {
     background: transparent;
     box-shadow: none;
@@ -248,7 +234,6 @@
   [data-theme='dark'] .side-nav .nav-item {
     color: rgba(255, 255, 255, 0.66);
   }
-
   /* 底部状态区：toast / 播放错误 / 快捷键提示共用一条，压到两行内，
    避免把 12 行导航挤出侧栏（原样式 52px 会把「快捷键」挤出可视区） */
   .side-nav .nav-foot {
@@ -261,13 +246,10 @@
   .side-nav .nav-foot span {
     white-space: nowrap;
   }
-
   /* ---------------------------------------------- 搜索进栏（HIG：搜索是栏里的条目） */
-
   /* ---------------------------------------------- 内容滚动时的"栏体收拢"
    不下隐藏，只做物理上的下压 + 亮度收敛；用 margin 而不是 transform，
    因为 transform 会成为内部 fixed 玻璃层的包含块，导致画布错位 */
-
   /* 注意：不能在这里用 filter / transform —— 它们会让面板变成 fixed 子元素的
    包含块，内嵌的玻璃画布会整体错位（实测偏了 59px）。只动 margin 与内容透明度 */
   .side-nav.is-lifted {
@@ -279,7 +261,6 @@
   .side-nav.is-lifted .nav-search {
     opacity: 0.94;
   }
-
   /* 焦点要可见，但不再用品牌橙——玻璃上的焦点只用“玻璃自己变亮”来表示：
    边框提亮 + 内高光，不在胶囊外再画一圈白线。 */
   /* 输入框行高只有 15px，闪烁的插入符跟着变矮；把行高抬到 20px，光标是正常高度，
@@ -298,52 +279,42 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.9),
       inset 0 -1px 0 rgba(90, 75, 110, 0.08);
   }
-
   .side-nav .nav-search.search-active {
     border-color: rgba(255, 255, 255, 0.78);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.9),
       inset 0 -1px 0 rgba(90, 75, 110, 0.08);
   }
-
   .side-nav .nav-search:focus-within .gs-icon {
     stroke: var(--icon-muted);
   }
-
   /* 内容区直接铺在壁纸上，页头不再需要“卡内边距”。`.body` 的 16px 留白
      只服务于侧栏玻璃面板；页头顶线与侧栏面板顶边对齐。 */
   .content .content-head {
     border-bottom-color: rgba(44, 44, 58, 0.08);
     padding-top: 0;
   }
-
   .content .track-list::-webkit-scrollbar {
     width: 8px;
   }
-
   .content .queue-list::-webkit-scrollbar {
     width: 8px;
   }
-
   .content .lx-home::-webkit-scrollbar {
     width: 8px;
   }
-
   .content .discover-area::-webkit-scrollbar {
     width: 8px;
   }
   .content .track-list::-webkit-scrollbar-track {
     background: transparent;
   }
-
   .content .queue-list::-webkit-scrollbar-track {
     background: transparent;
   }
-
   .content .lx-home::-webkit-scrollbar-track {
     background: transparent;
   }
-
   .content .discover-area::-webkit-scrollbar-track {
     background: transparent;
   }
@@ -353,670 +324,28 @@
     background-clip: padding-box;
     border-radius: calc(var(--r-xs) * var(--ui-scale));
   }
-
   .content .queue-list::-webkit-scrollbar-thumb {
     background: rgba(88, 78, 108, 0.26);
     border: 2px solid transparent;
     background-clip: padding-box;
     border-radius: calc(var(--r-xs) * var(--ui-scale));
   }
-
   .content .lx-home::-webkit-scrollbar-thumb {
     background: rgba(88, 78, 108, 0.26);
     border: 2px solid transparent;
     background-clip: padding-box;
     border-radius: calc(var(--r-xs) * var(--ui-scale));
   }
-
   .content .discover-area::-webkit-scrollbar-thumb {
     background: rgba(88, 78, 108, 0.26);
     border: 2px solid transparent;
     background-clip: padding-box;
     border-radius: calc(var(--r-xs) * var(--ui-scale));
   }
-
   /* 滚动条拇指的深色版本跟随应用主题，不跟系统配色：
    浅色主题下系统切为深色时，若按 prefers-color-scheme 刷成白色，浅底上会看不见。 */
   html[data-theme='dark'] :is(.content .track-list, .content .queue-list)::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.22);
     background-clip: padding-box;
-  }
-
-  .content .queue-list {
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
-    );
-
-    padding-bottom: var(--bar-safe);
-  }
-
-  .content .lx-home {
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - 26px),
-      transparent 100%
-    );
-
-    padding-bottom: var(--bar-safe);
-  }
-
-  /* 侧栏是"居中浮卡"：只有内容列铺到窗口底部。
-   卡片不拉伸（height:auto），在 .body 的纵向空间里居中；
-   底部再让出 68px 给悬浮播放岛（岛顶 653），所以居中点落在"标题栏下沿 → 岛顶"这一段的正中。
-   同时显式把纵向 margin 归零——切到「正在播放」时它曾莫名多出 4px 上边距，卡片整体会往下跳一下。 */
-
-  /* ---------------------------------------------- 设置页
-   设置是内容层，不是一张张独立卡片。每组只留一块实色内容面，
-   行与行用内缩分隔线；星空从组与组之间露出来，正文仍有稳定的阅读底。
-   组面不挂 backdrop-filter，避免把内容层做成玻璃。 */
-  .settings-list {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 26px;
-    width: min(100%, 880px);
-    /* 内容区一直铺到窗口底，滚动时从悬浮播放岛下面穿过。
-     底部留出 96px 安全区，保证滚到底时最后一行完整停在岛顶上方。 */
-    margin-bottom: 0;
-    padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) var(--bar-safe);
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scroll-padding-block-end: var(--bar-safe);
-    scrollbar-width: thin;
-    scrollbar-color: rgba(120, 110, 160, 0.34) transparent;
-  }
-
-  .settings-list::-webkit-scrollbar {
-    width: 6px;
-  }
-  .settings-list::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  .settings-list::-webkit-scrollbar-thumb {
-    background: rgba(120, 110, 160, 0.34);
-    border-radius: calc(var(--r-xs) * var(--ui-scale));
-  }
-  html[data-theme='dark'] .settings-list::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.22);
-  }
-
-  .settings-group {
-    display: flex;
-    flex-direction: column;
-    gap: calc(var(--s-2) * var(--ui-scale));
-    min-width: 0;
-  }
-
-  .settings-group-title {
-    padding: 0 calc(var(--s-4) * var(--ui-scale));
-    font-size: var(--t-cap);
-    font-weight: 600;
-    line-height: 1.4;
-    letter-spacing: 0.08em;
-    color: var(--ios-label-2);
-  }
-
-  .settings-group-note {
-    padding: 0 calc(var(--s-4) * var(--ui-scale));
-    font-size: var(--t-sm);
-    line-height: 1.4;
-    color: var(--ios-label-2);
-  }
-
-  /* 设置页新增：纵向行、路径、按钮与设备下拉。都走内容层实色，不做第二层玻璃。 */
-  .set-row-stack {
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-  .set-row-stack > .set-label {
-    flex: 1 1 240px;
-    min-width: 0;
-  }
-  .set-inline-controls {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: calc(var(--s-2) * var(--ui-scale));
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-  .set-path-line {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-  .set-path {
-    display: block;
-    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
-    border-radius: calc(var(--r-sm) * var(--ui-scale));
-    background: rgba(120, 116, 134, 0.1);
-    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.14);
-    color: var(--text);
-    font-size: var(--t-xs);
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-  }
-  .set-path-inline {
-    padding: 1px 5px;
-    border-radius: 5px;
-    background: rgba(120, 116, 134, 0.1);
-    font-size: 0.92em;
-    overflow-wrap: anywhere;
-  }
-  /* 缓存管理：状态条与曲目列表都是内容层实色，不叠玻璃。 */
-  .cache-active {
-    margin-top: calc(var(--s-2) * var(--ui-scale));
-    padding: calc(var(--s-3) * var(--ui-scale));
-    border-radius: calc(var(--r-sm) * var(--ui-scale));
-    background: rgba(52, 199, 89, 0.1);
-    box-shadow: inset 0 0 0 0.5px rgba(52, 199, 89, 0.24);
-  }
-  .cache-active-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: calc(var(--s-2) * var(--ui-scale));
-    font-size: var(--t-sm);
-    color: var(--text);
-  }
-  .cache-active-head em {
-    flex: none;
-    font-style: normal;
-    font-size: var(--t-xs);
-    color: var(--ios-label-2);
-  }
-  .cache-active-bar {
-    display: block;
-    height: 4px;
-    margin-top: calc(var(--s-2) * var(--ui-scale));
-    overflow: hidden;
-    border-radius: 999px;
-    background: rgba(52, 199, 89, 0.18);
-  }
-  .cache-active-bar i {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--switch-on);
-    transition: width 0.25s ease;
-  }
-  .cache-list {
-    margin-top: calc(var(--s-3) * var(--ui-scale));
-    overflow: hidden;
-    border-radius: calc(var(--r-sm) * var(--ui-scale));
-    background: rgba(120, 116, 134, 0.06);
-    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.14);
-  }
-  .cache-list-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: calc(var(--s-2) * var(--ui-scale));
-    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
-    font-size: var(--t-xs);
-    color: var(--ios-label-2);
-  }
-  .cache-list-head em {
-    font-style: normal;
-  }
-  .cache-row {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--s-3) * var(--ui-scale));
-    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
-    border-top: 0.5px solid rgba(120, 116, 134, 0.14);
-  }
-  .cache-row-main {
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .cache-row-title {
-    overflow: hidden;
-    color: var(--text);
-    font-size: var(--t-sm);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .cache-row-sub {
-    overflow: hidden;
-    color: var(--ios-label-2);
-    font-size: var(--t-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .cache-row-size {
-    flex: none;
-    color: var(--ios-label-2);
-    font-size: var(--t-xs);
-    font-variant-numeric: tabular-nums;
-  }
-  .load-more-row {
-    display: flex;
-    justify-content: center;
-    /* 行在 .track-list 之外、贴着内容区底边；补播放岛安全区，避免按钮压到播放条上。 */
-    padding: calc(var(--s-3) * var(--ui-scale)) 0 calc(var(--s-4) * var(--ui-scale) + var(--bar-safe));
-  }
-  .library-filter-input {
-    flex: 1 1 220px;
-    min-width: 0;
-    max-width: 360px;
-    height: 30px;
-    padding: 0 calc(var(--s-3) * var(--ui-scale));
-    border: 0;
-    border-radius: calc(var(--r-sm) * var(--ui-scale));
-    background: rgba(120, 116, 134, 0.13);
-    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.18);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--t-sm);
-  }
-  .library-filter-input::placeholder {
-    color: var(--ios-label-3, var(--ios-label-2));
-  }
-  .library-groups {
-    display: grid;
-    gap: calc(var(--s-4) * var(--ui-scale));
-    padding-bottom: calc(var(--s-5) * var(--ui-scale));
-  }
-  .library-group {
-    overflow: hidden;
-    border-radius: calc(var(--r-md) * var(--ui-scale));
-    background: var(--content-surface, rgba(255, 255, 255, 0.68));
-    box-shadow:
-      0 8px 24px rgba(20, 18, 30, 0.06),
-      inset 0 0 0 0.5px rgba(120, 116, 134, 0.12);
-  }
-  .library-group-head {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--s-2) * var(--ui-scale));
-    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
-    border-bottom: 0.5px solid rgba(120, 116, 134, 0.12);
-  }
-  .library-group-name {
-    min-width: 0;
-    overflow: hidden;
-    padding: 2px 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--t-md);
-    font-weight: 600;
-    text-align: left;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .library-group-name:hover {
-    color: var(--accent);
-  }
-  .library-group-count {
-    flex: none;
-    color: var(--ios-label-2);
-    font-size: var(--t-xs);
-    font-variant-numeric: tabular-nums;
-  }
-  .library-group-head .soft-btn {
-    margin-left: auto;
-  }
-  .library-group-head .soft-btn + .soft-btn {
-    margin-left: 0;
-  }
-  .library-group-tracks {
-    padding: calc(var(--s-1) * var(--ui-scale)) 0;
-  }
-  .row-check {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--switch-on);
-    cursor: pointer;
-  }
-  .content-head-cover {
-    flex: none;
-    width: 52px;
-    height: 52px;
-    border-radius: 14px;
-    object-fit: cover;
-    box-shadow:
-      0 4px 12px rgba(20, 18, 30, 0.16),
-      inset 0 0 0 0.5px rgba(255, 255, 255, 0.28);
-  }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-  }
-  .set-select {
-    height: 30px;
-    max-width: min(320px, 56vw);
-    padding: 0 calc(var(--s-3) * var(--ui-scale));
-    border: 0;
-    border-radius: calc(var(--r-sm) * var(--ui-scale));
-    background: rgba(120, 116, 134, 0.13);
-    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.18);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--t-sm);
-  }
-  .set-mini-btn,
-  .set-action-btn {
-    height: 30px;
-    padding: 0 calc(var(--s-3) * var(--ui-scale));
-    border: 0;
-    border-radius: calc(var(--r-sm) * var(--ui-scale));
-    background: rgba(120, 116, 134, 0.13);
-    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.18);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--t-sm);
-    cursor: pointer;
-    transition:
-      background 0.16s ease,
-      transform 0.12s ease;
-  }
-  .set-mini-btn:hover,
-  .set-action-btn:hover {
-    background: rgba(120, 116, 134, 0.19);
-  }
-  .set-mini-btn:active,
-  .set-action-btn:active {
-    transform: scale(0.97);
-  }
-  .set-mini-btn:disabled,
-  .set-action-btn:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
-  .set-action-btn.is-danger {
-    color: var(--danger-action);
-  }
-  .set-folder-list {
-    flex: 1 1 100%;
-    display: grid;
-    gap: calc(var(--s-2) * var(--ui-scale));
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .set-folder-item {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--s-2) * var(--ui-scale));
-    min-width: 0;
-  }
-  .set-folder-item .set-path {
-    flex: 1 1 auto;
-    margin: 0;
-  }
-  .set-inline-note {
-    flex: 1 1 100%;
-    margin: 0;
-    color: var(--text-3);
-    font-size: var(--t-xs);
-    line-height: 1.45;
-  }
-  .set-order-btn {
-    width: 30px;
-    padding: 0;
-    font-size: 14px;
-    line-height: 1;
-  }
-  .set-shortcut-list {
-    flex: 1 1 100%;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: calc(var(--s-2) * var(--ui-scale));
-  }
-  .set-shortcut-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: calc(var(--s-2) * var(--ui-scale));
-    min-width: 0;
-    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
-    border-radius: calc(var(--r-sm) * var(--ui-scale));
-    background: rgba(120, 116, 134, 0.09);
-    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.14);
-    font-size: var(--t-sm);
-  }
-  .set-shortcut-row > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .set-keycap {
-    flex: 0 0 auto;
-    min-width: 90px;
-    height: 28px;
-    padding: 0 calc(var(--s-2) * var(--ui-scale));
-    border: 0;
-    border-radius: calc(var(--r-xs) * var(--ui-scale));
-    background: var(--content-bg, rgba(255, 255, 255, 0.72));
-    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.22);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--t-xs);
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-  }
-  .set-keycap:hover {
-    background: rgba(120, 116, 134, 0.14);
-  }
-  .set-keycap.is-recording {
-    color: var(--accent);
-    box-shadow:
-      inset 0 0 0 1px var(--accent),
-      0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-  html[data-theme='dark'] .set-shortcut-row {
-    background: rgba(255, 255, 255, 0.07);
-    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.11);
-  }
-  html[data-theme='dark'] .set-keycap {
-    background: rgba(255, 255, 255, 0.09);
-    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
-    color: rgba(255, 255, 255, 0.92);
-  }
-  @media (max-width: 900px) {
-    .set-shortcut-list {
-      grid-template-columns: 1fr;
-    }
-  }
-  html[data-theme='dark'] .set-select,
-  html[data-theme='dark'] .set-mini-btn,
-  html[data-theme='dark'] .set-action-btn {
-    background: rgba(255, 255, 255, 0.1);
-    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
-    color: rgba(255, 255, 255, 0.92);
-  }
-  html[data-theme='dark'] .set-path,
-  html[data-theme='dark'] .set-path-inline {
-    background: rgba(255, 255, 255, 0.08);
-    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
-    color: rgba(255, 255, 255, 0.84);
-  }
-
-  /* 设置页开关：功能层用实色胶囊 + 白色滑块。
-     不用 backdrop-filter，也不在内容上叠一层玻璃——开关本身只需要“开/关”两个状态。 */
-  .set-switch {
-    position: relative;
-    flex: 0 0 auto;
-    width: 44px;
-    height: 26px;
-    padding: 0;
-    border: 0;
-    border-radius: 13px;
-    background: rgba(120, 116, 134, 0.26);
-    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.22);
-    cursor: pointer;
-    transition: background-color 180ms cubic-bezier(0.2, 1, 0.36, 1);
-  }
-  html[data-theme='dark'] .set-switch:not(.is-on) {
-    background: rgba(255, 255, 255, 0.18);
-    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
-  }
-  .set-switch .set-switch-knob {
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--switch-knob);
-    box-shadow:
-      0 1px 2.5px rgba(20, 14, 32, 0.26),
-      0 0 0 0.5px rgba(20, 14, 32, 0.05);
-    transition: transform 220ms cubic-bezier(0.2, 1, 0.36, 1);
-  }
-  .set-switch.is-on {
-    /* iOS 系统绿的开关语义：两套主题下都保持同一个“已开启”的识别色，
-       不和界面主题的紫灰强调色混用，否则深色下白底白钮会消失。 */
-    background: var(--switch-on);
-  }
-  .set-switch.is-on .set-switch-knob {
-    transform: translateX(18px);
-  }
-  .set-switch:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    html:not([data-reduce-motion='false']) .set-switch,
-    html:not([data-reduce-motion='false']) .set-switch .set-switch-knob {
-      transition: none;
-    }
-  }
-
-  .settings-group-surface {
-    overflow: hidden;
-    border-radius: calc(var(--r-md) * var(--ui-scale));
-    background: var(--ios-content-fill);
-    box-shadow: inset 0 0 0 1px var(--ios-content-line);
-    backdrop-filter: none;
-  }
-
-  .settings-list .settings-group-surface .set-row {
-    position: relative;
-    padding: calc(var(--s-3-5) * var(--ui-scale)) calc(var(--s-4) * var(--ui-scale));
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  .settings-list .settings-group-surface .set-row + .set-row::before {
-    content: '';
-    position: absolute;
-    left: 16px;
-    right: 16px;
-    top: 0;
-    height: 1px;
-    background: var(--ios-separator);
-    pointer-events: none;
-  }
-
-  .set-label {
-    display: flex;
-    flex-direction: column;
-    gap: calc(var(--s-0-75) * var(--ui-scale));
-    min-width: 0;
-  }
-  .set-label span {
-    font-size: var(--t-md);
-    color: var(--text);
-    line-height: 1.3;
-  }
-  .set-label em {
-    font-style: normal;
-    font-size: var(--t-sm);
-    color: rgba(58, 50, 74, 0.72);
-    line-height: 1.3;
-  }
-  html[data-theme='dark'] .set-label em {
-    color: rgba(255, 255, 255, 0.5);
-  }
-
-  /* ---------------------------------------------- 搜索框"看得见"
-   面板本身是奶白玻璃，搜索框再用白色半透明就等于没有形状。
-   改成玻璃内凹的输入槽：淡灰填充 + 上沿内阴影，图标与占位符压深一档 */
-  .side-nav .nav-search {
-    position: static;
-    left: auto;
-    transform: none;
-    width: 100%;
-    height: 32px;
-    margin: calc(var(--s-half) * var(--ui-scale)) 0 calc(var(--s-2) * var(--ui-scale));
-    padding: 0 calc(var(--s-1) * var(--ui-scale)) 0 calc(var(--s-2-5) * var(--ui-scale));
-    gap: calc(var(--s-1-75) * var(--ui-scale));
-
-    background: rgba(70, 62, 92, 0.13);
-    border-color: rgba(255, 255, 255, 0.62);
-    box-shadow:
-      inset 0 2px 5px rgba(60, 50, 84, 0.1),
-      inset 0 1px 0 rgba(255, 255, 255, 0.3),
-      0 1px 0 rgba(255, 255, 255, 0.5);
-  }
-  .side-nav .nav-search .gs-icon {
-    stroke: var(--icon-nav);
-  }
-  /* 左端已经有一枚放大镜，回车即可提交；右侧那枚提交键在侧栏里是重复的第二个放大镜，隐藏 */
-  .side-nav .nav-search .gs-submit {
-    display: none;
-  }
-  .side-nav .nav-search input::placeholder {
-    color: rgba(58, 50, 74, 0.58);
-  }
-  html[data-theme='dark'] .side-nav .nav-search {
-    background: rgba(255, 255, 255, 0.09);
-    border-color: rgba(255, 255, 255, 0.16);
-    box-shadow:
-      inset 0 2px 6px rgba(0, 0, 0, 0.22),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  }
-  html[data-theme='dark'] .side-nav .nav-search .gs-icon {
-    stroke: rgba(255, 255, 255, 0.62);
-    color: rgba(255, 255, 255, 0.62);
-  }
-
-  html[data-theme='dark'] .side-nav .nav-search .gs-submit {
-    stroke: rgba(255, 255, 255, 0.62);
-    color: rgba(255, 255, 255, 0.62);
-  }
-
-  html[data-theme='dark'] .side-nav .nav-search input::placeholder {
-    color: rgba(255, 255, 255, 0.45);
   }
 }

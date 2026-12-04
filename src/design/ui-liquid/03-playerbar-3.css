@@ -1,0 +1,364 @@
+/* 03-playerbar.css 第 3/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
+@layer ui-liquid {
+  .soft-btn.danger:hover {
+    background: rgba(200, 88, 66, 0.15);
+    border-color: rgba(196, 85, 63, 0.34);
+    color: var(--danger-hover);
+  }
+  html[data-theme='dark'] .soft-btn.danger {
+    background: rgba(120, 116, 134, 0.2);
+    border: 1px solid rgba(232, 145, 127, 0.34);
+    box-shadow: none;
+    color: var(--danger);
+  }
+  html[data-theme='dark'] .soft-btn.danger:hover {
+    background: rgba(200, 88, 66, 0.18);
+    border-color: rgba(232, 145, 127, 0.48);
+    color: var(--danger-hover);
+  }
+  /* 当前播放行使用固定底色，避免 color-mix 受上层令牌影响发灰。 */
+  .track-row.active {
+    border-color: rgba(var(--surface), 0.5);
+    background: rgba(255, 255, 255, 0.52);
+  }
+  html[data-theme='dark'] .track-row.active {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.09);
+  }
+  .track-row.active:hover {
+    background: rgba(255, 255, 255, 0.62);
+  }
+  html[data-theme='dark'] .track-row.active:hover {
+    background: rgba(255, 255, 255, 0.13);
+  }
+  /* 剩下两处硬编码的青紫/紫粉，一并收掉 */
+  .pl-name-input:focus {
+    border-color: rgba(58, 50, 74, 0.6);
+    box-shadow: 0 0 0 3px rgba(58, 50, 74, 0.12);
+  }
+  .pl-pick:hover {
+    background: rgba(var(--surface), 0.9);
+    border-color: rgba(58, 50, 74, 0.4);
+  }
+  .ctx-menu button:hover {
+    background: rgba(255, 255, 255, 0.55);
+    color: var(--text);
+  }
+  html[data-theme='dark'] .ctx-menu button:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .global-search:not(.nav-search):focus-within {
+    background: rgba(var(--surface), 0.72);
+
+    border-color: rgba(58, 50, 74, 0.38);
+    box-shadow: inset 0 1px 0 rgba(var(--surface), 0.9);
+  }
+  .global-search:not(.nav-search).search-active {
+    background: rgba(var(--surface), 0.72);
+
+    border-color: rgba(58, 50, 74, 0.38);
+    box-shadow: inset 0 1px 0 rgba(var(--surface), 0.9);
+  }
+  html[data-theme='dark'] .global-search:not(.nav-search):focus-within {
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+  html[data-theme='dark'] .global-search:not(.nav-search).search-active {
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+  .gs-submit:disabled::after {
+    content: '';
+    display: block;
+    width: 13px;
+    height: 13px;
+    margin: 0 auto;
+    border: 1.6px solid rgba(224, 116, 90, 0.28);
+    border-radius: 50%;
+    animation: v2-spin 0.7s linear infinite;
+
+    border-color: rgba(58, 50, 74, 0.2);
+    border-top-color: rgba(58, 50, 74, 0.62);
+  }
+  html[data-theme='dark'] .gs-submit:disabled::after {
+    border-color: rgba(255, 255, 255, 0.18);
+    border-top-color: rgba(255, 255, 255, 0.7);
+  }
+  /* 最后几处零散的红字/淡红底（重试、行内移除、右键菜单的删除项）：一并转墨 */
+  .nav-retry:hover {
+    background: rgba(var(--surface), 0.45);
+    color: var(--text);
+  }
+  .row-remove:hover {
+    opacity: 1;
+
+    background: rgba(255, 255, 255, 0.55);
+    color: var(--text);
+  }
+  html[data-theme='dark'] .row-remove:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .ctx-menu button.danger {
+    color: var(--text);
+  }
+  .ctx-menu button.danger .ic {
+    color: var(--text);
+  }
+  .playerbar .controls .play-btn {
+    flex: 0 0 38px;
+    box-sizing: border-box;
+
+    width: 38px;
+    height: 38px;
+
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    box-shadow: none;
+    border-radius: 50%;
+  }
+  html[data-theme='dark'] .playerbar .controls .play-btn {
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    box-shadow: none;
+    border-radius: 50%;
+  }
+  .playerbar .controls .play-btn:hover {
+    background: rgba(120, 116, 134, 0.14);
+    color: var(--text);
+    transform: none;
+  }
+  html[data-theme='dark'] .playerbar .controls .play-btn:hover {
+    color: var(--text);
+    transform: none;
+
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .playerbar .controls .play-btn:active {
+    background: rgba(120, 116, 134, 0.22);
+
+    transform: none;
+  }
+  html[data-theme='dark'] .playerbar .controls .play-btn:active {
+    background: rgba(120, 116, 134, 0.22);
+
+    transform: none;
+  }
+  .playerbar .controls .play-btn svg {
+    color: inherit;
+    fill: currentColor;
+    stroke: currentColor;
+    width: 26px;
+    height: 26px;
+  }
+  .playerbar .controls .play-btn .ic {
+    color: inherit;
+    fill: currentColor;
+    stroke: currentColor;
+    width: 26px;
+    height: 26px;
+  }
+  html[data-theme='dark'] .playerbar .controls .play-btn svg {
+    color: inherit;
+    fill: currentColor;
+    stroke: currentColor;
+    width: 26px;
+    height: 26px;
+  }
+  html[data-theme='dark'] .playerbar .controls .play-btn .ic {
+    color: inherit;
+    fill: currentColor;
+    stroke: currentColor;
+    width: 26px;
+    height: 26px;
+  }
+  .soft-btn.primary {
+    background: var(--accent);
+    border: 1px solid transparent;
+    color: var(--on-accent);
+    font-weight: 600;
+
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+      inset 1px 0 0 rgba(255, 255, 255, 0.06),
+      inset -1px 0 0 rgba(255, 255, 255, 0.06),
+      0 6px 16px -11px var(--accent-shadow);
+    filter: none;
+  }
+  .login-btn {
+    font-size: var(--t-cap);
+    padding: calc(var(--s-1-5) * var(--ui-scale)) calc(var(--s-3-25) * var(--ui-scale));
+    white-space: nowrap;
+    transition:
+      background-color var(--ios-dur-hover) var(--ios-ease-out),
+      border-color var(--ios-dur-hover) var(--ios-ease-out),
+      color var(--ios-dur-hover) var(--ios-ease-out),
+      box-shadow var(--ios-dur-hover) var(--ios-ease-out),
+      transform var(--ios-dur-hover) var(--ios-ease-out);
+
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+
+    background: var(--accent);
+    border: 1px solid transparent;
+    color: var(--on-accent);
+    font-weight: 600;
+
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+      inset 1px 0 0 rgba(255, 255, 255, 0.06),
+      inset -1px 0 0 rgba(255, 255, 255, 0.06),
+      0 6px 16px -11px var(--accent-shadow);
+    filter: none;
+  }
+  .soft-btn.primary:hover {
+    background: var(--accent-2);
+    border-color: transparent;
+    color: var(--on-accent-hover);
+  }
+  .login-btn:hover {
+    filter: none;
+
+    background: var(--accent-2);
+    border-color: transparent;
+    color: var(--on-accent-hover);
+  }
+  .soft-btn.primary:active {
+    background: var(--accent);
+
+    transform: none;
+  }
+  .login-btn:active {
+    background: var(--accent);
+
+    transform: none;
+  }
+  .soft-btn.primary:disabled {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--on-accent);
+    opacity: 0.45;
+    box-shadow: none;
+  }
+  .soft-btn.primary .ic {
+    color: inherit;
+    stroke: currentColor;
+  }
+  .login-btn .ic {
+    color: inherit;
+    stroke: currentColor;
+  }
+  html[data-theme='dark'] .soft-btn.primary {
+    border: 1px solid transparent;
+    font-weight: 600;
+    filter: none;
+
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--on-accent);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      0 6px 16px -12px rgba(58, 50, 74, 0.16);
+  }
+  html[data-theme='dark'] .login-btn {
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+
+    border: 1px solid transparent;
+    font-weight: 600;
+    filter: none;
+
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--on-accent);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      0 6px 16px -12px rgba(58, 50, 74, 0.16);
+  }
+  html[data-theme='dark'] .soft-btn.primary:hover {
+    background: rgba(255, 255, 255, 1);
+    color: var(--on-accent-hover);
+  }
+  html[data-theme='dark'] .login-btn:hover {
+    border-color: rgba(255, 255, 255, 0.24);
+    filter: none;
+
+    background: rgba(255, 255, 255, 1);
+    color: var(--on-accent-hover);
+  }
+  .note-box {
+    user-select: text;
+
+    margin: calc(var(--s3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) 0;
+    padding: calc(var(--s-2-5) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    font-size: var(--t-sm);
+    line-height: 1.55;
+
+    color: rgba(70, 62, 86, 0.94);
+    background: rgba(255, 255, 255, 0.44);
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+  .tip-box {
+    user-select: text;
+
+    margin: calc(var(--s3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) 0;
+    line-height: 1.55;
+
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--s-1-5) * var(--ui-scale));
+    width: auto;
+
+    align-self: flex-start;
+    max-width: calc(100% - 44px);
+    margin-top: calc(var(--s2) * var(--ui-scale));
+    padding: calc(var(--s-1-5) * var(--ui-scale)) calc(var(--s-2-5) * var(--ui-scale));
+    font-size: var(--t-cap);
+
+    color: rgba(70, 62, 86, 0.94);
+    background: rgba(255, 255, 255, 0.44);
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+  html[data-theme='dark'] .note-box {
+    color: rgba(255, 255, 255, 0.6);
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.13);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  html[data-theme='dark'] .tip-box {
+    color: rgba(255, 255, 255, 0.6);
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.13);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  .note-box.error {
+    color: var(--danger-text);
+    background: rgba(200, 88, 66, 0.1);
+    border-color: rgba(200, 88, 66, 0.22);
+  }
+  .tip-box.error {
+    color: var(--danger-text);
+    background: rgba(200, 88, 66, 0.1);
+    border-color: rgba(200, 88, 66, 0.22);
+  }
+  html[data-theme='dark'] .note-box.error {
+    color: var(--danger-text);
+    background: rgba(200, 88, 66, 0.16);
+    border-color: rgba(200, 88, 66, 0.3);
+  }
+  html[data-theme='dark'] .tip-box.error {
+    color: var(--danger-text);
+    background: rgba(200, 88, 66, 0.16);
+    border-color: rgba(200, 88, 66, 0.3);
+  }
+  [data-theme='dark'] {
+    --lg-line: rgba(255, 255, 255, 0.16);
+    --lg-line-soft: rgba(255, 255, 255, 0.1);
+    --lg-face: rgba(255, 255, 255, 0.07);
+    --lg-face-strong: rgba(255, 255, 255, 0.12);
+    --lg-row: rgba(255, 255, 255, 0.08);
+  }
+  /* 遮罩内弹层的底色与描边统一由 04 的
+     `.modal-mask > div.login-modal` 提供。 */
+}

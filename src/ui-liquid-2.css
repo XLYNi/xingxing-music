@@ -1,0 +1,363 @@
+/* ui-liquid.css 第 2/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
+@layer ui-liquid {
+  .content .queue-list {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
+    );
+
+    padding-bottom: var(--bar-safe);
+  }
+  .content .lx-home {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
+    );
+
+    padding-bottom: var(--bar-safe);
+  }
+  /* 侧栏是"居中浮卡"：只有内容列铺到窗口底部。
+   卡片不拉伸（height:auto），在 .body 的纵向空间里居中；
+   底部再让出 68px 给悬浮播放岛（岛顶 653），所以居中点落在"标题栏下沿 → 岛顶"这一段的正中。
+   同时显式把纵向 margin 归零——切到「正在播放」时它曾莫名多出 4px 上边距，卡片整体会往下跳一下。 */
+  /* ---------------------------------------------- 设置页
+   设置是内容层，不是一张张独立卡片。每组只留一块实色内容面，
+   行与行用内缩分隔线；星空从组与组之间露出来，正文仍有稳定的阅读底。
+   组面不挂 backdrop-filter，避免把内容层做成玻璃。 */
+  .settings-list {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    width: min(100%, 880px);
+    /* 内容区一直铺到窗口底，滚动时从悬浮播放岛下面穿过。
+     底部留出 96px 安全区，保证滚到底时最后一行完整停在岛顶上方。 */
+    margin-bottom: 0;
+    padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) var(--bar-safe);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-end: var(--bar-safe);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 110, 160, 0.34) transparent;
+  }
+  .settings-list::-webkit-scrollbar {
+    width: 6px;
+  }
+  .settings-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .settings-list::-webkit-scrollbar-thumb {
+    background: rgba(120, 110, 160, 0.34);
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
+  html[data-theme='dark'] .settings-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.22);
+  }
+  .settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    min-width: 0;
+  }
+  .settings-group-title {
+    padding: 0 calc(var(--s-4) * var(--ui-scale));
+    font-size: var(--t-cap);
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.08em;
+    color: var(--ios-label-2);
+  }
+  .settings-group-note {
+    padding: 0 calc(var(--s-4) * var(--ui-scale));
+    font-size: var(--t-sm);
+    line-height: 1.4;
+    color: var(--ios-label-2);
+  }
+  /* 设置页新增：纵向行、路径、按钮与设备下拉。都走内容层实色，不做第二层玻璃。 */
+  .set-row-stack {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .set-row-stack > .set-label {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  .set-inline-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .set-path-line {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .set-path {
+    display: block;
+    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.1);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.14);
+    color: var(--text);
+    font-size: var(--t-xs);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .set-path-inline {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(120, 116, 134, 0.1);
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+  }
+  /* 缓存管理：状态条与曲目列表都是内容层实色，不叠玻璃。 */
+  .cache-active {
+    margin-top: calc(var(--s-2) * var(--ui-scale));
+    padding: calc(var(--s-3) * var(--ui-scale));
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(52, 199, 89, 0.1);
+    box-shadow: inset 0 0 0 0.5px rgba(52, 199, 89, 0.24);
+  }
+  .cache-active-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    font-size: var(--t-sm);
+    color: var(--text);
+  }
+  .cache-active-head em {
+    flex: none;
+    font-style: normal;
+    font-size: var(--t-xs);
+    color: var(--ios-label-2);
+  }
+  .cache-active-bar {
+    display: block;
+    height: 4px;
+    margin-top: calc(var(--s-2) * var(--ui-scale));
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(52, 199, 89, 0.18);
+  }
+  .cache-active-bar i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--switch-on);
+    transition: width 0.25s ease;
+  }
+  .cache-list {
+    margin-top: calc(var(--s-3) * var(--ui-scale));
+    overflow: hidden;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.06);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.14);
+  }
+  .cache-list-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    font-size: var(--t-xs);
+    color: var(--ios-label-2);
+  }
+  .cache-list-head em {
+    font-style: normal;
+  }
+  .cache-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-3) * var(--ui-scale));
+    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    border-top: 0.5px solid rgba(120, 116, 134, 0.14);
+  }
+  .cache-row-main {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .cache-row-title {
+    overflow: hidden;
+    color: var(--text);
+    font-size: var(--t-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cache-row-sub {
+    overflow: hidden;
+    color: var(--ios-label-2);
+    font-size: var(--t-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cache-row-size {
+    flex: none;
+    color: var(--ios-label-2);
+    font-size: var(--t-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .load-more-row {
+    display: flex;
+    justify-content: center;
+    /* 行在 .track-list 之外、贴着内容区底边；补播放岛安全区，避免按钮压到播放条上。 */
+    padding: calc(var(--s-3) * var(--ui-scale)) 0 calc(var(--s-4) * var(--ui-scale) + var(--bar-safe));
+  }
+  .library-filter-input {
+    flex: 1 1 220px;
+    min-width: 0;
+    max-width: 360px;
+    height: 30px;
+    padding: 0 calc(var(--s-3) * var(--ui-scale));
+    border: 0;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.13);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.18);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--t-sm);
+  }
+  .library-filter-input::placeholder {
+    color: var(--ios-label-3, var(--ios-label-2));
+  }
+  .library-groups {
+    display: grid;
+    gap: calc(var(--s-4) * var(--ui-scale));
+    padding-bottom: calc(var(--s-5) * var(--ui-scale));
+  }
+  .library-group {
+    overflow: hidden;
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    background: var(--content-surface, rgba(255, 255, 255, 0.68));
+    box-shadow:
+      0 8px 24px rgba(20, 18, 30, 0.06),
+      inset 0 0 0 0.5px rgba(120, 116, 134, 0.12);
+  }
+  .library-group-head {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    border-bottom: 0.5px solid rgba(120, 116, 134, 0.12);
+  }
+  .library-group-name {
+    min-width: 0;
+    overflow: hidden;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--t-md);
+    font-weight: 600;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .library-group-name:hover {
+    color: var(--accent);
+  }
+  .library-group-count {
+    flex: none;
+    color: var(--ios-label-2);
+    font-size: var(--t-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .library-group-head .soft-btn {
+    margin-left: auto;
+  }
+  .library-group-head .soft-btn + .soft-btn {
+    margin-left: 0;
+  }
+  .library-group-tracks {
+    padding: calc(var(--s-1) * var(--ui-scale)) 0;
+  }
+  .row-check {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--switch-on);
+    cursor: pointer;
+  }
+  .content-head-cover {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    object-fit: cover;
+    box-shadow:
+      0 4px 12px rgba(20, 18, 30, 0.16),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.28);
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .set-select {
+    height: 30px;
+    max-width: min(320px, 56vw);
+    padding: 0 calc(var(--s-3) * var(--ui-scale));
+    border: 0;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.13);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.18);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--t-sm);
+  }
+  .set-mini-btn,
+  .set-action-btn {
+    height: 30px;
+    padding: 0 calc(var(--s-3) * var(--ui-scale));
+    border: 0;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.13);
+    box-shadow: inset 0 0 0 0.5px rgba(120, 116, 134, 0.18);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--t-sm);
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      transform 0.12s ease;
+  }
+  .set-mini-btn:hover,
+  .set-action-btn:hover {
+    background: rgba(120, 116, 134, 0.19);
+  }
+}

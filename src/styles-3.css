@@ -1,0 +1,263 @@
+/* styles.css 第 3/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
+@layer styles {
+  @keyframes buffer-pulse {
+    0%,
+    100% {
+      opacity: 0.6;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  /* 拇指固定尺寸，位置和大小只由数值决定，悬停不放大。 */
+  /* ---------- 登录弹窗 ---------- */
+  /* 自建歌单弹层 */
+  .pl-dialog {
+    width: 320px;
+  }
+  .pl-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-3) * var(--ui-scale));
+  }
+  .pl-name-input {
+    width: 100%;
+    box-sizing: border-box;
+    font-size: var(--t-md);
+    padding: calc(var(--s-2-25) * var(--ui-scale)) calc(var(--s-2-75) * var(--ui-scale));
+    color: var(--text);
+    background: rgba(var(--surface), 0.7);
+    border: 1px solid var(--glass-line);
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+  }
+  .pl-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: calc(var(--s-2) * var(--ui-scale));
+  }
+  .pl-pick-list {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-1-5) * var(--ui-scale));
+    max-height: 260px;
+    overflow-y: auto;
+  }
+  /* 快捷键说明弹层 */
+  .shortcut-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-3) * var(--ui-scale));
+    padding: calc(var(--s-1-5) * var(--ui-scale)) calc(var(--s-half) * var(--ui-scale));
+    font-size: var(--t-sm);
+    color: var(--text);
+  }
+  .shortcut-row kbd {
+    min-width: 62px;
+    text-align: center;
+    padding: calc(var(--s-1) * var(--ui-scale)) calc(var(--s-2) * var(--ui-scale));
+    font-family: inherit;
+    font-size: var(--t-cap);
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid var(--glass-line);
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
+  /* 换歌词弹层 */
+  .lyric-modal {
+    width: 380px;
+  }
+  .lyric-search-row {
+    display: flex;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    align-items: center;
+  }
+  .lyric-search-row .pl-name-input {
+    flex: 1;
+  }
+  .lyric-local-btn {
+    width: 100%;
+    margin-top: calc(var(--s-2-5) * var(--ui-scale));
+  }
+  .lyric-msg {
+    margin: calc(var(--s-2-5) * var(--ui-scale)) 0 0;
+    font-size: var(--t-cap);
+    color: var(--accent);
+  }
+  .lyric-cand-list {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-1) * var(--ui-scale));
+    max-height: 220px;
+    overflow-y: auto;
+    margin-top: calc(var(--s-2-5) * var(--ui-scale));
+  }
+  .lyric-cand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(var(--s-half) * var(--ui-scale));
+    padding: calc(var(--s-1-75) * var(--ui-scale)) calc(var(--s-2-5) * var(--ui-scale));
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(var(--surface), 0.5);
+    text-align: left;
+  }
+  .lyric-cand:hover {
+    background: var(--accent-soft);
+  }
+  .lyric-cand-title {
+    font-size: var(--t-sm);
+    font-weight: 600;
+    color: var(--text);
+  }
+  .lyric-cand-sub {
+    font-size: var(--t-xs);
+    color: var(--muted);
+  }
+  .lyric-reset {
+    width: 100%;
+    margin-top: calc(var(--s-2-5) * var(--ui-scale));
+  }
+  .pl-pick-count {
+    font-size: var(--t-xs);
+    color: var(--muted);
+  }
+  .pl-empty {
+    font-size: var(--t-sm);
+    color: var(--muted);
+    text-align: center;
+    padding: calc(var(--s-4-5) * var(--ui-scale)) calc(var(--s-2) * var(--ui-scale));
+  }
+  .qr-area {
+    position: relative;
+    width: 200px;
+    height: 200px;
+    margin: 0 auto;
+    border: 1px solid var(--glass-line);
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: rgba(var(--surface), 0.92);
+    box-shadow:
+      var(--glass-hi),
+      0 4px 16px rgba(70, 60, 90, 0.1);
+  }
+  .qr-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .qr-placeholder {
+    font-size: var(--t-md);
+    color: var(--qr-placeholder);
+  }
+  .qr-overlay.success {
+    color: var(--success);
+    font-size: var(--t-lg);
+    font-weight: 600;
+  }
+  .qr-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.3;
+    }
+  }
+  /* 窄窗口：发现卡片堆叠。窗口最小宽度为 820px，断点取 900px 才能覆盖到。 */
+  @media (max-width: 900px) {
+    .discover-area {
+      grid-template-columns: 1fr;
+    }
+  }
+  /* 尊重系统“减少动画”偏好；用户在设置里显式关闭时（data-reduce-motion=false）以用户为准。 */
+  @media (prefers-reduced-motion: reduce) {
+    html:not([data-reduce-motion='false']) *,
+    html:not([data-reduce-motion='false']) *::before,
+    html:not([data-reduce-motion='false']) *::after {
+      animation-duration: 0.001ms;
+      animation-iteration-count: 1;
+      transition-duration: 0.001ms;
+    }
+  }
+  /* 歌曲右键菜单 */
+  .ctx-menu button.danger:hover {
+    background: rgba(210, 104, 122, 0.12);
+  }
+  /* 边的唯一来源是 ui-liquid.css 的 inset 描边（这里不再给 border，否则实边 2px） */
+  /* 设置弹层标题栏 */
+  .ps-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 calc(var(--s-2) * var(--ui-scale));
+    border-bottom: 1px solid var(--glass-line);
+    margin-bottom: calc(var(--s-1) * var(--ui-scale));
+  }
+  .ps-head .modal-close {
+    font-size: var(--t-title);
+    line-height: 1;
+    color: var(--muted);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 0 calc(var(--s-1) * var(--ui-scale));
+  }
+  .ps-head .modal-close:hover {
+    color: var(--accent);
+  }
+  .ps-row:last-child {
+    border-bottom: none;
+  }
+  .ps-opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--s-1-25) * var(--ui-scale));
+  }
+  .ps-eq-band input {
+    flex: 1;
+  }
+  .ctx-menu button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .ctx-menu button:disabled:hover {
+    background: none;
+    color: var(--text-disabled);
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .sr-only[aria-live] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}

@@ -1,0 +1,431 @@
+/* 05-overlays.css 第 2/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
+@layer ui-liquid {
+  .ctx-menu {
+    corner-shape: squircle;
+    position: fixed;
+    z-index: var(--z-ctx-menu, 901);
+
+    backdrop-filter: var(--g2-blur);
+    border: 1px solid var(--g-stroke);
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    padding: calc(var(--s-1-5) * var(--ui-scale));
+    min-width: 186px;
+
+    border-color: transparent;
+    box-shadow:
+      inset 0 0 0 1px var(--lg-line),
+      0 1px 2px rgba(44, 30, 70, 0.1),
+      0 6px 16px -10px rgba(44, 30, 70, 0.18);
+    background: rgba(255, 255, 255, 0.84);
+
+    transform-origin: 6px 4px;
+    animation: ios-menu-in var(--ios-dur-control) var(--ios-ease-out) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ctx-menu {
+      animation: none;
+    }
+  }
+  /* ==== 动效：弹窗进场（WWDC25-219 / Materialize + Morph）
+   登录 / 歌单 / 快捷键弹层由 .modal-mask 的 flex 居中，自身没有 transform，
+   可以安全地做就地凝聚：0.94 → 1 的短程放大 + 淡入，340ms 收住。
+   只用进场；关闭时直接卸载（点关闭后用户已经转移注意力，不需要"缩回去"的尾巴）。 */
+  @keyframes ios-sheet-in {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .login-modal {
+    background: rgba(255, 255, 255, 0.26);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+      inset 0 1px 0 rgba(255, 255, 255, 0.88),
+      0 1px 2px rgba(44, 30, 70, 0.1),
+      0 6px 16px -10px rgba(44, 30, 70, 0.18);
+
+    width: 300px;
+
+    /* 遮罩已有全屏模糊，弹窗本体不再挂 backdrop-filter，避免同一视线上的
+       玻璃叠玻璃；本体只保留半透明底色和描边。 */
+    backdrop-filter: none;
+    border: 1px solid var(--g-stroke);
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    padding: calc(var(--s5) * var(--ui-scale));
+
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+
+    animation: ios-sheet-in var(--ios-dur-sheet) var(--ios-ease-out) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .login-modal {
+      animation: none;
+    }
+  }
+  /* 统一确认弹层：只承担“确认/取消”一个决策，标题一行、说明两行内收。
+   玻璃与遮罩复用 .modal-mask / .login-modal，不另起一套材质。 */
+  .confirm-modal {
+    width: min(360px, calc(100vw - 48px));
+    padding: calc(var(--s5) * var(--ui-scale));
+  }
+  .confirm-title {
+    margin: 0 0 calc(var(--s-1-75) * var(--ui-scale));
+    font-size: var(--t-md);
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text);
+  }
+  .confirm-message {
+    margin: 0;
+    font-size: var(--t-sm);
+    line-height: 1.55;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: calc(var(--s-1-75) * var(--ui-scale));
+    margin-top: calc(var(--s4) * var(--ui-scale));
+  }
+  .confirm-actions .soft-btn {
+    min-width: 64px;
+    justify-content: center;
+  }
+  /* 动态壁纸：入口两选一 + WE 工程列表。功能层弹窗，沿用 login-modal 的玻璃；
+   列表自己滚，避免工程多时把标题/关闭键顶出视口。 */
+  .live-wall-modal {
+    width: 480px;
+    max-height: min(84vh, 720px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .live-wall-modal .modal-head {
+    flex-shrink: 0;
+  }
+  .modal-title-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-1-75) * var(--ui-scale));
+    min-width: 0;
+  }
+  .modal-title-row h3 {
+    margin: 0;
+  }
+  .modal-back {
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--t-title);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .modal-back:hover {
+    background: var(--card-bg);
+    color: var(--text);
+  }
+  .modal-back:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+  .live-wall-menu {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    min-height: 0;
+    overflow: auto;
+    padding: calc(var(--s-0-25) * var(--ui-scale)) calc(var(--s-0-25) * var(--ui-scale))
+      calc(var(--s-half) * var(--ui-scale));
+  }
+  .live-wall-current {
+    display: flex;
+    align-items: baseline;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    padding: calc(var(--s-half) * var(--ui-scale)) calc(var(--s-0-75) * var(--ui-scale))
+      calc(var(--s-1-5) * var(--ui-scale));
+    color: var(--muted);
+    font-size: var(--t-sm);
+  }
+  .live-wall-current-label {
+    flex: none;
+    padding: calc(var(--s-0-25) * var(--ui-scale)) calc(var(--s-1-75) * var(--ui-scale));
+    border-radius: var(--r-pill);
+    background: var(--card-bg);
+    color: var(--text);
+    font-size: var(--t-cap);
+  }
+  .live-wall-current-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+  }
+  .live-wall-choice {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-3) * var(--ui-scale));
+    width: 100%;
+    padding: calc(var(--s-3-25) * var(--ui-scale)) calc(var(--s-3-5) * var(--ui-scale));
+    border: 1px solid var(--card-stroke);
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    background: var(--card-bg);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+  .live-wall-choice:hover {
+    background: var(--card-bg);
+    filter: brightness(1.07);
+  }
+  .live-wall-choice:focus-visible {
+    outline: 1px solid rgba(58, 50, 74, 0.38);
+    outline-offset: 0;
+    box-shadow: 0 0 0 3px rgba(58, 50, 74, 0.12);
+  }
+  html[data-theme='dark'] .live-wall-choice:focus-visible {
+    outline-color: rgba(255, 255, 255, 0.52);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+  }
+  .live-wall-choice:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .live-wall-choice-icon {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(126, 112, 190, 0.16);
+    color: var(--text);
+    font-size: var(--t-lg);
+  }
+  .live-wall-choice-text {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-0-75) * var(--ui-scale));
+    min-width: 0;
+  }
+  .live-wall-choice-text strong {
+    font-weight: 600;
+    font-size: var(--t-base);
+  }
+  .live-wall-choice-text em {
+    font-style: normal;
+    color: var(--muted);
+    font-size: var(--t-sm);
+  }
+  .live-wall-msg {
+    margin: 0;
+    padding: calc(var(--s-half) * var(--ui-scale)) calc(var(--s-0-75) * var(--ui-scale));
+    color: var(--muted);
+    font-size: var(--t-sm);
+    line-height: 1.5;
+  }
+  .live-wall-foot {
+    margin: 0;
+    padding: calc(var(--s-half) * var(--ui-scale)) calc(var(--s-0-75) * var(--ui-scale));
+    color: var(--muted);
+    font-size: var(--t-cap);
+    line-height: 1.45;
+  }
+  .live-wall-we {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-2-25) * var(--ui-scale));
+    min-height: 0;
+    flex: 1;
+  }
+  .live-wall-we-actions {
+    display: flex;
+    gap: calc(var(--s-1-75) * var(--ui-scale));
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .live-wall-empty {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-1-75) * var(--ui-scale));
+    padding: calc(var(--s-5-5) * var(--ui-scale)) calc(var(--s-4) * var(--ui-scale));
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    border: 1px dashed var(--card-stroke);
+    color: var(--muted);
+    font-size: var(--t-sm);
+    line-height: 1.55;
+  }
+  .live-wall-empty strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .live-wall-list {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-1-5) * var(--ui-scale));
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow: auto;
+    padding: calc(var(--s-0-25) * var(--ui-scale));
+  }
+  .live-wall-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-2-5) * var(--ui-scale));
+    padding: calc(var(--s-2) * var(--ui-scale));
+    border: 1px solid var(--card-stroke);
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    background: var(--card-bg);
+  }
+  .live-wall-thumb {
+    flex: none;
+    width: 76px;
+    height: 43px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    background: rgba(126, 112, 190, 0.14);
+    color: var(--muted);
+    font-size: var(--t-cap);
+  }
+  .live-wall-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .live-wall-row-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-half) * var(--ui-scale));
+  }
+  .live-wall-row-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+    font-size: var(--t-sm);
+  }
+  .live-wall-row-sub {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-1-25) * var(--ui-scale));
+    min-width: 0;
+    color: var(--muted);
+    font-size: var(--t-cap);
+    line-height: 1.42;
+  }
+  .live-wall-row-sub > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .live-wall-chip {
+    flex: none;
+    padding: 0 calc(var(--s-1-25) * var(--ui-scale));
+    border-radius: var(--r-pill);
+    background: rgba(126, 112, 190, 0.16);
+    color: var(--text);
+  }
+  .live-wall-chip.is-web {
+    background: rgba(228, 128, 110, 0.16);
+  }
+  .live-wall-chip.is-video {
+    background: rgba(120, 160, 220, 0.16);
+  }
+  .live-wall-row-reason {
+    color: var(--muted);
+    font-size: var(--t-cap);
+    line-height: 1.4;
+  }
+  .live-wall-apply {
+    flex: none;
+  }
+  /* 快捷键说明从 7 条变 13 条：矮窗口下不能让整块冲出视口。
+   标题与脚注固定在两端，中间自己滚；列表必须能给 flex 一个可收缩的下限，
+   否则内容会把脚注顶出面板（之前就是脚注压在外面）。 */
+  .shortcuts-modal {
+    width: 360px;
+
+    display: flex;
+    flex-direction: column;
+    max-height: min(86vh, 740px);
+  }
+  .shortcuts-list {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-half) * var(--ui-scale));
+
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 110, 160, 0.34) transparent;
+  }
+  .shortcuts-list::-webkit-scrollbar {
+    width: 6px;
+  }
+  .shortcuts-list::-webkit-scrollbar-thumb {
+    background: rgba(120, 110, 160, 0.34);
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
+  .shortcuts-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .shortcuts-foot {
+    margin: calc(var(--s-3-5) * var(--ui-scale)) 0 0;
+    font-size: var(--t-cap);
+    line-height: 1.6;
+
+    flex: 0 0 auto;
+    margin-top: calc(var(--s-3) * var(--ui-scale));
+    padding-top: calc(var(--s-2-5) * var(--ui-scale));
+    border-top: 1px solid rgba(58, 50, 74, 0.12);
+    color: rgba(58, 50, 74, 0.78);
+  }
+  [data-theme='dark'] .shortcuts-foot {
+    border-top-color: rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.68);
+  }
+  /* 跨列表拖拽落点 */
+  /* 侧栏只开放「播放队列」一处：任意列表的行拖上来即入队。
+   悬停时整行亮起并加一圈内描边；不做位移，因为导航胶囊正在按指针位置重排，
+   再叠一个位移，看的人会分不清是胶囊在动还是落点在动。 */
+  .side-nav .nav-item.drop-on {
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow:
+      inset 0 0 0 1.5px rgba(120, 110, 200, 0.55),
+      0 8px 22px -12px rgba(80, 64, 170, 0.45);
+    color: var(--drop-on-text);
+  }
+  .side-nav .nav-item.drop-on .nav-icon {
+    opacity: 1;
+  }
+  [data-theme='dark'] .side-nav .nav-item.drop-on {
+    background: rgba(72, 66, 110, 0.74);
+    box-shadow:
+      inset 0 0 0 1.5px rgba(170, 158, 255, 0.6),
+      0 10px 26px -14px rgba(58, 50, 74, 0.24);
+    color: var(--drop-on-text);
+  }
+}
