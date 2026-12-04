@@ -37,16 +37,6 @@ function isAllowedExternalUrl(/** @type {string} */ raw) {
  *   getSettings: () => { theme: string, closeAction: string, system?: { minimizeToTray?: boolean } },
  * }} options
  */
-/**
- * @param {{
- *   isDev: boolean,
- *   preloadPath: string,
- *   distIndex: string,
- *   isAppUrl: (url: string) => boolean,
- *   isQuitting: () => boolean,
- *   getSettings: () => { theme: string, closeAction: string, system?: { minimizeToTray?: boolean } },
- * }} options
- */
 function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting, getSettings }) {
   const WINDOW_STATE_FILE = dataFile('xx-window-state.json')
   /** @type {import('electron').BrowserWindow | null} */

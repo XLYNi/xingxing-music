@@ -19,10 +19,6 @@ const { getPrimaryPlayUrl } = require('./playback-primary.cjs')
  * @param {LxTrack} track
  * @param {string} requestedQuality
  */
-/**
- * @param {LxTrack} track
- * @param {string} requestedQuality
- */
 async function getSecondaryPlayUrl(track, requestedQuality) {
   const secondary = getSecondaryEngine()
   if (!secondary || !secondary.enabled) {
@@ -85,10 +81,6 @@ async function getSecondaryPlayUrl(track, requestedQuality) {
   }
 }
 
-/**
- * @param {LxTrack} track
- * @param {string} requestedQuality
- */
 /**
  * @param {LxTrack} track
  * @param {string} requestedQuality

@@ -28,10 +28,6 @@ const execFileAsync = promisify(execFile)
  * @param {string} imagePath
  * @param {string} dir
  */
-/**
- * @param {string} imagePath
- * @param {string} dir
- */
 async function makePoster(imagePath, dir) {
   try {
     let img = await nativeImage.createThumbnailFromPath(imagePath, { width: 1920, height: 1080 })
@@ -81,10 +77,6 @@ async function newAssetDir() {
  * @param {string} file
  * @param {number} max
  */
-/**
- * @param {string} file
- * @param {number} max
- */
 async function checkFileSize(file, max) {
   const st = await fsp.stat(file)
   if (!st.isFile()) throw new Error('不是普通文件')
@@ -103,10 +95,6 @@ function safeArchiveEntry(name) {
   return !normalized.split('/').some((part) => part === '..')
 }
 
-/**
- * @param {string} root
- * @param {string} target
- */
 /**
  * @param {string} root
  * @param {string} target
@@ -183,10 +171,6 @@ function assertZipNotBomb(meta) {
   }
 }
 
-/**
- * @param {string} archive
- * @param {string} dir
- */
 /**
  * @param {string} archive
  * @param {string} dir
@@ -278,11 +262,6 @@ async function extractLivp(archive, dir) {
  * @param {string} [titleHint]
  * @param {AssetDir|null} [presetAsset]
  */
-/**
- * @param {string[]} files
- * @param {string} [titleHint]
- * @param {AssetDir|null} [presetAsset]
- */
 async function makeLiveFromFiles(files, titleHint, presetAsset = null) {
   const images = files.filter(isImage)
   const videos = files.filter(isVideo)
@@ -341,10 +320,6 @@ async function makeVideoFromFile(file) {
   }
 }
 
-/**
- * @param {string[]} files
- * @param {string} [titleHint]
- */
 /**
  * @param {string[]} files
  * @param {string} [titleHint]

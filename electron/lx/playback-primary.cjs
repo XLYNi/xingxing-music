@@ -33,10 +33,6 @@ const NETEASE_QUALITY_FOR_LX = {
  * @param {LxTrack} track
  * @param {string} requestedQuality
  */
-/**
- * @param {LxTrack} track
- * @param {string} requestedQuality
- */
 async function getPrimaryPlayUrl(track, requestedQuality) {
   const platform = track.platform || 'tx'
   // 落雪·网易的 mid 就是网易云 songId：先走官方直链，通常几十毫秒

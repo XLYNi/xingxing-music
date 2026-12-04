@@ -223,16 +223,6 @@ function tokenForRoot(root) {
  * @param {string} root
  * @param {string} abs
  */
-/**
- * @param {string} token
- * @param {string} root
- * @param {string} abs
- */
-/**
- * @param {string} token
- * @param {string} root
- * @param {string} abs
- */
 function projectUrl(token, root, abs) {
   const rel = path.relative(root, abs)
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null
@@ -243,18 +233,10 @@ function projectUrl(token, root, abs) {
  * @param {string} id
  * @param {string} name
  */
-/**
- * @param {string} id
- * @param {string} name
- */
 function assetUrl(id, name) {
   return 'wall-asset://' + id + '/' + encodeURIComponent(name)
 }
 
-/**
- * @param {string} root
- * @param {string} file
- */
 /**
  * @param {string} root
  * @param {string} file

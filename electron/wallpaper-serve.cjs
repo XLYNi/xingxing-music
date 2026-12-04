@@ -27,13 +27,6 @@ let handlersRegistered = false
  * @param {boolean} noStore
  * @param {string | null} [root]
  */
-/**
- * @param {string} file
- * @param {Request} request
- * @param {boolean} webDoc
- * @param {boolean} noStore
- * @param {string | null} [root]
- */
 async function serveFile(file, request, webDoc = false, noStore = false, root = null) {
   let realFile
   try {

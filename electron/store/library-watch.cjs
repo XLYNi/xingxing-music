@@ -50,10 +50,6 @@ let getMainWindow = () => null
  * @param {string} channel
  * @param {unknown} payload
  */
-/**
- * @param {string} channel
- * @param {unknown} payload
- */
 function send(channel, payload) {
   try {
     const win = getMainWindow()

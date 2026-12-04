@@ -32,7 +32,6 @@ let corruptStateBackedUp = false
 
 /** @typedef {{ id: string, file: string, originalName: string, label: string, version: string, author: string, description: string, homepage: string, sha256: string, size: number, enabled: boolean, platforms: string[], importedAt: string }} CustomEngine */
 
-
 function backupCorruptState() {
   if (corruptStateBackedUp) return
   try {
@@ -225,10 +224,6 @@ function validateScript(text) {
   }
 }
 
-/**
- * @param {string} target
- * @param {Buffer} buf
- */
 /**
  * @param {string} target
  * @param {Buffer} buf

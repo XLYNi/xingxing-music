@@ -28,10 +28,6 @@ async function neteaseLyricById(id) {
  * @param {string} title
  * @param {string} artist
  */
-/**
- * @param {string} title
- * @param {string} artist
- */
 async function searchLyricFallback(title, artist) {
   const q = cleanQuery(title, artist)
   if (!q) return null

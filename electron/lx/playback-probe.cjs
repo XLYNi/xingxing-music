@@ -294,11 +294,6 @@ function probeAudioHead(url, { timeout = 4000, maxBytes = 65536, redirects = 3 }
  * @param {LxTrack} track
  * @param {InspectOptions} [p2]
  */
-/**
- * @param {string} url
- * @param {LxTrack} track
- * @param {InspectOptions} [p2]
- */
 async function inspectPlayUrlQuality(url, track, { timeout = 2500, maxBytes = 32768 } = {}) {
   const probe = await probeAudioHead(url, { timeout, maxBytes })
   if (!probe.ok) {
@@ -398,18 +393,6 @@ function qualityFromProbe(info) {
   return 'standard'
 }
 
-/**
- * @param {PlayLog} p0
- */
-/**
- * @param {PlayLog} p0
- */
-/**
- * @param {PlayLog} p0
- */
-/**
- * @param {PlayLog} p0
- */
 /**
  * @param {PlayLog} p0
  */

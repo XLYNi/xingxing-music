@@ -38,25 +38,11 @@ const MODULUS =
  * @param {string} text
  * @param {string} secKey
  */
-/**
- * @param {string} text
- * @param {string} secKey
- */
 function aesEncrypt(text, secKey) {
   const cipher = crypto.createCipheriv('aes-128-cbc', Buffer.from(secKey), Buffer.from(IV))
   return Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]).toString('base64')
 }
 
-/**
- * @param {bigint} base
- * @param {bigint} exp
- * @param {bigint} mod
- */
-/**
- * @param {bigint} base
- * @param {bigint} exp
- * @param {bigint} mod
- */
 /**
  * @param {bigint} base
  * @param {bigint} exp
@@ -73,16 +59,6 @@ function modPow(base, exp, mod) {
   return result
 }
 
-/**
- * @param {string} text
- * @param {string} pubKey
- * @param {string} modulus
- */
-/**
- * @param {string} text
- * @param {string} pubKey
- * @param {string} modulus
- */
 /**
  * @param {string} text
  * @param {string} pubKey

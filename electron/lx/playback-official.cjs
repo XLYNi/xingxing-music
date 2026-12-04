@@ -33,10 +33,6 @@ const {
  * @param {LxTrack} track
  * @param {string} requestedQuality
  */
-/**
- * @param {LxTrack} track
- * @param {string} requestedQuality
- */
 async function getKuwoOfficialUrl(track, requestedQuality) {
   const rid = normalizeKuwoRid(track)
   if (!rid) return { ok: false, msg: '酷我曲目缺少可用的 rid' }
@@ -88,10 +84,6 @@ async function getKuwoOfficialUrl(track, requestedQuality) {
  * @param {LxTrack} track
  * @param {string} requestedQuality
  */
-/**
- * @param {LxTrack} track
- * @param {string} requestedQuality
- */
 async function getKugouOfficialUrl(track, requestedQuality) {
   const hashes = kugouHashes(track, requestedQuality)
   if (!hashes.length) return { ok: false, msg: '酷狗曲目缺少可用的 hash' }
@@ -137,10 +129,6 @@ async function getKugouOfficialUrl(track, requestedQuality) {
 /*
  * 酷狗付费/无版权曲目连官方 tracker 也拿不到直链。这里用歌名+歌手精确匹配
  * QQ 官方曲库兜底；匹配必须歌名和歌手同时命中，避免播成同名的另一首歌。
- */
-/**
- * @param {LxTrack} track
- * @param {string} requestedQuality
  */
 /**
  * @param {LxTrack} track
@@ -203,11 +191,6 @@ async function getQqFallbackUrl(track, requestedQuality) {
   return { ok: false, msg: lastMsg || 'QQ 备用未找到可播放版本' }
 }
 
-/**
- * @param {LxTrack} track
- * @param {string} requestedQuality
- * @param {unknown} reason
- */
 /**
  * @param {LxTrack} track
  * @param {string} requestedQuality
