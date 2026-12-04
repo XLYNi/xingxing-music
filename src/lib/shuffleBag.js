@@ -148,11 +148,14 @@ export function randomNextIndex(length, pos, rng = Math.random) {
   const n = Number.isInteger(length) ? length : 0
   if (n <= 1) return 0
   const current = Number.isInteger(pos) && pos >= 0 && pos < n ? pos : -1
+  // rng 可注入：传入恒返回 1 的实现会让 do/while 死循环。给 32 次上限，
+  // 兜底退回顺序下一位（n > 1 时必然不等于 current）。
   let next = current
-  do {
-    next = Math.floor(rng() * n)
-  } while (next === current)
-  return next
+  for (let i = 0; i < 32; i++) {
+    next = Math.min(n - 1, Math.max(0, Math.floor(rng() * n)))
+    if (next !== current) return next
+  }
+  return (current + 1) % n
 }
 
 /**

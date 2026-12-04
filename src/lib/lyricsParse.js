@@ -31,7 +31,8 @@ export function parseYrc(yrc) {
     const end = time + dur
     /** @type {LyricChar[]} */
     const chars = []
-    const re = /\((\d+),(\d+),(-?\d+)\)([^()]*)/g
+    // 字符文本惰性匹配到下一个逐字轴之前：歌词自身带 "(" 时不会把后面几个字一起吃掉。
+    const re = /\((\d+),(\d+),(-?\d+)\)(.*?)(?=\(\d+,\d+,-?\d+\)|$)/g
     let m
     while ((m = re.exec(head[3]))) {
       const start = Number(m[1]) / 1000
@@ -160,7 +161,21 @@ export function findLyricIndex(lines, time, offset = 0) {
   const offsetSec = Number(offset)
   const tt = Number(time) + (Number.isFinite(offsetSec) ? offsetSec : 0)
   if (!Number.isFinite(tt)) return -1
-  return lines.findIndex((line, i) => tt >= line.time && (i === lines.length - 1 || tt < lines[i + 1].time))
+  // 时间轴由 parseLrc 排序、attachYrc 单调化，这里可以二分：
+  // 找最后一个 time <= tt 的行，等价于原来的 findIndex 判定。
+  let lo = 0
+  let hi = lines.length - 1
+  let found = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (Number(lines[mid]?.time) <= tt) {
+      found = mid
+      lo = mid + 1
+    } else {
+      hi = mid - 1
+    }
+  }
+  return found
 }
 
 /* 把歌词接口结果解析成统一行结构（含翻译映射）。 */
