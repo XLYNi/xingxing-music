@@ -42,7 +42,7 @@ node_modules/electron/dist/electron.exe . --remote-debugging-port=9222
 npm run lint         # src/electron/scripts/vite/tools/test；.ts 已接 TypeScript ESLint 解析器，CCNET.js 忽略
 npm run test         # CSS 静态检查（组件裸 hex 必须为 0）+ lint + node:test + Vitest 组件测试
 npm run test:ui      # 仅 Vitest（jsdom + Testing Library）
-npm run test:coverage:core # c8 全量统计 electron/ 与 src/lib（未加载文件记 0%），阈值 lines 49 / funcs 61 / branches 70
+npm run test:coverage:core # c8 全量统计 electron/ 与 src/lib（未加载文件记 0%），阈值 lines 50 / funcs 61 / branches 70
 npm run test:coverage:ui   # Vitest v8 覆盖率，统计组件/hooks/页面/App，阈值 lines 34 / stmts 34 / branches 58 / funcs 50
 npm run test:coverage # 两套覆盖率门依次执行
 npm run typecheck    # 严格检查 .ts；net/lib、src/lib、store/window、组件/hooks、页面/App 与全部 Electron .cjs 走 strict checkJs；最后跑 src/Electron 两道 strict 棘轮与显式 any 棘轮
@@ -68,7 +68,7 @@ npm run check        # test + format:check + typecheck + build + test:a11y
 >
 > CI（windows-latest）跑 `test`、`test:coverage`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`；独立的 `visual` job 在 verify 之后跑 `test:visual` 与 `test:a11y`，把 38 个状态的 RGB 截图指纹与版本库 `tools/probe/visual-baseline.json` 逐项比对（宽高比容差 2%，全局 MAE ≤ 2.5 且块级最大通道差 ≤ 40；HiDPI 曲库页与强制配色设置页均走同一全局阈值，不再保留单状态放宽），差异超阈值即失败；axe 侧对 17 个页面状态 + 1 条键盘动线跑 WCAG 2.1 A/AA，serious/critical 即失败。截图仍作为失败排查 artifact 上传。更新基线必须先 `test:visual:update` 审阅摘要，再 `test:visual:approve` 显式写入，单跑 `--update` 不会覆盖基线。独立打包 job 仍受 CCNET/星海授权闸门约束，未在授权确认前启用。
 >
-> 覆盖率门槛是「防回退」而不是「已覆盖」：core 门用 c8 `--all` 把 `electron/**` 与 `src/lib/**` 全部文件（含未被测试加载的）按 0% 计入，当前实测 lines 49.30% / branches 70.48% / funcs 61.42%；UI 门只统计 `src/components`、`src/hooks`、`src/pages`、`src/ui` 与 `App.jsx`，当前实测 lines 34.99% / branches 58.57% / funcs 51.05%。阈值取实测值下方的整点，只保证不倒退；新增测试后可逐步上调。两套口径都不包含桌面歌词窗口与 Electron 端到端路径。
+> 覆盖率门槛是「防回退」而不是「已覆盖」：core 门用 c8 `--all` 把 `electron/**` 与 `src/lib/**` 全部文件（含未被测试加载的）按 0% 计入，当前实测 lines 50.16% / branches 70.69% / funcs 61.99%；UI 门只统计 `src/components`、`src/hooks`、`src/pages`、`src/ui` 与 `App.jsx`，当前实测 lines 34.99% / branches 58.57% / funcs 51.05%。阈值取实测值下方的整点，只保证不倒退；新增测试后可逐步上调。两套口径都不包含桌面歌词窗口与 Electron 端到端路径。
 >
 > 对比度判定：a11y 门不再靠 axe 的 `color-contrast`（玻璃叠壁纸时它只报 incomplete）。`tools/probe/a11y-contrast.mjs` 在每个状态把文字改成透明后抓一帧，按框内真实合成底色（10/90 分位取更差者）算 WCAG 比值：功能层（侧栏 / 标题栏 / 播放条 / 浮层 / 右键菜单 / 播放设置）低于 3.0 直接失败（`contrast-unreadable`），内容层（`.content` 保持 `background: transparent`，文字直接压壁纸）只进台账不阻断——要让内容层达标必须给它加 material 底色，属于视觉改版，不在质量门里静默做。3.0–4.5 的单列「未达 AA 台账」；强制配色态跳过像素判定（UA 在绘制期整体替换作者色，采样只会得到 1:1 假失败）。
 
