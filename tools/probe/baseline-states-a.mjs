@@ -24,7 +24,10 @@ export async function captureMainStates(ctx) {
   if (await hasSheet()) {
     await clickTextIn('.stage-sheet', '收起')
   }
-  // 每次先回到「本地曲库」：应用会记住上次所在页面，不归位两版就不是同一个起点
+  // 每次先回到「本地曲库」：应用会记住上次所在页面，不归位两版就不是同一个起点。
+  // 必须等侧栏挂载后再点：启动慢时点空会丢掉这次真实鼠标手势，后面的程序化点歌
+  // 可能被 Chromium 当成无用户激活而拒绝自动播放。
+  await waitFor('.side-nav', 10000)
   console.log('nav reset =', await clickNav('本地曲库'))
   await sleep(1200)
   await waitFor('.side-nav')

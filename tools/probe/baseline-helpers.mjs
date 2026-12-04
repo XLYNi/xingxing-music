@@ -168,9 +168,20 @@ export async function createBaselineHelpers({ outDir }) {
 
   /** @param {string} name @param {{ send: (method: string, params?: unknown) => Promise<any>, ev: (expr: string) => Promise<any> }} [client] */
   async function capture(name, client = main, clip = null, animationAt = null) {
-    // 动画相位不交给“等它自己停”：有限动画直接 finish 到终态，无限循环
-    // （骨架 shimmer、旋转指示）暂停在 0ms。s20 需要中间帧时传 animationAt=180。
+    // 光标闪烁不受 caret-color 控制在截图里仍会留下 1px 黑线；截图期间把输入框
+    // 临时设为 readonly（焦点与焦点环不受影响），拍完立即恢复，保证基线与输入内容无关。
     await client.ev(`(() => {
+      window.__probeReadonlyRestore = []
+      for (const el of document.querySelectorAll('input, textarea')) {
+        window.__probeReadonlyRestore.push([el, el.readOnly])
+        el.readOnly = true
+      }
+      return true
+    })()`)
+    try {
+      // 动画相位不交给“等它自己停”：有限动画直接 finish 到终态，无限循环
+      // （骨架 shimmer、旋转指示）暂停在 0ms。s20 需要中间帧时传 animationAt=180。
+      await client.ev(`(() => {
       const at = ${animationAt == null ? 'null' : Number(animationAt)}
       for (const a of document.getAnimations()) {
         try {
@@ -190,30 +201,37 @@ export async function createBaselineHelpers({ outDir }) {
       }
       return document.getAnimations().length
     })()`)
-    // 等画面稳定：连续三张 hash 相同才落盘。只连拍两张时，合成器偶发的一帧
-    // 相位漂移也会被当成稳定；三张能把这类“假稳定”筛掉。
-    let prev = null
-    let same = 0
-    for (let i = 0; i < 8; i++) {
-      await sleep(260)
-      const a = await client.send(
-        'Page.captureScreenshot',
-        clip ? { format: 'png', clip } : { format: 'png' },
-      )
-      const buf = Buffer.from(a.result.data, 'base64')
-      const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)
-      if (prev && prev.hash === hash) same += 1
-      else same = 0
-      if (same >= 2) {
-        fs.writeFileSync(`${outDir}/${name}.png`, prev.buf)
-        console.log(name, hash, prev.buf.length, 'stable')
-        return { name, hash, bytes: prev.buf.length, ...fingerprintPng(prev.buf) }
+      // 等画面稳定：连续三张 hash 相同才落盘。只连拍两张时，合成器偶发的一帧
+      // 相位漂移也会被当成稳定；三张能把这类“假稳定”筛掉。
+      let prev = null
+      let same = 0
+      for (let i = 0; i < 8; i++) {
+        await sleep(260)
+        const a = await client.send(
+          'Page.captureScreenshot',
+          clip ? { format: 'png', clip } : { format: 'png' },
+        )
+        const buf = Buffer.from(a.result.data, 'base64')
+        const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)
+        if (prev && prev.hash === hash) same += 1
+        else same = 0
+        if (same >= 2) {
+          fs.writeFileSync(`${outDir}/${name}.png`, prev.buf)
+          console.log(name, hash, prev.buf.length, 'stable')
+          return { name, hash, bytes: prev.buf.length, ...fingerprintPng(prev.buf) }
+        }
+        prev = { hash, buf }
       }
-      prev = { hash, buf }
+      fs.writeFileSync(`${outDir}/${name}.png`, prev.buf)
+      console.log(name, prev.hash, prev.buf.length, 'UNSTABLE')
+      return { name, hash: prev.hash, bytes: prev.buf.length, ...fingerprintPng(prev.buf) }
+    } finally {
+      await client.ev(`(() => {
+        for (const [el, ro] of window.__probeReadonlyRestore || []) el.readOnly = ro
+        window.__probeReadonlyRestore = null
+        return true
+      })()`)
     }
-    fs.writeFileSync(`${outDir}/${name}.png`, prev.buf)
-    console.log(name, prev.hash, prev.buf.length, 'UNSTABLE')
-    return { name, hash: prev.hash, bytes: prev.buf.length, ...fingerprintPng(prev.buf) }
   }
 
   async function pressEscape() {
