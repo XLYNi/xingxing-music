@@ -4,10 +4,6 @@ import { SearchContext } from '../../src/ui/AppContexts.jsx'
 import PlayerProviders from './playerProviders.jsx'
 import SearchPage from '../../src/pages/SearchPage.jsx'
 
-vi.mock('../../src/components/PlayAllButtons.jsx', () => ({
-  default: () => null,
-}))
-
 vi.mock('../../src/components/VirtualTrackList.jsx', () => ({
   default: ({ tracks }) => (
     <div>

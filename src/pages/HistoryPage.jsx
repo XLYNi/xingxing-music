@@ -1,5 +1,4 @@
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
-import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
 import {
@@ -12,15 +11,8 @@ import {
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 export default function HistoryPage() {
   const { current, isPlaying } = usePlayerState()
-  const {
-    onTrackContext,
-    onTrackDouble,
-    onTrackPlay,
-    playAll,
-    shuffleAll,
-    onDragStartStable,
-    onDragEndStable,
-  } = usePlayerActions()
+  const { onTrackContext, onTrackDouble, onTrackPlay, onDragStartStable, onDragEndStable } =
+    usePlayerActions()
   const { history, setHistory } = useHistory()
   const { focusSearch } = useNavigation()
   const { setToast } = useAppActions()
@@ -49,7 +41,6 @@ export default function HistoryPage() {
             清空历史
           </button>
         )}
-        <PlayAllButtons tracks={history} onPlayAll={playAll} onShuffleAll={shuffleAll} />
       </ContentHead>
       {history.length === 0 ? (
         <Empty

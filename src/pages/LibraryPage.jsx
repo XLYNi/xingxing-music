@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
 import Icon from '../ui/Icon.jsx'
-import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
@@ -12,15 +11,8 @@ import { usePlayerState, usePlayerActions, useLibrary } from '../ui/AppContexts.
 
 export default function LibraryPage() {
   const { current, isPlaying } = usePlayerState()
-  const {
-    onTrackContext,
-    onTrackDouble,
-    onTrackPlay,
-    playAll,
-    shuffleAll,
-    onDragStartStable,
-    onDragEndStable,
-  } = usePlayerActions()
+  const { onTrackContext, onTrackDouble, onTrackPlay, playAll, onDragStartStable, onDragEndStable } =
+    usePlayerActions()
   const { localLibrary, dedupeLibrary, importTracks, removeFromLibrary } = useLibrary()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('default')
@@ -98,7 +90,6 @@ export default function LibraryPage() {
           <button type="button" className="soft-btn" onClick={() => setFocus(null)}>
             ← 返回曲库
           </button>
-          <PlayAllButtons tracks={focusTracks} onPlayAll={playAll} onShuffleAll={shuffleAll} />
         </ContentHead>
         {focusTracks.length === 0 ? (
           <Empty icon="⌕" text="没有匹配的曲目" hint="返回曲库换个关键词" />
@@ -131,7 +122,6 @@ export default function LibraryPage() {
             ⊖ 去重
           </button>
         )}
-        <PlayAllButtons tracks={tracks} onPlayAll={playAll} onShuffleAll={shuffleAll} />
       </ContentHead>
       {localLibrary.length > 0 && (
         <div className="filter-row library-filter">

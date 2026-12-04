@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ContentHead, Empty, EntryCard } from '../components/EntryCard.jsx'
 import Icon from '../ui/Icon.jsx'
-import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
@@ -29,8 +28,6 @@ export default function PlaylistPage() {
     onTrackContext,
     onTrackDouble,
     onTrackPlay,
-    playAll,
-    shuffleAll,
   } = usePlayerActions()
   const {
     addTracksToPlaylist,
@@ -384,7 +381,6 @@ export default function PlaylistPage() {
           <button type="button" className="soft-btn" onClick={() => importInputRef.current?.click()}>
             导入歌单
           </button>
-          <PlayAllButtons tracks={active.tracks} onPlayAll={playAll} onShuffleAll={shuffleAll} />
         </ContentHead>
         {hiddenInputs}
         {active.tracks.length === 0 ? (

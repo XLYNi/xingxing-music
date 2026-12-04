@@ -1,5 +1,4 @@
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
-import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import { SOURCE_NAME, baseKey, trackUid } from '../lib/trackUtils.js'
 import SegLiquid from '../ui/SegLiquid.jsx'
 import TrackRow from '../components/TrackRow.jsx'
@@ -7,15 +6,8 @@ import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { usePlayerState, usePlayerActions, useSearch } from '../ui/AppContexts.jsx'
 export default function SearchPage() {
   const { current, isPlaying } = usePlayerState()
-  const {
-    onTrackContext,
-    onTrackDouble,
-    onTrackPlay,
-    playAll,
-    shuffleAll,
-    onDragStartStable,
-    onDragEndStable,
-  } = usePlayerActions()
+  const { onTrackContext, onTrackDouble, onTrackPlay, onDragStartStable, onDragEndStable } =
+    usePlayerActions()
   const {
     allFilter,
     clearSearchHistory,
@@ -40,9 +32,7 @@ export default function SearchPage() {
   return (
     <>
       {/* 搜索进行中不再显示自相矛盾的"共 0 首" */}
-      <ContentHead title="搜索结果" sub={searching ? '正在全网搜索…' : `全源搜索 · 共 ${total} 首`}>
-        <PlayAllButtons tracks={tracks} onPlayAll={playAll} onShuffleAll={shuffleAll} />
-      </ContentHead>
+      <ContentHead title="搜索结果" sub={searching ? '正在全网搜索…' : `全源搜索 · 共 ${total} 首`} />
       {presentSources.length > 1 && (
         <div className="filter-row">
           <span>来源</span>

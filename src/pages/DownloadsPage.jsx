@@ -4,7 +4,6 @@ import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { errorText } from '../lib/errorText.js'
 import Icon from '../ui/Icon.jsx'
-import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import {
   usePlayerActions,
   useLibrary,
@@ -23,7 +22,7 @@ import { useConfirm } from '../ui/ConfirmDialog.jsx'
  */
 
 export default function DownloadsPage() {
-  const { playAll, playFromList, shuffleAll } = usePlayerActions()
+  const { playFromList } = usePlayerActions()
   const { downloads, downloadsLoading, downloadTasks, cancelDownload, downloadsTracks, refreshDownloads } =
     useDownload()
   const { removeLocalTracksByKeys } = useLibrary()
@@ -152,7 +151,6 @@ export default function DownloadsPage() {
             </button>
           </>
         ) : null}
-        <PlayAllButtons tracks={dlTracks} onPlayAll={playAll} onShuffleAll={shuffleAll} />
       </ContentHead>
       {activeTasks.length > 0 && (
         <div className="download-tasks" role="region" aria-label="进行中的下载">
