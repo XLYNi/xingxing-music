@@ -2,6 +2,7 @@
  * 落雪来源首页：官方榜单卡片 + 主题歌单（搜索热度聚合）+ 热度推荐列表。
  * 官方榜单快照秒出；主题歌单/热度推荐进页默认加载，先骨架后渐进上屏。
  */
+import { useEffect, useState } from 'react'
 import { EntryCard, Empty } from '../components/EntryCard.jsx'
 import Icon from '../ui/Icon.jsx'
 import TrackRow from '../components/TrackRow.jsx'
@@ -11,6 +12,13 @@ import { LX_BOARD_BADGE, LX_PLATFORMS, baseKey, trackUid } from '../lib/trackUti
 /** @typedef {import('../types/models').FeedBoard} FeedBoard */
 /** @typedef {{ board: FeedBoard, count: number, cover?: string | null, open: () => void }} BoardCard */
 /** @typedef {{ theme: FeedBoard, count: number, cover?: string | null, open: () => void }} ThemeCard */
+
+/*
+ * 热度推荐一次只挂一屏多一点的行数：三个热词 × 四平台 × 100 首去重后能到 500+ 行，
+ * 全量挂载会让切页那一下同步建出上千个节点，胶囊动画正好被卡住。其余行按需追加。
+ */
+const HOT_PAGE_SIZE = 24
+const HOT_PAGE_STEP = 60
 
 /**
  * @param {{
@@ -58,6 +66,12 @@ export default function LxHomeSection({
   onDragStartStable,
   onDragEndStable,
 }) {
+  // 热度推荐分批上屏；切平台或重新加载（hotTracks 换新数组）时回到第一批
+  const [hotShown, setHotShown] = useState(HOT_PAGE_SIZE)
+  useEffect(() => {
+    setHotShown(HOT_PAGE_SIZE)
+  }, [hotTracks])
+  const hotVisible = hotTracks.length > hotShown ? hotTracks.slice(0, hotShown) : hotTracks
   return (
     <div className="lx-home">
       {/* 真实平台榜单（网易/酷狗公开榜单）+ 主题歌单（搜索热度聚合，非官方榜单）。
@@ -159,7 +173,7 @@ export default function LxHomeSection({
           />
         ) : (
           <div className="track-list" role="list" aria-label="歌曲列表">
-            {hotTracks.map((track, i) => (
+            {hotVisible.map((track, i) => (
               <TrackRow
                 key={trackUid(track, i)}
                 track={track}
@@ -177,6 +191,13 @@ export default function LxHomeSection({
             ))}
           </div>
         )}
+        {hotTracks.length > hotShown ? (
+          <div className="load-more-row">
+            <button type="button" className="soft-btn" onClick={() => setHotShown((n) => n + HOT_PAGE_STEP)}>
+              加载更多（剩 {hotTracks.length - hotShown} 首）
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   )
