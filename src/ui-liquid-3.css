@@ -1,5 +1,5 @@
 /* ui-liquid.css 第 3/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
-@layer ui-liquid {
+@layer legacy.liquid {
   .set-mini-btn:active,
   .set-action-btn:active {
     transform: scale(0.97);

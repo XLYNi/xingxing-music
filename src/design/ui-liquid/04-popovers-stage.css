@@ -1,4 +1,4 @@
-@layer ui-liquid {
+@layer legacy.liquid {
   .modal-mask > div {
     border-radius: calc(var(--r-md) * var(--ui-scale));
     padding: calc(var(--s5) * var(--ui-scale));

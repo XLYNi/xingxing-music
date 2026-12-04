@@ -1,5 +1,5 @@
 /* 05-overlays.css 第 2/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
-@layer ui-liquid {
+@layer legacy.liquid {
   .ctx-menu {
     corner-shape: squircle;
     position: fixed;

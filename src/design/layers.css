@@ -4,13 +4,17 @@
  * 只声明层顺序，不写样式。所有样式文件都用同名 @layer 包裹，跨文件的
  * 胜负由这里决定，而不是 import 顺序或选择器特异性。
  *
- * tokens 排在 ui-liquid 之后是刻意的：tokens 会覆盖 legacy 的 --accent/--text/
+ * tokens 排在 legacy 之后是刻意的：tokens 会覆盖 legacy 的 --accent/--text/
  * --glass 等变量，后来者不要把它当“只声明变量”的层随意前移。
+ *
+ * legacy 是历史三代的收口层：内部按 styles → v2 → liquid 的次层顺序级联，
+ * 对外的层序仍严格位于 tokens 之前。三代全部收进一个顶层后，顶层层数从
+ * 8 降到 6，后续只允许把规则迁出 legacy，不再往里加新代。
  *
  * overrides 放在最后：层叠层只比较层顺序。少数依赖更高特异性才生效的
  * 例外（播放条 z-index、舞台态阴影）必须在最后一层显式恢复。
  */
-@layer styles, ui-v2, ui-liquid, tokens, content, functional, a11y, overrides;
+@layer legacy.styles, legacy.v2, legacy.liquid, tokens, content, functional, a11y, overrides;
 
 /*
  * 响应式断点（窗口最小宽度为 820px，低于此值不可达）：

@@ -1,5 +1,5 @@
 /* ui-v2.css 第 2/4 段：由原文件按顺序拆出，导入顺序不可调换。 */
-@layer ui-v2 {
+@layer legacy.v2 {
   html[data-theme='dark'] .soft-btn {
     border-color: var(--stroke-ui);
     color: var(--text);

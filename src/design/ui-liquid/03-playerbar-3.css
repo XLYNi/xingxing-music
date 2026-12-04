@@ -1,5 +1,5 @@
 /* 03-playerbar.css 第 3/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
-@layer ui-liquid {
+@layer legacy.liquid {
   .soft-btn.danger:hover {
     background: rgba(200, 88, 66, 0.15);
     border-color: rgba(196, 85, 63, 0.34);

@@ -1,5 +1,5 @@
 /* 04-popovers-stage.css 第 2/2 段：由原文件按顺序拆出，导入顺序不可调换。 */
-@layer ui-liquid {
+@layer legacy.liquid {
   .wall-preset:active {
     transform: scale(0.97);
     background: rgba(255, 255, 255, 0.78);

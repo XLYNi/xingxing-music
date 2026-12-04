@@ -1,5 +1,5 @@
 /* styles.css 第 2/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
-@layer styles {
+@layer legacy.styles {
   .scenario-text {
     flex: 1;
     min-width: 0;

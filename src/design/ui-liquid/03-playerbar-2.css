@@ -1,5 +1,5 @@
 /* 03-playerbar.css 第 2/3 段：由原文件按顺序拆出，导入顺序不可调换。 */
-@layer ui-liquid {
+@layer legacy.liquid {
   [data-theme='dark'] .playerbar .bar-icon-btn:hover {
     background: rgba(255, 255, 255, 0.1);
     color: var(--on-strong);

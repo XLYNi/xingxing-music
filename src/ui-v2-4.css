@@ -1,5 +1,5 @@
 /* ui-v2.css 第 4/4 段：由原文件按顺序拆出，导入顺序不可调换。 */
-@layer ui-v2 {
+@layer legacy.v2 {
   .controls button {
     width: 30px;
     height: 30px;
