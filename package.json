@@ -20,7 +20,7 @@
     "pretest": "npm run node:check",
     "test": "node scripts/css-check.cjs && node scripts/css-architecture-check.cjs && node scripts/root-copies-check.cjs && node tools/probe/css-dead-classes.mjs --gate && node scripts/vendor-check.cjs && npm run lint && node --test test/*.test.mjs && npm run test:ui",
     "test:ui": "vitest run",
-    "test:coverage:core": "c8 --all --include=electron/**/*.cjs --include=electron/**/*.js --include=src/lib/**/*.js --exclude=electron/lx/CCNET.js --exclude=electron/lx/xinghai-* --reporter=text-summary --check-coverage --lines=42 --functions=56 --branches=67 node --test test/*.test.mjs",
+    "test:coverage:core": "c8 --all --include=electron/**/*.cjs --include=electron/**/*.js --include=src/lib/**/*.js --exclude=electron/lx/CCNET.js --exclude=electron/lx/xinghai-* --reporter=text-summary --check-coverage --lines=46 --functions=59 --branches=69 node --test test/*.test.mjs",
     "test:coverage:ui": "vitest run --coverage",
     "test:coverage": "npm run test:coverage:core && npm run test:coverage:ui",
     "test:runtime": "node scripts/runtime-electron.cjs",
