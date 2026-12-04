@@ -214,7 +214,7 @@ export default function DownloadsPage() {
             /** @type {import('../types/models').TrackRowExtra} */ extra,
           ) => (
             // 复合行：内含两个原生按钮，故用 group + roving tabindex（仅首行入 Tab 序）
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 下载行内含两个原生按钮，listitem 只承载 roving 焦点与行级播放手势
             <div
               className="track-row download-row"
               key={f.path}

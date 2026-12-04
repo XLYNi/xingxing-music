@@ -1,5 +1,4 @@
-/* 弹层内只有一个命名输入框：打开即聚焦是刻意行为，不是页面级自动抢焦点。 */
-/* eslint-disable jsx-a11y/no-autofocus */
+/* 弹层内唯一命名输入框的打开聚焦由 useModalFocus 与 data-autofocus 统一接管，不使用 autoFocus。 */
 import ModalMask from './ModalMask.jsx'
 import ModalHead from './ModalHead.jsx'
 import SegLiquid from '../ui/SegLiquid.jsx'
@@ -252,10 +251,9 @@ export function PlaylistDialog({
       >
         <ModalHead title={playlistDialog.mode === 'create' ? '新建歌单' : '歌单改名'} onClose={onClose} />
         <div className="pl-dialog-body">
-          {/* 歌单命名只有一个输入框，焦点直接落上去比落在关闭按钮更顺手 */}
+          {/* 歌单命名只有一个输入框；打开时的聚焦由 useModalFocus + data-autofocus 统一接管 */}
           <input
             className="pl-name-input"
-            autoFocus
             data-autofocus
             maxLength={40}
             placeholder="给歌单起个名字"

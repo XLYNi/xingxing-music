@@ -170,7 +170,7 @@ export default function usePlaybackRestore({
   // （在线签名常过期，自动解析只会在后台报红字，体验更差）。
   useEffect(() => {
     // 等主进程设置读回再决定是否恢复；否则“关闭启动恢复”会晚一步生效。
-    if (!settingsReady) return
+    if (!settingsReady || restoredRef.current) return
     const api = ElectronAPI()
     if (!api?.loadPlaybackState) {
       restoredRef.current = true
@@ -266,8 +266,24 @@ export default function usePlaybackRestore({
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingsReady])
+  }, [
+    settingsReady,
+    restoreSession,
+    defaultPlayMode,
+    playlistRef,
+    currentIndexRef,
+    playContextRef,
+    restoreSeekRef,
+    restoredRef,
+    shuffleBagRef,
+    setPlaylist,
+    setCurrentIndex,
+    setVolume,
+    setMuted,
+    setPlayMode,
+    setPlaybackRate,
+    setCurrentTime,
+  ])
 
   // ---------- 自动保存 ----------
   // 离散状态（队列/索引/模式/音量等）变化时立即保存；进度按 15s 节流。

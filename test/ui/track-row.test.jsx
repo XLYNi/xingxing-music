@@ -32,10 +32,10 @@ function renderRow(overrides = {}) {
 }
 
 describe('TrackRow', () => {
-  it('多选态通过 aria-selected 与 aria-label 同时暴露', () => {
+  it('多选态通过 aria-label 暴露，不往 listitem 上塞不支持的 aria-selected', () => {
     const { container } = renderRow({ selectMode: true, selected: true })
     const row = screen.getByRole('listitem')
-    expect(row).toHaveAttribute('aria-selected', 'true')
+    expect(row).not.toHaveAttribute('aria-selected')
     expect(row).toHaveAttribute('aria-label', '已选择，取消选择 晴天')
     expect(container.querySelector('button button')).toBeNull()
   })

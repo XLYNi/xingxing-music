@@ -2,7 +2,6 @@
  * 列表行。App 会因播放进度每秒重渲染，行必须 memo，否则 hover 状态会闪。
  * 比较器只关心渲染实际用到的字段。
  */
-/* eslint-disable jsx-a11y/role-supports-aria-props -- listitem 规范无 aria-selected，但多选态需要读屏可见 */
 import { memo } from 'react'
 import Icon from '../ui/Icon.jsx'
 import { beginDragGhost, hideNativeDragImage } from '../ui/dragGhost.js'
@@ -69,7 +68,7 @@ const TrackRow = memo(
     return (
       // 行本身是复合控件：内部有真 <button type="button">（删除），所以不能声明 role=button
       // 用 group + roving tabindex 提供键盘入口，交互规则由下方显式按键处理。
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 复合行内含原生按钮，listitem 上只承载 roving 焦点与行级播放/选择手势
       <div
         className={`track-row ${active ? 'active' : ''} ${drag ? 'draggable' : ''} ${selectMode ? 'select-mode' : ''} ${selected ? 'selected' : ''}`}
         /*
@@ -86,7 +85,6 @@ const TrackRow = memo(
         tabIndex={tabIndex != null ? tabIndex : index === 0 ? 0 : -1}
         aria-label={`${selectMode ? (selected ? '已选择，取消选择' : '未选择，选择') : '播放'} ${track.title || ''}`}
         aria-current={active ? 'true' : undefined}
-        aria-selected={selectMode ? !!selected : undefined}
         onFocus={(e) => {
           const row = e.currentTarget
           // 只在真正的列表容器里做 roving，避免把 Empty / loading 之类兄弟节点当成行

@@ -28,7 +28,7 @@ export default function ShortcutsDialog({ shortcutsRef, onClose, shortcuts }) {
       >
         <ModalHead title="快捷键说明" onClose={onClose} closeLabel="关闭快捷键说明" />
         {/* 滚动区域必须能接键盘滚动，否则 axe 报 scrollable-region-focusable。 */}
-        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 滚动区域必须可聚焦，键盘用户才能滚动查看完整快捷键列表 */}
         <div className="shortcuts-list" role="region" tabIndex={0} aria-label="快捷键列表">
           {rows.map(([key, desc]) => (
             <div className="shortcut-row" key={`${key}-${desc}`}>

@@ -60,8 +60,7 @@ const ScenarioCard = memo(function ScenarioCard(/** @type {ScenarioCardProps} */
   // 未播放推荐池时随机挑一首做预览；池变化后重新随机
   useEffect(() => {
     if (n) setPreviewIdx(Math.floor(Math.random() * n))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [poolKey])
+  }, [poolKey, n])
 
   if (!n)
     return loading ? (

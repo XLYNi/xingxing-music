@@ -82,39 +82,50 @@ export default function useLyrics({
     }
   }, [showLyricDialog])
 
+  // 自动匹配只依赖曲目的可序列化字段：在线曲目先上屏、元数据后回填时，
+  // key 可能不变，但标题/歌手/mid/musicInfo 变了也要重新取歌词。
+  const currentKey = current?.key
+  const currentSource = current?.source
+  const currentMid = current?.mid
+  const currentPlatform = current?.platform
+  const currentTitle = current?.title
+  const currentArtist = current?.artist
+  const currentMusicInfo = current?.musicInfo
+  const currentDuration = current?.duration
+
   // ---------- 歌词：QQ / 落雪（腾讯·网易·酷我·酷狗）均提供 ----------
   useEffect(() => {
     const token = ++lyricTokenRef.current
-    const targetKey = current?.key
-    if (!current) {
+    const targetKey = currentKey
+    if (!currentKey) {
       setLyrics([])
       return
     }
     // 手动加载的歌词优先。切到别的曲目时自动回落到在线匹配。
-    if (lyricOverride && lyricOverride.key === current.key) {
+    if (lyricOverride && lyricOverride.key === currentKey) {
       setLyrics(lyricOverride.lines)
       return
     }
     // 切歌立即清掉上一首歌词，不能让旧歌词停留在新曲名下。
     setLyrics([])
     let p = null
-    if (current.source === 'qq' && current.mid) {
-      p = ElectronAPI()?.qqLyric?.(current.mid)
-    } else if (current.source === 'lx') {
+    if (currentSource === 'qq' && currentMid) {
+      p = ElectronAPI()?.qqLyric?.(currentMid)
+    } else if (currentSource === 'lx') {
       // 落雪曲目带 platform + musicInfo，交给主进程按平台取歌词（含酷我/酷狗兜底）
       p = ElectronAPI()?.lxLyric?.({
-        platform: current.platform,
-        mid: current.mid,
-        title: current.title,
-        artist: current.artist,
-        musicInfo: current.musicInfo,
+        platform: currentPlatform,
+        mid: currentMid,
+        title: currentTitle,
+        artist: currentArtist,
+        musicInfo: currentMusicInfo,
       })
-    } else if (current.source === 'qishui') {
+    } else if (currentSource === 'qishui') {
       // 汽水曲目带 mid，主进程取歌词并把逐字时间戳转成标准 LRC
-      p = ElectronAPI()?.qishuiLyric?.({ mid: current.mid })
-    } else if (current.source === 'netease') {
+      p = ElectronAPI()?.qishuiLyric?.({ mid: currentMid })
+    } else if (currentSource === 'netease') {
       // 网易云官方歌词（weapi），带 mid（即歌曲 id）
-      p = ElectronAPI()?.neteaseLyric?.(current.mid)
+      p = ElectronAPI()?.neteaseLyric?.(currentMid)
     }
     if (!p) {
       setLyrics([])
@@ -132,12 +143,12 @@ export default function useLyrics({
         // 只借节奏、不采用 QQ 的绝对行首（relative），防止两个平台录音差导致整首偏移。
         let yrc = res.yrc
         let relative = false
-        if (!yrc && current?.title) {
+        if (!yrc && currentTitle) {
           try {
             const q = await ElectronAPI()?.qqQrc?.({
-              title: current.title,
-              artist: current.artist || '',
-              duration: current.duration || 0,
+              title: currentTitle,
+              artist: currentArtist || '',
+              duration: currentDuration || 0,
             })
             if (q?.ok && q.yrc) {
               yrc = q.yrc
@@ -164,18 +175,18 @@ export default function useLyrics({
     return () => {
       /* token 代际已覆盖取消，无需额外标记 */
     }
-    // mid/platform 也要进依赖——在线曲目先上屏、字段后回填时，key 不变但取歌词参数变了
-    // 元数据后补时 title/artist/musicInfo 也要能触发重新匹配。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    current?.key,
-    current?.source,
-    current?.mid,
-    current?.platform,
-    current?.title,
-    current?.artist,
-    current?.musicInfo,
+    currentKey,
+    currentSource,
+    currentMid,
+    currentPlatform,
+    currentTitle,
+    currentArtist,
+    currentMusicInfo,
+    currentDuration,
     lyricOverride,
+    setLyrics,
+    setLyricMsg,
   ])
 
   // 加载本地 .lrc 文件，作为当前曲目的手动歌词
