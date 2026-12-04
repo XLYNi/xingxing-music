@@ -44,5 +44,9 @@ release/
 electron/lx/CCNET.js
 electron/lx/xinghai-music-sourcev3.2.22.js
 
+# 覆盖率产物（c8 与 vitest 的中间数据，不入库）
+coverage/
+.nyc_output/
+
 # 探针产物（本机截图与快照；脚本本身在 tools/probe/ 受管理）
 _probe/
