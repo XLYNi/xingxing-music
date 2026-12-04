@@ -29,6 +29,10 @@ const SOURCE_ROOTS = [
   'tools/probe/visualFingerprint.mjs',
   'tools/probe/visualBaseline.mjs',
   'tools/probe/baseline.mjs',
+  'tools/probe/baseline-helpers.mjs',
+  'tools/probe/baseline-states-a.mjs',
+  'tools/probe/baseline-states-b.mjs',
+  'tools/probe/baseline-lyrics.mjs',
   'scripts/visual-electron.cjs',
   'index.html',
 ]
