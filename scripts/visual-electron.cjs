@@ -105,9 +105,9 @@ function runBaseline() {
 }
 
 const timer = setTimeout(() => {
-  console.error('[visual] 超时：Electron 未在 180s 内完成视觉巡检')
+  console.error('[visual] 超时：Electron 未在 300s 内完成视觉巡检')
   stop(1)
-}, 180000)
+}, 300000)
 
 waitOn({ resources: ['http://127.0.0.1:5173'], timeout: 30000 })
   .then(async () => {

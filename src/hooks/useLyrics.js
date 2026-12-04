@@ -10,6 +10,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { ElectronAPI, SOURCE_NAME } from '../lib/trackUtils.js'
 import { parseLrc } from '../lib/trackParse.js'
+import { collectLyricCandidates } from '../lib/lyricsCandidates.js'
 import {
   LYRIC_ANCHOR,
   attachYrc,
@@ -26,7 +27,7 @@ import { errorText } from '../lib/errorText.js'
 /** @typedef {{ text: string, start: number, dur: number }} LyricChar */
 /** @typedef {{ time: number, end?: number, text: string, trans?: string, chars?: LyricChar[] }} LyricLine */
 /** @typedef {{ key: string, lines: LyricLine[], label?: string }} LyricOverride */
-/** @typedef {Track & { __source: 'qq' | 'netease' | 'lx', __trackKey?: string }} LyricCandidate */
+/** @typedef {import('../lib/lyricsCandidates.js').LyricCandidate} LyricCandidate */
 
 /**
  * @param {{
@@ -264,21 +265,7 @@ export default function useLyrics({
       // 期间又点搜索/切歌/关弹窗：旧结果直接丢弃，不能覆盖新请求或重新打开
       if (token !== lyricDialogTokenRef.current) return
       const trackKey = target?.key
-      const qqList = Array.isArray(qq?.list) ? qq.list : []
-      const neList = Array.isArray(ne?.list) ? ne.list : []
-      const lxList = Array.isArray(lx?.list) ? lx.list : []
-      /** @type {LyricCandidate[]} */
-      const list = []
-      // 候选必须记住它属于哪首歌；应用时不能只信 currentRef 的“现在”。
-      ;(qq?.ok ? qqList : [])
-        .slice(0, 6)
-        .forEach((/** @type {Track} */ x) => list.push({ ...x, __source: 'qq', __trackKey: trackKey }))
-      ;(ne?.ok ? neList : [])
-        .slice(0, 6)
-        .forEach((/** @type {Track} */ x) => list.push({ ...x, __source: 'netease', __trackKey: trackKey }))
-      ;(lx?.ok ? lxList : [])
-        .slice(0, 8)
-        .forEach((/** @type {Track} */ x) => list.push({ ...x, __source: 'lx', __trackKey: trackKey }))
+      const list = collectLyricCandidates({ qq, ne, lx }, trackKey)
       setLyricCandidates(list)
       if (!list.length) setLyricMsg('没有找到匹配的歌曲，可尝试加载本地 .lrc')
     } finally {

@@ -115,4 +115,4 @@ if (total !== 0) {
   console.error(`运行时巡检发现 ${total} 条 console error/warning/exception`)
   process.exit(1)
 }
-console.log('运行时巡检通过：11 页 0 条 console error/warning/exception')
+console.log('运行时巡检通过：11 页 0 条 console error/warning/exception，导航、内容与错误边界断言通过')

@@ -30,6 +30,9 @@ const ws = new WebSocket(page.webSocketDebuggerUrl)
 let seq = 0
 const pending = new Map()
 const events = []
+// console 干净不代表页面真的渲染了：导航点击后补一组只读功能断言，防止
+// “白屏但零报错”或错误边界被当成通过。异常只记录，最后统一决定退出码。
+const anomalies = []
 ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data)
   if (m.id && pending.has(m.id)) {
@@ -86,11 +89,35 @@ for (const name of navItems) {
   const added = events.slice(before)
   console.log(`--- ${name}: ${added.length} new`)
   added.slice(0, 8).forEach((x) => console.log('   ' + x))
+  const state = await ev(`(() => {
+    const items = [...document.querySelectorAll('.side-nav .nav-item')]
+    const active = items.filter(e => e.classList.contains('active'))
+    const main = document.querySelector('main')
+    return {
+      activeCount: active.length,
+      activeText: active[0]?.textContent.trim() || '',
+      mainText: (main?.innerText || '').trim().length,
+      crash: Boolean(document.querySelector('.crash-inline')),
+    }
+  })()`)
+  if (!state || state.activeCount !== 1 || state.activeText !== name) {
+    anomalies.push(`${name}: 导航活动态异常 ${JSON.stringify(state)}`)
+  }
+  if (!state || state.mainText < 10) {
+    anomalies.push(`${name}: 主内容为空（${state?.mainText ?? '无 main'} 字）`)
+  }
+  if (state?.crash) {
+    anomalies.push(`${name}: 命中页面错误边界`)
+  }
 }
 
+console.log('\n=== FUNCTIONAL ===')
+console.log(anomalies.length ? 'FAIL' : `ok（${navItems.length} 页导航与内容非空）`)
+for (const item of anomalies) console.log('- ' + item)
 console.log('\n=== TOTAL EVENTS ===')
 console.log(events.length)
 const uniq = [...new Set(events)]
 console.log('=== UNIQUE (' + uniq.length + ') ===')
 uniq.slice(0, 40).forEach((x) => console.log('- ' + x))
 ws.close()
+if (anomalies.length) process.exit(1)

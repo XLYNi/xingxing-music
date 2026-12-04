@@ -4,8 +4,9 @@
  *
  * 与视觉基线分开：视觉基线管「长得对」，这里管「读得出、摸得到」——名字、角色、
  * 对比度、焦点顺序。serious / critical 一律判失败；moderate / minor 只打印，
- * 避免玻璃表面带来的个别提示把门卡死。incomplete（axe 无法判定的项）只统计条数，
- * 因为玻璃叠壁纸这类背景本来就算不出确定对比度，计入门禁只会得到噪声。
+ * 避免玻璃表面带来的个别提示把门卡死。incomplete（axe 无法判定的项）默认只打印，
+ * 但已知由玻璃/图标叠层导致的 color-contrast 与 label-content-name-mismatch 之外，
+ * 新出现的 serious/critical incomplete 仍判失败，防止新规则被静默吞掉。
  *
  * 覆盖：曲库、设置、搜索、队列、舞台、播放设置弹层、右键菜单、强制配色、
  * 放大对比度、桌面歌词（独立窗口，浅/深两套 token）。
@@ -18,6 +19,9 @@ import path from 'node:path'
 const root = path.join(import.meta.dirname, '..', '..')
 const axeSource = fs.readFileSync(path.join(root, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8')
 const BLOCKING = new Set(['serious', 'critical'])
+// axe 对半透明玻璃叠壁纸无法算出确定对比度；这两类 incomplete 在 38 态里长期存在，
+// 属于设计本身的测量盲区，只能靠视觉人工复核。其余规则的 incomplete 仍按阻断处理。
+const INCOMPLETE_ALLOW = new Set(['color-contrast', 'label-content-name-mismatch'])
 const RUN_ONLY = { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -42,9 +46,29 @@ function connect(wsUrl) {
     })
   const ev = async (expr) => {
     const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })
+    const exception = r.result?.exceptionDetails
+    if (exception) {
+      // CDP 不会把页面异常当成 Promise reject；不显式检查就会把 "axe is not defined"
+      // 这类错误读成 undefined，最终变成 0 违规的假通过。
+      const detail = exception.exception?.description || exception.text || '页面表达式抛错'
+      throw new Error(`[a11y] Runtime.evaluate 失败：${detail.split('\n')[0]}`)
+    }
     return r.result?.result?.value
   }
   return { ws, send, ev, ready: new Promise((r) => ws.addEventListener('open', r, { once: true })) }
+}
+
+/**
+ * axe 只注入一次并不安全：Vite 依赖优化或首屏导航可能重载页面，注入的脚本会丢。
+ * 每个状态审计前自检一次，缺了就重新注入；仍缺则硬失败，绝不把“没跑”读成“通过”。
+ * @param {ReturnType<typeof connect>} client
+ */
+async function ensureAxe(client) {
+  if (await client.ev('typeof axe !== "undefined"')) return
+  await client.ev(axeSource)
+  if (!(await client.ev('typeof axe !== "undefined"'))) {
+    throw new Error('[a11y] axe-core 注入失败：页面重载后仍找不到 axe，审计结果不可信')
+  }
 }
 
 const list = await (await fetch('http://127.0.0.1:9222/json/list')).json()
@@ -59,11 +83,7 @@ const { send, ev } = main
 await main.ready
 await send('Page.bringToFront')
 await ev('window.focus()')
-await ev(axeSource)
-if (!(await ev('typeof axe !== "undefined"'))) {
-  console.error('[a11y] axe-core 注入失败')
-  process.exit(1)
-}
+await ensureAxe(main)
 
 async function clickRect(rect) {
   if (!rect) return false
@@ -206,6 +226,8 @@ async function openStage() {
  * 其它规则（名字、角色、结构）照常执行。
  */
 async function auditOn(client, label, skipContrast = false) {
+  // 页面可能在上一个状态后重载；审计前先确认 axe 还在，缺了就重注入。
+  await ensureAxe(client)
   const raw = await client.ev(`axe.run(document, {
     runOnly: ${JSON.stringify(RUN_ONLY)},
     resultTypes: ['violations', 'incomplete'],
@@ -217,17 +239,29 @@ async function auditOn(client, label, skipContrast = false) {
       nodes: v.nodes.length,
       targets: v.nodes.slice(0, 3).map(n => n.target.join(' ')),
     })),
-    incomplete: r.incomplete.length,
+    incomplete: r.incomplete.map(v => ({
+      id: v.id,
+      impact: v.impact || '',
+      nodes: v.nodes.length,
+    })),
   }))`)
   const found = Array.isArray(raw?.violations) ? raw.violations : []
+  const incomplete = Array.isArray(raw?.incomplete) ? raw.incomplete : []
   const blockingItems = found.filter((v) => BLOCKING.has(v.impact))
+  const blockingIncomplete = incomplete.filter((v) => BLOCKING.has(v.impact) && !INCOMPLETE_ALLOW.has(v.id))
   console.log(
-    `[a11y] ${label}: ${blockingItems.length ? 'FAIL' : 'ok'}（${found.length} 条违规，其中阻断 ${blockingItems.length}；待人工判定 ${raw?.incomplete ?? '?'}）`,
+    `[a11y] ${label}: ${blockingItems.length || blockingIncomplete.length ? 'FAIL' : 'ok'}（${found.length} 条违规，其中阻断 ${blockingItems.length}；待人工判定 ${incomplete.length}，其中阻断 ${blockingIncomplete.length}）`,
   )
   for (const v of found) {
     console.log(`  - ${v.impact.padEnd(8)} ${v.id} ×${v.nodes}  ${v.targets.join(' | ')}`)
   }
-  return blockingItems
+  for (const v of incomplete) {
+    const blocked = BLOCKING.has(v.impact) && !INCOMPLETE_ALLOW.has(v.id)
+    console.log(
+      `  ? ${String(v.impact).padEnd(8)} ${v.id} ×${v.nodes}（${blocked ? '阻断' : '需人工判定'}，不计入通过）`,
+    )
+  }
+  return [...blockingItems, ...blockingIncomplete]
 }
 
 const blocking = []
@@ -403,7 +437,7 @@ if (lyricsOpened) {
   if (!target) throw new Error('歌词窗已请求打开，但 CDP 找不到 desktop-lyrics.html')
   const lyrics = connect(target.webSocketDebuggerUrl)
   await lyrics.ready
-  await lyrics.ev(axeSource)
+  await ensureAxe(lyrics)
   const lines = [
     { text: '夜色落在玻璃上', time: 0, end: 5 },
     { text: '让光慢慢流过去', trans: 'Let the light drift by', time: 5, end: 10 },
