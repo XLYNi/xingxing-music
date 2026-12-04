@@ -1260,6 +1260,10 @@ function register(ipcMain) {
     /** @type {QqIpcHandler} */ (
       async (_e, { pages, limit, startPage, excludeMids } = {}) => {
         try {
+          if (process.env.XINGXING_FIXTURE === '1') {
+            const { visualQqFixture } = require('./lib/visual-source-fixture.cjs')
+            return visualQqFixture('guess')
+          }
           return await getGuess(pages || 0, limit || 0, startPage || 0, excludeMids || [])
         } catch (err) {
           return { ok: false, msg: errorMessage(err) }
@@ -1272,6 +1276,10 @@ function register(ipcMain) {
     /** @type {QqIpcHandler} */ (
       async (_e, { pages, limit, startPage, excludeMids } = {}) => {
         try {
+          if (process.env.XINGXING_FIXTURE === '1') {
+            const { visualQqFixture } = require('./lib/visual-source-fixture.cjs')
+            return visualQqFixture('radio')
+          }
           return await getRadioTrack(pages || 0, limit || 0, startPage || 0, excludeMids || [])
         } catch (err) {
           return { ok: false, msg: errorMessage(err) }
@@ -1284,6 +1292,10 @@ function register(ipcMain) {
     /** @type {QqIpcHandler} */ (
       async (_e, { limit } = {}) => {
         try {
+          if (process.env.XINGXING_FIXTURE === '1') {
+            const { visualQqFixture } = require('./lib/visual-source-fixture.cjs')
+            return visualQqFixture('hot')
+          }
           return await getHot(limit || 0)
         } catch (err) {
           return { ok: false, msg: errorMessage(err) }

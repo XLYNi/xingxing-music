@@ -98,6 +98,20 @@ async function clickNav(text) {
   return clickRect(r)
 }
 
+/** 在指定容器里按可见文字点一个按钮；用于弹层内部动作，避免坐标落到装饰层上。 */
+async function clickTextIn(sel, text) {
+  const ok = await ev(`(() => {
+    const root = document.querySelector('${sel}')
+    if (!root) return false
+    const el = [...root.querySelectorAll('button, [role=button]')].find(e => e.textContent.trim().includes('${text}'))
+    if (!el) return false
+    el.click()
+    return true
+  })()`)
+  await sleep(500)
+  return ok
+}
+
 async function rightClickSel(sel) {
   const r = await rectOf(sel)
   if (!r) return false
@@ -273,6 +287,23 @@ state(
   focusBad.map((s) => ({ id: 'focus-stop', impact: 'serious', nodes: 1, targets: [s.name || s.tag] })),
 )
 
+// 快捷键弹窗：默认 Shift+/ 打开，整块是 kbd 表格，键盘语义与普通按钮不同。
+for (const type of ['keyDown', 'keyUp']) {
+  await send('Input.dispatchKeyEvent', {
+    type,
+    key: '/',
+    code: 'Slash',
+    windowsVirtualKeyCode: 191,
+    nativeVirtualKeyCode: 191,
+    modifiers: 8,
+  })
+}
+if (!(await waitFor('.shortcuts-modal', 4000))) throw new Error('快捷键弹窗没有展开')
+await sleep(500)
+state('shortcuts', await audit('shortcuts'))
+await pressEscape()
+await sleep(500)
+
 console.log('nav settings =', await clickNav('设置'))
 await sleep(900)
 await waitFor('.settings-list', 5000)
@@ -287,6 +318,18 @@ await sleep(900)
 await waitFor('.content-head', 5000)
 state('queue', await audit('queue'))
 
+// 在线音源页：三个来源各自有入口卡/场景卡/电台等不同结构，曲库与搜索的结论不能替代。
+for (const [label, navText] of [
+  ['lx-source', '落雪聚合'],
+  ['qq-source', 'QQ 音乐'],
+  ['qishui-source', '汽水音乐'],
+]) {
+  console.log(`nav ${label} =`, await clickNav(navText))
+  await sleep(1200)
+  await waitFor('.content-head, .discover-area', 8000)
+  state(label, await audit(label))
+}
+
 // 右键菜单：portal 到 body 的浮层，必须先有 current track 才有完整菜单项。
 console.log('nav library (context menu) =', await clickNav('本地曲库'))
 await sleep(900)
@@ -294,7 +337,21 @@ if (!(await ensureCurrentTrack())) throw new Error('没有可播放曲目，无�
 await rightClickSel('.track-row')
 if (!(await waitFor('.ctx-menu', 4000))) throw new Error('右键菜单没有展开')
 state('context-menu', await audit('context-menu'))
-await pressEscape()
+
+// 右键 → 加入歌单 → 新建歌单：两层弹层嵌套，焦点与遮罩必须各自正确。
+if (!(await clickTextIn('.ctx-menu', '加入歌单'))) throw new Error('右键菜单里没有「加入歌单」')
+if (!(await waitFor('.pl-dialog[aria-label="加入歌单"]', 4000))) throw new Error('加入歌单弹层没有展开')
+await sleep(500)
+state('add-playlist', await audit('add-playlist'))
+if (!(await clickTextIn('.pl-dialog[aria-label="加入歌单"]', '新建歌单')))
+  throw new Error('没有「新建歌单」入口')
+if (!(await waitFor('.pl-dialog[aria-label="新建歌单"]', 4000))) throw new Error('新建歌单弹层没有展开')
+await sleep(500)
+state('create-playlist', await audit('create-playlist'))
+await ev(`document.querySelector('.pl-dialog[aria-label="新建歌单"] .modal-close')?.click()`)
+await sleep(400)
+await ev(`document.querySelector('.pl-dialog[aria-label="加入歌单"] .modal-close')?.click()`)
+await sleep(500)
 
 // 播放设置弹层：滑杆、分段胶囊与开关都在这里，是表单语义最密集的一层。
 const popoverOpen = await clickSel('.bar-icon-btn[aria-label="播放设置"]')

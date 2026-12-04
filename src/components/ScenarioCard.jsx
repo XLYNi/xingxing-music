@@ -138,7 +138,7 @@ const ScenarioCard = memo(function ScenarioCard(/** @type {ScenarioCardProps} */
           type="button"
           className="scenario-text"
           onClick={onPlayClick}
-          aria-label={`${label}：${inPool && isPlaying ? '暂停' : `播放 ${track.title || '未知歌曲'}`}`}
+          aria-label={`${label}：${scene.title}，${scene.desc}，${inPool && isPlaying ? '暂停' : `播放 ${track.title || '未知歌曲'}`}`}
           title={inPool && isPlaying ? '点击暂停' : '点击播放'}
         >
           <span className="scenario-label">{label}</span>

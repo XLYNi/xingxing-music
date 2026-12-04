@@ -44,7 +44,6 @@ export const EntryCard = memo(function EntryCard(/** @type {EntryCardProps} */ p
       onClick={onOpen}
       role="button"
       tabIndex={0}
-      aria-label={showOpen ? `${title}，查看列表` : title}
       onKeyDown={(e) => {
         if (e.repeat) return
         /* role=button 只在鼠标上有效：Enter/Space 必须自己接，否则键盘聚焦后按了没反应 */

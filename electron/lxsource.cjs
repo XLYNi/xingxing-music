@@ -104,6 +104,11 @@ function register(ipcMain, { getSourceSettings, getMainWindow } = {}) {
     /** @type {(event: import('electron').IpcMainInvokeEvent, payload?: LxToplistPayload) => Promise<unknown>} */
     async (_e, { group } = {}) => {
       try {
+        // 视觉巡检用固定榜单卡，避免线上更新频率/曲目数写进像素基线。
+        if (process.env.XINGXING_FIXTURE === '1') {
+          const { visualBoardsFixture } = require('./lib/visual-source-fixture.cjs')
+          return visualBoardsFixture()
+        }
         const prefs = getSourcePrefs()
         // group='kw-peek' 只读磁盘快照、不触发上游：有快照就让渲染层立刻补 28 张卡。
         if (group === 'kw-peek') {

@@ -49,7 +49,7 @@ npm run typecheck    # 严格检查 .ts；net/lib、src/lib、store/window、组
 npm run format:check # Prettier
 npm run verify:lx    # 校验 CCNET 内置副本与已存在的运行副本、星海脚本的 SHA-256
 npm run test:runtime # 自启 5173 + Electron 9222：刷新页面后巡检 11 页 console；已有 9222 时复用
-npm run test:visual  # 自启 5173 + Electron 9222：隔离曲库种 Smoke Tone，拍 32 个状态（曲库/舞台/设置/队列/来源/播放设置/右键菜单/窄窗/搜索/下载/歌单/历史/账号/深色四屏/960×600 与 1728×1080 极端视口/增强对比/强制配色/桌词明暗），并与版本库视觉基线比对
+npm run test:visual  # 自启 5173 + Electron 9222：隔离曲库种 Smoke Tone，拍 38 个状态（曲库/舞台/设置/队列/四个在线音源页/播放设置/右键菜单/加入歌单/新建歌单/快捷键/窄窗/搜索/下载/歌单/历史/账号/深色四屏/960×600 与 1728×1080 极端视口/增强对比/强制配色/桌词明暗），并与版本库视觉基线比对
 npm run test:a11y    # 自启 5173 + Electron 9222：注入 axe-core，对曲库/设置/搜索/队列/舞台/播放设置/右键菜单/强制配色/增强对比/桌面歌词（浅深）跑 WCAG 2.1 A/AA，并走一遍 18 个 Tab 落点的键盘动线；serious 与 critical 直接失败
 npm run test:visual:update # 只生成 _probe/baseline 并打印差异摘要，不写版本库基线；用于审阅
 npm run test:visual:approve # 显式批准 _probe/baseline 写入 tools/probe/visual-baseline.json
@@ -62,7 +62,7 @@ npm run check        # test + format:check + typecheck + build + test:a11y
 
 > 根目录再出现同名旧 CSS/JS 副本会被 `npm run test` 拦截；组件 CSS 再写裸十六进制颜色也会被拦截（颜色只能定义在 `src/design/tokens.css`）。`dist`/`dist:dir` 在检测到 `CCNET.js` 时默认拒绝打包，避免把来源未核实的第三方内核直接分发出去。
 >
-> CI（windows-latest）跑 `test`、`test:coverage`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`；独立的 `visual` job 在 verify 之后跑 `test:visual` 与 `test:a11y`，把 32 个状态的 RGB 截图指纹与版本库 `tools/probe/visual-baseline.json` 逐项比对（宽高比容差 2%，全局 MAE ≤ 2.5 且块级最大通道差 ≤ 40（强制配色的设置页单独放宽到 72、HiDPI 曲库页放宽到 200：侧栏高亮胶囊在合成器侧，实测块级差 41–61 抖动、2 倍 DPR 下翻倍，相位无法钉死）），差异超阈值即失败；axe 侧对 11 个页面状态 + 1 条键盘动线跑 WCAG 2.1 A/AA，serious/critical 即失败。截图仍作为失败排查 artifact 上传。更新基线必须先 `test:visual:update` 审阅摘要，再 `test:visual:approve` 显式写入，单跑 `--update` 不会覆盖基线。独立打包 job 仍受 CCNET/星海授权闸门约束，未在授权确认前启用。
+> CI（windows-latest）跑 `test`、`test:coverage`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`；独立的 `visual` job 在 verify 之后跑 `test:visual` 与 `test:a11y`，把 38 个状态的 RGB 截图指纹与版本库 `tools/probe/visual-baseline.json` 逐项比对（宽高比容差 2%，全局 MAE ≤ 2.5 且块级最大通道差 ≤ 40（强制配色的设置页单独放宽到 72、HiDPI 曲库页放宽到 200：侧栏高亮胶囊在合成器侧，实测块级差 41–61 抖动、2 倍 DPR 下翻倍，相位无法钉死）），差异超阈值即失败；axe 侧对 17 个页面状态 + 1 条键盘动线跑 WCAG 2.1 A/AA，serious/critical 即失败。截图仍作为失败排查 artifact 上传。更新基线必须先 `test:visual:update` 审阅摘要，再 `test:visual:approve` 显式写入，单跑 `--update` 不会覆盖基线。独立打包 job 仍受 CCNET/星海授权闸门约束，未在授权确认前启用。
 >
 > 覆盖率门槛是「防回退」而不是「已覆盖」：core 门用 c8 `--all` 把 `electron/**` 与 `src/lib/**` 全部文件（含未被测试加载的）按 0% 计入，当前实测 lines 43.26% / branches 68.30% / funcs 57.68%；UI 门只统计 `src/components`、`src/hooks`、`src/pages`、`src/ui` 与 `App.jsx`，当前实测 lines 20.31% / branches 49.14% / funcs 41.05%。阈值取实测值下方的整点，只保证不倒退；新增测试后可逐步上调。两套口径都不包含桌面歌词窗口与 Electron 端到端路径。
 

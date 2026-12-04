@@ -63,7 +63,7 @@ export default function HistoryPage() {
           }
         />
       ) : (
-        <div className="track-list">
+        <div className="track-list" role="list" aria-label="播放历史">
           {history.map((track, i) => (
             <TrackRow
               key={trackUid(track, i)}

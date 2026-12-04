@@ -234,6 +234,24 @@ await waitFor('.scenario-card, .entry-cover, .src-card', 8000)
 await sleep(900)
 shots.push(await capture('s7-netease'))
 
+// 28-30 三个在线音源页：落雪/QQ/汽水的入口卡与场景卡结构不同，不能只拍网易云
+for (const [name, navText] of [
+  ['s28-lx-source', '落雪聚合'],
+  ['s29-qq-source', 'QQ 音乐'],
+  ['s30-qishui-source', '汽水音乐'],
+]) {
+  console.log(`nav ${name} =`, await clickNav(navText))
+  await waitFor('.entry-card, .scenario-card, .src-card, .content-head', 8000)
+  await sleep(1600)
+  // 音源页的部分卡片依赖线上接口，骨架 shimmer 会一直动；截图前把骨架动画停住，
+  // 只冻结动画、不改布局，像素基线才可复现。
+  await ev(
+    `[...document.querySelectorAll('.sk-cover, .sk-line, .sk-title, .sk-sub')].forEach((e) => { e.style.animation = 'none' })`,
+  )
+  await sleep(500)
+  shots.push(await capture(name))
+}
+
 async function pressEscape() {
   for (const type of ['keyDown', 'keyUp']) {
     await send('Input.dispatchKeyEvent', {
@@ -300,7 +318,21 @@ const menuReady = menuOpened && (await waitFor('.ctx-menu', 4000))
 if (!menuReady) throw new Error('右键菜单没有展开，无法建立 context menu 基线')
 await sleep(500)
 shots.push(await capture('s9-context-menu'))
-await pressEscape()
+
+// 31-32 右键 → 加入歌单 → 新建歌单：两层弹层的遮罩、列表与底部动作
+if (!(await clickTextIn('.ctx-menu', '加入歌单'))) throw new Error('右键菜单没有「加入歌单」')
+await waitFor('.pl-dialog[aria-label="加入歌单"]', 4000)
+await sleep(500)
+shots.push(await capture('s31-add-playlist'))
+if (!(await clickTextIn('.pl-dialog[aria-label="加入歌单"]', '新建歌单')))
+  throw new Error('没有「新建歌单」入口')
+await waitFor('.pl-dialog[aria-label="新建歌单"]', 4000)
+await sleep(500)
+shots.push(await capture('s32-create-playlist'))
+await ev(`document.querySelector('.pl-dialog[aria-label="新建歌单"] .modal-close')?.click()`)
+await sleep(350)
+await ev(`document.querySelector('.pl-dialog[aria-label="加入歌单"] .modal-close')?.click()`)
+await sleep(450)
 
 // 10 窄窗：900px 触发 max-width:980px 的窄布局，检查侧栏/播放条/内容区重排
 await send('Emulation.setDeviceMetricsOverride', {
@@ -395,6 +427,23 @@ if (!confirmReady) throw new Error('确认弹窗没有展开')
 await sleep(500)
 shots.push(await capture('s16-confirm-dialog'))
 await clickSel('.confirm-actions .soft-btn')
+await sleep(400)
+
+// 33 快捷键弹窗：kbd 表格与分组标题，Shift+/ 打开
+for (const type of ['keyDown', 'keyUp']) {
+  await send('Input.dispatchKeyEvent', {
+    type,
+    key: '/',
+    code: 'Slash',
+    windowsVirtualKeyCode: 191,
+    nativeVirtualKeyCode: 191,
+    modifiers: 8,
+  })
+}
+if (!(await waitFor('.shortcuts-modal', 4000))) throw new Error('快捷键弹窗没有展开')
+await sleep(500)
+shots.push(await capture('s33-shortcuts'))
+await pressEscape()
 await sleep(400)
 
 // 17-18 hover / focus：静态截图抓不到的状态，单独固定鼠标与焦点

@@ -865,6 +865,10 @@ function register(ipcMain) {
     /** @type {QishuiIpcHandler} */ (
       async (_e, { playedMids, isFirst } = {}) => {
         try {
+          if (process.env.XINGXING_FIXTURE === '1') {
+            const { visualQishuiFixture } = require('./lib/visual-source-fixture.cjs')
+            return visualQishuiFixture('feed')
+          }
           return await getFeed(playedMids || [], isFirst !== false)
         } catch (err) {
           return { ok: false, msg: qishuiErrorText(err), list: [] }
@@ -877,6 +881,10 @@ function register(ipcMain) {
     /** @type {QishuiIpcHandler} */ (
       async (_e, { playedMids, isFirst, sceneModeId } = {}) => {
         try {
+          if (process.env.XINGXING_FIXTURE === '1') {
+            const { visualQishuiFixture } = require('./lib/visual-source-fixture.cjs')
+            return visualQishuiFixture('scene')
+          }
           return await getSceneFeed(playedMids || [], isFirst !== false, sceneModeId || 1)
         } catch (err) {
           return { ok: false, msg: qishuiErrorText(err), list: [] }

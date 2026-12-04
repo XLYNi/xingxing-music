@@ -267,7 +267,7 @@ export default function SourcePage() {
             }
           />
         ) : (
-          <div className="track-list">
+          <div className="track-list" role="list" aria-label="歌曲列表">
             {list.map((track, i) => (
               <TrackRow
                 key={trackUid(track, i)}
@@ -416,7 +416,7 @@ export default function SourcePage() {
           />
         )
       ) : (
-        <div className="track-list">
+        <div className="track-list" role="list" aria-label="歌曲列表">
           {searchTracks.map((track, i) => (
             <TrackRow
               key={trackUid(track, i)}

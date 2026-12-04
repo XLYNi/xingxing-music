@@ -158,7 +158,7 @@ export default function LxHomeSection({
             }
           />
         ) : (
-          <div className="track-list">
+          <div className="track-list" role="list" aria-label="歌曲列表">
             {hotTracks.map((track, i) => (
               <TrackRow
                 key={trackUid(track, i)}
