@@ -35,7 +35,7 @@ test('视觉 fixture 只在 XINGXING_FIXTURE=1 分支接通三个音源页', asy
   const fs = await import('node:fs')
   const lx = fs.readFileSync(new URL('../electron/lxsource.cjs', import.meta.url), 'utf8')
   const qq = fs.readFileSync(new URL('../electron/qqmusic.cjs', import.meta.url), 'utf8')
-  const qishui = fs.readFileSync(new URL('../electron/qishui-source.cjs', import.meta.url), 'utf8')
+  const qishui = fs.readFileSync(new URL('../electron/qishui-ipc.cjs', import.meta.url), 'utf8')
   assert.match(lx, /visualBoardsFixture/)
   assert.match(qq, /visualQqFixture/)
   assert.match(qishui, /visualQishuiFixture/)
