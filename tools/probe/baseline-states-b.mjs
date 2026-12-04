@@ -242,12 +242,9 @@ export async function captureSecondaryStates(ctx) {
   return true
 })()`)
   await sleep(300)
-  // 这一态挂 56 的块级阈值（全局是 40）：侧栏高亮胶囊与播放条描边的循环高光在
-  // 合成器侧，CSS 冻结抓不到相位，实测稳定漂在 41~47；MAE 仍是 0.0x 量级，
-  // 说明差异只集中在那一小块高光上，不是布局或配色回归。
-  shots.push(
-    await capture('s25-forced-colors-settings', main).then((shot) => ({ ...shot, blockThreshold: 72 })),
-  )
+  // 侧栏胶囊在 NavLiquid 收敛时会咬死到目标矩形，最终几何跨次一致；
+  // 强制配色页不再需要单态块阈值豁免，与其余状态共用全局阈值。
+  shots.push(await capture('s25-forced-colors-settings', main))
   await ev(`document.getElementById('probe-freeze-chrome')?.remove()`)
   await ev(`document.getAnimations().forEach((a) => { try { a.play() } catch (_) {} })`)
   await send('Emulation.setEmulatedMedia', { features: [] })

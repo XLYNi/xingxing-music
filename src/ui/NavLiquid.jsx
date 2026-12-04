@@ -382,6 +382,20 @@ export default function NavLiquid() {
         Math.abs(vel.w) < 1 &&
         Math.abs(vel.h) < 1
       if (still) {
+        // 阈值内的残余位移会落成亚像素级的边框抗锯齿差：视觉门每次跑出来的
+        // 右缘/底缘都可能差一两级像素。收敛时直接咬死到目标矩形，保证同一
+        // 选中项的最终几何逐次一致，也避免 0.4px 的半透明描边一直糊着。
+        cur.x = t.x
+        cur.y = t.y
+        cur.w = t.w
+        cur.h = t.h
+        vel.x = 0
+        vel.y = 0
+        vel.w = 0
+        vel.h = 0
+        pill.style.width = cur.w.toFixed(2) + 'px'
+        pill.style.height = cur.h.toFixed(2) + 'px'
+        pill.style.transform = `translate3d(${cur.x.toFixed(2)}px, ${cur.y.toFixed(2)}px, 0)`
         stop()
         return
       }
