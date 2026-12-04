@@ -35,6 +35,12 @@
        1620×1083 下三行能收在播放岛上方；更矮窗口里盖不住的尾行，
        由 .lx-home 的底部遮罩在岛顶处裁掉。 */
     row-gap: calc(var(--s-1-5) * var(--ui-scale));
+    /* 小卡网格自己不滚（overflow: visible），滚动的是外层 .lx-home，
+       底部让位由外层遮罩负责。这里必须清掉 .content .discover-area 的让位遮罩，
+       否则网格自身尾部 96px 变透明：最后一行卡的卡身被渐隐吃掉，
+       网格底下还多出一条空白带。 */
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   /* ---------- 入口卡（我的收藏 / 热歌榜 / 榜单 / 歌单） */
