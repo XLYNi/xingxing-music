@@ -123,10 +123,16 @@ export default [
     },
   },
 
-  // 桌面歌词窗的浏览器脚本（从 HTML 内联块抽出，CSP 不再放开 unsafe-inline）
+  // 桌面歌词窗的浏览器脚本（从 HTML 内联块抽出，按 script 顺序共享全局词法环境）
   {
-    files: ['electron/desktop-lyrics.js'],
+    files: ['electron/desktop-lyrics*.js'],
     ...js.configs.recommended,
+    rules: {
+      ...js.configs.recommended.rules,
+      // 五个 classic script 共享顶层绑定；逐文件 lint 看不到别的文件的引用与声明，交给类型门兜底。
+      'no-undef': 'off',
+      'no-unused-vars': 'off',
+    },
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'script',

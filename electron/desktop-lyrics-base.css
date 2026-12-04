@@ -1,0 +1,428 @@
+/* 桌面歌词窗 · 基础与歌词版式（根变量 / 主题 / 画布 / 交错与居中布局）。 */
+/* 动效时长与应用主窗口同一套口径：悬停 120ms、按下 0ms 同帧 */
+:root {
+  --t-hover: 120ms;
+  --t-press: 0ms;
+  --ease: cubic-bezier(0.2, 1, 0.36, 1);
+  --cur-size: 36px;
+  --next-size: 30px;
+  --trans-size: 14px;
+  /* 整体缩放系数：字号由 JS 直接算进 --cur-size/--next-size/--trans-size，
+       留白、行距、控制条尺寸在这里乘 --s，两边同步才是“整块一起放大缩小”。 */
+  --s: 1;
+  /* 文字不透明度：只作用于歌词文字，控制条与菜单永远是实心的功能层。 */
+  --lyric-alpha: 1;
+
+  /* 默认「暮光」：当前句金黄逐字，下一句冷蓝；QQ 双行是“现在 + 下一句”，
+       不是把上一句留成副标题。文字用饱和冷蓝 + 深蓝硬描边，不再靠大范围柔光撑可读性。 */
+  --next-fg: #9bd8ff;
+  --cur-base: #79c8ff;
+  --cur-fill: #ffdf58;
+  --trans-fg: rgba(226, 240, 255, 0.8);
+  --lyric-stroke: rgba(6, 24, 60, 0.9);
+  --next-shadow: 0 1px 2px rgba(4, 10, 26, 0.72), 0 0 7px rgba(62, 136, 226, 0.18);
+  --cur-shadow: 0 1px 2px rgba(3, 9, 24, 0.82), 0 0 11px rgba(58, 140, 255, 0.26);
+  --trans-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+body {
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+  /* 未锁定时整窗接管鼠标；锁住后才让歌词正文和空白区点击穿透。
+       整窗拖动由 desktop-lyrics.js 收到 pointerdown 后交给主进程处理。 */
+  -webkit-app-region: no-drag;
+  cursor: default;
+  /* 桌面歌词是内容层，不是功能层：整块不铺底、不冒充玻璃，直接落在桌面上。
+       可读性只靠字形阴影，不靠卡片背景。控制条和菜单才是功能层。 */
+  color: #fff;
+  --lyric-fg: #fff;
+  --ctrl-bg: rgba(16, 15, 24, 0.62);
+  --ctrl-border: rgba(255, 255, 255, 0.14);
+  --ctrl-fg: rgba(255, 255, 255, 0.86);
+  --ctrl-hover: rgba(255, 255, 255, 0.13);
+  --empty-fg: rgba(255, 255, 255, 0.68);
+  transition: color 140ms var(--ease);
+}
+/* 浅色主题同样是内容层：不加卡片底，只用暖白描边和轻阴影保证落在浅色壁纸上仍可读。 */
+html[data-theme='light'] body {
+  color: #182033;
+  --lyric-fg: #182033;
+  --next-fg: #2e5e8c;
+  --cur-base: #1f5d99;
+  --cur-fill: #a45f00;
+  --trans-fg: rgba(20, 28, 46, 0.78);
+  --lyric-stroke: rgba(255, 255, 255, 0.92);
+  --next-shadow: 0 1px 2px rgba(255, 255, 255, 0.92), 0 0 7px rgba(255, 255, 255, 0.48);
+  --cur-shadow: 0 1px 2px rgba(255, 255, 255, 0.96), 0 0 11px rgba(255, 255, 255, 0.56);
+  --trans-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+  --ctrl-bg: rgba(255, 255, 255, 0.72);
+  --ctrl-border: rgba(20, 30, 50, 0.16);
+  --ctrl-fg: rgba(24, 32, 51, 0.86);
+  --ctrl-hover: rgba(20, 30, 50, 0.08);
+  --empty-fg: rgba(24, 32, 51, 0.62);
+}
+body.is-locked {
+  -webkit-app-region: no-drag;
+  cursor: default;
+}
+body.is-locked #handle {
+  cursor: default;
+}
+
+/* 顶部保留 44px 作为明确的拖动与悬停控制区；未锁定时整窗都可拖，
+     锁住后正文和空白区才穿透。拖动由 main.cjs 跟随系统光标移动窗口完成：
+     Windows 透明无边框窗里 -webkit-app-region 的拖动并不可靠。 */
+#handle {
+  -webkit-app-region: no-drag;
+  cursor: move;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  z-index: 4;
+}
+#close {
+  display: none;
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  -webkit-app-region: no-drag;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: currentColor;
+  opacity: 0;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  border: none;
+  transition:
+    opacity var(--t-hover) var(--ease),
+    background-color var(--t-hover) var(--ease),
+    color var(--t-press) var(--ease);
+}
+body.is-hover #close {
+  opacity: 0.5;
+}
+#close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+#close:active {
+  background: rgba(127, 127, 127, 0.18);
+}
+
+/* 锁定后不留控制条：只留歌词，鼠标靠近时浮出一枚「解锁」胶囊。
+     这是锁定态唯一的功能入口，避免锁死后再也解不开。 */
+#unlock {
+  position: absolute;
+  top: calc(10px * var(--s));
+  left: 50%;
+  transform: translate(-50%, -5px);
+  -webkit-app-region: no-drag;
+  height: calc(30px * var(--s));
+  padding: 0 calc(12px * var(--s)) 0 calc(9px * var(--s));
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--s));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: calc(15px * var(--s));
+  background: rgba(16, 15, 24, 0.74);
+  box-shadow: 0 6px 18px -9px rgba(20, 14, 32, 0.46);
+  color: rgba(255, 255, 255, 0.92);
+  font:
+    calc(11.5px * var(--s))/1 'Microsoft YaHei',
+    'Segoe UI',
+    sans-serif;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--t-hover) var(--ease),
+    transform var(--t-hover) var(--ease),
+    background-color var(--t-hover) var(--ease);
+  z-index: 7;
+}
+body.is-locked.is-hover #unlock {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+body.is-locked #unlock:focus-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+#unlock:hover {
+  background: rgba(30, 28, 42, 0.86);
+}
+#unlock:active {
+  background: rgba(44, 42, 58, 0.9);
+}
+#unlock:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 2px;
+}
+#unlock svg {
+  width: calc(14px * var(--s));
+  height: calc(14px * var(--s));
+  display: block;
+  opacity: 0.9;
+}
+
+/* 锁定态收起所有可交互外壳，解锁浮标是例外。 */
+body.is-locked #controls,
+body.is-locked #menu,
+body.is-locked #close {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+#view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  /* 顶部对齐而不是居中：窗口高度会随译文/菜单变化，居中会让歌词跟着上下挪，
+       贴着顶部写死内边距，变高的部分只往下长，字始终停在原位。 */
+  align-items: center;
+  justify-content: flex-start;
+  /* 窗口按文字实测收放，所以内边距必须紧凑：上下只给控制条/解锁胶囊留一条，
+       左右只留字形描边的余量，不再用 38px 固定留白撑出一圈空框。
+       四个值都乘 --s：整体缩放时留白跟着字一起变，比例才不会走样。 */
+  padding: calc(14px * var(--s)) calc(18px * var(--s)) calc(44px * var(--s));
+  min-width: 0;
+  overflow: hidden;
+}
+body.is-locked #view {
+  padding: calc(40px * var(--s)) calc(18px * var(--s)) calc(14px * var(--s));
+}
+/* 拖动时整块文字不再逐字重绘（见 desktop-lyrics.js 的 setDragging），
+     入场动画也停掉，把这一帧的绘制预算全部让给窗口移动。 */
+body.is-dragging .pair {
+  animation: none;
+}
+body.is-dragging #view {
+  will-change: auto;
+}
+
+/* 双行：固定上左 / 下右两个槽位。当前句不是永远钉在上槽，
+     而是随行号在上下槽位交替；下一句始终占另一个槽位。
+     QQ 的循环就是旧下一句原地变当前句，只替换另一槽位。 */
+.pair {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  opacity: var(--lyric-alpha, 1);
+  animation: lyric-in 260ms var(--ease);
+}
+.line {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pair .cur {
+  order: 0;
+}
+.pair .next {
+  order: 1;
+}
+.pair .trans {
+  order: 2;
+}
+.next {
+  align-self: flex-end;
+  margin-left: 0;
+  margin-right: 0;
+  margin-top: calc(7px * var(--s));
+  font-size: var(--next-size);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: calc(0.3px * var(--s));
+  text-align: right;
+  color: var(--next-fg);
+  text-shadow: var(--next-shadow);
+  -webkit-text-stroke: calc(0.7px * var(--s)) var(--lyric-stroke);
+  paint-order: stroke fill;
+}
+/* 交错模式两槽之间要留出明确的上下呼吸：7px 会让两行挤成一块，
+     看起来和居中没有区别；只放大交错，居中/单行保持原间距。 */
+#view[data-layout='double'] .next {
+  margin-top: calc(18px * var(--s));
+}
+.cur {
+  position: relative;
+  display: block;
+  align-self: flex-start;
+  margin-left: 0;
+  margin-right: 0;
+  margin-top: 0;
+  font-size: var(--cur-size);
+  line-height: 1.24;
+  font-weight: 700;
+  letter-spacing: calc(0.5px * var(--s));
+  text-align: left;
+  color: var(--cur-base);
+  text-shadow: var(--cur-shadow);
+  -webkit-text-stroke: calc(1px * var(--s)) var(--lyric-stroke);
+  paint-order: stroke fill;
+  transition: opacity 200ms var(--ease);
+}
+/* 当前句在下槽的偶数句：下槽右对齐，下一句占上槽左对齐。 */
+#view[data-layout='double'] .pair.is-flip .cur {
+  order: 2;
+  align-self: flex-end;
+  margin-left: 0;
+  margin-right: 0;
+  margin-top: calc(18px * var(--s));
+  text-align: right;
+}
+#view[data-layout='double'] .pair.is-flip .next {
+  order: 1;
+  align-self: flex-start;
+  margin-left: 0;
+  margin-right: 0;
+  margin-top: 0;
+  text-align: left;
+}
+#view[data-layout='double'] .pair.is-flip .cur::before {
+  text-align: right;
+}
+/* 逐行卡拉 OK：底层是整行未唱色，::before 是已唱段的强调色，
+     用 clip-path 从左往右露出。clip-path 可插值，250ms 步进也不会看出台阶。 */
+.cur::before {
+  content: attr(data-text);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  color: var(--cur-fill);
+  text-shadow: var(--cur-shadow);
+  -webkit-text-stroke: inherit;
+  paint-order: stroke fill;
+  clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0);
+  transition: clip-path 240ms linear;
+  pointer-events: none;
+}
+.cur.is-paused {
+  opacity: 0.74;
+}
+/* 有逐字轴时不再用整行 clip 扫光：每个字按自己的起唱/时值连续描金。
+     没有 chars 的歌仍走上面的 ::before，保持原来整行卡拉 OK。
+     每个 .ch 的 ::before 是同一字的金色副本，--chp 控制从左到右的描红宽度；
+     长音（比如尾字拖 1.5s）会在字内慢慢扫过去，而不是到点整字直接变金。 */
+.cur.has-chars::before {
+  display: none;
+}
+.cur.has-chars .ch {
+  position: relative;
+  display: inline-block;
+  white-space: pre;
+  color: var(--cur-base);
+  text-shadow: var(--cur-shadow);
+  -webkit-text-stroke: inherit;
+  paint-order: stroke fill;
+}
+.cur.has-chars .ch::before {
+  content: attr(data-ch);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  white-space: pre;
+  color: var(--cur-fill);
+  text-shadow: var(--cur-shadow);
+  -webkit-text-stroke: inherit;
+  paint-order: stroke fill;
+  clip-path: inset(0 calc(100% - var(--chp, 0%)) 0 0);
+  pointer-events: none;
+  transition: none;
+}
+.trans {
+  align-self: flex-end;
+  margin-right: 0;
+  margin-top: calc(5px * var(--s));
+  font-size: var(--trans-size);
+  line-height: 1.35;
+  color: var(--trans-fg);
+  text-shadow: var(--trans-shadow);
+  text-align: right;
+}
+
+/* 双行居中：网易云形态。两句都收在中间，颜色统一，不制造左右错位。 */
+#view[data-layout='center'] .next {
+  align-self: center;
+  margin-right: 0;
+  margin-left: 0;
+  text-align: center;
+}
+#view[data-layout='center'] .cur {
+  align-self: center;
+  margin-left: 0;
+  margin-right: 0;
+  text-align: center;
+}
+#view[data-layout='center'] .cur::before {
+  text-align: center;
+}
+#view[data-layout='center'] .trans {
+  align-self: center;
+  margin-right: 0;
+  text-align: center;
+}
+
+/* 单行：只留当前句；下一句在 DOM 里保留，切换模式时不必重排整份歌词。 */
+#view[data-layout='single'] .next,
+#view[data-layout='single'] .trans {
+  display: none;
+}
+#view[data-layout='single'] .cur {
+  align-self: center;
+  margin-left: 0;
+  text-align: center;
+}
+#view[data-layout='single'] .cur::before {
+  text-align: center;
+}
+
+/* 没有下一句时当前句也不该硬挂在左侧；居中读起来才是完整的一句。 */
+#view .pair.is-solo .cur {
+  align-self: center;
+  margin-left: 0;
+  text-align: center;
+}
+#view .pair.is-solo .cur::before {
+  text-align: center;
+}
+#view .pair.is-solo .trans {
+  align-self: center;
+  margin-right: 0;
+  text-align: center;
+}

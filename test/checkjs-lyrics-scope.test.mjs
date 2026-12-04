@@ -17,7 +17,7 @@ test('checkjs-lyrics 覆盖桌面歌词脚本并开启 strict + DOM', () => {
   assert.equal(config.compilerOptions?.strict, true)
   assert.equal(config.compilerOptions?.noImplicitAny, true)
   assert.deepEqual(config.compilerOptions?.lib, ['ES2022', 'DOM', 'DOM.Iterable'])
-  assert.ok(config.include.includes('electron/desktop-lyrics.js'))
+  assert.ok(config.include.includes('electron/desktop-lyrics*.js'))
   assert.ok(config.include.includes('electron/types/lyrics-window.d.ts'))
 })
 

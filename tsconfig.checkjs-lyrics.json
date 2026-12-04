@@ -7,5 +7,5 @@
     "noImplicitAny": true,
     "noEmit": true
   },
-  "include": ["electron/desktop-lyrics.js", "electron/types/lyrics-window.d.ts"]
+  "include": ["electron/desktop-lyrics*.js", "electron/types/lyrics-window.d.ts"]
 }
