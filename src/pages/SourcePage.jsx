@@ -1,7 +1,6 @@
 import { ContentHead, Empty } from '../components/EntryCard.jsx'
 import Icon from '../ui/Icon.jsx'
 import { LX_PLATFORMS, SOURCE_NAME, baseKey, trackUid } from '../lib/trackUtils.js'
-import PlayAllButtons from '../components/PlayAllButtons.jsx'
 import SegLiquid from '../ui/SegLiquid.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import useSourceLists from '../hooks/useSourceLists.js'
@@ -34,9 +33,7 @@ export default function SourcePage() {
     onTrackContext,
     onTrackDouble,
     onTrackPlay,
-    playAll,
     prevTrack,
-    shuffleAll,
     togglePlay,
     onDragStartStable,
     onDragEndStable,
@@ -237,7 +234,6 @@ export default function SourcePage() {
             <Icon name="chevronLeft" size={14} />
             返回
           </button>
-          <PlayAllButtons tracks={list} onPlayAll={playAll} onShuffleAll={shuffleAll} />
         </ContentHead>
         {list.length === 0 ? (
           <Empty
