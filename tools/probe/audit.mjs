@@ -1,8 +1,31 @@
 /* 运行态审计：遍历各页并收集 console.error / warning / 未捕获异常。只做只读巡检，不改应用状态（不播放、不删任何东西）。 */
 const CDP = process.env.XINGXING_CDP || 'http://127.0.0.1:9222'
 const PAGE_MATCH = process.env.XINGXING_PAGE || '5173'
-const list = await (await fetch(`${CDP}/json/list`)).json()
-const page = list.find((t) => t.type === 'page' && String(t.url).includes(PAGE_MATCH))
+const TARGET_TIMEOUT_MS = 15000
+
+// 刷新渲染层后旧 target 会先被撤掉、新 target 稍后才注册，单次取样直接读
+// webSocketDebuggerUrl 会抛 TypeError 掩盖真实原因；轮询到超时再给出可读的诊断。
+async function waitForPage() {
+  const deadline = Date.now() + TARGET_TIMEOUT_MS
+  let seen = []
+  while (Date.now() < deadline) {
+    try {
+      const list = await (await fetch(`${CDP}/json/list`)).json()
+      seen = list.map((t) => `${t.type}:${t.url}`)
+      const page = list.find((t) => t.type === 'page' && String(t.url).includes(PAGE_MATCH))
+      if (page?.webSocketDebuggerUrl) return page
+    } catch (err) {
+      seen = ['CDP 不可达：' + String(err?.message || err)]
+    }
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  console.error(`CDP ${CDP} 中找不到包含 ${PAGE_MATCH} 的可调试页面（等待 ${TARGET_TIMEOUT_MS}ms）`)
+  console.error('最后看到的 targets：')
+  for (const line of seen) console.error('  ' + line)
+  process.exit(1)
+}
+
+const page = await waitForPage()
 const ws = new WebSocket(page.webSocketDebuggerUrl)
 let seq = 0
 const pending = new Map()

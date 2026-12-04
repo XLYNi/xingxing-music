@@ -221,8 +221,13 @@ const state = (label, found) => blocking.push(...found.map((v) => ({ ...v, state
 const audit = (label) => auditOn(main, label)
 
 /**
- * 键盘动线：连续 Tab 看焦点落点。要求全部落在 .app 内、不落进 aria-hidden 子树、
+ * 键盘动线：连续 Tab 看焦点落点。要求落在应用外壳内、不落进 aria-hidden 子树、
  * 且每个落点都有可朗读的名字（文本 / aria-label / title / placeholder）。
+ *
+ * 外壳有两个合法根：`.app` 主体，以及 `.titlebar-controls`。窗口按钮必须挂在 `.app`
+ * 外面（舞台页是全屏 fixed 层，放进 .titlebar 会被拖拽热区排除出命中测试），但它们仍是
+ * 真实的键盘可达控件，所以按“独立外壳区”接受，而不是整段白名单掉——落进 body、
+ * aria-hidden 子树或无名控件的失败仍会照常报出来。
  */
 async function checkFocusOrder(label, steps = 18) {
   await ev(`(() => { document.activeElement?.blur?.(); return true })()`)
@@ -240,7 +245,7 @@ async function checkFocusOrder(label, steps = 18) {
         return {
           tag: a.tagName,
           name,
-          inApp: !!a.closest('.app'),
+          inApp: !!(a.closest('.app') || a.closest('.titlebar-controls')),
           hidden: !!a.closest('[aria-hidden="true"]'),
         }
       })()`),
@@ -252,7 +257,7 @@ async function checkFocusOrder(label, steps = 18) {
   )
   for (const s of bad)
     console.log(
-      `  - ${s.tag} ${s.hidden ? '[aria-hidden]' : ''} ${s.inApp ? '' : '[掉出 .app]'} ${s.name || '(无名)'}`,
+      `  - ${s.tag} ${s.hidden ? '[aria-hidden]' : ''} ${s.inApp ? '' : '[掉出应用外壳]'} ${s.name || '(无名)'}`,
     )
   return bad
 }

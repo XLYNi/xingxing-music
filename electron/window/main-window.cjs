@@ -182,22 +182,26 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
         } catch {}
       })
 
-      // dev 下开发服务器没启动会白屏且无提示，这里给出明确的错误页与指引
-      win.webContents.on('did-fail-load', (_e, errorCode, errorDesc, validatedURL) => {
-        if (isDev && validatedURL.includes('127.0.0.1:5173')) {
-          void win.loadURL(
-            'data:text/html;charset=utf-8,' +
-              encodeURIComponent(
-                '<body style="font-family:Microsoft YaHei,sans-serif;background:#f7f7f5;color:#333;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center">' +
-                  '<div><h2>星星Music</h2><p>未能连接开发服务器（' +
-                  errorCode +
-                  ' ' +
-                  errorDesc +
-                  '）</p>' +
-                  '<p>请改用 <code>npm start</code> 启动（会自动拉起 Vite），或先运行 <code>npm run dev</code> 再执行 <code>npm run electron</code>。</p></div></body>',
-              ),
-          )
-        }
+      // dev 下开发服务器没启动会白屏且无提示，这里给出明确的错误页与指引。
+      // 只处理“真的连不上”：ERR_ABORTED(-3) 是 reload/HMR 打断上一次加载的正常结果，
+      // 若一并接管，刷新渲染层会把自己跳成 data: 页（URL 丢掉 5173，CDP 巡检随即失联）。
+      const devConnectErrors = new Set([-102, -105, -106, -118])
+      win.webContents.on('did-fail-load', (_e, errorCode, errorDesc, validatedURL, isMainFrame) => {
+        if (!isDev || isMainFrame === false) return
+        if (!String(validatedURL || '').includes('127.0.0.1:5173')) return
+        if (!devConnectErrors.has(errorCode)) return
+        void win.loadURL(
+          'data:text/html;charset=utf-8,' +
+            encodeURIComponent(
+              '<body style="font-family:Microsoft YaHei,sans-serif;background:#f7f7f5;color:#333;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center">' +
+                '<div><h2>星星Music</h2><p>未能连接开发服务器（' +
+                errorCode +
+                ' ' +
+                errorDesc +
+                '）</p>' +
+                '<p>请改用 <code>npm start</code> 启动（会自动拉起 Vite），或先运行 <code>npm run dev</code> 再执行 <code>npm run electron</code>。</p></div></body>',
+            ),
+        )
       })
       if (isDev) {
         void win.loadURL('http://127.0.0.1:5173')
