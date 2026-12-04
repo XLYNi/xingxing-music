@@ -19,6 +19,9 @@ function renderSection({ hotTracks = makeTracks(120) } = {}) {
     shownBoards: [],
     lxBoardCards: [],
     lxToplists: [],
+    lxUpdatedAt: Date.now(),
+    lxRefreshing: false,
+    refreshLx: vi.fn(),
     lxPlatform: null,
     lxThemes: [],
     lxThemesLoading: false,
@@ -68,6 +71,9 @@ describe('落雪热度推荐分批上屏', () => {
         shownBoards={[]}
         lxBoardCards={[]}
         lxToplists={[]}
+        lxUpdatedAt={0}
+        lxRefreshing={false}
+        refreshLx={vi.fn()}
         lxPlatform={null}
         lxThemes={[]}
         lxThemesLoading={false}
@@ -97,6 +103,9 @@ describe('落雪热度推荐分批上屏', () => {
         shownBoards={[]}
         lxBoardCards={[]}
         lxToplists={[]}
+        lxUpdatedAt={0}
+        lxRefreshing={false}
+        refreshLx={vi.fn()}
         lxPlatform="wy"
         lxThemes={[]}
         lxThemesLoading={false}

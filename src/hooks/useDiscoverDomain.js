@@ -4,9 +4,10 @@
  * 缓存先画首屏、真实请求覆盖；落雪主题/热榜等到官方榜单落地后再补，
  * 酷我聚合榜最后追加，避免与首屏请求抢并发。
  */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { loadDiscoverCache, saveDiscoverCache } from '../lib/discoverCache.js'
+import { isLxStale } from '../lib/lxFreshness.js'
 import useDiscoverFeeds from './useDiscoverFeeds.js'
 import useExploreContextValue from './useExploreContextValue.js'
 import useLxExplore from './useLxExplore.js'
@@ -52,13 +53,27 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
     lxThemesLoading,
     loadLxThemes,
     loadLxHot,
+    lxToplistsAt,
+    setLxToplistsAt,
+    lxThemesAt,
+    lxHotAt,
   } = useLxExplore()
 
-  /** @param {import('react').SetStateAction<import('../types/models').FeedBoard[]>} action */
-  const updateLxToplists = (action) =>
-    setLxToplists((prev) => (typeof action === 'function' ? action(prev || []) : action))
+  const updateLxToplists = useCallback(
+    (/** @type {import('react').SetStateAction<import('../types/models').FeedBoard[]>} */ action) =>
+      setLxToplists((prev) => (typeof action === 'function' ? action(prev || []) : action)),
+    [setLxToplists],
+  )
 
-  useDiscoverFeeds({ nav, view, statuses, setDiscover, setLxToplists: updateLxToplists })
+  const { refreshLxToplists, lxToplistsLoading } = useDiscoverFeeds({
+    nav,
+    view,
+    statuses,
+    setDiscover,
+    setLxToplists: updateLxToplists,
+    lxToplistsAt,
+    onLxToplistsLoaded: setLxToplistsAt,
+  })
 
   const lxAutoSectionsRef = useRef(false)
   useEffect(() => {
@@ -68,9 +83,41 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
     }
     if (lxToplists == null || lxAutoSectionsRef.current) return
     lxAutoSectionsRef.current = true
-    if (lxThemes == null) loadLxThemes()
-    if (lxHot == null) loadLxHot()
-  }, [nav, view, lxToplists, lxThemes, lxHot, loadLxThemes, loadLxHot])
+    // 进页即最新：首次为 null，之后只有过期才重拉，10 分钟内复用已有卡片。
+    if (lxThemes == null || isLxStale(lxThemesAt)) loadLxThemes()
+    if (lxHot == null || isLxStale(lxHotAt)) loadLxHot()
+  }, [nav, view, lxToplists, lxThemes, lxHot, lxThemesAt, lxHotAt, loadLxThemes, loadLxHot])
+
+  /*
+   * 回到前台补一次：只在落雪页生效，且只补过期的分区。
+   * 这里刻意不做常驻轮询——热度推荐一轮就是 12+ 请求，定时重拉会被落雪限流，
+   * 还会让正在浏览的列表突然重排。
+   */
+  useEffect(() => {
+    if (nav !== 'lx' || view !== 'browse') return
+    const onWake = () => {
+      if (document.visibilityState !== 'visible') return
+      refreshLxToplists()
+      if (isLxStale(lxThemesAt)) loadLxThemes()
+      if (isLxStale(lxHotAt)) loadLxHot()
+    }
+    document.addEventListener('visibilitychange', onWake)
+    window.addEventListener('focus', onWake)
+    return () => {
+      document.removeEventListener('visibilitychange', onWake)
+      window.removeEventListener('focus', onWake)
+    }
+  }, [nav, view, lxThemesAt, lxHotAt, loadLxThemes, loadLxHot, refreshLxToplists])
+
+  /** @param {boolean} [force] 手动刷新传 true，跳过新鲜度判断 */
+  const refreshLx = useCallback(
+    (force = false) => {
+      refreshLxToplists(force)
+      if (force || isLxStale(lxThemesAt)) loadLxThemes()
+      if (force || isLxStale(lxHotAt)) loadLxHot()
+    },
+    [refreshLxToplists, lxThemesAt, lxHotAt, loadLxThemes, loadLxHot],
+  )
 
   /* 酷我聚合榜排在主题歌单/热度推荐之后；已存在的 kw-* 榜不重复拉取。 */
   const lxKwReqRef = useRef(false)
@@ -115,6 +162,11 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
     saveDiscoverCache(discover)
   }, [discover])
 
+  // 展示口径取三块里最旧的一份：只要有一块没跟上，"更新于"就该说实话。
+  const lxStamps = [lxToplistsAt, lxThemesAt, lxHotAt].filter((at) => at > 0)
+  const lxUpdatedAt = lxStamps.length ? Math.min(...lxStamps) : 0
+  const lxRefreshing = lxToplistsLoading || lxThemesLoading || lxHotLoading
+
   const exploreContextValue = useExploreContextValue({
     discover,
     keyword,
@@ -126,6 +178,9 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
     lxThemes: lxThemes ?? [],
     lxThemesLoading,
     lxToplists: lxToplists ?? [],
+    lxUpdatedAt,
+    lxRefreshing,
+    refreshLx,
     setLxPlatform,
   })
 
@@ -140,6 +195,9 @@ export default function useDiscoverDomain({ nav, view, statuses, keyword, lxPlat
     lxThemesLoading,
     loadLxThemes,
     loadLxHot,
+    lxUpdatedAt,
+    lxRefreshing,
+    refreshLx,
     exploreContextValue,
   }
 }

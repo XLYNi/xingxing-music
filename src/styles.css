@@ -278,6 +278,23 @@
     overflow: visible;
     padding-bottom: calc(var(--s-2) * var(--ui-scale));
   }
+  /* 落雪页顶部：上次更新时间 + 手动刷新。纯文本行，不叠玻璃材质。 */
+  .lx-fresh {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) 0;
+    font-size: var(--t-cap);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .lx-fresh-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .lx-group-title {
     padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) 0;
     font-size: var(--t-md);

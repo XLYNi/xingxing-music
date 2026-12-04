@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { normalizeFeedResult } from '../lib/discoverFeeds.js'
 import useDiscoverRetry from './useDiscoverRetry.js'
 import useDiscoverScope from './useDiscoverScope.js'
 import useDiscoverMergedTracks from './useDiscoverMergedTracks.js'
 import useDiscoverReqLocks from './useDiscoverReqLocks.js'
 import { ElectronAPI } from '../lib/trackUtils.js'
+import { LX_RETRY_MS, LX_TTL_MS, isLxStale, withTimeout } from '../lib/lxFreshness.js'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('../types/models').FeedBoard} FeedBoard */
@@ -25,9 +26,19 @@ import { ElectronAPI } from '../lib/trackUtils.js'
  *   statuses: Record<string, { loggedIn?: boolean }>,
  *   setDiscover: import('react').Dispatch<import('react').SetStateAction<DiscoverState>>,
  *   setLxToplists: import('react').Dispatch<import('react').SetStateAction<FeedBoard[]>>,
+ *   lxToplistsAt?: number,
+ *   onLxToplistsLoaded?: (at: number) => void,
  * }} args
  */
-export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, setLxToplists }) {
+export default function useDiscoverFeeds({
+  nav,
+  view,
+  statuses,
+  setDiscover,
+  setLxToplists,
+  lxToplistsAt = 0,
+  onLxToplistsLoaded,
+}) {
   const { discoverRetryTick, setDiscoverRetryTick, discoverRetryRef, scheduleDiscoverRetry } =
     useDiscoverRetry({ nav, view })
   const { scopeRefs, enterScope, optional } = useDiscoverScope()
@@ -155,25 +166,54 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
 
   // 只拉官方榜单（24 张，约 32 个上游请求），先把卡片放出来
   // 酷我聚合榜（约 40 个请求）改由 App 在主题歌单/热度推荐落地后再发，否则这批请求会把默认加载的搜索全部挤到队尾。
+  //
+  // 新鲜度：成功过按 TTL 复用，失败过按更短的冷却重试。effect 会因上游 setter
+  // 或父级重渲染而多次重跑，没有这层判断就会变成请求风暴。
+  const lxAttemptAtRef = useRef(0)
+  const lxForceRef = useRef(false)
+  const [lxToplistsTick, setLxToplistsTick] = useState(0)
+  const [lxToplistsLoading, setLxToplistsLoading] = useState(false)
+  /** @param {boolean} [force] 传 true 跳过新鲜度判断，用于手动刷新 */
+  const refreshLxToplists = useCallback((force = false) => {
+    if (force) lxForceRef.current = true
+    setLxToplistsTick((n) => n + 1)
+  }, [])
+
   useEffect(() => {
     if (nav !== 'lx' || view !== 'browse') return
+    const force = lxForceRef.current
+    lxForceRef.current = false
+    if (!force) {
+      const ttl = lxToplistsAt ? LX_TTL_MS : LX_RETRY_MS
+      if (lxAttemptAtRef.current && !isLxStale(lxAttemptAtRef.current, Date.now(), ttl)) return
+    }
     const api = ElectronAPI()
     if (!api?.lxToplist || lxExploreReqRef.current) return
     lxExploreReqRef.current = true
+    lxAttemptAtRef.current = Date.now()
+    setLxToplistsLoading(true)
     void (async () => {
       /** @type {FeedBoard[]} */
       let official = []
       try {
-        const res = await api.lxToplist()
+        const res = await withTimeout(api.lxToplist(), 20000, null)
         official = res?.ok && Array.isArray(res.boards) ? res.boards : []
       } catch {
         official = []
       }
-      setLxToplists(official)
+      if (official.length) {
+        // 官方榜单刷新时保留已追加的酷我聚合榜，否则它们会从页面上消失。
+        setLxToplists((prev) => {
+          const base = Array.isArray(prev) ? prev : []
+          const kw = base.filter((b) => String(b?.id || '').startsWith('kw-'))
+          return kw.length ? [...official, ...kw] : official
+        })
+        onLxToplistsLoaded?.(Date.now())
+      }
       // 酷我快照只读 peek：有快照立即补到 28 张，不必等主题歌单/热度推荐加载完。
       if (typeof api.lxToplistKwPeek === 'function') {
         try {
-          const peek = await api.lxToplistKwPeek()
+          const peek = await withTimeout(api.lxToplistKwPeek(), 20000, null)
           const cached = peek?.ok && Array.isArray(peek.boards) ? peek.boards : []
           if (cached.length) {
             setLxToplists((prev) => {
@@ -185,10 +225,11 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
           }
         } catch {}
       }
-      // 官方榜单为空才释放锁，允许切走再切回重试
-      if (!official.length) lxExploreReqRef.current = false
+      // 无论成败都释放：成功靠时间戳挡住重复请求，失败靠 60 秒冷却。
+      lxExploreReqRef.current = false
+      setLxToplistsLoading(false)
     })()
-  }, [nav, view, setLxToplists, scopeRefs, enterScope, optional, lxExploreReqRef])
+  }, [nav, view, lxToplistsTick, lxToplistsAt, setLxToplists, onLxToplistsLoaded, lxExploreReqRef])
 
   useEffect(() => {
     const epoch = enterScope('netease', `${nav}|${view}|${statuses.netease.loggedIn}`)
@@ -443,4 +484,6 @@ export default function useDiscoverFeeds({ nav, view, statuses, setDiscover, set
     discoverRetryRef,
     setDiscoverRetryTick,
   ])
+
+  return { refreshLxToplists, lxToplistsLoading }
 }

@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import { EntryCard, Empty } from '../components/EntryCard.jsx'
+import LxFreshBar from '../components/LxFreshBar.jsx'
 import Icon from '../ui/Icon.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import { LX_BOARD_BADGE, LX_PLATFORMS, baseKey, trackUid } from '../lib/trackUtils.js'
@@ -25,6 +26,9 @@ const HOT_PAGE_STEP = 60
  *   shownBoards: FeedBoard[],
  *   lxBoardCards: BoardCard[],
  *   lxToplists: FeedBoard[] | null,
+ *   lxUpdatedAt: number,
+ *   lxRefreshing: boolean,
+ *   refreshLx: (force?: boolean) => void,
  *   lxPlatform: string | null,
  *   lxThemes: FeedBoard[] | null,
  *   lxThemesLoading: boolean,
@@ -48,6 +52,9 @@ export default function LxHomeSection({
   shownBoards,
   lxBoardCards,
   lxToplists,
+  lxUpdatedAt,
+  lxRefreshing,
+  refreshLx,
   lxPlatform,
   lxThemes,
   lxThemesLoading,
@@ -74,8 +81,9 @@ export default function LxHomeSection({
   const hotVisible = hotTracks.length > hotShown ? hotTracks.slice(0, hotShown) : hotTracks
   return (
     <div className="lx-home">
+      <LxFreshBar at={lxUpdatedAt} loading={lxRefreshing} onRefresh={() => refreshLx(true)} />
       {/* 真实平台榜单（网易/酷狗公开榜单）+ 主题歌单（搜索热度聚合，非官方榜单）。
-                官方榜单快照秒出；主题歌单/热度推荐进页默认加载，先骨架后渐进上屏。 */}
+                官方榜单/主题歌单/热度推荐按 10 分钟 TTL 复用，进页或回到前台时过期才重拉。 */}
       <div className="lx-explore">
         {!!shownBoards.length && (
           <>

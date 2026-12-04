@@ -22,6 +22,9 @@ import { useMemo } from 'react'
  * @property {FeedBoard[]} lxThemes
  * @property {boolean} lxThemesLoading
  * @property {FeedBoard[]} lxToplists
+ * @property {number} lxUpdatedAt
+ * @property {boolean} lxRefreshing
+ * @property {(force?: boolean) => void} refreshLx
  * @property {(platform: string) => void} setLxPlatform
  */
 
@@ -37,6 +40,9 @@ export default function useExploreContextValue({
   lxThemes,
   lxThemesLoading,
   lxToplists,
+  lxUpdatedAt,
+  lxRefreshing,
+  refreshLx,
   setLxPlatform,
 }) {
   return useMemo(
@@ -51,6 +57,9 @@ export default function useExploreContextValue({
       lxThemes,
       lxThemesLoading,
       lxToplists,
+      lxUpdatedAt,
+      lxRefreshing,
+      refreshLx,
       setLxPlatform,
     }),
     [
@@ -64,6 +73,9 @@ export default function useExploreContextValue({
       lxThemes,
       lxThemesLoading,
       lxToplists,
+      lxUpdatedAt,
+      lxRefreshing,
+      refreshLx,
       setLxPlatform,
     ],
   )

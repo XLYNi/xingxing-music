@@ -59,9 +59,12 @@ export default function SourcePage() {
     lxHot,
     lxHotLoading,
     lxPlatform,
+    lxRefreshing,
     lxThemes,
     lxThemesLoading,
     lxToplists,
+    lxUpdatedAt,
+    refreshLx,
     setLxPlatform,
   } = useExplore()
   const { nav } = useNavigation()
@@ -396,6 +399,9 @@ export default function SourcePage() {
             shownBoards={shownBoards}
             lxBoardCards={lxBoardCards}
             lxToplists={lxToplists}
+            lxUpdatedAt={lxUpdatedAt}
+            lxRefreshing={lxRefreshing}
+            refreshLx={refreshLx}
             lxPlatform={lxPlatform}
             lxThemes={lxThemes}
             lxThemesLoading={lxThemesLoading}

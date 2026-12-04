@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { ElectronAPI, LX_THEMES, heatRank } from '../lib/trackUtils.js'
+import { withTimeout } from '../lib/lxFreshness.js'
 
 /*
  * 落雪聚合页的数据与默认加载。首屏榜单由 useDiscoverFeeds 请求，并通过
@@ -9,6 +10,9 @@ const AGGREGATE_WANT = 100 // 每个热词每平台最多取 100 首：默认加
 // 四平台都进聚合。QQ 搜索单请求约 3s（慢在 client_search_cp），会拉长主题/热度首屏；
 // 先接受这部分等待，保证聚合结果覆盖 QQ 曲库。
 const AGGREGATE_PLATFORMS = ['tx', 'wy', 'kw', 'kg']
+// 落雪接口偶发有请求不返回；没有超时的话 Promise.all 会被单个请求拖死，
+// 加载态永远不结束、刷新按钮永久置灰。20s 已经远高于 QQ 慢请求的 3s。
+const LX_SEARCH_TIMEOUT_MS = 20000
 
 export default function useLxExplore() {
   const [lxHot, setLxHot] = useState(/** @type {import('../types/models').Track[] | null} */ (null)) // null=加载中，[]=空/失败
@@ -18,6 +22,10 @@ export default function useLxExplore() {
   const [lxThemes, setLxThemes] = useState(/** @type {import('../types/models').FeedBoard[] | null} */ (null)) // null=加载中，[]=空/失败
   const [lxHotLoading, setLxHotLoading] = useState(false)
   const [lxThemesLoading, setLxThemesLoading] = useState(false)
+  // 各分区的成功加载时间。进页/回到前台时按 TTL 判断要不要重拉，也用于「更新于 X 前」。
+  const [lxToplistsAt, setLxToplistsAt] = useState(0)
+  const [lxThemesAt, setLxThemesAt] = useState(0)
+  const [lxHotAt, setLxHotAt] = useState(0)
   const lxThemesReqRef = useRef(false) // 主题歌单加载去重
   const lxHotReqRef = useRef(false) // 热度推荐加载去重
 
@@ -33,9 +41,13 @@ export default function useLxExplore() {
     const search = (/** @type {string} */ w) =>
       Promise.all(
         AGGREGATE_PLATFORMS.map((platform) =>
-          Promise.resolve()
-            .then(() => api.lxSearch(w, platform, AGGREGATE_WANT, true))
-            .catch(() => null),
+          withTimeout(
+            Promise.resolve()
+              .then(() => api.lxSearch(w, platform, AGGREGATE_WANT, true))
+              .catch(() => null),
+            LX_SEARCH_TIMEOUT_MS,
+            null,
+          ),
         ),
       )
     ;(async () => {
@@ -50,6 +62,7 @@ export default function useLxExplore() {
     })()
       .then((themes) => {
         setLxThemes(themes)
+        setLxThemesAt(Date.now())
       })
       .catch(() => {
         // 已经上屏的组保留，不要因为后面一组异常把前面整页清空
@@ -74,15 +87,20 @@ export default function useLxExplore() {
       words.map((w) =>
         Promise.all(
           AGGREGATE_PLATFORMS.map((platform) =>
-            Promise.resolve()
-              .then(() => api.lxSearch(w, platform, AGGREGATE_WANT, true))
-              .catch(() => null),
+            withTimeout(
+              Promise.resolve()
+                .then(() => api.lxSearch(w, platform, AGGREGATE_WANT, true))
+                .catch(() => null),
+              LX_SEARCH_TIMEOUT_MS,
+              null,
+            ),
           ),
         ),
       ),
     )
       .then((groups) => {
         setLxHot(heatRank(groups.flat()))
+        setLxHotAt(Date.now())
       })
       .catch(() => setLxHot([]))
       .finally(() => {
@@ -100,5 +118,9 @@ export default function useLxExplore() {
     lxThemesLoading,
     loadLxThemes,
     loadLxHot,
+    lxToplistsAt,
+    setLxToplistsAt,
+    lxThemesAt,
+    lxHotAt,
   }
 }
