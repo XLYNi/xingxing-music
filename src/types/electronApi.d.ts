@@ -73,7 +73,10 @@ export interface DownloadFile {
 }
 
 export interface DownloadTask {
+  /** 渲染层的曲目键（track.key），任务表的键与取消入口都用它 */
   id: string
+  /** 主进程 sha1 job id；进度事件到达后才有值，取消时也接受这个值 */
+  jobId?: string
   title: string
   artist: string
   progress: number
@@ -81,7 +84,10 @@ export interface DownloadTask {
 }
 
 export interface DownloadProgressPayload {
+  /** 主进程 sha1 job id */
   id?: string
+  /** 渲染层传下去的曲目键，主进程原样回传 */
+  key?: string
   received?: number
   total?: number
   state?: DownloadTask['state']
@@ -301,7 +307,7 @@ export interface LibraryApi {
 }
 
 export interface DownloadsApi {
-  downloadTrack(track: Track, quality?: string): Promise<DownloadResult>
+  downloadTrack(track: Track, quality?: string, clientKey?: string): Promise<DownloadResult>
   cancelDownload(id: string): Promise<IpcResult>
   listDownloads(): Promise<DownloadFile[]>
   openDownloadsDir(): Promise<IpcResult>

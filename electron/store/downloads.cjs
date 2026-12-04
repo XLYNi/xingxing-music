@@ -28,6 +28,7 @@ const trustedPaths = require('./trusted-paths.cjs')
  * @typedef {{ state?: string, received?: number, total?: number }} DownloadProgress
  * @typedef {{
  *   id: string,
+ *   clientKey: string,
  *   controller: AbortController,
  *   state: string,
  *   slotAcquired: boolean,
@@ -74,15 +75,38 @@ function resolveDownloadsDir(settings) {
 // 进行中的任务表：既用于取消，也用于挡住同一首并发下载。
 /** @type {Map<string, DownloadJob>} */
 const downloadJobs = new Map()
+// 渲染层的曲目键（track.key）→ 任务。渲染层用它归位进度、点取消；
+// jobId 是 sha1(来源+mid+音质+key+标题+目录)，只在主进程内部唯一，两边不能混用。
+/** @type {Map<string, DownloadJob>} */
+const downloadJobsByKey = new Map()
 
 /**
  * @param {string} id
+ * @param {string} [clientKey]
  * @returns {DownloadJob}
  */
-function createDownloadJob(id) {
-  const job = { id, controller: new AbortController(), state: 'queued', slotAcquired: false }
+function createDownloadJob(id, clientKey) {
+  const key = String(clientKey || '')
+  const job = {
+    id,
+    clientKey: key,
+    controller: new AbortController(),
+    state: 'queued',
+    slotAcquired: false,
+  }
   downloadJobs.set(id, job)
+  if (key) downloadJobsByKey.set(key, job)
   return job
+}
+
+/**
+ * @param {DownloadJob} job
+ */
+function dropDownloadJob(job) {
+  downloadJobs.delete(job.id)
+  if (job.clientKey && downloadJobsByKey.get(job.clientKey) === job) {
+    downloadJobsByKey.delete(job.clientKey)
+  }
 }
 
 /**
@@ -113,7 +137,9 @@ function releaseDownloadSlot() {
  * @param {string} id
  */
 function cancelDownloadJob(id) {
-  const job = downloadJobs.get(id)
+  // 渲染层可能拿 jobId（sha1）也可能拿 track.key 来取消：两张表都认，
+  // 避免“进度条已经对上、取消却找不到任务”的半修状态。
+  const job = downloadJobs.get(id) || downloadJobsByKey.get(id)
   if (!job) return false
   try {
     job.controller.abort()
@@ -258,11 +284,18 @@ function register(ipcMain, { isMainContentSender, getSettings, getMainWindow }) 
     'download-track',
     async (
       /** @type {import("electron").IpcMainInvokeEvent} */ event,
-      /** @type {{ track?: DownloadTrack, quality?: string }} */ { track, quality } = {},
+      /** @type {{ track?: DownloadTrack, quality?: string, clientKey?: string }} */ {
+        track,
+        quality,
+        clientKey,
+      } = {},
     ) => {
       if (!allowed(event)) return { ok: false, msg: '拒绝未授权的下载调用' }
       if (!track) return { ok: false, msg: '曲目信息无效' }
       setMaxConcurrentDownloads(getSettings?.()?.downloads?.concurrency)
+      // 渲染层自己算的曲目键，原样回传：两边各自推导 key 的兜底链
+      // （key → mid → title）并不一致，一旦分叉进度就永远对不上。
+      const key = String(clientKey || '')
       const jobKey = [
         track?.source || '',
         track?.mid || track?.id || '',
@@ -275,13 +308,14 @@ function register(ipcMain, { isMainContentSender, getSettings, getMainWindow }) 
       const id = crypto.createHash('sha1').update(jobKey).digest('hex').slice(0, 20)
       if (downloadJobs.has(id)) return { ok: false, msg: '这首正在下载中' }
       const sender = event.sender
-      const job = createDownloadJob(id)
+      const job = createDownloadJob(id, key)
       const sendProgress = /** @type {(p: DownloadProgress) => void} */ (
         (p) => {
           if (!sender || sender.isDestroyed()) return
           try {
             sender.send('download-progress', {
               id,
+              key,
               state: p?.state || 'active',
               received: Math.max(0, Number(p?.received) || 0),
               total: Math.max(0, Number(p?.total) || 0),
@@ -310,7 +344,7 @@ function register(ipcMain, { isMainContentSender, getSettings, getMainWindow }) 
         return { ok: false, msg: errorMessage(err, '下载失败') }
       } finally {
         if (job.slotAcquired) releaseDownloadSlot()
-        downloadJobs.delete(id)
+        dropDownloadJob(job)
       }
     },
   )

@@ -76,7 +76,8 @@ const library = {
 
 /** @type {import('../src/types/electronApi').DownloadsApi} */
 const downloads = {
-  downloadTrack: (track, quality) => ipcRenderer.invoke('download-track', { track, quality }),
+  downloadTrack: (track, quality, clientKey) =>
+    ipcRenderer.invoke('download-track', { track, quality, clientKey }),
   cancelDownload: (id) => ipcRenderer.invoke('download-cancel', { id }),
   listDownloads: () => ipcRenderer.invoke('downloads-list'),
   openDownloadsDir: () => ipcRenderer.invoke('downloads-open-dir'),

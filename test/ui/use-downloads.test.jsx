@@ -56,7 +56,7 @@ describe('useDownloads', () => {
     await act(async () => {
       await result.current.downloadTrack(track(1))
     })
-    expect(api.downloadTrack).toHaveBeenCalledWith(track(1), 'lossless')
+    expect(api.downloadTrack).toHaveBeenCalledWith(track(1), 'lossless', 'qq:1')
     expect(persistLocalLibrary).toHaveBeenCalledWith([
       expect.objectContaining({ key: 'local:D:/Music/a.m4a', source: 'local', title: '第1首' }),
     ])
@@ -103,7 +103,7 @@ describe('useDownloads', () => {
     expect(setToast).toHaveBeenLastCalledWith({ text: '没有可下载的在线歌曲' })
   })
 
-  it('进度事件更新百分比与任务状态，取消任务走 API', async () => {
+  it('进度事件按渲染层曲目键归位，取消用主进程 jobId', async () => {
     let progress
     const api = {
       onDownloadProgress: vi.fn((cb) => {
@@ -118,13 +118,33 @@ describe('useDownloads', () => {
     act(() => {
       void result.current.downloadTrack(track(1))
     })
-    act(() => progress?.({ id: 'qq:1', received: 5, total: 10, state: 'active' }))
+    // 主进程的 id 是 sha1，与渲染层的 key 必然不同；进度必须靠回传的 key 归位。
+    act(() => progress?.({ id: 'sha1abc', key: 'qq:1', received: 5, total: 10, state: 'active' }))
     expect(result.current.downloadProgress.get('qq:1')).toBe(50)
+    expect(result.current.downloadTasks.get('qq:1')?.jobId).toBe('sha1abc')
+    expect(result.current.downloadTasks.get('qq:1')?.state).toBe('active')
     await act(async () => {
       await result.current.cancelDownload('qq:1')
     })
-    expect(api.cancelDownload).toHaveBeenCalledWith('qq:1')
+    expect(api.cancelDownload).toHaveBeenCalledWith('sha1abc')
     expect(setToast).toHaveBeenCalledWith({ text: '任务已结束' })
     expect(result.current.downloadTasks.get('qq:1')?.state).toBe('cancelling')
+  })
+
+  it('jobId 还没到达时取消，退回曲目键让主进程自己认领', async () => {
+    const api = {
+      onDownloadProgress: vi.fn(() => vi.fn()),
+      cancelDownload: vi.fn(async () => ({ ok: true })),
+      downloadTrack: vi.fn(() => new Promise(() => {})),
+      listDownloads: vi.fn(async () => []),
+    }
+    const { result } = setup({ api })
+    act(() => {
+      void result.current.downloadTrack(track(2))
+    })
+    await act(async () => {
+      await result.current.cancelDownload('qq:2')
+    })
+    expect(api.cancelDownload).toHaveBeenCalledWith('qq:2')
   })
 })
