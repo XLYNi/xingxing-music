@@ -17,7 +17,16 @@ function run(env) {
     encoding: 'utf8',
   })
   assert.equal(out.status, 0, out.stderr)
-  return out.stdout.trim()
+  /*
+   * 只取最后一行：electron 二进制尚未落地时，require('electron') 会先往
+   * stdout 打印 "Downloading Electron binary..."，按整段 trim 比对会把
+   * 这句噪声算进路径，CI 上必挂。真正要断言的只有最后输出的一行路径。
+   */
+  const lines = out.stdout
+    .trim()
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+  return lines[lines.length - 1]
 }
 
 test('XINGXING_DATA_DIR 优先，且纯 Node 不回退项目根', () => {

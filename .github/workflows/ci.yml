@@ -19,27 +19,18 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # 把 npm run test 拆成独立步骤：合成一条时失败只报「Run npm run test」，
-      # 看不出是 CSS 契约、vendor 门禁、lint 还是单测挂了，排查成本太高。
-      - name: CSS 契约
-        run: node scripts/css-check.cjs && node scripts/css-architecture-check.cjs
-      - name: 根目录副本检查
-        run: node scripts/root-copies-check.cjs
-      - name: 死类名门禁
-        run: node tools/probe/css-dead-classes.mjs --gate
-      - name: vendor 门禁
-        run: node scripts/vendor-check.cjs
-      - name: Lint
-        run: npm run lint
-      - name: Node 单测
+      # electron 包不带 postinstall，npm ci 不会落地二进制；缺了之后
+      # require('electron') 会在 stdout 打印下载提示，污染 data-path 测试，
+      # 后续 smoke / test:runtime 也没法起壳。
+      - name: 补齐 Electron 二进制
+        run: node node_modules/electron/install.js
+      # 必须是完整 npm run test：build-config 契约禁止 CI 手工枚举测试文件。
+      # 用单行写法保留 `run: npm run test`，同时把输出留到文件供失败回传。
+      - name: 测试
         shell: pwsh
-        run: |
-          node --test test/*.test.mjs *> test-node.log
-          $code = $LASTEXITCODE
-          Get-Content test-node.log -Tail 40
-          exit $code
-      # 失败时把日志尾部回传成提交评论：Actions 原始日志的下载域名在本地不可达，
-      # 只靠「Process completed with exit code 1」根本看不出是哪个用例挂的。
+        run: npm run test *> test-node.log; $code=$LASTEXITCODE; Get-Content test-node.log -Tail 40; exit $code
+      # Actions 原始日志的下载域名在本地不可达，只能靠「exit code 1」判断，
+      # 看不出是哪个用例挂的，所以失败时把日志尾部回传成提交评论。
       - name: 回传失败摘要
         if: failure()
         shell: pwsh
@@ -48,13 +39,11 @@ jobs:
         run: |
           if (-not (Test-Path test-node.log)) { exit 0 }
           $tail = (Get-Content test-node.log -Tail 150) -join "`n"
-          $body = @{ body = "CI Node 单测失败摘要`n`n" + '```' + "`n" + $tail + "`n" + '```' } | ConvertTo-Json
+          $body = @{ body = "CI 测试失败摘要`n`n" + '```' + "`n" + $tail + "`n" + '```' } | ConvertTo-Json
           Invoke-RestMethod -Method Post `
             -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/comments" `
             -Headers @{ Authorization = "Bearer $env:CI_COMMENT_TOKEN" } `
             -ContentType 'application/json' -Body $body
-      - name: UI 单测
-        run: npm run test:ui
       - run: npm run test:coverage
       - run: npm run format:check
       - run: npm run typecheck
