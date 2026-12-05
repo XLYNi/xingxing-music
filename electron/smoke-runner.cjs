@@ -185,7 +185,15 @@ async function runSmokeCheck({ app, win, settings, trayApi }) {
               ),
             )
             if (!row) return { ok: false, reason: 'track-row' }
-            row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
+            /*
+             * onDoubleClick 绑在 .track-row 的内层 div 上，事件只向上冒泡：
+             * 直接打在外层容器上，内层处理器永远收不到，播放不会发生。
+             * 必须落到内层元素，并带上 detail=2。
+             */
+            const rowInner = row.firstElementChild || row
+            rowInner.dispatchEvent(
+              new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }),
+            )
             const audio = document.querySelector('audio')
             const playing = await waitFor(
               () =>
