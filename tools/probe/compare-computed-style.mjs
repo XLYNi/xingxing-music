@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { fingerprintBlockMax, fingerprintMae } from './visualFingerprint.mjs'
 
 const [beforeDir, afterDir] = process.argv.slice(2)
 if (!beforeDir || !afterDir) {
@@ -27,6 +28,10 @@ if (before.props.join('|') !== after.props.join('|')) {
   console.error('属性清单变了：先统一 CSS 来源再比较')
   process.exit(1)
 }
+
+const mae = fingerprintMae(before.screenFp, after.screenFp)
+const block = fingerprintBlockMax(before.screenFp, after.screenFp)
+console.log(`[computed-style] 截图指纹：MAE ${mae.toFixed(3)} / 块最大 ${block}`)
 
 const changed = []
 for (const theme of ['light', 'dark']) {
@@ -55,7 +60,8 @@ for (const theme of ['light', 'dark']) {
   }
 }
 
-if (!changed.length) {
+const pixelOk = mae <= 2.5 && block <= 20
+if (!changed.length && pixelOk) {
   console.log('[computed-style] 逐元素逐属性一致：零差异')
   process.exit(0)
 }

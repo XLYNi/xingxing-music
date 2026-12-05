@@ -12,6 +12,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import postcss from 'postcss'
+import { fingerprintPng } from './visualFingerprint.mjs'
 
 const root = path.join(import.meta.dirname, '..', '..')
 const outDir = process.argv[2] || path.join('_probe', 'styles')
@@ -119,6 +120,14 @@ ws.addEventListener('message', (e) => {
   }
 })
 await new Promise((r) => ws.addEventListener('open', r, { once: true }))
+/** @param {string} method @param {Record<string, unknown>} params */
+const send = (method, params) =>
+  new Promise((r) => {
+    const id = ++seq
+    pending.set(id, r)
+    ws.send(JSON.stringify({ id, method, params }))
+  })
+
 /** @param {string} expression */
 const ev = async (expression) => {
   const id = ++seq
@@ -142,6 +151,14 @@ for (let i = 0; i < 100; i++) {
   await new Promise((r) => setTimeout(r, 200))
 }
 if (!mounted) throw new Error('[computed-style] 20s 内没有等到应用外壳挂载')
+
+/* 先留一张未冻结动画的截图指纹：计算样式看不到伪元素/动画帧，像素能看到。 */
+await send('Page.enable', {})
+const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+const data = shot.result?.data
+if (!data) throw new Error('[computed-style] CDP 截图没有返回数据')
+const screenPng = Buffer.from(data, 'base64')
+fs.writeFileSync(path.join(outDir, 'screen.png'), screenPng)
 
 /* 主题切换会触发过渡/动画；不关掉就会抓到中间帧（如 rgba(...,254) → 255）。 */
 await ev(`(() => {
@@ -173,6 +190,7 @@ async function capture(theme) {
 
 const result = {
   at: new Date().toISOString(),
+  screenFp: fingerprintPng(screenPng).fp,
   props,
   themes: { light: await capture('light'), dark: await capture('dark') },
 }
