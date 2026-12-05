@@ -150,6 +150,15 @@ async function runSmokeCheck({ app, win, settings, trayApi }) {
           } catch {}
         }
       }
+      /*
+       * CI runner 没有音频输出设备，非静音播放会失败回滚，
+       * 表现为 audio.paused=true、currentTime=0、播放栏仍是「尚未播放」。
+       * 冒烟要验的是「双击→队列→播放内核→audio 元素」这条链路，
+       * 不要求真的出声，静音播放即可绕开设备缺失。
+       */
+      try {
+        win.webContents.setAudioMuted(true)
+      } catch {}
       // 真实播放器 UI：从本地曲库双击 Smoke Tone，验证队列/播放内核/音频元素整条链路。
       const uiPlay = await win.webContents.executeJavaScript(`(async () => {
             const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
