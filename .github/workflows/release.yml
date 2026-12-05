@@ -20,6 +20,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # electron 包不带 postinstall，npm ci 不会落地二进制，
+      # 而 build.electronDist 指向 node_modules/electron/dist，缺了必然打包失败。
+      - name: 补齐 Electron 二进制
+        run: node node_modules/electron/install.js
       - run: npm run build
       - name: 打包并发布
         env:
