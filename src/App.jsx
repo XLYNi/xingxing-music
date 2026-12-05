@@ -83,23 +83,13 @@ export default function App() {
   })
   const { audioQualityRef, playbackPrefs, settingsReady, shortcutsPrefs, theme } = settingsDomain
 
-  // 输出设备：Chromium 的 setSinkId 在切换音频元素（EQ 重建）后要重新应用。
   // 整窗壁纸与动态壁纸弹层已拆到 useWallpaper；这里只消费状态与动作。
   const wallpaper = useWallpaper({ theme, setToast })
   const { liveDialog, setLiveDialog, liveBusy } = wallpaper
 
-  // 输出设备：Chromium 的 setSinkId 在切换音频元素（EQ 重建）后要重新应用。
-  useEffect(() => {
-    const audio = audioRef.current
-    if (!audio?.setSinkId) return
-    const id = playbackPrefs.outputDevice || ''
-    try {
-      const p = audio.setSinkId(id)
-      if (p?.catch) p.catch(() => setToast({ text: '输出设备切换失败，已使用系统默认设备' }))
-    } catch (_) {
-      setToast({ text: '当前系统不支持切换输出设备' })
-    }
-  }, [audioEpoch, playbackPrefs.outputDevice, setToast, audioRef])
+  // 输出设备（setSinkId 在 EQ 重建后重放）的唯一实现点在 hooks/usePlayerDomain.js。
+  // 这里不再重复一份：两份 effect 同时挂载会让每次 EQ 重建都调两次 setSinkId，
+  // 失败时还会弹两条相同 toast。回归门见 test/no-duplicate-hooks.test.mjs。
 
   // 本地曲库、自建歌单、歌单弹层与「我的喜欢」派生统一由 useLibraryDomain 持有。
   const libraryDomain = useLibraryDomain({ setToast })
