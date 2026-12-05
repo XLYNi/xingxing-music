@@ -28,6 +28,7 @@
     "test:visual": "node scripts/visual-electron.cjs",
     "test:visual:update": "node scripts/visual-electron.cjs --update",
     "test:visual:approve": "node tools/probe/approve-visual.mjs",
+    "test:styles": "node scripts/visual-electron.cjs --styles",
     "pretest:a11y": "npm run node:check",
     "test:a11y": "node scripts/visual-electron.cjs --a11y",
     "vendor:check": "node scripts/vendor-check.cjs",

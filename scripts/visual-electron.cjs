@@ -17,6 +17,8 @@ const outDir = process.env.XINGXING_VISUAL_OUT || path.join('_probe', 'baseline'
 const updateBaseline = process.argv.includes('--update')
 // --a11y：同一套 Electron 起法，只换探针（axe 巡检不做像素比对）。
 const a11yMode = process.argv.includes('--a11y')
+// --styles：computed-style 指纹探针，给 CSS 迁域做逐属性裁决，不做像素比对。
+const stylesMode = process.argv.includes('--styles')
 const dataDir = path.join(os.tmpdir(), `xingxing-visual-data-${process.pid}`)
 fs.mkdirSync(dataDir, { recursive: true })
 const npmCli = process.env.npm_execpath
@@ -78,7 +80,11 @@ dev.on('exit', (code) => {
 })
 
 function runBaseline() {
-  const probe = a11yMode ? 'tools/probe/a11y.mjs' : 'tools/probe/baseline.mjs'
+  const probe = a11yMode
+    ? 'tools/probe/a11y.mjs'
+    : stylesMode
+      ? 'tools/probe/computed-style.mjs'
+      : 'tools/probe/baseline.mjs'
   const child = spawn(process.execPath, [path.join(root, probe), outDir], {
     cwd: root,
     stdio: 'inherit',
@@ -89,7 +95,7 @@ function runBaseline() {
   child.on('close', (code) => {
     if (code) return stop(code == null ? 1 : code)
     // axe 巡检自己判定成败，没有基线要比。
-    if (a11yMode) return stop(0)
+    if (a11yMode || stylesMode) return stop(0)
     // 截图只是本次结果；和版本库里的指纹基线比对后，才决定视觉门是否通过。
     const args = [path.join(root, 'tools/probe/compare-visual.mjs'), outDir]
     if (updateBaseline) args.push('--update')
