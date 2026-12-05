@@ -17,7 +17,6 @@ const { getUserId, getFavorite } = require('./netease-account.cjs')
 const { getHeartbeat, getRoaming, getRadar } = require('./netease-recommend.cjs')
 
 /**
-/**
  * @typedef {{
  *   keyword?: string,
  *   count?: number,

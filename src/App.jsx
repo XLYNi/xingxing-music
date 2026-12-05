@@ -109,7 +109,8 @@ export default function App() {
   } = libraryDomain
   // 拖拽索引用 ref 承载，让 TrackRow 的拖拽回调引用稳定（memo 比较器才能生效）
 
-  const [nav, setNav] = useState('library') // library | queue | qq | netease | lx | account
+  // 路由键的唯一定义在 src/ui/AppContent.jsx 的 PAGE_BY_NAV；这里只存当前页，不再重复列清单。
+  const [nav, setNav] = useState('library')
   const [view, setView] = useState('browse') // browse | stage
   // 舞台形变要用到 view/setView，且 closeStageRef 会被下方全局快捷键 effect 读取
   // 必须在这里初始化，不能等到 JSX 前再声明，否则渲染期读 ref 会撞 TDZ。
@@ -130,7 +131,7 @@ export default function App() {
   // 手动歌词覆盖（本地 .lrc / 手动换源）。{ key, lines, label }，只对 key 匹配曲目生效。
   const [showLyricDialog, setShowLyricDialog] = useState(false)
 
-  /* 四个弹层的焦点：打开送进面板、Tab 在面板内循环、关闭还焦到打开它的按钮。必须放在四个 state 之后 —— 它们分散在 83 / 330 / 547 / 553 行。 */
+  /* 四个弹层的焦点：打开送进面板、Tab 在面板内循环、关闭还焦到打开它的按钮。必须放在四个弹层的 state 声明之后：这些 state 分散在本文件多处，调整顺序时不能让这几行跑到它们前面。 */
   useModalFocus(showPlayerSettings, psPopRef)
   useModalFocus(showShortcuts, shortcutsRef)
   // 登录会话（状态、扫码轮询、退出）整体拆到 hook；内部自带登录弹层焦点。

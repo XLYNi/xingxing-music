@@ -32,6 +32,7 @@
     "test:a11y": "node scripts/visual-electron.cjs --a11y",
     "vendor:check": "node scripts/vendor-check.cjs",
     "vendor:update": "node scripts/vendor-check.cjs --update",
+    "stats": "node scripts/stats.cjs",
     "smoke": "node scripts/smoke-electron.cjs",
     "verify:lx": "node scripts/verify-lx.cjs",
     "check": "npm run test && npm run format:check && npm run typecheck && npm run build && npm run test:a11y",

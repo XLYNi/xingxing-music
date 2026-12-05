@@ -10,7 +10,7 @@
 
 ## 0. 执行后现状（2026-12-03）
 
-- `src/App.jsx` 从 1679 行降到 346 行；Provider 嵌套、AppFrame、播放区与浮层已移到 `src/ui/AppShell.jsx`（171 行），续播/内核/音频事件/EQ/系统媒体已收口到 `src/hooks/usePlaybackSession.js`（390 行）。播放内核从约 601 行降到 `usePlaybackKernel.js` 255 行 + `usePlaybackEngine.js` 170 行，`play` 的解析/装载/提交/回滚已分别落在 `streamResolver`、`audioLoad`、`playbackCommit`、`playbackRollback`。
+- `src/App.jsx` 从 1679 行降到约 336 行；Provider 嵌套、AppFrame、播放区与浮层已移到 `src/ui/AppShell.jsx`（171 行），续播/内核/音频事件/EQ/系统媒体已收口到 `src/hooks/usePlaybackSession.js`（390 行）。播放内核从约 601 行降到 `usePlaybackKernel.js` 255 行 + `usePlaybackEngine.js` 170 行，`play` 的解析/装载/提交/回滚已分别落在 `streamResolver`、`audioLoad`、`playbackCommit`、`playbackRollback`。
 - 播放条界面状态（播放/缓冲、进度、音量、静音、模式、倍速、睡眠定时、EQ、队列批量选择）统一由 `usePlaybackUiState` 持有；取流与副作用仍留在 `usePlaybackSession`，队列与当前索引仍以 `playbackStore` 为唯一来源。
 - 搜索、歌词偏好、发现页、歌单弹层、资料库集合、下载域、播放历史、列表点播/右键菜单与播放会话分别下沉到 `useSearchDomain`、`useLyricsPreferences`、`useDiscoverDomain`、`usePlaylistDialogs`、`useLibraryDomain`、`useDownloadsDomain`、`usePlaybackHistory`、`useTrackContextMenu`、`usePlaybackSession`；`App.jsx` 只保留领域接线与 AppShell 分组 props。较晚一轮又把下载/音质/本地曲库动作/搜索/发现/无限流/歌词/右键菜单八个领域整体装进 `src/hooks/useAppMusicDomains.js`（218 行），App 侧收敛为一次装配调用。
 - 资料库集合（本地曲库、歌单 CRUD、歌单弹层、我的喜欢派生）统一由 `useLibraryDomain` 持有；下载列表、任务机、下载入队函数与 `DownloadContext` 值统一由 `useDownloadsDomain` 持有；下载完成后的入队直接调用播放内核的 `enqueueTracks`，不再保留未接线的 ref 或直写 `playbackStore` 的兜底分支；播放历史存取、清空与 `HistoryContext` 值统一由 `usePlaybackHistory` 持有；`ExploreContext` 值随发现页数据一起由 `useDiscoverDomain` 构造；列表点播、右键菜单动作、下一首播放与菜单视口夹取由 `useTrackContextMenu` 持有，菜单动作按 `track.key` 重新定位，避免列表重排后播错/删错。
