@@ -8,6 +8,8 @@ import { useMemo } from 'react'
 import usePlayerStateContextValue from './usePlayerStateContextValue.js'
 import usePlayerActionsContextValue from './usePlayerActionsContextValue.js'
 import useLibraryContextValue from './useLibraryContextValue.js'
+import useQueueContextValue from './useQueueContextValue.js'
+import useQueueSelectionContextValue from './useQueueSelectionContextValue.js'
 import useNavigationContextValue from './useNavigationContextValue.js'
 import useSettingsContextValue from './useSettingsContextValue.js'
 import useAppearanceContextValue from './useAppearanceContextValue.js'
@@ -114,14 +116,17 @@ export default function useAppContextValues({
     audioRef,
     current,
     isPlaying,
-    playlist,
+    meta,
+  })
+
+  // 队列与批量选择各自成层：勾选队列不再让歌词/资料库消费者跟着重渲染。
+  const queueContextValue = useQueueContextValue({ playlist })
+  const queueSelectionContextValue = useQueueSelectionContextValue({
     queueSelected,
     queueSelectMode,
-    lyricOffset,
-    lyricOverride,
-    lyricRef,
-    lyrics: lyricLines,
-    meta,
+    toggleQueueSelect,
+    setQueueSelected,
+    setQueueSelectMode,
   })
 
   const playerActionsContextValue = usePlayerActionsContextValue({
@@ -156,9 +161,12 @@ export default function useAppContextValues({
     setShowLyricDialog: extras.setShowLyricDialog,
   })
 
-  // 歌词行号每秒变化，单独成上下文：只有 StagePage 等真正读歌词的组件重渲染，
-  // 不再带着 PlayerStateContext 的全部消费者一起更新。
-  const lyricsContextValue = useMemo(() => ({ currentLyricIndex }), [currentLyricIndex])
+  // 歌词行号每秒变化，连同歌词正文/偏移/覆盖/容器 ref 一起单独成层：
+  // 只有 StagePage 等真正读歌词的组件重渲染，不再带着 PlayerStateContext 的消费者更新。
+  const lyricsContextValue = useMemo(
+    () => ({ lyrics: lyricLines, lyricOffset, lyricOverride, lyricRef, currentLyricIndex }),
+    [lyricLines, lyricOffset, lyricOverride, lyricRef, currentLyricIndex],
+  )
 
   const {
     localLibrary,
@@ -294,6 +302,8 @@ export default function useAppContextValues({
   return {
     playerState: playerStateContextValue,
     playerActions: playerActionsContextValue,
+    queue: queueContextValue,
+    queueSelection: queueSelectionContextValue,
     lyrics: lyricsContextValue,
     library: libraryContextValue,
     navigation: navigationContextValue,

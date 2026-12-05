@@ -3,11 +3,10 @@ import Icon from '../ui/Icon.jsx'
 import { createDiscSpin } from '../ui/discSpin.js'
 
 import { onImgError } from '../lib/trackUtils.js'
-import { useLyricsIndex, usePlayerState, usePlayerActions } from '../ui/AppContexts.jsx'
+import { useLyricsContext, usePlayerState, usePlayerActions } from '../ui/AppContexts.jsx'
 export default function StagePage() {
-  const { currentLyricIndex } = useLyricsIndex()
-  const { audioRef, current, isPlaying, lyricOffset, lyricOverride, lyricRef, lyrics, meta } =
-    usePlayerState()
+  const { audioRef, current, isPlaying, meta } = usePlayerState()
+  const { currentLyricIndex, lyricOffset, lyricOverride, lyricRef, lyrics } = useLyricsContext()
   const {
     closeStage,
     setCurrentTime,

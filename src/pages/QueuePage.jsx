@@ -4,10 +4,18 @@ import Icon from '../ui/Icon.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
-import { usePlayerState, usePlayerActions, useAppActions } from '../ui/AppContexts.jsx'
+import {
+  usePlayerState,
+  usePlayerActions,
+  useQueue,
+  useQueueSelection,
+  useAppActions,
+} from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 export default function QueuePage() {
-  const { current, isPlaying, playlist, queueSelectMode, queueSelected } = usePlayerState()
+  const { current, isPlaying } = usePlayerState()
+  const { playlist } = useQueue()
+  const { queueSelected, queueSelectMode } = useQueueSelection()
   const {
     clearQueue,
     confirmRemoveFromQueue,

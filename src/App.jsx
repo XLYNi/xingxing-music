@@ -260,7 +260,7 @@ export default function App() {
   }, [localLibrary, playlist, history, searchRows, downloadsTracks, contextListsRef])
 
   // ---------- 内容区 ----------
-  // 页面 JSX 已拆到 src/pages/*.jsx；13 份 Context 值由 useAppContextValues 统一打包。
+  // 页面 JSX 已拆到 src/pages/*.jsx；15 份 Context 值由 useAppContextValues 统一打包。
   // App 只把播放、资料库、界面三条依赖线接起来，页面通过
   // usePlayerState / usePlayerActions / useLibrary / useAccount 按需读取。
   const contexts = useAppContextValues({

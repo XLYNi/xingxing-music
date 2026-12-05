@@ -14,6 +14,8 @@ import { LikedContext } from './LikedContext.jsx'
 import {
   PlayerStateContext,
   PlayerActionsContext,
+  QueueContext,
+  QueueSelectionContext,
   LyricsContext,
   LibraryContext,
   DownloadContext,
@@ -51,6 +53,8 @@ const StagePageMemo = memo(StagePage)
  * @property {import('../types/contexts').AppActionsValue} appActions
  * @property {import('../types/contexts').PlayerStateValue} playerState
  * @property {import('../types/contexts').PlayerActionsValue} playerActions
+ * @property {import('../types/contexts').QueueValue} queue
+ * @property {import('../types/contexts').QueueSelectionValue} queueSelection
  * @property {import('../types/contexts').LyricsValue} lyrics
  * @property {import('../types/contexts').LibraryValue} library
  * @property {import('../types/contexts').DownloadValue} download
@@ -74,6 +78,8 @@ export default function AppShell({
   appActions,
   playerState,
   playerActions,
+  queue,
+  queueSelection,
   lyrics,
   library,
   download,
@@ -116,53 +122,57 @@ export default function AppShell({
       <AppActionsContext.Provider value={appActions}>
         <PlayerStateContext.Provider value={playerState}>
           <PlayerActionsContext.Provider value={playerActions}>
-            <LyricsContext.Provider value={lyrics}>
-              <LibraryContext.Provider value={library}>
-                <DownloadContext.Provider value={download}>
-                  <HistoryContext.Provider value={history}>
-                    <SearchContext.Provider value={search}>
-                      <ExploreContext.Provider value={explore}>
-                        <NavigationContext.Provider value={navigation}>
-                          <SettingsContext.Provider value={settings}>
-                            <AppearanceContext.Provider value={appearance}>
-                              <AccountContext.Provider value={account}>
-                                <AppFrame
-                                  isMaximized={frame.isMaximized}
-                                  theme={frame.theme}
-                                  contentClassName={frame.contentClassName}
-                                  contentRef={frame.contentRef}
-                                  sidebar={<AppSidebar {...sidebar} />}
-                                  content={<AppContent nav={navigation.nav} />}
-                                >
-                                  <PlaybackArea
-                                    stage={stage}
-                                    playerBar={playerBar}
-                                    loginDialog={loginDialog}
-                                    settings={playback.settings}
-                                  />
+            <QueueContext.Provider value={queue}>
+              <QueueSelectionContext.Provider value={queueSelection}>
+                <LyricsContext.Provider value={lyrics}>
+                  <LibraryContext.Provider value={library}>
+                    <DownloadContext.Provider value={download}>
+                      <HistoryContext.Provider value={history}>
+                        <SearchContext.Provider value={search}>
+                          <ExploreContext.Provider value={explore}>
+                            <NavigationContext.Provider value={navigation}>
+                              <SettingsContext.Provider value={settings}>
+                                <AppearanceContext.Provider value={appearance}>
+                                  <AccountContext.Provider value={account}>
+                                    <AppFrame
+                                      isMaximized={frame.isMaximized}
+                                      theme={frame.theme}
+                                      contentClassName={frame.contentClassName}
+                                      contentRef={frame.contentRef}
+                                      sidebar={<AppSidebar {...sidebar} />}
+                                      content={<AppContent nav={navigation.nav} />}
+                                    >
+                                      <PlaybackArea
+                                        stage={stage}
+                                        playerBar={playerBar}
+                                        loginDialog={loginDialog}
+                                        settings={playback.settings}
+                                      />
 
-                                  <AppOverlays
-                                    liveWall={overlays.liveWall}
-                                    shortcuts={overlays.shortcuts}
-                                    lyricDialog={{
-                                      ...overlays.lyricDialog,
-                                      sourceName: SOURCE_NAME,
-                                    }}
-                                    playlistDialogs={overlays.playlistDialogs}
-                                    contextMenu={overlays.contextMenu}
-                                    audio={audio}
-                                  />
-                                </AppFrame>
-                              </AccountContext.Provider>
-                            </AppearanceContext.Provider>
-                          </SettingsContext.Provider>
-                        </NavigationContext.Provider>
-                      </ExploreContext.Provider>
-                    </SearchContext.Provider>
-                  </HistoryContext.Provider>
-                </DownloadContext.Provider>
-              </LibraryContext.Provider>
-            </LyricsContext.Provider>
+                                      <AppOverlays
+                                        liveWall={overlays.liveWall}
+                                        shortcuts={overlays.shortcuts}
+                                        lyricDialog={{
+                                          ...overlays.lyricDialog,
+                                          sourceName: SOURCE_NAME,
+                                        }}
+                                        playlistDialogs={overlays.playlistDialogs}
+                                        contextMenu={overlays.contextMenu}
+                                        audio={audio}
+                                      />
+                                    </AppFrame>
+                                  </AccountContext.Provider>
+                                </AppearanceContext.Provider>
+                              </SettingsContext.Provider>
+                            </NavigationContext.Provider>
+                          </ExploreContext.Provider>
+                        </SearchContext.Provider>
+                      </HistoryContext.Provider>
+                    </DownloadContext.Provider>
+                  </LibraryContext.Provider>
+                </LyricsContext.Provider>
+              </QueueSelectionContext.Provider>
+            </QueueContext.Provider>
           </PlayerActionsContext.Provider>
         </PlayerStateContext.Provider>
       </AppActionsContext.Provider>

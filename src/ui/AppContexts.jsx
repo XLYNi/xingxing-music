@@ -13,6 +13,12 @@ export const PlayerStateContext = createContext(
 export const PlayerActionsContext = createContext(
   /** @type {import('../types/contexts').PlayerActionsValue | null} */ (null),
 )
+/** @type {import('react').Context<import('../types/contexts').QueueValue | null>} */
+export const QueueContext = createContext(/** @type {import('../types/contexts').QueueValue | null} */ (null))
+/** @type {import('react').Context<import('../types/contexts').QueueSelectionValue | null>} */
+export const QueueSelectionContext = createContext(
+  /** @type {import('../types/contexts').QueueSelectionValue | null} */ (null),
+)
 /** @type {import('react').Context<import('../types/contexts').LyricsValue | null>} */
 export const LyricsContext = createContext(
   /** @type {import('../types/contexts').LyricsValue | null} */ (null),
@@ -72,7 +78,11 @@ function useRequiredContext(context, name) {
 
 export const usePlayerState = () => useRequiredContext(PlayerStateContext, 'PlayerStateContext')
 export const usePlayerActions = () => useRequiredContext(PlayerActionsContext, 'PlayerActionsContext')
-export const useLyricsIndex = () => useRequiredContext(LyricsContext, 'LyricsContext')
+export const useQueue = () => useRequiredContext(QueueContext, 'QueueContext')
+export const useQueueSelection = () => useRequiredContext(QueueSelectionContext, 'QueueSelectionContext')
+export const useLyricsContext = () => useRequiredContext(LyricsContext, 'LyricsContext')
+// 历史名字保留：原先只有 currentLyricIndex，现在返回整份歌词展示态。
+export const useLyricsIndex = useLyricsContext
 export const useLibrary = () => useRequiredContext(LibraryContext, 'LibraryContext')
 export const useDownload = () => useRequiredContext(DownloadContext, 'DownloadContext')
 export const useHistory = () => useRequiredContext(HistoryContext, 'HistoryContext')

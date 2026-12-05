@@ -14,10 +14,16 @@ import {
   AccountContext,
   PlayerStateContext,
   PlayerActionsContext,
+  LyricsContext,
+  QueueContext,
+  QueueSelectionContext,
   useAccount,
   useAppearance,
   usePlayerState,
   usePlayerActions,
+  useQueue,
+  useQueueSelection,
+  useLyricsContext,
   useAppActions,
   useDownload,
   useExplore,
@@ -479,5 +485,126 @@ describe('播放状态的渲染边界', () => {
     expect(screen.getByText('track:晴天')).toBeInTheDocument()
     expect(playerStateRenders).toBe(2)
     expect(playerActionRenders).toBe(1)
+  })
+})
+
+/* S2：队列勾选与歌词行号都是高频写入，各自成层后不应波及只订阅别的 Context 的页面。 */
+let selectionProbeRenders = 0
+let selectionLibraryRenders = 0
+
+const SelectionProbe = memo(function SelectionProbe() {
+  selectionProbeRenders += 1
+  const { queueSelected } = useQueueSelection()
+  return <span>selected:{queueSelected.size}</span>
+})
+
+const SelectionLibraryProbe = memo(function SelectionLibraryProbe() {
+  selectionLibraryRenders += 1
+  const { localLibrary } = useLibrary()
+  return <span>selection-library:{localLibrary.length}</span>
+})
+
+function QueueSelectionTree() {
+  const [queueSelected, setQueueSelected] = useState(() => new Set())
+  const value = useMemo(
+    () => ({
+      queueSelected,
+      queueSelectMode: true,
+      toggleQueueSelect: () => {},
+      setQueueSelected,
+      setQueueSelectMode: () => {},
+    }),
+    [queueSelected],
+  )
+  return (
+    <LibraryContext.Provider value={libraryValue}>
+      <QueueSelectionContext.Provider value={value}>
+        <SelectionProbe />
+        <SelectionLibraryProbe />
+        <button type="button" onClick={() => setQueueSelected(new Set([0]))}>
+          bump selection
+        </button>
+      </QueueSelectionContext.Provider>
+    </LibraryContext.Provider>
+  )
+}
+
+describe('队列选择的渲染边界', () => {
+  it('勾选队列只重渲染选择消费者，资料库页面保持不动', () => {
+    selectionProbeRenders = 0
+    selectionLibraryRenders = 0
+    render(<QueueSelectionTree />)
+    expect(selectionProbeRenders).toBe(1)
+    expect(selectionLibraryRenders).toBe(1)
+
+    fireEvent.click(screen.getByText('bump selection'))
+    expect(screen.getByText('selected:1')).toBeInTheDocument()
+    expect(selectionProbeRenders).toBe(2)
+    expect(selectionLibraryRenders).toBe(1)
+  })
+})
+
+let lyricLinesRenders = 0
+let lyricQueueRenders = 0
+
+const LyricLinesProbe = memo(function LyricLinesProbe() {
+  lyricLinesRenders += 1
+  const { lyrics } = useLyricsContext()
+  return <span>lines:{lyrics.length}</span>
+})
+
+const LyricQueueProbe = memo(function LyricQueueProbe() {
+  lyricQueueRenders += 1
+  const { playlist } = useQueue()
+  return <span>lyric-queue:{playlist.length}</span>
+})
+
+const lyricQueueValue = { playlist: [{ key: 'qq:a' }] }
+
+function LyricsTree() {
+  const [lines, setLines] = useState([{ time: 0, text: 'a' }])
+  const value = useMemo(
+    () => ({
+      lyrics: lines,
+      lyricOffset: 0,
+      lyricOverride: null,
+      lyricRef: { current: null },
+      currentLyricIndex: 0,
+    }),
+    [lines],
+  )
+  return (
+    <QueueContext.Provider value={lyricQueueValue}>
+      <LyricsContext.Provider value={value}>
+        <LyricLinesProbe />
+        <LyricQueueProbe />
+        <button
+          type="button"
+          onClick={() =>
+            setLines([
+              { time: 0, text: 'a' },
+              { time: 1, text: 'b' },
+            ])
+          }
+        >
+          bump lyrics
+        </button>
+      </LyricsContext.Provider>
+    </QueueContext.Provider>
+  )
+}
+
+describe('歌词的渲染边界', () => {
+  it('歌词行变化只重渲染歌词消费者，队列页面保持不动', () => {
+    lyricLinesRenders = 0
+    lyricQueueRenders = 0
+    render(<LyricsTree />)
+    expect(lyricLinesRenders).toBe(1)
+    expect(lyricQueueRenders).toBe(1)
+
+    fireEvent.click(screen.getByText('bump lyrics'))
+    expect(screen.getByText('lines:2')).toBeInTheDocument()
+    expect(lyricLinesRenders).toBe(2)
+    expect(lyricQueueRenders).toBe(1)
   })
 })

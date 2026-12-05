@@ -17,6 +17,8 @@ const SOURCE_NAVS = ['qq', 'lx', 'netease', 'qishui']
  *     appActions: import('../types/contexts').AppActionsValue,
  *     playerState: import('../types/contexts').PlayerStateValue,
  *     playerActions: import('../types/contexts').PlayerActionsValue,
+ *     queue: import('../types/contexts').QueueValue,
+ *     queueSelection: import('../types/contexts').QueueSelectionValue,
  *     lyrics: import('../types/contexts').LyricsValue,
  *     library: import('../types/contexts').LibraryValue,
  *     download: import('../types/contexts').DownloadValue,

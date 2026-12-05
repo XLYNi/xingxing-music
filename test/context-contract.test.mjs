@@ -9,6 +9,8 @@ const srcDir = path.join(root, 'src')
 const contextPaths = {
   playerState: path.join(srcDir, 'hooks', 'usePlayerStateContextValue.js'),
   playerActions: path.join(srcDir, 'hooks', 'usePlayerActionsContextValue.js'),
+  queue: path.join(srcDir, 'hooks', 'useQueueContextValue.js'),
+  queueSelection: path.join(srcDir, 'hooks', 'useQueueSelectionContextValue.js'),
   library: path.join(srcDir, 'hooks', 'useLibraryContextValue.js'),
   download: path.join(srcDir, 'hooks', 'useDownloadContextValue.js'),
   history: path.join(srcDir, 'hooks', 'useHistoryContextValue.js'),
@@ -23,6 +25,8 @@ const contextPaths = {
 const CONTEXT_NAMES = [
   'playerState',
   'playerActions',
+  'queue',
+  'queueSelection',
   'library',
   'download',
   'history',
@@ -47,7 +51,7 @@ function walkJs(dir) {
 
 /*
  * Context 拆分后最容易犯的错：Provider 的 value 对象漏字段，页面解构到 undefined，表现为“点了没反应”而不是报错。这里静态对齐
- * usePlayerState/usePlayerActions/useLibrary/useDownload/useHistory/useSearch/useExplore/useNavigation/useSettings/useAppearance/useAccount/useAppActions 的解构键
+ * usePlayerState/usePlayerActions/useQueue/useQueueSelection/useLibrary/useDownload/useHistory/useSearch/useExplore/useNavigation/useSettings/useAppearance/useAccount/useAppActions 的解构键
  * 与 hooks/use*ContextValue.js 中对应 Context value 的键。
  */
 test('页面解构的 Context 字段都存在于 Provider value', () => {

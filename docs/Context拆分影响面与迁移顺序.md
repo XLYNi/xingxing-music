@@ -2,7 +2,7 @@
 
 > 状态：Phase 1–3、Phase 5（`NavigationContext`）、Phase 6（`SettingsContext`）、Phase 7（`AppearanceContext` + `AccountContext`，删除 `UIContext`）与 Phase 8（`PlayerStateContext` + `PlayerActionsContext`）已实施并通过质量门；Phase 4 的 `LibraryContext` 已在 Phase 3 收敛为 16 键；A-2（App 组装根下沉）与 A-3（起播引擎拆分）已收口。
 >
-> 完成态键数：`PlayerState 11 / PlayerActions 29 / Library 16 / Download 8 / History 3 / Search 21 / Explore 11 / Navigation 4 / Settings 22 / Appearance 17 / Account 3 / AppActions 4`，另有 `Lyrics 1 / Liked 2`，共 14 个 Provider；质量门为 Node 344 + UI 68（30 个文件），构建入口约 446.65 kB。
+> 完成态键数：`PlayerState 4 / PlayerActions 29 / Queue 1 / QueueSelection 5 / Library 16 / Download 8 / History 3 / Search 21 / Explore 11 / Navigation 4 / Settings 22 / Appearance 17 / Account 3 / AppActions 4`，另有 `Lyrics 5 / Liked 2`，共 16 个 Provider；质量门为 Node 344 + UI 68（30 个文件），构建入口约 446.65 kB。
 >
 > 目标：在不改变行为的前提下，把「高频变化」从「低频消费者」身上拆开，降低搜索输入、下载进度、播放状态对无关页面的重渲染。
 >

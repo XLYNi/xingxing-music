@@ -36,15 +36,19 @@ function renderStage({
         audioRef,
         current,
         isPlaying,
-        lyricOffset,
-        lyricOverride,
-        lyricRef: { current: null },
-        lyrics: lines,
         meta,
       }}
     >
       <PlayerActionsContext.Provider value={actions}>
-        <LyricsContext.Provider value={{ currentLyricIndex }}>
+        <LyricsContext.Provider
+          value={{
+            currentLyricIndex,
+            lyricOffset,
+            lyricOverride,
+            lyricRef: { current: null },
+            lyrics: lines,
+          }}
+        >
           <StagePage />
         </LyricsContext.Provider>
       </PlayerActionsContext.Provider>
