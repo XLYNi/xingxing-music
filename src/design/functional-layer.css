@@ -414,34 +414,4 @@
     gap: calc(var(--s-1-5) * var(--ui-scale));
     min-width: 0;
   }
-
-  /* playerbar v2 中与后续层无属性冲突的展示态（迁自 legacy.v2/playerbar.css）。 */
-  .bar-cover-ph .ic {
-    width: 18px;
-    height: 18px;
-  }
-
-  .bar-buffering {
-    flex-shrink: 0;
-    font-weight: 400;
-    font-size: var(--t-cap);
-    padding: calc(var(--s-0-25) * var(--ui-scale)) calc(var(--s-1-5) * var(--ui-scale));
-    border-radius: var(--r-pill);
-    background: var(--accent-soft);
-    color: var(--accent);
-    animation: buffer-pulse 1.2s ease-in-out infinite;
-  }
-
-  .controls button:active {
-    transform: none;
-  }
-
-  .controls button .ic {
-    width: 17px;
-    height: 17px;
-  }
-
-  .bar-volume input[type='range'] {
-    max-width: 84px;
-  }
 }
