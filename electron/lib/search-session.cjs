@@ -107,9 +107,12 @@ async function withSearchRequest(sessionId, source, task) {
 
 /**
  * @param {import('electron').IpcMain} ipcMain
+ * @param {{ isMainContentSender?: (event: import('electron').IpcMainEvent) => boolean }} [options]
  */
-function registerSearchCancel(ipcMain) {
-  ipcMain.on('search-cancel', (_event, payload = {}) => {
+function registerSearchCancel(ipcMain, { isMainContentSender } = {}) {
+  ipcMain.on('search-cancel', (event, payload = {}) => {
+    // 和其它 IPC 一样只认主窗口主 frame：否则任意子 frame/隐藏窗口都能中止别人的搜索。
+    if (isMainContentSender && !isMainContentSender(event)) return
     const { sessionId } = /** @type {{ sessionId?: string }} */ (payload)
     cancelSearchSession(sessionId)
   })

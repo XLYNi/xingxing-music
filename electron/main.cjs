@@ -210,7 +210,7 @@ lyricsApi.register(ipcMain)
 trayApi.register(ipcMain)
 
 // 搜索取消是跨音源的共享通道，先于各音源注册，保证改词/清空时能中止上一轮。
-registerSearchCancel(ipcMain)
+registerSearchCancel(ipcMain, { isMainContentSender: mainWindowApi.isMainContentSender })
 // 注册 QQ 音乐音源 / 扫码登录 / 网易云扫码登录 / 落雪聚合音源 / 汽水音乐扫码登录+音源 IPC
 qqmusic.register(ipcMain)
 login.register(ipcMain)

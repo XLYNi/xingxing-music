@@ -6,7 +6,7 @@ const { errorMessage, isEnoent } = require('../lib/errors.cjs')
 const fsp = require('fs').promises
 const path = require('path')
 const { dataFile } = require('../data-path.cjs')
-const { writeFileAtomic, writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
+const { writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
 const { asRecord } = require('../lib/as-record.cjs')
 
 const PLAYBACK_STATE_FILE = dataFile('xx-playback-state.json')
@@ -206,22 +206,6 @@ async function persistPlaylists(/** @type {unknown} */ data) {
   }
 }
 
-function persistPlaylistsNow(/** @type {unknown} */ data) {
-  try {
-    const clean = validatePlaylists(data)
-    const text = JSON.stringify(clean)
-    if (byteLength(text) > 20 * MB) return { ok: false, msg: '歌单数据超过 20MB 上限' }
-    lastPlaylistsData = clean
-    lastPlaylistsText = text
-    playlistsVersion += 1
-    const ok = writeFileAtomic(PLAYLISTS_FILE, text)
-    if (ok) lastPlaylistsPersistedText = text
-    return ok ? { ok: true, data: clean } : { ok: false, msg: '歌单写入失败' }
-  } catch (e) {
-    return { ok: false, msg: '歌单校验/写入失败：' + errorMessage(e) }
-  }
-}
-
 // 损坏备份只用于抢救，不能无限增长；启动时清理 30 天前的 .corrupt-*。
 async function cleanupCorruptBackups() {
   const dir = path.dirname(PLAYLISTS_FILE)
@@ -396,14 +380,6 @@ function register(ipcMain, { isMainContentSender }) {
   ipcMain.handle('playlists-save-now', async (event, /** @type {{ data?: unknown }} */ { data } = {}) => {
     if (!allowed(event)) return deny()
     return persistPlaylists(data)
-  })
-  // 保留旧的同步通道给旧版渲染层（升级期间页面可能还在跑旧 preload）。
-  ipcMain.on('playlists-save-now-sync', (event, payload) => {
-    if (!isMainContentSender(event)) {
-      event.returnValue = { ok: false }
-      return
-    }
-    event.returnValue = persistPlaylistsNow(payload && typeof payload === 'object' ? payload.data : null)
   })
 }
 

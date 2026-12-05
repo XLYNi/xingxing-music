@@ -5,7 +5,19 @@ import {
   cancelSearchSession,
   abortable,
   withSearchRequest,
+  registerSearchCancel,
 } from '../electron/lib/search-session.cjs'
+
+/* search-cancel 是 `on` 通道，这里用一个只记 handler 的假 ipcMain 走真实注册路径。 */
+function fakeIpcMain(isMainContentSender) {
+  /** @type {Map<string, Function>} */
+  const handlers = new Map()
+  const ipcMain = {
+    on: (/** @type {string} */ channel, /** @type {Function} */ fn) => handlers.set(channel, fn),
+  }
+  registerSearchCancel(ipcMain, { isMainContentSender })
+  return handlers.get('search-cancel')
+}
 
 describe('search-session', () => {
   it('取消同一会话会 abort 其信号，不影响其他会话', () => {
@@ -58,5 +70,30 @@ describe('search-session', () => {
     cancelSearchSession('s1')
     await task
     assert.equal(settled, true)
+  })
+
+  it('search-cancel：未授权 sender 不触发取消', () => {
+    const handler = fakeIpcMain((/** @type {{ trusted?: boolean }} */ event) => event?.trusted === true)
+    const session = beginSearchRequest('s1', 'qq')
+    handler({ trusted: false }, { sessionId: 's1' })
+    assert.equal(session.signal.aborted, false)
+    session.finish()
+  })
+
+  it('search-cancel：授权 sender 正常取消', () => {
+    const handler = fakeIpcMain((/** @type {{ trusted?: boolean }} */ event) => event?.trusted === true)
+    const session = beginSearchRequest('s1', 'qq')
+    handler({ trusted: true }, { sessionId: 's1' })
+    assert.equal(session.signal.aborted, true)
+  })
+
+  it('search-cancel：空 sessionId 不报错，也不会误伤其他会话', () => {
+    const handler = fakeIpcMain(() => true)
+    const session = beginSearchRequest('s1', 'qq')
+    assert.doesNotThrow(() => handler({}, {}))
+    assert.doesNotThrow(() => handler({}, { sessionId: '' }))
+    assert.doesNotThrow(() => handler({}, undefined))
+    assert.equal(session.signal.aborted, false)
+    session.finish()
   })
 })
