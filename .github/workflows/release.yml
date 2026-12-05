@@ -1,0 +1,30 @@
+name: Release
+
+# 打 tag 即发版：构建 Windows 安装包并上传到 GitHub Release，
+# 同时生成 latest.yml 供 electron-updater 走最新版本地址检查更新。
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: 打包并发布
+        env:
+          # workflow 自带的 token 足以在当前仓库创建 Release 与上传资源。
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 未配置代码签名证书：关掉自动探测，避免构建被证书缺失卡住。
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --publish always

@@ -13,6 +13,13 @@ const { errorMessage } = require('./lib/errors.cjs')
 /** 一次检查最多等这么久；到点仍没有结果就按超时收尾，不让 UI 永远停在「检查中」。 */
 const CHECK_TIMEOUT_MS = 20000
 
+/**
+ * 默认更新源：GitHub Release 的 latest 固定地址。
+ * 该路径始终指向最新 tag 下上传的 latest.yml，不需要每次发版改代码；
+ * 仍可被 XINGXING_UPDATE_URL 覆盖，覆盖值同样要过 validateFeedUrl 的 HTTPS/公网校验。
+ */
+const DEFAULT_FEED_URL = 'https://github.com/XLYNi/xingxing-music/releases/latest/download'
+
 let configured = false
 let feedHost = ''
 let expectedPublisher = ''
@@ -182,10 +189,10 @@ function setupAutoUpdate(windowGetter) {
     status = { ...status, state: 'dev', message: '开发模式不检查应用更新' }
     return false
   }
-  const feedUrl = validateFeedUrl(process.env.XINGXING_UPDATE_URL)
+  const feedUrl = validateFeedUrl(process.env.XINGXING_UPDATE_URL || DEFAULT_FEED_URL)
   if (!feedUrl) {
-    status = { ...status, state: 'unconfigured', message: '未配置更新源 XINGXING_UPDATE_URL' }
-    console.info('[auto-update] 未配置合法的 HTTPS XINGXING_UPDATE_URL，跳过检查')
+    status = { ...status, state: 'unconfigured', message: '更新源地址不合法，已跳过检查' }
+    console.info('[auto-update] XINGXING_UPDATE_URL 未通过 HTTPS/公网校验，跳过检查')
     return false
   }
   try {
@@ -220,7 +227,7 @@ function checkForUpdatesNow() {
       ok: false,
       ...snapshot(),
       state: 'unconfigured',
-      message: '未配置更新源；打包时设置 HTTPS 的 XINGXING_UPDATE_URL 后才可用',
+      message: '更新源不可用，请检查网络或稍后重试',
     })
   }
   if (inFlight) return Promise.resolve({ ok: true, ...snapshot(), message: '正在检查更新' })

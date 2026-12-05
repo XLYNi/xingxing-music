@@ -96,13 +96,20 @@ test('开发态直接跳过，不碰更新源', () => {
   assert.equal(stubUpdater.checkCalls, 0)
 })
 
-test('未配置更新源时给出 unconfigured，不发起检查', () => {
+test('未设置环境变量时回落到 GitHub 默认源', () => {
   const m = fresh()
   clearEnv()
   const ok = m.setupAutoUpdate(() => null)
-  assert.equal(ok, false)
-  assert.equal(m.getUpdateStatus().state, 'unconfigured')
-  assert.equal(stubUpdater.checkCalls, 0)
+  assert.equal(ok, true)
+  const s = m.getUpdateStatus()
+  assert.equal(s.configured, true)
+  assert.equal(s.feedHost, 'github.com')
+  assert.deepEqual(stubUpdater.feedCalls[0], {
+    provider: 'generic',
+    url: 'https://github.com/XLYNi/xingxing-music/releases/latest/download',
+  })
+  // 收尾这次静默检查，别把 20s 超时定时器留给后面的用例
+  stubUpdater.emit('update-not-available', { version: '1.0.0' })
 })
 
 test('合法配置：setFeedURL、关闭自动下载、启动时发起一次静默检查', () => {

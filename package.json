@@ -132,6 +132,13 @@
       "!electron/**/*.map",
       "electron/lx/NOTICE.md"
     ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "XLYNi",
+        "repo": "xingxing-music"
+      }
+    ],
     "win": {
       "target": [
         "nsis",
