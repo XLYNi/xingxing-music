@@ -11,6 +11,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { ElectronAPI, SOURCE_NAME } from '../lib/trackUtils.js'
 import { parseLrc } from '../lib/trackParse.js'
 import { collectLyricCandidates } from '../lib/lyricsCandidates.js'
+import { getSource, listSources } from '../lib/sources/index.js'
 import {
   LYRIC_ANCHOR,
   attachYrc,
@@ -109,25 +110,19 @@ export default function useLyrics({
     }
     // 切歌立即清掉上一首歌词，不能让旧歌词停留在新曲名下。
     setLyrics([])
-    let p = null
-    if (currentSource === 'qq' && currentMid) {
-      p = ElectronAPI()?.qqLyric?.(currentMid)
-    } else if (currentSource === 'lx') {
-      // 落雪曲目带 platform + musicInfo，交给主进程按平台取歌词（含酷我/酷狗兜底）
-      p = ElectronAPI()?.lxLyric?.({
-        platform: currentPlatform,
-        mid: currentMid,
-        title: currentTitle,
-        artist: currentArtist,
-        musicInfo: currentMusicInfo,
-      })
-    } else if (currentSource === 'qishui') {
-      // 汽水曲目带 mid，主进程取歌词并把逐字时间戳转成标准 LRC
-      p = ElectronAPI()?.qishuiLyric?.({ mid: currentMid })
-    } else if (currentSource === 'netease') {
-      // 网易云官方歌词（weapi），带 mid（即歌曲 id）
-      p = ElectronAPI()?.neteaseLyric?.(currentMid)
-    }
+    // 只把「当前曲目的可序列化字段」交给适配器：在线曲目先上屏、元数据后回填时，
+    // source/mid/title 变了就要重新取词。
+    const api = ElectronAPI()
+    const lyricTrack = /** @type {Track} */ ({
+      source: currentSource,
+      mid: currentMid,
+      platform: currentPlatform,
+      title: currentTitle,
+      artist: currentArtist,
+      musicInfo: currentMusicInfo,
+      duration: currentDuration,
+    })
+    const p = api ? (getSource(currentSource)?.lyric?.(lyricTrack, api) ?? null) : null
     if (!p) {
       setLyrics([])
       return
@@ -257,15 +252,27 @@ export default function useLyrics({
       }
     }
     try {
-      const [qq, ne, lx] = await Promise.all([
-        safe(() => api.qqSearch?.(kw, 1, 10)),
-        safe(() => api.neteaseSearch?.(kw, 10)),
-        safe(() => api.lxSearch?.(kw, '', 10)),
-      ])
+      // 每个源自己声明要不要参与候选搜索（QQ / 网易 / 落雪），并发发起、互不等待。
+      /** @type {Record<string, Awaited<ReturnType<typeof safe>> | null>} */
+      const found = {}
+      await Promise.all(
+        listSources().map(async (source) => {
+          const search = source.lyricSearch
+          if (!search) return
+          found[source.id] = await safe(() => search(kw, api))
+        }),
+      )
       // 期间又点搜索/切歌/关弹窗：旧结果直接丢弃，不能覆盖新请求或重新打开
       if (token !== lyricDialogTokenRef.current) return
       const trackKey = target?.key
-      const list = collectLyricCandidates({ qq, ne, lx }, trackKey)
+      const list = collectLyricCandidates(
+        /** @type {Parameters<typeof collectLyricCandidates>[0]} */ ({
+          qq: found.qq,
+          ne: found.netease,
+          lx: found.lx,
+        }),
+        trackKey,
+      )
       setLyricCandidates(list)
       if (!list.length) setLyricMsg('没有找到匹配的歌曲，可尝试加载本地 .lrc')
     } finally {
@@ -292,17 +299,10 @@ export default function useLyrics({
     // 这里必须自己收掉 loading，否则弹层会永久停在“搜索中”。
     setLyricSearching(false)
     const targetKey = target.key
+    // 候选自带 __source，直接交给对应适配器；没有歌词接口的源返回 null。
     let p = null
-    if (cand.__source === 'qq' && cand.mid) p = api?.qqLyric?.(cand.mid)
-    else if (cand.__source === 'netease' && cand.mid) p = api?.neteaseLyric?.(cand.mid)
-    else if (cand.__source === 'lx')
-      p = api?.lxLyric?.({
-        platform: cand.platform,
-        mid: cand.mid,
-        title: cand.title,
-        artist: cand.artist,
-        musicInfo: cand.musicInfo,
-      })
+    const candSource = getSource(cand?.__source)
+    if (api && candSource?.candidateLyric) p = candSource.candidateLyric(cand, api) ?? null
     if (!p) {
       // 这里已经递增了两个 token；必须同时收掉 loading，否则弹层一直显示“搜索中”。
       setLyricSearching(false)

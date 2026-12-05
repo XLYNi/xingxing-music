@@ -12,6 +12,7 @@ import { useCallback, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { errorText } from '../lib/errorText.js'
 import { SEARCH_MAX_PAGES, SEARCH_PAGE_SIZE, hasNextPage, mergeUnique } from '../lib/searchPaging.js'
+import { defaultSearchSource, getSource, listSources } from '../lib/sources/index.js'
 import useSearchSession from './useSearchSession.js'
 import useSearchHistory from './useSearchHistory.js'
 /** @typedef {import('../types/models').SearchTrack} SearchTrack */
@@ -104,14 +105,24 @@ export default function useSearch({
         timer = setTimeout(() => resolve({ __timeout: true }), 20000)
       })
       // 落雪平台筛选接回搜索链路，platformOverride 优先于 state（避免 setState 异步导致用旧平台）
-      /** @type {() => Promise<SearchResponse>} */
-      let call
       const offset = (at - 1) * SEARCH_PAGE_SIZE
-      if (src === 'lx')
-        call = () => api.lxSearch(kw, platformOverride ?? lxPlatform, SEARCH_PAGE_SIZE, false, at, sessionId)
-      else if (src === 'qishui') call = () => api.qishuiSearch(kw, SEARCH_PAGE_SIZE, offset, sessionId)
-      else if (src === 'netease') call = () => api.neteaseSearch(kw, SEARCH_PAGE_SIZE, offset, sessionId)
-      else call = () => api.qqSearch(kw, at, SEARCH_PAGE_SIZE, sessionId)
+      // 未知 src 回落到默认搜索源（历史上是 QQ），与旧的 else 分支等价。
+      const singleSearch = (getSource(src) || defaultSearchSource())?.singleSearch
+      if (!singleSearch) throw new Error('该音源暂不支持搜索')
+      const call = () =>
+        /** @type {Promise<SearchResponse>} */ (
+          singleSearch(
+            {
+              kw,
+              page: at,
+              pageSize: SEARCH_PAGE_SIZE,
+              offset,
+              sessionId,
+              platform: platformOverride ?? lxPlatform,
+            },
+            api,
+          )
+        )
       res = await Promise.race([call(), timeout])
       if (token !== searchTokenRef.current) return
       if (res?.__timeout) {
@@ -360,41 +371,24 @@ export default function useSearch({
       // 官方平台只在“已确认登录”时参与全源搜索；未登录、登录态未知、尚未
       // 查询完成一律跳过，避免对未登录平台发无效请求或拿游客结果充数。
       // 落雪无需登录，始终参与；三家官方都没登录时，实际只剩落雪。
-      /** @param {string} id @returns {boolean} */
-      const officialLoggedIn = (id) => statuses?.[id]?.loggedIn === true
-      if (officialLoggedIn('qq')) {
-        runSource(
-          'QQ 音乐',
-          () => api.qqSearch(kw, at, SEARCH_PAGE_SIZE, sessionId),
-          (l) => l.forEach((x) => buckets.qq.push({ ...x, __source: 'qq' })),
+      // 每个音源自己声明要发几路请求：落雪一次展开成四个平台，其余各一路。
+      /** @param {{ label: string, bucket: string, tag: string, call: () => Promise<SearchResponse>, bucketOf?: (item: SearchTrack) => string }} plan */
+      const runPlan = (plan) =>
+        runSource(plan.label, plan.call, (list) => {
+          for (const item of list) {
+            const bucket = plan.bucketOf ? plan.bucketOf(item) : plan.bucket
+            if (!buckets[bucket]) buckets[bucket] = []
+            buckets[bucket].push({ ...item, __source: plan.tag })
+          }
+        })
+      for (const adapter of listSources()) {
+        if (!adapter.globalSearches) continue
+        if (adapter.needsLogin && statuses?.[adapter.statusKey || '']?.loggedIn !== true) continue
+        const plans = adapter.globalSearches(
+          { kw, page: at, pageSize: SEARCH_PAGE_SIZE, offset: (at - 1) * SEARCH_PAGE_SIZE, sessionId },
+          api,
         )
-      }
-      if (officialLoggedIn('netease')) {
-        runSource(
-          '网易云',
-          () => api.neteaseSearch(kw, SEARCH_PAGE_SIZE, (at - 1) * SEARCH_PAGE_SIZE, sessionId),
-          (l) => l.forEach((x) => buckets.netease.push({ ...x, __source: 'netease' })),
-        )
-      }
-      if (officialLoggedIn('qishui')) {
-        runSource(
-          '汽水',
-          () => api.qishuiSearch(kw, SEARCH_PAGE_SIZE, (at - 1) * SEARCH_PAGE_SIZE, sessionId),
-          (l) => l.forEach((x) => buckets.qishui.push({ ...x, __source: 'qishui' })),
-        )
-      }
-      // 落雪拆成四个平台各走一路：酷狗/酷我 0.3 秒就回，不能被落雪·网易那一路拖住
-      for (const p of ['tx', 'wy', 'kw', 'kg']) {
-        runSource(
-          `落雪·${p.toUpperCase()}`,
-          () => api.lxSearch(kw, p, SEARCH_PAGE_SIZE, false, at, sessionId),
-          (l) =>
-            l.forEach((x) => {
-              const k = x.platform || p
-              if (!buckets[k]) buckets[k] = []
-              buckets[k].push({ ...x, __source: 'lx' })
-            }),
-        )
+        for (const plan of plans) runPlan(plan)
       }
       // 不去重：同一首歌各平台版本都保留（如"晴天"的 QQ官方/落雪·TX/网易/落雪·WY 各一份），靠下方"平台"筛选栏区分，让用户自己挑免费落雪源还是需 VIP 的官方源。
     } catch (err) {

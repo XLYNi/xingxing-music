@@ -6,6 +6,7 @@
  * 音频副作用仍留在 usePlaybackKernel，避免把 DOM/定时器搬进测试。
  */
 import { errorText } from './errorText.js'
+import { getSource } from './sources/index.js'
 
 // 音源明确回复“没有可播地址/无版权/未登录”时，重试不会改变结果，只会把
 // 一次失败拖成 10 秒以上。只对媒体失败、超时、坏 CDN 节点继续换地址重试。
@@ -26,8 +27,8 @@ export function isLocalTrack(track) {
 /** @param {import('../types/models').Track | null | undefined} track */
 export function resolveAttemptLimit(track) {
   if (isLocalTrack(track)) return 2
-  // 汽水车机 CDN 的坏边缘节点比例更高，给到 7 次；其它在线源 5 次。
-  return track?.source === 'qishui' ? 7 : 5
+  // 「最多试几次」是源策略（汽水 7 次、其余 5 次、本地 2 次），由适配器的 attemptLimit 声明。
+  return getSource(track?.source)?.attemptLimit ?? 5
 }
 
 /** @param {{ current: number }} ref */
