@@ -63,7 +63,7 @@ npm run check        # test + format:check + typecheck + build + test:a11y
 
 > 根目录再出现同名旧 CSS/JS 副本会被 `npm run test` 拦截；组件 CSS 再写裸十六进制颜色也会被拦截（颜色只能定义在 `src/design/tokens.css`）。`dist`/`dist:dir` 在检测到 `CCNET.js` 时默认拒绝打包，避免把来源未核实的第三方内核直接分发出去。
 >
-> CSS 分层现状：`src` 下 40 个 CSS、约 9300 行（`src/legacy` 34 个 + `src/design` 6 个；规模数字以 `npm run stats` 为准），统一由 `src/design/layers.css` 固定为 `legacy.styles → legacy.v2 → legacy.liquid → tokens → content → functional → a11y → overrides`。历史三代 `styles` / `ui-v2` / `ui-liquid` 已收口到顶层 `legacy` 的三个次层里，对外顶层层数从 8 降到 6；次层顺序与原来的层序完全等价，因此像素输出不变。`css-architecture-check` 会拦住未归层规则、私自新增层和裸 `z-index`。后续只允许把规则迁出 `legacy`，不再往里加新时代。
+> CSS 分层现状：`src` 下 39 个 CSS、约 9300 行（`src/legacy` 33 个 + `src/design` 6 个；规模数字以 `npm run stats` 为准），统一由 `src/design/layers.css` 固定为 `legacy.styles → legacy.v2 → legacy.liquid → tokens → content → functional → a11y → overrides`。历史三代 `styles` / `ui-v2` / `ui-liquid` 已收口到顶层 `legacy` 的三个次层里，对外顶层层数从 8 降到 6；次层顺序与原来的层序完全等价，因此像素输出不变。`css-architecture-check` 会拦住未归层规则、私自新增层和裸 `z-index`。后续只允许把规则迁出 `legacy`，不再往里加新时代。
 >
 > 自动化覆盖不到真实账号与网络：QQ / 网易 / 汽水登录态、VIP 音质、落雪取流、Wallpaper Engine 导入和更新包，按 `docs/手测清单-在线链路.md` 发版前手工走一遍。
 >

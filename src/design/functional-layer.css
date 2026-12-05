@@ -387,4 +387,31 @@
   html[data-theme='dark'] .nav-pill-face {
     background-color: rgba(255, 255, 255, calc(0 + 0.12 * var(--lg-level, 0.5)));
   }
+
+  /* playerbar 基础态（迁自 legacy.styles/playerbar.css）：z-index 抬升与标题区排版。 */
+  .playerbar > .bar-info {
+    position: relative;
+    z-index: var(--z-raised, 1);
+  }
+
+  .playerbar > .bar-center {
+    position: relative;
+    z-index: var(--z-raised, 1);
+  }
+
+  .playerbar > .bar-volume {
+    position: relative;
+    z-index: var(--z-raised, 1);
+  }
+
+  .bar-text {
+    min-width: 0;
+  }
+
+  .bar-title-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-1-5) * var(--ui-scale));
+    min-width: 0;
+  }
 }
