@@ -26,8 +26,8 @@ const { kuwoAlbumCover } = require('./kuwo.cjs')
 /** @typedef {{ name?: string }} Singer */
 /** @typedef {{ songmid?: string, songname?: string, albummid?: string, albumname?: string, interval?: number, singer?: Singer[] }} TxSong */
 /** @typedef {{ data?: { song?: { list?: TxSong[] } } }} TxResponse */
-/** @typedef {{ id?: number | string, name?: string, artists?: Singer[], ar?: Singer[], album?: { name?: string, picUrl?: string, blurPicUrl?: string, picId?: number | string }, duration?: number }} WySong */
-/** @typedef {{ result?: { songs?: WySong[] } }} WyResponse */
+/** @typedef {{ id?: number | string, name?: string, artists?: Singer[], ar?: Singer[], al?: { name?: string, picUrl?: string }, album?: { name?: string, picUrl?: string, blurPicUrl?: string, picId?: number | string }, dt?: number, duration?: number }} WySong */
+/** @typedef {{ code?: number, msg?: string, message?: string, result?: { songs?: WySong[] } }} WyResponse */
 /** @typedef {{ songs?: { id?: number | string, album?: { picUrl?: string } }[] }} WyDetailResponse */
 /** @typedef {{ MUSICRID?: string, SONGID?: string, SONGNAME?: string, ARTIST?: string, ALBUM?: string, DURATION?: number | string, web_albumpic_short?: string, PICPATH?: string }} KwSong */
 /** @typedef {{ abslist?: KwSong[] | KwSong }} KwResponse */
@@ -83,6 +83,83 @@ async function searchTx(keyword, page = 1, signal) {
   })
 }
 
+/* 网易搜索的公共请求头。cloudsearch 缺 Origin 时更容易被风控。 */
+const WY_HEADERS = { Referer: 'https://music.163.com/', Origin: 'https://music.163.com' }
+
+/**
+ * 网易搜索有两条入口，字段结构不同，而且会各自独立限流：
+ * - `cloudsearch/pc`：新字段（`ar` / `al` / `dt`），直接带封面，作为主通道；
+ * - `search/get`：旧字段（`artists` / `album` / `duration`），只在主通道不可用时兜底。
+ *
+ * 原先单用的 `search/get/web` 会被网易针对性回 `405 操作频繁`：HTTP 仍是 200，
+ * 但 body 里没有 `result.songs`，上层只能解析成空数组，界面就显示成「暂无结果」。
+ * 同一 IP 下另外两条入口实测正常，所以这里按顺序换通道，全部不可用才抛错。
+ * @param {string} keyword
+ * @param {number} page
+ * @param {number} size
+ * @param {AbortSignal | null} [signal]
+ * @returns {Promise<WySong[]>}
+ */
+async function fetchWySongs(keyword, page, size, signal, request = requestAsync) {
+  const qs = `s=${encodeURIComponent(keyword)}&type=1&offset=${(page - 1) * size}&limit=${size}`
+  const urls = [
+    'https://music.163.com/api/cloudsearch/pc?' + qs,
+    'https://music.163.com/api/search/get?' + qs,
+  ]
+  /** @type {unknown} */
+  let lastErr
+  for (const url of urls) {
+    try {
+      const response = /** @type {{ body?: WyResponse }} */ (await request(url, { headers: WY_HEADERS, signal }))
+      const code = Number(response.body?.code)
+      // 业务码非 200 说明这条入口被限流，换下一条；不能当成「这个关键词没有结果」。
+      if (code && code !== 200) {
+        lastErr = new Error(
+          `网易搜索不可用（${code} ${response.body?.msg || response.body?.message || ''}）`.trim(),
+        )
+        continue
+      }
+      const songs = response.body?.result?.songs
+      if (Array.isArray(songs)) return songs
+      lastErr = new Error('网易搜索返回格式异常')
+    } catch (err) {
+      // 用户取消搜索必须原样抛出，不能被当成「这条通道失败」而继续换通道。
+      if (err instanceof Error && err.name === 'AbortError') throw err
+      lastErr = err
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('网易搜索失败')
+}
+
+/**
+ * 把网易两条搜索通道的字段归一成 SearchTrack。
+ * cloudsearch 用 `ar` / `al` / `dt`，旧接口用 `artists` / `album` / `duration`，
+ * 两套字段互相兜底，避免换通道后列表缺歌手、缺封面或时长差 1000 倍。
+ * @param {WySong} s
+ * @returns {SearchTrack}
+ */
+function normalizeWySong(s) {
+  const singer = (s.ar || s.artists || []).map((x) => x.name || '').join(' / ')
+  const albumName = s.al?.name || s.album?.name || ''
+  // cloudsearch 的 dt 与旧接口的 duration 都是毫秒。
+  const rawDuration = Number(s.dt || s.duration || 0)
+  return {
+    mid: String(s.id || ''),
+    title: s.name || '',
+    artist: singer,
+    album: albumName,
+    duration: Math.round(rawDuration / 1000),
+    image: String(s.al?.picUrl || s.album?.picUrl || s.album?.blurPicUrl || '').replace(/^http:/i, 'https:'),
+    platform: 'wy',
+    musicInfo: {
+      id: String(s.id || ''),
+      name: s.name || '',
+      singer,
+      album: albumName,
+    },
+  }
+}
+
 /**
  * @param {string} keyword
  * @param {number} [page]
@@ -91,36 +168,13 @@ async function searchTx(keyword, page = 1, signal) {
  */
 async function searchWy(keyword, page = 1, signal) {
   const size = SEARCH_PAGE_SIZE.wy
-  const url =
-    'https://music.163.com/api/search/get/web?s=' +
-    encodeURIComponent(keyword) +
-    `&type=1&offset=${(page - 1) * size}&limit=${size}`
-  const response = /** @type {{ body: WyResponse }} */ (
-    await requestAsync(url, { headers: { Referer: 'https://music.163.com/' }, signal })
-  )
-  const songs = response.body?.result?.songs || []
-  const tracks = songs.map((s) => {
-    const singer = (s.artists || s.ar || []).map((x) => x.name || '').join(' / ')
-    return {
-      mid: String(s.id || ''),
-      title: s.name || '',
-      artist: singer,
-      album: s.album?.name || '',
-      duration: Math.round((s.duration || 0) / 1000),
-      image: s.album?.picUrl || s.album?.blurPicUrl || '',
-      platform: 'wy',
-      musicInfo: {
-        id: String(s.id || ''),
-        name: s.name || '',
-        singer,
-        album: s.album?.name || '',
-      },
-    }
-  })
+  const songs = await fetchWySongs(keyword, page, size, signal)
+  const tracks = songs.map(normalizeWySong)
   /*
-   * 搜索接口只返回 album.picId（数字），不返回 picUrl，直接映射会让落雪·WY 整列没有封面。
-   * 有缺图时批量查一次详情接口拿真实 CDN 地址；详情接口按 id 数组一次能查完整页，
-   * 不会变成每首歌一个请求。补图失败不影响搜索结果本身，留空显示占位图。
+   * cloudsearch 的 `al.picUrl` 实测整页都有；旧兜底通道只返回 `album.picId`（数字）没有
+   * `picUrl`，直接映射会让落雪·WY 整列没有封面。有缺图时批量查一次详情接口拿真实 CDN
+   * 地址；详情接口按 id 数组一次能查完整页，不会变成每首歌一个请求。
+   * 补图失败不影响搜索结果本身，留空显示占位图。
    */
   const missing = tracks.filter((t) => !t.image && t.mid)
   if (missing.length) {
@@ -128,7 +182,7 @@ async function searchWy(keyword, page = 1, signal) {
       const ids = missing.map((t) => t.mid).join(',')
       const detail = /** @type {{ body: WyDetailResponse }} */ (
         await requestAsync(`https://music.163.com/api/song/detail?ids=[${ids}]`, {
-          headers: { Referer: 'https://music.163.com/' },
+          headers: WY_HEADERS,
           signal,
         })
       )
@@ -391,10 +445,35 @@ function cachedSearchAll(keyword, platform, count) {
   return p
 }
 
+/**
+ * 单平台搜索：错误原样抛出，让调用方能区分「请求失败」和「确实没有结果」。
+ *
+ * `search()` 会把每个平台的失败吞成空数组——那是多平台聚合想要的行为；但全源搜索
+ * 在渲染层是按平台各走一路 IPC 的，失败如果也被吞掉，界面就只能笼统提示「暂无结果」，
+ * 用户没法判断是自己的网络/风控问题还是这个平台真的没有这首歌。
+ * @param {string} keyword
+ * @param {string} platform
+ * @param {number} count
+ * @param {number} [page]
+ * @param {AbortSignal | null} [signal]
+ * @returns {Promise<SearchTrack[]>}
+ */
+async function searchPlatform(keyword, platform, count, page = 1, signal) {
+  const fetcher = SEARCHERS[platform]
+  if (!fetcher) return []
+  const at = Math.max(1, Math.floor(Number(page) || 1))
+  const list = await fetcher(keyword, at, signal)
+  return list.slice(0, Math.max(1, count || 20))
+}
+
 module.exports = {
   SEARCHERS,
   cachedSearchAll,
+  // 下面两个只给单测用：接口地址固定指向线上，测试靠注入假 request 覆盖通道切换与字段归一。
+  fetchWySongs,
+  normalizeWySong,
   search,
   searchAll,
+  searchPlatform,
   sourceKeys,
 }

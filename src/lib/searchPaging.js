@@ -7,7 +7,7 @@
  * 「本页返回满一页」。只看 >=20 会把单页上限更小的源误判成没有更多。
  */
 /** @typedef {import('../types/models').SearchTrack} SearchTrack */
-/** @typedef {{ ok?: boolean, list?: SearchTrack[], hasMore?: boolean, total?: number, msg?: string, __timeout?: boolean }} SearchResponse */
+/** @typedef {{ ok?: boolean, list?: SearchTrack[], hasMore?: boolean, total?: number, msg?: string, aborted?: boolean, __timeout?: boolean }} SearchResponse */
 
 export const SEARCH_PAGE_SIZE = 20
 export const SEARCH_MAX_PAGES = 8

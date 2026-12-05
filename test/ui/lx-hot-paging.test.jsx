@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import LxHomeSection from '../../src/pages/LxHomeSection.jsx'
 
 /** 造一首可被 TrackRow 渲染的最小在线曲目 */
@@ -44,24 +44,44 @@ function renderSection({ hotTracks = makeTracks(120) } = {}) {
   return props
 }
 
+/** 滚到列表底部：容器 1000 高、可视 400，滚到 600 时距底为 0 */
+function scrollToEnd() {
+  const list = screen.getByRole('list', { name: '歌曲列表' })
+  fireEvent.scroll(list, { target: { scrollTop: 600 } })
+}
+
 describe('落雪热度推荐分批上屏', () => {
-  it('首屏只挂一屏行数，其余靠「加载更多」追加', () => {
+  // jsdom 里 scrollHeight / clientHeight 恒为 0，会让「内容不足一屏就补一次」的兜底逻辑
+  // 在挂载时直接触发，把分批行为测没。固定成可滚动的高矮，让断言只反映滚动触发的追加。
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => 1000 })
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 400 })
+  })
+  afterAll(() => {
+    // @ts-expect-error 删掉自定义 getter，恢复 jsdom 默认行为
+    delete HTMLElement.prototype.scrollHeight
+    // @ts-expect-error 同上
+    delete HTMLElement.prototype.clientHeight
+  })
+
+  it('首屏只挂一屏行数，滚到底再追加一批', () => {
     renderSection({ hotTracks: makeTracks(120) })
 
     expect(screen.getAllByRole('listitem')).toHaveLength(24)
-    const more = screen.getByRole('button', { name: /加载更多（剩 96 首）/ })
-    fireEvent.click(more)
+    scrollToEnd()
     expect(screen.getAllByRole('listitem')).toHaveLength(84)
-    expect(screen.getByRole('button', { name: /加载更多（剩 36 首）/ })).toBeTruthy()
+    scrollToEnd()
+    expect(screen.getAllByRole('listitem')).toHaveLength(120)
   })
 
-  it('全部上屏后按钮消失', () => {
+  it('全部上屏后继续滚动不再追加', () => {
     renderSection({ hotTracks: makeTracks(30) })
 
     expect(screen.getAllByRole('listitem')).toHaveLength(24)
-    fireEvent.click(screen.getByRole('button', { name: /加载更多/ }))
+    scrollToEnd()
     expect(screen.getAllByRole('listitem')).toHaveLength(30)
-    expect(screen.queryByRole('button', { name: /加载更多/ })).toBeNull()
+    scrollToEnd()
+    expect(screen.getAllByRole('listitem')).toHaveLength(30)
   })
 
   it('切平台导致列表换新数组时回到第一批', () => {
@@ -94,7 +114,7 @@ describe('落雪热度推荐分批上屏', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /加载更多/ }))
+    scrollToEnd()
     expect(screen.getAllByRole('listitem')).toHaveLength(84)
 
     const next = makeTracks(60)

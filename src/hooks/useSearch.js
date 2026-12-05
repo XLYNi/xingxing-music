@@ -21,6 +21,22 @@ import useSearchHistory from './useSearchHistory.js'
 /** @typedef {{ loggedIn?: boolean }} SourceStatus */
 
 /**
+ * 把「请求失败」和「确实没结果」拼成一条提示。两者对用户意义不同：失败是网络/风控
+ * 问题，值得重试；空是这个音源真的没有这首歌，重试也没用。混成一句话会让用户以为
+ * 搜不到，从而放弃一个其实可用的音源。
+ * @param {string[]} failed
+ * @param {string[]} empty
+ * @param {string} emptyText 空结果的措辞，首屏是「暂无结果」，翻页是「暂无更多结果」
+ * @returns {string}
+ */
+function buildSourceNotice(failed, empty, emptyText) {
+  const parts = []
+  if (failed.length) parts.push(`${failed.join('、')} 请求失败`)
+  if (empty.length) parts.push(`${empty.join('、')} ${emptyText}`)
+  return parts.length ? `${parts.join('；')}，已显示其他音源` : ''
+}
+
+/**
  * @param {{
  *   source: string,
  *   lxPlatform: string,
@@ -284,6 +300,8 @@ export default function useSearch({
       let painted = append && baseLength > 0
       /** @type {string[]} */
       const failedSources = []
+      /** @type {string[]} */
+      const emptySources = []
       // 兜底看门狗：任何一路 IPC 卡死，也不能让"搜索中"永久转圈
       watchdog = setTimeout(() => {
         if (token !== searchTokenRef.current) return
@@ -350,10 +368,12 @@ export default function useSearch({
         void safe(call).then((res) => {
           pending--
           if (timedOut || token !== searchTokenRef.current) return
-          const list = res?.ok && Array.isArray(res.list) ? res.list : []
+          const ok = Boolean(res?.ok)
+          const list = ok && Array.isArray(res?.list) ? res.list : []
           if (res && list.length && hasNextPage(res, at, list.length)) fullAny = true
           if (list.length) put(list)
-          else failedSources.push(name)
+          else if (ok) emptySources.push(name)
+          else if (!res?.aborted) failedSources.push(name)
           const merged = flush()
           if (pending === 0) {
             clearTimeout(watchdog)
@@ -365,19 +385,19 @@ export default function useSearch({
               if (append) setSearchNotice('没有更多结果了')
               else {
                 setSearching(false)
-                setSearchErr('没有找到相关歌曲')
+                // 一条都没上屏时，全失败不能伪装成「没有找到相关歌曲」：
+                // 那会让用户以为这首歌不存在，而不是音源/网络出了问题。
+                if (failedSources.length) {
+                  setSearchErr(`${failedSources.join('、')} 请求失败，请稍后重试`)
+                } else setSearchErr('没有找到相关歌曲')
               }
             } else if (append) {
               searchingMoreRef.current = false
               setSearchingMore(false)
               if (!added) setSearchNotice('没有更多结果了')
-              else if (failedSources.length)
-                setSearchNotice(`${failedSources.join('、')}暂无更多结果，已显示其他音源`)
-              else setSearchNotice('')
-            } else if (failedSources.length) {
-              setSearchNotice(`${failedSources.join('、')}暂无结果，已显示其他音源`)
+              else setSearchNotice(buildSourceNotice(failedSources, emptySources, '暂无更多结果'))
             } else {
-              setSearchNotice('')
+              setSearchNotice(buildSourceNotice(failedSources, emptySources, '暂无结果'))
             }
             if (!merged?.length && !painted) setSearchResults([])
           }

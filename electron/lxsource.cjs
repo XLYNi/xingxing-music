@@ -10,7 +10,7 @@ const { errorMessage } = require('./lib/errors.cjs')
 const { requestAsync } = require('./lx/http-client.cjs')
 const { configureSourceSettings, filterBoardsBySources, getSourcePrefs } = require('./lx/source-prefs.cjs')
 const { getEngine, resetEngine, warmup } = require('./lx/engine-runtime.cjs')
-const { cachedSearchAll, search, searchAll, sourceKeys } = require('./lx/search.cjs')
+const { cachedSearchAll, search, searchAll, searchPlatform, sourceKeys } = require('./lx/search.cjs')
 const { getPlayUrl } = require('./lx/playback.cjs')
 const { getLyric } = require('./lx/lyrics.cjs')
 const {
@@ -52,9 +52,14 @@ function register(ipcMain, { getSourceSettings, getMainWindow } = {}) {
           // all=true：聚合歌单用，分页拉全（有多少接多少，重叠词走缓存去重）；否则普通单页搜索。
           const keys = sourceKeys(platform || 'all')
           if (!keys.length) return { ok: true, list: [], platforms: [] }
+          // 单平台走严格模式：该平台的失败要原样报给渲染层，否则和「这首歌这个平台确实没有」
+          // 都会变成空列表，界面只能笼统提示「暂无结果」。
+          const only = keys.length === 1 ? keys[0] : ''
           const list = all
             ? await cachedSearchAll(keyword || '', platform || 'all', count || 250)
-            : await search(keyword || '', platform || 'all', count || 20, page || 1, signal)
+            : only
+              ? await searchPlatform(keyword || '', only, count || 20, page || 1, signal)
+              : await search(keyword || '', platform || 'all', count || 20, page || 1, signal)
           // 搜索走的是各平台公开接口，和取流引擎解耦；CCNET 初始化失败不应把已经
           // 搜到的结果一起丢掉，平台筛选先按启用的搜索源返回。
           let platforms = keys
