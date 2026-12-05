@@ -78,8 +78,30 @@ jobs:
       # 基线 PNG 按设计不入库（_probe 在 gitignore 里），干净检出上没有任何
       # 可比对象，直接跑比较模式只会报「基线缺失」。CI 的职责是生成基线并
       # 作为 artifact 上传供人工目视；真正的回归比较在本地跑。
-      - run: npm run test:visual:update
-      - run: npm run test:a11y
+      - name: 视觉基线
+        shell: pwsh
+        run: npm run test:visual:update *> visual.log; $code=$LASTEXITCODE; Get-Content visual.log -Tail 60; exit $code
+      - name: 无障碍
+        shell: pwsh
+        run: npm run test:a11y *> a11y.log; $code=$LASTEXITCODE; Get-Content a11y.log -Tail 60; exit $code
+      - name: 回传失败摘要
+        if: failure()
+        shell: pwsh
+        env:
+          CI_COMMENT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $chunks = @()
+          foreach ($name in @('visual.log', 'a11y.log')) {
+            if (-not (Test-Path $name)) { continue }
+            $tail = (Get-Content $name -Tail 80) -join "`n"
+            $chunks += "### $name" + "`n`n" + '```' + "`n" + $tail + "`n" + '```'
+          }
+          if (-not $chunks) { exit 0 }
+          $body = @{ body = "CI 视觉作业失败摘要`n`n" + ($chunks -join "`n`n") } | ConvertTo-Json
+          Invoke-RestMethod -Method Post `
+            -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/comments" `
+            -Headers @{ Authorization = "Bearer $env:CI_COMMENT_TOKEN" } `
+            -ContentType 'application/json' -Body $body
       - name: Upload visual baseline
         if: always()
         uses: actions/upload-artifact@v4
