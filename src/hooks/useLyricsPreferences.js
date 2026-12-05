@@ -86,6 +86,23 @@ export default function useLyricsPreferences({ setToast }) {
     return () => off?.()
   }, [])
 
+  // 浮窗可能已在别处开着（托盘/快捷键），挂载时向主进程对一次真实状态。
+  // 只靠 useState(false) 会一直认为"没开"，useDesktopLyricsPush 就永不推数据，
+  // 窗口留在屏幕上却是一块全透明的空白。
+  useEffect(() => {
+    let alive = true
+    const api = ElectronAPI()
+    if (!api?.desktopLyricsIsOpen) return () => {}
+    Promise.resolve(api.desktopLyricsIsOpen())
+      .then((open) => {
+        if (alive && open === true) setDesktopLyrics(true)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+
   /** @returns {Promise<import('../types/settings').SettingsSaveResult>} */
   const changeLyricsPrefs = useCallback(
     (/** @type {Partial<LyricsPrefs>} */ patch) => {

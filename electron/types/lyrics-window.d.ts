@@ -29,6 +29,8 @@ interface DesktopLyricsData {
   time?: number
   playing?: boolean
   title?: string
+  // 切歌后歌词还没回来：lines 为空但这是「正在加载」，不是「这首没有歌词」
+  loading?: boolean
 }
 
 /** 4 Hz 的轻量进度包。 */

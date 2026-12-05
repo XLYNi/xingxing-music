@@ -346,7 +346,7 @@ app
     installRefererOverride()
     installCsp(isDev)
     installPermissionPolicy()
-    installAppProtocol(distDir)
+    installAppProtocol(distDir, __dirname)
     installLocalAudioProtocol(isAppUrl)
     // 自定义缓存目录在设置加载后才能确定；在 init 之前切目录，首次启动会把旧默认目录的索引与音频搬过去。
     const defaultCacheDir = path.join(dataDir(), 'cache', 'audio')

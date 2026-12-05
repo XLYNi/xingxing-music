@@ -204,6 +204,7 @@ const playback = {
 /** @type {import('../src/types/electronApi').LyricsNamespaceApi} */
 const lyrics = {
   open: () => ipcRenderer.invoke('desktop-lyrics-open'),
+  isOpen: () => ipcRenderer.invoke('desktop-lyrics-is-open'),
   close: () => ipcRenderer.invoke('desktop-lyrics-close'),
   update: (data) => ipcRenderer.send('desktop-lyrics-update', { data }),
   progress: (data) => ipcRenderer.send('desktop-lyrics-progress', { data }),

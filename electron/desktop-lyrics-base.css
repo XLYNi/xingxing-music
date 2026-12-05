@@ -145,12 +145,10 @@ body.is-hover #close {
     background-color var(--t-hover) var(--ease);
   z-index: 7;
 }
-body.is-locked.is-hover #unlock {
-  opacity: 1;
-  transform: translate(-50%, 0);
-  pointer-events: auto;
-}
-body.is-locked #unlock:focus-visible {
+/* 锁定态下这枚胶囊是唯一可点的入口，不能再挂一个 hover 条件：
+   鼠标刚移进来那一拍主进程还没轮询到 is-hover，pointer-events 仍是 none，
+   按下就被吃掉，表现就是「点了解锁没反应」。 */
+body.is-locked #unlock {
   opacity: 1;
   transform: translate(-50%, 0);
   pointer-events: auto;

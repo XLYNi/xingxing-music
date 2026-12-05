@@ -3,7 +3,6 @@
  * 把歌词和空白区放给下层窗口。
  */
 const { BrowserWindow, screen } = require('electron')
-const { pathToFileURL } = require('url')
 const { dataFile } = require('../data-path.cjs')
 const { writeFileAtomic, writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
 const { createLyricsDragState, stepLyricsDrag } = require('../lib/lyrics-drag.cjs')
@@ -201,7 +200,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
         })
       }
       // 未命中窗口时慢一点巡检；进入窗口后要快速判离，避免控制条/穿透状态滞后。
-      lyricsHoverTimer = setTimeout(tick, inWindow ? 30 : 60)
+      // 锁定态再提一档到 16ms：整窗只剩中央胶囊接管鼠标，慢一拍手快的第一次点击就被穿透吃掉了。
+      lyricsHoverTimer = setTimeout(tick, lyricsLocked ? 16 : inWindow ? 30 : 60)
     }
     lyricsHoverTimer = setTimeout(tick, 60)
   }
@@ -255,7 +255,10 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     })
     lyricsLocked = false
     lyricsMenuOpen = false
-    void lyricsWindow.loadFile(lyricsHtmlPath).catch((err) => {
+    // 必须走 app:// 而不是 file://：打包后 fuse 关掉了 file 协议的额外特权，
+    // loadFile 读 asar 内的 html 会直接 ERR_FILE_NOT_FOUND，窗口留在屏上却是一片空白。
+    const lyricsUrl = 'app://lyrics/' + lyricsHtmlPath.replace(/^.*[\\/]/, '')
+    void lyricsWindow.loadURL(lyricsUrl).catch((err) => {
       console.warn('[lyrics-window] 加载桌面歌词页失败:', errorMessage(err))
     })
     // 首次贴合的横向锚点 = 建窗位置的中心；之后只在拖动结束时更新。
@@ -265,8 +268,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     // 桌面歌词窗只应播放本地页面：禁止开新窗、禁止导航到任何外部地址
     lyricsWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     lyricsWindow.webContents.on('will-navigate', (event, url) => {
-      const self = pathToFileURL(lyricsHtmlPath).href
-      if (url !== self) event.preventDefault()
+      if (url !== lyricsUrl) event.preventDefault()
     })
     // loadFile 是异步的，首次开启那一帧页面还没注册监听，直接在 open 时 send 会丢。
     // 等 did-finish-load 后把缓存数据补推一次，保证第一帧就有歌词。
@@ -281,7 +283,22 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       } else {
         lyricsWindow.setContentSize(cur.width, cur.height)
       }
-      if (lastLyricsData) lyricsWindow.webContents.send('desktop-lyrics-data', lastLyricsData)
+      // 一包歌词都没收到时也要推占位：空 lines 的页面什么都不画，transparent 窗
+      // 在用户眼里就是一块透明的空气——看起来像"点了没反应"。
+      lyricsWindow.webContents.send(
+        'desktop-lyrics-data',
+        lastLyricsData || {
+          lines: [],
+          index: -1,
+          time: 0,
+          offset: 0,
+          title: '桌面歌词',
+          artist: '等待播放',
+          playing: false,
+          // 窗口刚开、渲染层还没推数据，语义是加载中而不是「没有歌词」
+          loading: true,
+        },
+      )
       // 重载后把当前鼠标状态补推一次：页面已注册监听，但主进程的定时器只在状态变化时发。
       lyricsWindow.webContents.send('desktop-lyrics-hover', {
         over: lyricsHovered,
@@ -336,7 +353,10 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       try {
         createLyricsWindow()
         return true
-      } catch {
+      } catch (err) {
+        // 建窗失败必须留痕：窗口可能已被部分创建，渲染层拿到 false 后就不会推歌词，
+        // 看到的是一块永远透明的窗，且没有任何提示。
+        console.warn('[lyrics-window] 创建桌面歌词窗失败:', errorMessage(err))
         return false
       }
     })
@@ -344,6 +364,12 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       if (!isMainContentSender(event) && !isLyricsSender(event)) return false
       closeLyricsWindow()
       return true
+    })
+    // 浮窗可能先从托盘/快捷键打开，主窗挂载时用它对齐开关状态；
+    // 否则渲染层以为没开，useDesktopLyricsPush 一直不推数据，窗就是一块空白。
+    ipcMain.handle('desktop-lyrics-is-open', (event) => {
+      if (!isMainContentSender(event)) return false
+      return !!lyricsWindow && !lyricsWindow.isDestroyed()
     })
     ipcMain.on('desktop-lyrics-update', (event, /** @type {{ data?: unknown }} */ { data } = {}) => {
       if (!isMainContentSender(event)) return
@@ -356,7 +382,13 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       } catch {
         return
       }
-      if (!text || text.length > 256 * 1024) return
+      if (!text) return
+      // 带逐字时间轴的整份歌词很容易越过 256KB；超限时静默 return 会让浮窗整片空白，
+      // 这里放宽到 2MB，真正丢弃时留一条 warn 以便定位。
+      if (text.length > 2 * 1024 * 1024) {
+        console.warn('[lyrics-window] 歌词包过大已丢弃:', text.length)
+        return
+      }
       lastLyricsData = payload
       if (lyricsWindow && !lyricsWindow.isDestroyed()) {
         lyricsWindow.webContents.send('desktop-lyrics-data', payload)

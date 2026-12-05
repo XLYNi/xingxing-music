@@ -29,7 +29,8 @@ function setLocked(v, persist = true) {
   // 解锁后如果菜单仍是关闭态，也不能把“关闭菜单”的 inert 一起解除。
   menu.inert = locked || !menuOpen
   closeBtn.inert = locked
-  unlockBtn.inert = locked
+  // 解锁胶囊是锁死状态下唯一接管鼠标的入口，任何时候都不能 inert，否则锁上就再也解不开
+  unlockBtn.inert = false
   unlockBtn.setAttribute('aria-hidden', locked ? 'false' : 'true')
   unlockBtn.tabIndex = locked ? 0 : -1
   fitWindow()

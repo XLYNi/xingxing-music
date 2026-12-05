@@ -424,6 +424,7 @@ export interface PlaybackApi {
 
 export interface LyricsFlatApi {
   desktopLyricsOpen(): Promise<boolean>
+  desktopLyricsIsOpen(): Promise<boolean>
   desktopLyricsClose(): Promise<boolean>
   desktopLyricsUpdate(data: unknown): void
   desktopLyricsProgress(data: unknown): void
@@ -502,6 +503,7 @@ export type ElectronFlatApi = LibraryApi &
 
 export interface LyricsNamespaceApi {
   open: LyricsFlatApi['desktopLyricsOpen']
+  isOpen: LyricsFlatApi['desktopLyricsIsOpen']
   close: LyricsFlatApi['desktopLyricsClose']
   update: LyricsFlatApi['desktopLyricsUpdate']
   progress: LyricsFlatApi['desktopLyricsProgress']

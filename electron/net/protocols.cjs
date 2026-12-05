@@ -144,14 +144,21 @@ function registerSchemePrivileges() {
   ])
 }
 
-/* app://bundle/* 只读 dist 静态站点；路径必须落在 dist 根内，拒绝 .. 穿越。 */
-/** @param {string} distDir */
-function installAppProtocol(distDir) {
+/*
+ * app://bundle/* 只读 dist 静态站点；app://lyrics/* 只读 electron/ 下的桌面歌词资源。
+ * 两者都走这个 handler：打包时 grantFileProtocolExtraPrivileges 是关的，file:// 读不了
+ * asar 内的文件（ERR_FILE_NOT_FOUND），歌词页因此必须和主页面一样用 app:// 协议。
+ */
+/** @param {string} distDir @param {string} [lyricsDir] */
+function installAppProtocol(distDir, lyricsDir) {
   const root = path.resolve(distDir)
+  const lyricsRoot = lyricsDir ? path.resolve(lyricsDir) : ''
   protocol.handle('app', async (request) => {
     try {
       const u = new URL(request.url)
-      if (u.protocol !== 'app:' || u.hostname !== 'bundle') return new Response(null, { status: 404 })
+      if (u.protocol !== 'app:') return new Response(null, { status: 404 })
+      const base = u.hostname === 'lyrics' ? lyricsRoot : u.hostname === 'bundle' ? root : ''
+      if (!base) return new Response(null, { status: 404 })
       let rel
       try {
         rel = decodeURIComponent(u.pathname)
@@ -159,8 +166,8 @@ function installAppProtocol(distDir) {
         return new Response(null, { status: 400 })
       }
       rel = rel.replace(/^[/\\]+/, '')
-      const file = path.resolve(root, rel || 'index.html')
-      if (file !== root && !file.startsWith(root + path.sep)) {
+      const file = path.resolve(base, rel || 'index.html')
+      if (file !== base && !file.startsWith(base + path.sep)) {
         return new Response(null, { status: 403 })
       }
       const stat = await fsp.stat(file)

@@ -17,7 +17,11 @@ function render(d) {
     transText = ''
     clearCharState()
     view.innerHTML =
-      '<div class="empty"><h3>' + esc(d.title || '桌面歌词') + '</h3><p>暂无歌词 · 拖动顶部移动窗口</p></div>'
+      '<div class="empty"><h3>' +
+      esc(d.title || '桌面歌词') +
+      '</h3><p>' +
+      esc(d.loading ? '正在加载歌词…' : '暂无歌词 · 拖动顶部移动窗口') +
+      '</p></div>'
     fitWindow()
     return
   }

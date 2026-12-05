@@ -182,6 +182,7 @@ test('ElectronFlatApi 恰好覆盖所有命名空间及显式别名', () => {
   for (const key of interfaceMembers('LyricsNamespaceApi')) {
     const alias = {
       open: 'desktopLyricsOpen',
+      isOpen: 'desktopLyricsIsOpen',
       close: 'desktopLyricsClose',
       update: 'desktopLyricsUpdate',
       progress: 'desktopLyricsProgress',

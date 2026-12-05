@@ -53,6 +53,9 @@ export default function useLyrics({
   setShowLyricDialog,
 }) {
   const [lyrics, setLyrics] = useState(/** @type {LyricLine[]} */ ([]))
+  // 切歌到在线歌词返回之间是「正在加载」，不是「这首没有歌词」：
+  // 桌面歌词窗要靠这个区分占位文案，否则每次切歌都闪一下「暂无歌词」。
+  const [lyricsLoading, setLyricsLoading] = useState(false)
   const [lyricOverride, setLyricOverride] = useState(/** @type {LyricOverride | null} */ (null))
   const [lyricSearchKw, setLyricSearchKw] = useState('')
   const [lyricCandidates, setLyricCandidates] = useState(/** @type {LyricCandidate[]} */ ([]))
@@ -99,15 +102,18 @@ export default function useLyrics({
     const targetKey = currentKey
     if (!currentKey) {
       setLyrics([])
+      setLyricsLoading(false)
       return
     }
     // 手动加载的歌词优先。切到别的曲目时自动回落到在线匹配。
     if (lyricOverride && lyricOverride.key === currentKey) {
       setLyrics(lyricOverride.lines)
+      setLyricsLoading(false)
       return
     }
     // 切歌立即清掉上一首歌词，不能让旧歌词停留在新曲名下。
     setLyrics([])
+    setLyricsLoading(true)
     // 只把「当前曲目的可序列化字段」交给适配器：在线曲目先上屏、元数据后回填时，
     // source/mid/title 变了就要重新取词。
     const api = ElectronAPI()
@@ -123,6 +129,7 @@ export default function useLyrics({
     const p = api ? (getSource(currentSource)?.lyric?.(lyricTrack, api) ?? null) : null
     if (!p) {
       setLyrics([])
+      setLyricsLoading(false)
       return
     }
     Promise.resolve(p)
@@ -165,6 +172,12 @@ export default function useLyrics({
       .catch(() => {
         // 旧请求失败不能清掉新曲已经加载好的歌词
         if (token === lyricTokenRef.current && currentRef.current?.key === targetKey) setLyrics([])
+      })
+      .finally(() => {
+        // 只有当前曲目的请求能收掉 loading；旧请求晚回来不许碰新曲状态
+        if (token === lyricTokenRef.current && currentRef.current?.key === targetKey) {
+          setLyricsLoading(false)
+        }
       })
     return () => {
       /* token 代际已覆盖取消，无需额外标记 */
@@ -396,7 +409,15 @@ export default function useLyrics({
     box.scrollTop = target
   }, [currentLyricIndex, view, current, lyricRef])
   // 桌面歌词浮窗的整份歌词推送与逐字进度包见 useDesktopLyricsPush
-  useDesktopLyricsPush({ desktopLyrics, lyrics, currentLyricIndex, current, isPlaying, lyricOffset })
+  useDesktopLyricsPush({
+    desktopLyrics,
+    lyrics,
+    lyricsLoading,
+    currentLyricIndex,
+    current,
+    isPlaying,
+    lyricOffset,
+  })
 
   // 逐行卡拉 OK 进度：只发 { index, progress }，4 Hz，不触发 React setState。
   useEffect(() => {

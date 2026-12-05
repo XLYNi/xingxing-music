@@ -148,4 +148,33 @@ describe('useLyrics', () => {
     expect(result.current.lyricCandidates).toEqual([])
     expect(result.current.lyricMsg).toBe('已恢复自动匹配歌词')
   })
+
+  it('歌词未返回时推 loading 包，返回后推真实歌词', async () => {
+    /** @type {Array<{ lines: unknown[], loading?: boolean }>} */
+    const pushes = []
+    /** @type {(value: unknown) => void} */
+    let resolveLyric = () => {}
+    const pending = new Promise((resolve) => {
+      resolveLyric = resolve
+    })
+    window.electronAPI = {
+      openAudioFiles: vi.fn(),
+      qqLyric: vi.fn(() => pending),
+      desktopLyricsUpdate: vi.fn((/** @type {{ lines: unknown[], loading?: boolean }} */ data) => {
+        pushes.push(data)
+      }),
+    }
+    setup({ desktopLyrics: true })
+    // 切歌到歌词返回之间是「正在加载」，浮窗不能写成「暂无歌词」
+    await waitFor(() => expect(pushes.some((p) => p.loading === true && p.lines.length === 0)).toBe(true))
+    await act(async () => {
+      resolveLyric({ ok: true, lyric: '[00:01.00]第一句' })
+      await pending
+    })
+    await waitFor(() => {
+      const last = pushes.at(-1)
+      expect(last?.loading).toBe(false)
+      expect(last?.lines).toHaveLength(1)
+    })
+  })
 })

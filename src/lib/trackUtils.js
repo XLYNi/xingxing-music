@@ -57,6 +57,7 @@ export const ElectronAPI = () => {
     ...settings,
     ...danger,
     desktopLyricsOpen: lyr.open,
+    desktopLyricsIsOpen: lyr.isOpen,
     desktopLyricsClose: lyr.close,
     desktopLyricsUpdate: lyr.update,
     desktopLyricsProgress: lyr.progress,
