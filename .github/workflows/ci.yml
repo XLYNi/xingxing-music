@@ -16,7 +16,22 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run test
+      # 把 npm run test 拆成独立步骤：合成一条时失败只报「Run npm run test」，
+      # 看不出是 CSS 契约、vendor 门禁、lint 还是单测挂了，排查成本太高。
+      - name: CSS 契约
+        run: node scripts/css-check.cjs && node scripts/css-architecture-check.cjs
+      - name: 根目录副本检查
+        run: node scripts/root-copies-check.cjs
+      - name: 死类名门禁
+        run: node tools/probe/css-dead-classes.mjs --gate
+      - name: vendor 门禁
+        run: node scripts/vendor-check.cjs
+      - name: Lint
+        run: npm run lint
+      - name: Node 单测
+        run: node --test test/*.test.mjs
+      - name: UI 单测
+        run: npm run test:ui
       - run: npm run test:coverage
       - run: npm run format:check
       - run: npm run typecheck
