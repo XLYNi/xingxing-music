@@ -77,12 +77,22 @@ waitOn({ resources: ['http://127.0.0.1:5173'], timeout: 30000 })
       XINGXING_DATA_DIR: smokeDataDir,
     }
     delete env.ELECTRON_RUN_AS_NODE
-    const child = spawn(electronPath, [root, '--disable-gpu'], {
-      cwd: root,
-      stdio: 'inherit',
-      env,
-      windowsHide: true,
-    })
+    /*
+     * 冒烟用 dispatchEvent 合成 dblclick，Chromium 不把它算作用户手势，
+     * audio.play() 会被自动播放策略拒绝（NotAllowedError），应用回滚后
+     * 表现为 paused=true、src=''、播放栏仍是「尚未播放」。
+     * 只在冒烟进程里放宽该策略，不影响打包后的真实客户端。
+     */
+    const child = spawn(
+      electronPath,
+      [root, '--disable-gpu', '--autoplay-policy=no-user-gesture-required'],
+      {
+        cwd: root,
+        stdio: 'inherit',
+        env,
+        windowsHide: true,
+      },
+    )
     children.add(child)
     child.on('close', (code) => {
       clearTimeout(timer)
