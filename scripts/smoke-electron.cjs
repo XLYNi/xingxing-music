@@ -83,16 +83,12 @@ waitOn({ resources: ['http://127.0.0.1:5173'], timeout: 30000 })
      * 表现为 paused=true、src=''、播放栏仍是「尚未播放」。
      * 只在冒烟进程里放宽该策略，不影响打包后的真实客户端。
      */
-    const child = spawn(
-      electronPath,
-      [root, '--disable-gpu', '--autoplay-policy=no-user-gesture-required'],
-      {
-        cwd: root,
-        stdio: 'inherit',
-        env,
-        windowsHide: true,
-      },
-    )
+    const child = spawn(electronPath, [root, '--disable-gpu', '--autoplay-policy=no-user-gesture-required'], {
+      cwd: root,
+      stdio: 'inherit',
+      env,
+      windowsHide: true,
+    })
     children.add(child)
     child.on('close', (code) => {
       clearTimeout(timer)
