@@ -47,6 +47,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
     loadMoreSearch,
     searchingMore,
     searchHasMore,
+    searchMoreError,
   } = useSearch({
     source,
     lxPlatform,
@@ -135,6 +136,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
     runSearchFromHistory,
     searchErr,
     searchHasMore,
+    searchMoreError,
     searchHistory,
     searchNotice,
     searchResults,
@@ -166,6 +168,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
     loadMoreSearch,
     searchingMore,
     searchHasMore,
+    searchMoreError,
     selectSource,
     searchContextValue,
   }

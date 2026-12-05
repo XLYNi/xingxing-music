@@ -56,6 +56,9 @@ export default function useSearch({
 }) {
   const [searchingMore, setSearchingMore] = useState(false)
   const [searchHasMore, setSearchHasMore] = useState(false)
+  // 只在分页追加失败时置真：滚动自动加载失败后需要一个明确的重试入口，
+  // 不能用 searchNotice 判断——它还承载"部分音源超时"这类非分页提示。
+  const [searchMoreError, setSearchMoreError] = useState(false)
   const { searchSessionRef, beginSearchSession, cancelSession } = useSearchSession()
   // 当前搜索模式与页码：用于「加载更多」按同一套音源/平台继续翻页。
   /** @type {import('react').MutableRefObject<SearchMode | null>} */
@@ -80,6 +83,7 @@ export default function useSearch({
         sessionId: beginSearchSession(),
       }
       setSearchHasMore(false)
+      setSearchMoreError(false)
       // 新搜索必须同时复位“加载更多”的飞行锁：上一轮在途请求的 token 已失效，
       // 它的 finally 不会执行，否则“加载更多”会永久禁用。
       searchingMoreRef.current = false
@@ -94,6 +98,7 @@ export default function useSearch({
     else {
       searchingMoreRef.current = true
       setSearchingMore(true)
+      setSearchMoreError(false)
     }
     setSearchErr('')
     let timer = 0
@@ -128,8 +133,10 @@ export default function useSearch({
       if (res?.__timeout) {
         // 超时后立即通知主进程取消这一轮，别让被放弃的请求继续跑。
         cancelSession(sessionId)
-        if (append) setSearchNotice('加载更多超时，请稍后重试')
-        else {
+        if (append) {
+          setSearchMoreError(true)
+          setSearchNotice('加载更多超时，请稍后重试')
+        } else {
           setSearchErr('搜索超时，请稍后重试')
           setSearchResults([])
         }
@@ -145,6 +152,7 @@ export default function useSearch({
           setSearchResults(next)
           if (searchModeRef.current) searchModeRef.current.page = at
           setSearchHasMore(full && added > 0 && at < SEARCH_MAX_PAGES)
+          setSearchMoreError(false)
           if (!added) setSearchNotice('没有更多结果了')
         } else {
           resultsRef.current = list
@@ -154,6 +162,7 @@ export default function useSearch({
           if (!list.length) setSearchErr('没有找到相关歌曲')
         }
       } else if (append) {
+        setSearchMoreError(true)
         setSearchNotice(res?.msg || '加载更多失败')
       } else {
         setSearchErr(res?.msg || '搜索失败')
@@ -161,8 +170,10 @@ export default function useSearch({
       }
     } catch (err) {
       if (token !== searchTokenRef.current) return
-      if (append) setSearchNotice('加载更多失败：' + errorText(err))
-      else {
+      if (append) {
+        setSearchMoreError(true)
+        setSearchNotice('加载更多失败：' + errorText(err))
+      } else {
         setSearchErr('搜索失败：' + errorText(err))
         setSearchResults([])
       }
@@ -229,6 +240,7 @@ export default function useSearch({
     else {
       searchingMoreRef.current = true
       setSearchingMore(true)
+      setSearchMoreError(false)
     }
     setSearchErr('')
     setSearchNotice('')
@@ -293,8 +305,10 @@ export default function useSearch({
         // 超时也要告诉用户“已经上屏的是先回来的部分”，不能因为 pending
         // 永远不归零而连提示都不出现；未回来的结果已被封盘，不会覆盖当前列表。
         if (!painted) {
-          if (append) setSearchNotice('加载更多超时，请稍后重试')
-          else setSearchErr('搜索超时，请稍后重试')
+          if (append) {
+            setSearchMoreError(true)
+            setSearchNotice('加载更多超时，请稍后重试')
+          } else setSearchErr('搜索超时，请稍后重试')
         } else setSearchNotice('部分音源响应超时，已显示先返回的结果')
       }, 20000)
       /** @returns {SearchTrack[]} */
@@ -345,6 +359,7 @@ export default function useSearch({
             clearTimeout(watchdog)
             const added = resultsRef.current.length - baseLength
             setSearchHasMore(fullAny && added > 0 && at < SEARCH_MAX_PAGES)
+            setSearchMoreError(false)
             if (searchModeRef.current) searchModeRef.current.page = at
             if (!painted) {
               if (append) setSearchNotice('没有更多结果了')
@@ -397,6 +412,7 @@ export default function useSearch({
       if (append) {
         searchingMoreRef.current = false
         setSearchingMore(false)
+        setSearchMoreError(true)
         setSearchNotice('加载更多失败：' + errorText(err))
       } else {
         setSearchErr('搜索失败：' + errorText(err))
@@ -433,5 +449,6 @@ export default function useSearch({
     loadMoreSearch,
     searchingMore,
     searchHasMore,
+    searchMoreError,
   }
 }

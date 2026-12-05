@@ -21,6 +21,7 @@ export default function SearchPage() {
     searching,
     searchingMore,
     searchHasMore,
+    searchMoreError,
     loadMoreSearch,
     setAllFilter,
     setSearchSort,
@@ -92,6 +93,9 @@ export default function SearchPage() {
         <>
           <VirtualTrackList
             tracks={tracks}
+            onReachEnd={loadMoreSearch}
+            hasMore={searchHasMore}
+            loadingMore={searchingMore}
             renderRow={(track, i, extra) => (
               <TrackRow
                 key={trackUid(track, i)}
@@ -113,10 +117,11 @@ export default function SearchPage() {
               />
             )}
           />
-          {searchHasMore ? (
+          {/* 滚动到底自动加载；只有自动加载失败时才给一个手动重试入口 */}
+          {searchHasMore && searchMoreError && !searchingMore ? (
             <div className="load-more-row">
-              <button type="button" className="soft-btn" disabled={searchingMore} onClick={loadMoreSearch}>
-                {searchingMore ? '加载中…' : '加载更多'}
+              <button type="button" className="soft-btn" onClick={loadMoreSearch}>
+                重试加载更多
               </button>
             </div>
           ) : null}

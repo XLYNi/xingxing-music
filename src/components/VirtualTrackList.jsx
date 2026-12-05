@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import useScrollEnd from '../hooks/useScrollEnd.js'
 
 /*
  * 长列表窗口化：只渲染视口附近的行。
@@ -17,20 +18,37 @@ const ROW_SIZE = 52 // 48px 行高 + 4px 相邻行间距，与 ui-liquid.css 保
  * @property {T[]} tracks
  * @property {string} [className]
  * @property {(track: T, index: number, extra: import('../types/models').TrackRowExtra) => import('react').ReactNode} renderRow
+ * @property {{ enabled: boolean, onEnd: (() => void) | null }} [endReach]
  */
 
 /** @template T @param {TrackListProps<T>} props */
-function PlainList({ tracks, className, renderRow }) {
+function PlainList({ tracks, className, renderRow, endReach }) {
+  const listRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  useScrollEnd(listRef, {
+    enabled: endReach?.enabled === true,
+    itemCount: tracks.length,
+    onEnd: endReach?.onEnd ?? null,
+  })
   return (
-    <div className={`track-list ${className}`.trim()} role="list" aria-label="歌曲列表">
+    <div
+      ref={listRef}
+      className={`track-list ${className}`.trim()}
+      role="list"
+      aria-label="歌曲列表"
+    >
       {tracks.map((track, i) => renderRow(track, i, { setSize: tracks.length }))}
     </div>
   )
 }
 
 /** @template T @param {TrackListProps<T>} props */
-function VirtualList({ tracks, className, renderRow }) {
+function VirtualList({ tracks, className, renderRow, endReach }) {
   const parentRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  useScrollEnd(parentRef, {
+    enabled: endReach?.enabled === true,
+    itemCount: tracks.length,
+    onEnd: endReach?.onEnd ?? null,
+  })
   const virtualizer = useVirtualizer({
     count: tracks.length,
     getScrollElement: () => parentRef.current,
@@ -98,11 +116,27 @@ function VirtualList({ tracks, className, renderRow }) {
   )
 }
 
-/** @template T @param {TrackListProps<T>} props */
-export default function VirtualTrackList({ tracks, className = '', renderRow }) {
+/**
+ * @template T
+ * @param {TrackListProps<T> & {
+ *   onReachEnd?: (() => void) | null,
+ *   hasMore?: boolean,
+ *   loadingMore?: boolean,
+ * }} props
+ */
+export default function VirtualTrackList({
+  tracks,
+  className = '',
+  renderRow,
+  onReachEnd = null,
+  hasMore = false,
+  loadingMore = false,
+}) {
+  // 加载中或没有下一页时关掉触发，滚动监听仍然挂着，只是不回调。
+  const endReach = { enabled: hasMore === true && loadingMore !== true, onEnd: onReachEnd }
   return tracks.length > VIRTUAL_THRESHOLD ? (
-    <VirtualList tracks={tracks} className={className} renderRow={renderRow} />
+    <VirtualList tracks={tracks} className={className} renderRow={renderRow} endReach={endReach} />
   ) : (
-    <PlainList tracks={tracks} className={className} renderRow={renderRow} />
+    <PlainList tracks={tracks} className={className} renderRow={renderRow} endReach={endReach} />
   )
 }

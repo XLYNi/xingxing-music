@@ -2,11 +2,12 @@
  * 落雪来源首页：官方榜单卡片 + 主题歌单（搜索热度聚合）+ 热度推荐列表。
  * 官方榜单快照秒出；主题歌单/热度推荐进页默认加载，先骨架后渐进上屏。
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EntryCard, Empty } from '../components/EntryCard.jsx'
 import LxFreshBar from '../components/LxFreshBar.jsx'
 import Icon from '../ui/Icon.jsx'
 import TrackRow from '../components/TrackRow.jsx'
+import useScrollEnd from '../hooks/useScrollEnd.js'
 import { LX_BOARD_BADGE, LX_PLATFORMS, baseKey, trackUid } from '../lib/trackUtils.js'
 
 /** @typedef {import('../types/models').Track} Track */
@@ -78,6 +79,13 @@ export default function LxHomeSection({
   useEffect(() => {
     setHotShown(HOT_PAGE_SIZE)
   }, [hotTracks])
+  // 热度推荐不再用"加载更多"按钮：滚到列表底部自动追加一批，追加量仍是 HOT_PAGE_STEP。
+  const hotListRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  useScrollEnd(hotListRef, {
+    enabled: hotTracks.length > hotShown,
+    itemCount: hotShown,
+    onEnd: () => setHotShown((n) => Math.min(n + HOT_PAGE_STEP, hotTracks.length)),
+  })
   const hotVisible = hotTracks.length > hotShown ? hotTracks.slice(0, hotShown) : hotTracks
   return (
     <div className="lx-home">
@@ -180,7 +188,7 @@ export default function LxHomeSection({
             }
           />
         ) : (
-          <div className="track-list" role="list" aria-label="歌曲列表">
+          <div ref={hotListRef} className="track-list" role="list" aria-label="歌曲列表">
             {hotVisible.map((track, i) => (
               <TrackRow
                 key={trackUid(track, i)}
@@ -199,13 +207,6 @@ export default function LxHomeSection({
             ))}
           </div>
         )}
-        {hotTracks.length > hotShown ? (
-          <div className="load-more-row">
-            <button type="button" className="soft-btn" onClick={() => setHotShown((n) => n + HOT_PAGE_STEP)}>
-              加载更多（剩 {hotTracks.length - hotShown} 首）
-            </button>
-          </div>
-        ) : null}
       </div>
     </div>
   )

@@ -26,8 +26,9 @@ const { kuwoAlbumCover } = require('./kuwo.cjs')
 /** @typedef {{ name?: string }} Singer */
 /** @typedef {{ songmid?: string, songname?: string, albummid?: string, albumname?: string, interval?: number, singer?: Singer[] }} TxSong */
 /** @typedef {{ data?: { song?: { list?: TxSong[] } } }} TxResponse */
-/** @typedef {{ id?: number | string, name?: string, artists?: Singer[], ar?: Singer[], album?: { name?: string, picUrl?: string, blurPicUrl?: string }, duration?: number }} WySong */
+/** @typedef {{ id?: number | string, name?: string, artists?: Singer[], ar?: Singer[], album?: { name?: string, picUrl?: string, blurPicUrl?: string, picId?: number | string }, duration?: number }} WySong */
 /** @typedef {{ result?: { songs?: WySong[] } }} WyResponse */
+/** @typedef {{ songs?: { id?: number | string, album?: { picUrl?: string } }[] }} WyDetailResponse */
 /** @typedef {{ MUSICRID?: string, SONGID?: string, SONGNAME?: string, ARTIST?: string, ALBUM?: string, DURATION?: number | string, web_albumpic_short?: string, PICPATH?: string }} KwSong */
 /** @typedef {{ abslist?: KwSong[] | KwSong }} KwResponse */
 /** @typedef {{ hash?: string, '320hash'?: string, sqhash?: string, album_id?: string | number, songname?: string, song_name?: string, singername?: string, albumname?: string, album_name?: string, duration?: number, album_sizable_cover?: string, trans_param?: { union_cover?: string } }} KgSong */
@@ -98,7 +99,7 @@ async function searchWy(keyword, page = 1, signal) {
     await requestAsync(url, { headers: { Referer: 'https://music.163.com/' }, signal })
   )
   const songs = response.body?.result?.songs || []
-  return songs.map((s) => {
+  const tracks = songs.map((s) => {
     const singer = (s.artists || s.ar || []).map((x) => x.name || '').join(' / ')
     return {
       mid: String(s.id || ''),
@@ -116,6 +117,34 @@ async function searchWy(keyword, page = 1, signal) {
       },
     }
   })
+  /*
+   * 搜索接口只返回 album.picId（数字），不返回 picUrl，直接映射会让落雪·WY 整列没有封面。
+   * 有缺图时批量查一次详情接口拿真实 CDN 地址；详情接口按 id 数组一次能查完整页，
+   * 不会变成每首歌一个请求。补图失败不影响搜索结果本身，留空显示占位图。
+   */
+  const missing = tracks.filter((t) => !t.image && t.mid)
+  if (missing.length) {
+    try {
+      const ids = missing.map((t) => t.mid).join(',')
+      const detail = /** @type {{ body: WyDetailResponse }} */ (
+        await requestAsync(`https://music.163.com/api/song/detail?ids=[${ids}]`, {
+          headers: { Referer: 'https://music.163.com/' },
+          signal,
+        })
+      )
+      /** @type {Map<string, string>} */
+      const coverById = new Map()
+      for (const s of detail.body?.songs || []) {
+        // 详情接口给的是 http 地址，页面是 https，直接引用会被混合内容拦截。
+        const pic = String(s?.album?.picUrl || '').replace(/^http:/i, 'https:')
+        if (pic) coverById.set(String(s.id || ''), pic)
+      }
+      for (const t of missing) t.image = coverById.get(t.mid) || ''
+    } catch {
+      // 忽略：封面缺失只影响观感，不能让整次搜索失败。
+    }
+  }
+  return tracks
 }
 
 // 酷我/酷狗接口把字段里的符号做了 JSON 转义直接返回（"周杰伦\u0026五月天"，有时还会是
