@@ -29,28 +29,37 @@ jobs:
       - name: 测试
         shell: pwsh
         run: npm run test *> test-node.log; $code=$LASTEXITCODE; Get-Content test-node.log -Tail 40; exit $code
+      - run: npm run test:coverage
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run audit:prod
+      - run: npm run build
+      - name: 冒烟
+        shell: pwsh
+        run: npm run smoke *> smoke.log; $code=$LASTEXITCODE; Get-Content smoke.log -Tail 60; exit $code
+      - name: 运行时
+        shell: pwsh
+        run: npm run test:runtime *> runtime.log; $code=$LASTEXITCODE; Get-Content runtime.log -Tail 60; exit $code
       # Actions 原始日志的下载域名在本地不可达，只能靠「exit code 1」判断，
-      # 看不出是哪个用例挂的，所以失败时把日志尾部回传成提交评论。
+      # 看不出是哪个用例挂的，所以失败时把各步骤日志尾部回传成提交评论。
       - name: 回传失败摘要
         if: failure()
         shell: pwsh
         env:
           CI_COMMENT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if (-not (Test-Path test-node.log)) { exit 0 }
-          $tail = (Get-Content test-node.log -Tail 150) -join "`n"
-          $body = @{ body = "CI 测试失败摘要`n`n" + '```' + "`n" + $tail + "`n" + '```' } | ConvertTo-Json
+          $chunks = @()
+          foreach ($name in @('test-node.log', 'smoke.log', 'runtime.log')) {
+            if (-not (Test-Path $name)) { continue }
+            $tail = (Get-Content $name -Tail 80) -join "`n"
+            $chunks += "### $name" + "`n`n" + '```' + "`n" + $tail + "`n" + '```'
+          }
+          if (-not $chunks) { exit 0 }
+          $body = @{ body = "CI 失败摘要`n`n" + ($chunks -join "`n`n") } | ConvertTo-Json
           Invoke-RestMethod -Method Post `
             -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/comments" `
             -Headers @{ Authorization = "Bearer $env:CI_COMMENT_TOKEN" } `
             -ContentType 'application/json' -Body $body
-      - run: npm run test:coverage
-      - run: npm run format:check
-      - run: npm run typecheck
-      - run: npm run audit:prod
-      - run: npm run build
-      - run: npm run smoke
-      - run: npm run test:runtime
 
   visual:
     runs-on: windows-latest
