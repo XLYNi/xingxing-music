@@ -40,7 +40,6 @@ import { errorText } from '../lib/errorText.js'
  *   isPlaying: boolean,
  *   showLyricDialog: boolean,
  *   setShowLyricDialog: (value: boolean) => void,
- *   theme: string,
  * }} args
  */
 export default function useLyrics({
@@ -52,7 +51,6 @@ export default function useLyrics({
   isPlaying,
   showLyricDialog,
   setShowLyricDialog,
-  theme,
 }) {
   const [lyrics, setLyrics] = useState(/** @type {LyricLine[]} */ ([]))
   const [lyricOverride, setLyricOverride] = useState(/** @type {LyricOverride | null} */ (null))
@@ -398,7 +396,7 @@ export default function useLyrics({
     box.scrollTop = target
   }, [currentLyricIndex, view, current, lyricRef])
   // 桌面歌词浮窗的整份歌词推送与逐字进度包见 useDesktopLyricsPush
-  useDesktopLyricsPush({ desktopLyrics, lyrics, currentLyricIndex, current, isPlaying, theme, lyricOffset })
+  useDesktopLyricsPush({ desktopLyrics, lyrics, currentLyricIndex, current, isPlaying, lyricOffset })
 
   // 逐行卡拉 OK 进度：只发 { index, progress }，4 Hz，不触发 React setState。
   useEffect(() => {

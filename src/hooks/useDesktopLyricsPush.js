@@ -10,14 +10,13 @@ import { getTime } from '../lib/timeStore.ts'
 
 /** @typedef {{ time: number, end?: number, text: string, trans?: string, chars?: unknown[] | null }} DesktopLyricLine */
 
-/** @param {{ desktopLyrics: boolean, lyrics: DesktopLyricLine[], currentLyricIndex: number, current: import('../types/models').Track | null, isPlaying: boolean, theme: string, lyricOffset: number }} args */
+/** @param {{ desktopLyrics: boolean, lyrics: DesktopLyricLine[], currentLyricIndex: number, current: import('../types/models').Track | null, isPlaying: boolean, lyricOffset: number }} args */
 export default function useDesktopLyricsPush({
   desktopLyrics,
   lyrics,
   currentLyricIndex,
   current,
   isPlaying,
-  theme,
   lyricOffset,
 }) {
   // 桌面歌词浮窗：只在歌词/索引/播放态变化时推送。
@@ -40,8 +39,8 @@ export default function useDesktopLyricsPush({
       title: current?.title || '尚未播放',
       artist: current?.artist || '选择一首音乐开始',
       playing: isPlaying,
-      // 浮窗是独立 HTML，读不到应用里的 data-theme，靠这里带过去
-      theme: theme === 'dark' ? 'dark' : 'light',
+      // 浮窗不跟随应用主题：桌面歌词是独立内容层，配色由窗内 palette 决定，
+      // 混用应用浅/深色会让同一句歌词在两个主题下判读差异过大。
     })
-  }, [desktopLyrics, lyrics, currentLyricIndex, current, isPlaying, theme, lyricOffset])
+  }, [desktopLyrics, lyrics, currentLyricIndex, current, isPlaying, lyricOffset])
 }

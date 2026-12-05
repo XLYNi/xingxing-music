@@ -1,5 +1,6 @@
 /*
- * 视觉巡检 · 桌面歌词：独立 BrowserWindow 的 CDP target，浅色与深色两态。
+ * 视觉巡检 · 桌面歌词：独立 BrowserWindow 的 CDP target。
+ * 歌词窗不跟随应用主题（配色只由窗内 palette 决定），所以只覆盖一个状态。
  */
 /**
  * @param {Record<string, any>} ctx
@@ -30,7 +31,6 @@ export async function captureLyricsStates(ctx) {
     })
     await ev(`window.electronAPI?.lyrics?.update?.({
     title: 'Smoke Tone',
-    theme: 'light',
     playing: false,
     index: 1,
     offset: 0,
@@ -41,22 +41,7 @@ export async function captureLyricsStates(ctx) {
     ],
   })`)
     await sleep(900)
-    // 浅色与深色是同一内容层的两套可读性 token，都要被基线实际覆盖。
-    shots.push(await capture('l1-lyrics-light', lyrics))
-    await ev(`window.electronAPI?.lyrics?.update?.({
-    title: 'Smoke Tone',
-    theme: 'dark',
-    playing: false,
-    index: 1,
-    offset: 0,
-    lines: [
-      { text: '夜色落在玻璃上', time: 0, end: 5 },
-      { text: '让光慢慢流过去', trans: 'Let the light drift by', time: 5, end: 10 },
-      { text: '把星星留在掌心', time: 10, end: 15 },
-    ],
-  })`)
-    await sleep(500)
-    shots.push(await capture('l2-lyrics-dark', lyrics))
+    shots.push(await capture('l1-lyrics', lyrics))
     lyrics.ws.close()
     await ev('window.electronAPI?.lyrics?.close?.()')
     await sleep(500)

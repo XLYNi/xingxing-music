@@ -65,7 +65,7 @@ export default function useAppMusicDomains({
   setShowLyricDialog,
   setToast,
 }) {
-  const { audioQuality, audioQualityRef, changeAudioQuality, theme } = settings
+  const { audioQuality, audioQualityRef, changeAudioQuality } = settings
   const { current, reloadCurrent, enqueueTracks, removeFromQueue } = player
   const { localLibrary, localLibraryRef, localLibraryLoadedRef, persistLocalLibrary, setAddToPlaylistFor } =
     library
@@ -170,7 +170,6 @@ export default function useAppMusicDomains({
     isPlaying,
     showLyricDialog,
     setShowLyricDialog,
-    theme,
   })
 
   // 列表播放、右键菜单与菜单动作统一由 useTrackContextMenu 持有。

@@ -2,8 +2,8 @@
 /** @param {DesktopLyricsData | null | undefined} d */
 function render(d) {
   if (!d) return
-  // 老数据里可能没有 theme 字段（比如主进程补推的是本次改动之前的缓存），这时候保持当前配色，别把已同步好的主题硬刷回深色。
-  if (d.theme) root.dataset.theme = d.theme === 'light' ? 'light' : 'dark'
+  // 歌词窗只跟随自己的调色板，不再接受主窗主题：浅色主题下的深蓝字与
+  // 这套逐字填色/描边叠在一起会失真，统一固定为窗内的一套配色。
   // 主窗把歌词偏移叠在 time 里；chars 的时间轴是原始音频时间，换算时先剔掉偏移。
   clockOffset = Number(d.offset) || 0
   view.dataset.layout = layout
