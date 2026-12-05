@@ -39,10 +39,7 @@ function renderPage(qishuiDislike) {
     onDragStartStable: vi.fn(),
     onDragEndStable: vi.fn(),
   }
-  const library = {
-    detailList: null,
-    setDetailList: vi.fn(),
-  }
+  const library = {}
   const search = {
     doSearch: vi.fn(),
     keyword: '',
@@ -66,7 +63,7 @@ function renderPage(qishuiDislike) {
     lxToplists: [],
     setLxPlatform: vi.fn(),
   }
-  const navigation = { nav: 'qishui' }
+  const navigation = { nav: 'qishui', detailList: null, setDetailList: vi.fn() }
   const account = {
     startLogin: vi.fn(),
     statuses: { qishui: { loggedIn: true, ready: true } },

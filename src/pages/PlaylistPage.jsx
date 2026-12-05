@@ -4,7 +4,13 @@ import Icon from '../ui/Icon.jsx'
 import TrackRow from '../components/TrackRow.jsx'
 import VirtualTrackList from '../components/VirtualTrackList.jsx'
 import { baseKey, trackUid } from '../lib/trackUtils.js'
-import { usePlayerState, usePlayerActions, useLibrary, useAppActions } from '../ui/AppContexts.jsx'
+import {
+  usePlayerState,
+  usePlayerActions,
+  useLibrary,
+  useNavigation,
+  useAppActions,
+} from '../ui/AppContexts.jsx'
 import { useConfirm } from '../ui/ConfirmDialog.jsx'
 import { errorText } from '../lib/errorText.js'
 import { downloadPlaylistJson, readCoverImage } from '../lib/playlistFiles.js'
@@ -32,15 +38,14 @@ export default function PlaylistPage() {
   const {
     addTracksToPlaylist,
     deletePlaylist,
-    detailList,
     myPlaylists,
     removeTrackFromPlaylist,
     removeTracksFromPlaylist,
-    setDetailList,
     setPlaylistName,
     setPlaylistCover,
     importPlaylist,
   } = useLibrary()
+  const { detailList, setDetailList } = useNavigation()
   const { setPlaylistDialog, setToast } = useAppActions()
   const confirm = useConfirm()
   const coverInputRef = useRef(/** @type {HTMLInputElement | null} */ (null))

@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { AppActionsContext, DownloadContext, LibraryContext } from '../../src/ui/AppContexts.jsx'
+import {
+  AppActionsContext,
+  DownloadContext,
+  LibraryContext,
+  NavigationContext,
+} from '../../src/ui/AppContexts.jsx'
 import PlayerProviders from './playerProviders.jsx'
 import PlaylistPage from '../../src/pages/PlaylistPage.jsx'
 
@@ -43,15 +48,14 @@ function renderPage() {
   const library = {
     addTracksToPlaylist: vi.fn(),
     deletePlaylist: vi.fn(),
-    detailList: null,
     myPlaylists: [{ id: 'p1', name: '测试歌单', isDefault: true, tracks }],
     removeTrackFromPlaylist: vi.fn(),
     removeTracksFromPlaylist,
-    setDetailList: vi.fn(),
     setPlaylistName: vi.fn(),
     setPlaylistCover: vi.fn(),
     importPlaylist: vi.fn(),
   }
+  const navigation = { nav: 'playlist', detailList: null, setDetailList: vi.fn() }
   const actions = {
     setToast,
     setPlaylistDialog: vi.fn(),
@@ -61,11 +65,13 @@ function renderPage() {
   render(
     <PlayerProviders player={player}>
       <LibraryContext.Provider value={library}>
-        <AppActionsContext.Provider value={actions}>
-          <DownloadContext.Provider value={{ downloadTracks: vi.fn() }}>
-            <PlaylistPage />
-          </DownloadContext.Provider>
-        </AppActionsContext.Provider>
+        <NavigationContext.Provider value={navigation}>
+          <AppActionsContext.Provider value={actions}>
+            <DownloadContext.Provider value={{ downloadTracks: vi.fn() }}>
+              <PlaylistPage />
+            </DownloadContext.Provider>
+          </AppActionsContext.Provider>
+        </NavigationContext.Provider>
       </LibraryContext.Provider>
     </PlayerProviders>,
   )

@@ -16,7 +16,6 @@ import { flushSync } from 'react-dom'
 import {
   usePlayerState,
   usePlayerActions,
-  useLibrary,
   useSearch,
   useExplore,
   useNavigation,
@@ -38,7 +37,7 @@ export default function SourcePage() {
     onDragStartStable,
     onDragEndStable,
   } = usePlayerActions()
-  const { detailList, setDetailList } = useLibrary()
+  const { detailList, setDetailList, nav } = useNavigation()
   const {
     doSearch,
     keyword,
@@ -64,7 +63,6 @@ export default function SourcePage() {
     refreshLx,
     setLxPlatform,
   } = useExplore()
-  const { nav } = useNavigation()
   const { startLogin, statuses } = useAccount()
   const { setToast } = useAppActions()
 

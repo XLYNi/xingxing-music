@@ -187,8 +187,6 @@ export default function useAppContextValues({
     removeTracksFromPlaylist,
     setPlaylistCover,
     importPlaylist,
-    detailList: detail.detailList,
-    setDetailList: detail.setDetailList,
     setPlaylistName: extras.setPlaylistName,
   })
 
@@ -197,6 +195,8 @@ export default function useAppContextValues({
     selectNav,
     focusSearch,
     setView,
+    detailList: detail.detailList,
+    setDetailList: detail.setDetailList,
   })
 
   const {

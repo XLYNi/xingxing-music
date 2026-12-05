@@ -290,6 +290,53 @@ describe('导航的渲染边界', () => {
   })
 })
 
+let detailNavigationRenders = 0
+let detailLibraryRenders = 0
+
+const DetailProbe = memo(function DetailProbe() {
+  detailNavigationRenders += 1
+  const { detailList } = useNavigation()
+  return <span>detail:{detailList?.kind || 'none'}</span>
+})
+
+const DetailLibraryProbe = memo(function DetailLibraryProbe() {
+  detailLibraryRenders += 1
+  const { localLibrary } = useLibrary()
+  return <span>detail-library:{localLibrary.length}</span>
+})
+
+function DetailTree() {
+  const [detailList, setDetailList] = useState(null)
+  const navigationValue = useMemo(() => ({ nav: 'lx', detailList, setDetailList }), [detailList])
+  return (
+    <LibraryContext.Provider value={libraryValue}>
+      <NavigationContext.Provider value={navigationValue}>
+        <DetailProbe />
+        <DetailLibraryProbe />
+        <button type="button" onClick={() => setDetailList({ kind: 'favorite', title: '我喜欢' })}>
+          bump detail
+        </button>
+      </NavigationContext.Provider>
+    </LibraryContext.Provider>
+  )
+}
+
+// detailList 曾经挂在 LibraryContext 上，任何下钻都会把下载/搜索/曲库消费者一起带着重渲染。
+describe('入口下钻的渲染边界', () => {
+  it('detailList 变化只重渲染导航消费者，资料库页面保持不动', () => {
+    detailNavigationRenders = 0
+    detailLibraryRenders = 0
+    render(<DetailTree />)
+    expect(detailNavigationRenders).toBe(1)
+    expect(detailLibraryRenders).toBe(1)
+
+    fireEvent.click(screen.getByText('bump detail'))
+    expect(screen.getByText('detail:favorite')).toBeInTheDocument()
+    expect(detailNavigationRenders).toBe(2)
+    expect(detailLibraryRenders).toBe(1)
+  })
+})
+
 let settingsRenders = 0
 let settingsAppearanceRenders = 0
 

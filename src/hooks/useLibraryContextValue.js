@@ -1,14 +1,14 @@
 /*
- * LibraryContext 的值构造：本地曲库、歌单与详情列表。
+ * LibraryContext 的值构造：本地曲库与歌单。
  *
  * 这里只做「值对象的稳定化」——状态与动作仍由 App 注入，
- * 页面通过 useLibrary() 读取。下载、最近播放、搜索与发现流已拆到独立 Context。
+ * 页面通过 useLibrary() 读取。下载、最近播放、搜索、发现流与入口下钻
+ * （detailList）已拆到各自独立的 Context。
  */
 import { useMemo } from 'react'
 
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('../types/models').Playlist} Playlist */
-/** @typedef {import('../types/models').DetailList} DetailList */
 
 /**
  * @typedef {Object} LibraryContextArgs
@@ -25,8 +25,6 @@ import { useMemo } from 'react'
  * @property {(id: string, targets: (string | number)[]) => number} removeTracksFromPlaylist
  * @property {(id: string, cover: unknown) => boolean} setPlaylistCover
  * @property {(raw: unknown) => Playlist | null} importPlaylist
- * @property {DetailList | null} detailList
- * @property {import('react').Dispatch<import('react').SetStateAction<DetailList | null>>} setDetailList
  * @property {(value: string) => void} setPlaylistName
  */
 
@@ -45,8 +43,6 @@ export default function useLibraryContextValue({
   removeTracksFromPlaylist,
   setPlaylistCover,
   importPlaylist,
-  detailList,
-  setDetailList,
   setPlaylistName,
 }) {
   return useMemo(
@@ -64,8 +60,6 @@ export default function useLibraryContextValue({
       removeTracksFromPlaylist,
       setPlaylistCover,
       importPlaylist,
-      detailList,
-      setDetailList,
       setPlaylistName,
     }),
     [
@@ -82,8 +76,6 @@ export default function useLibraryContextValue({
       removeTracksFromPlaylist,
       setPlaylistCover,
       importPlaylist,
-      detailList,
-      setDetailList,
       setPlaylistName,
     ],
   )
