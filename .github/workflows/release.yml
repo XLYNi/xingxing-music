@@ -25,10 +25,20 @@ jobs:
       - name: 补齐 Electron 二进制
         run: node node_modules/electron/install.js
       - run: npm run build
-      - name: 打包并发布
+      - name: 打包
         env:
-          # workflow 自带的 token 足以在当前仓库创建 Release 与上传资源。
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # 未配置代码签名证书：关掉自动探测，避免构建被证书缺失卡住。
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --win --publish always
+        # 只负责产出安装包，Release 由下一步显式上传，行为可控、失败可见。
+        run: npx electron-builder --win --publish never
+      - name: 上传到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/xingxing-music-*-x64.exe
+            release/xingxing-music-*-portable.exe
+            release/latest.yml
+          draft: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
