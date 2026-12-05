@@ -10,7 +10,7 @@ const KUGOU_QUALITY_ORDER = Object.freeze({
   lossless: ['sqhash', 'hash320', 'hash'],
 })
 
-/** @typedef {{ musicInfo?: { hash?: unknown, '320hash'?: unknown, hash320?: unknown, sqhash?: unknown, name?: unknown, singer?: unknown }, mid?: unknown, title?: unknown, artist?: unknown }} KugouTrack */
+/** @typedef {{ musicInfo?: { hash?: unknown, '320hash'?: unknown, hash320?: unknown, sqhash?: unknown, name?: unknown, singer?: unknown, [key: string]: unknown }, mid?: unknown, title?: unknown, artist?: unknown, duration?: unknown, [key: string]: unknown }} KugouTrack */
 /** @typedef {{ extName?: unknown, bitRate?: unknown }} KugouTrackerBody */
 /** @typedef {{ title?: unknown, artist?: unknown, mid?: string|number }} QqCandidate */
 
@@ -156,6 +156,67 @@ function pickQqMatch(candidates, track) {
   return ranked[0]?.item || null
 }
 
+/*
+ * 版本标记：simplifyMatchText 会把括号内容抹掉，导致「晴天 (KTV版伴奏)」和
+ * 「晴天」归一化后完全一样。候选标题带这些标记、而原曲标题不带时，判为不同版本。
+ */
+const VERSION_MARKER_RE =
+  /伴奏|纯音乐|翻唱|翻自|铃声|片段|试听|ktv|\bcover\b|\blive\b|\bremix\b|\bdj\b|抖音|女声版|男声版/i
+
+/**
+ * @param {unknown} candidateTitle
+ * @param {unknown} originalTitle
+ */
+function hasForeignVersionMarker(candidateTitle, originalTitle) {
+  const candidate = String(candidateTitle || '')
+  if (!VERSION_MARKER_RE.test(candidate)) return false
+  return !VERSION_MARKER_RE.test(String(originalTitle || ''))
+}
+
+/*
+ * 反向跨源兜底：QQ 曲目在官方无版权/无会员时，用歌名+歌手在酷狗结果里找同一首。
+ * 酷狗同名版本多（live、伴奏、remix），这里比 pickQqMatch 多两道闸门：
+ * 候选带原曲没有的版本标记直接跳过；双方时长都已知且差超过 5 秒也判为不同版本。
+ * 宁可放弃也不播错。
+ */
+/**
+ * @param {KugouTrack[]|null|undefined} candidates
+ * @param {KugouTrack} track
+ * @returns {KugouTrack|null}
+ */
+function pickKugouMatch(candidates, track) {
+  const rawTitle = track?.title || track?.musicInfo?.name
+  const title = simplifyMatchText(rawTitle)
+  if (!title) return null
+  const artists = artistTokens(track?.artist || track?.musicInfo?.singer)
+  const wantDuration = Number(track?.duration) || 0
+  /** @type {{ item: KugouTrack, score: number }[]} */
+  const ranked = []
+  for (const item of candidates || []) {
+    if (hasForeignVersionMarker(item?.title, rawTitle)) continue
+    const candidateTitle = simplifyMatchText(item?.title)
+    if (!candidateTitle) continue
+    const titleMatch =
+      candidateTitle === title ||
+      (title.length >= 4 && (candidateTitle.includes(title) || title.includes(candidateTitle)))
+    if (!titleMatch) continue
+    const candidateArtists = artistTokens(item?.artist)
+    const artistMatch =
+      artists.length === 0 ||
+      artists.some((a) => candidateArtists.some((b) => a === b || a.includes(b) || b.includes(a)))
+    if (!artistMatch) continue
+    const gotDuration = Number(item?.duration) || 0
+    if (wantDuration > 0 && gotDuration > 0 && Math.abs(gotDuration - wantDuration) > 5) continue
+    if (!item?.mid && !item?.musicInfo?.hash) continue
+    let score = candidateTitle === title ? 3 : 1
+    if (artists.some((a) => candidateArtists.some((b) => a === b))) score += 2
+    if (wantDuration > 0 && gotDuration > 0 && Math.abs(gotDuration - wantDuration) <= 2) score += 2
+    ranked.push({ item, score })
+  }
+  ranked.sort((a, b) => b.score - a.score)
+  return ranked[0]?.item || null
+}
+
 module.exports = {
   KUGOU_QUALITY_ORDER,
   normalizeKugouHash,
@@ -165,4 +226,5 @@ module.exports = {
   normalizeKugouPlayUrl,
   simplifyMatchText,
   pickQqMatch,
+  pickKugouMatch,
 }

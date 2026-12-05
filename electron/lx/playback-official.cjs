@@ -8,6 +8,7 @@ const {
   buildKuwoApiUrl,
   describeKuwoQuality,
   kuwoQualityMeets,
+  kuwoActualQuality,
   kuwoQualityLabel,
 } = require('./kuwo.cjs')
 const {
@@ -51,14 +52,27 @@ async function getKuwoOfficialUrl(track, requestedQuality) {
       return { ok: false, msg: '酷我官方未返回有效播放链接' }
     }
     if (!kuwoQualityMeets(requestedQuality, body.data)) {
+      // 请求 320k 但官方只给 128k 时不再直接判失败：渲染层还会用 standard 重试一轮，
+      // 用户等于白等一次完整取流。这里按实际档位降级接收，quality 如实标注。
+      const actualQuality = kuwoActualQuality(body.data)
+      if (!actualQuality) {
+        return {
+          ok: false,
+          msg:
+            '酷我官方仅返回 ' +
+            describeKuwoQuality(body.data) +
+            '，码率异常，未接收；可换一首',
+        }
+      }
+      const checked = await verifyPlayUrlQuality(url, actualQuality, track, '酷我官方')
+      if (!checked.ok) return checked
       return {
-        ok: false,
-        msg:
-          '酷我官方仅返回 ' +
-          describeKuwoQuality(body.data) +
-          '，未达到' +
-          kuwoQualityLabel(requestedQuality) +
-          '档；可切到标准或换一首',
+        ok: true,
+        url: checked.actual?.finalUrl || url,
+        engine: 'kuwo-official',
+        quality: actualQuality,
+        verified: true,
+        msg: '酷我官方仅提供「' + kuwoQualityLabel(actualQuality) + '」档，已按实际档位播放',
       }
     }
     // 接口返回的 bitrate/format 仍可能和实际流不一致，落地前再核对一次头部。

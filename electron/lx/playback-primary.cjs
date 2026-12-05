@@ -5,7 +5,7 @@ const neteaseSource = require('../netease-source.cjs')
 const { withTimeout } = require('../lib/with-timeout.cjs')
 const { toEngineQuality } = require('./quality.cjs')
 const { getEngine } = require('./engine-runtime.cjs')
-const { isPreviewDuration } = require('./audio-integrity.cjs')
+const { isPreviewDuration, durationFromSizeBytes } = require('./audio-integrity.cjs')
 const { normalizeKugouPlayUrl } = require('./kugou.cjs')
 const {
   getKuwoOfficialUrl,
@@ -54,9 +54,11 @@ async function getPrimaryPlayUrl(track, requestedQuality) {
         // 尝试完整音源。三个官方入口本身的试听策略不受这里影响。
         // 有些响应没有 freeTrialInfo，但 size 只有试听段的体积，这里用
         // size + bitrate 再核一次，避免官方接口漏标。
+        // 网易响应的 size 是字节、br 是 bps；直接按 kbps 换算会把整曲算成
+        // 0.3 秒并按“试听”丢弃。单位归一交给 durationFromSizeBytes。
         const size = Number(res?.size) || 0
         const bitrate = Number(res?.bitrate) || 0
-        const actualDurationSec = size > 0 && bitrate > 0 ? (size * 8) / (bitrate * 1000) : 0
+        const actualDurationSec = durationFromSizeBytes(size, bitrate)
         const preview =
           Boolean(res?.preview) || isPreviewDuration(actualDurationSec, Number(track?.duration) || 0)
         if (res?.ok && res.url && !preview) {
@@ -121,12 +123,17 @@ async function getPrimaryPlayUrl(track, requestedQuality) {
   }
   let res
   try {
+    // QQ 的 CCNET 调用实测 10–13 秒才返回，且经常直接给 404 死链；3 秒内不出结果
+    // 就交给编排层的酷狗同曲兜底（实测 250–600ms），比等满 6 秒再失败更划算。
+    // 酷我的 CCNET 代理当前对所有档位回 400/502，2.5 秒足够确认不可用后转官方直链。
+    const ccnetTimeout =
+      platform === 'kg' ? 4500 : platform === 'tx' ? 3000 : platform === 'kw' ? 2500 : 6000
     res = await withTimeout(
       engine.call(platform, 'musicUrl', {
         type: toEngineQuality(requestedQuality),
         musicInfo: track.musicInfo || {},
       }),
-      platform === 'kg' ? 4500 : 6000,
+      ccnetTimeout,
       'CCNET 取流超时',
     )
   } catch (err) {

@@ -105,6 +105,23 @@ function kuwoQualityMeets(quality, data) {
 }
 
 /**
+ * 官方接口实际给出的档位。用于「请求 320k、官方只有 128k」时降级接收：
+ * 原逻辑直接判失败，渲染层还会再用 standard 重试一次，用户白等一整轮。
+ * 低于 96kbps 或码率明显异常（如 1kbps 的脏数据）仍返回空串，不接受。
+ * @param {KuwoQualityData|undefined} data
+ */
+function kuwoActualQuality(data) {
+  const bitrate = Number(data?.bitrate) || 0
+  const format = String(data?.format || '')
+    .trim()
+    .toLowerCase()
+  if (format === 'flac') return 'lossless'
+  if (bitrate >= 320) return 'high'
+  if (bitrate >= 96) return 'standard'
+  return ''
+}
+
+/**
  * @param {string} quality
  */
 function kuwoQualityLabel(quality) {
@@ -192,6 +209,7 @@ module.exports = {
   buildKuwoApiUrl,
   describeKuwoQuality,
   kuwoQualityMeets,
+  kuwoActualQuality,
   kuwoQualityLabel,
   inspectAudioHead,
   estimateBitrate,

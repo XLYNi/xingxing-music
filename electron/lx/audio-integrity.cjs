@@ -214,6 +214,23 @@ function estimateAudioDurationSec({ head, format, bitrate, contentLength } = {})
 }
 
 /**
+ * 由文件字节数与比特率推时长。
+ *
+ * 上游给比特率的单位不统一：网易 `br` 是 bps（如 256003），音频头解析出的是
+ * kbps（如 320）。统一按量级判断——>10000 视为 bps，否则视为 kbps——避免把
+ * 8.7MB / 256kbps 的整曲算成 0.3 秒，进而被 isPreviewDuration 当成试听丢弃。
+ * @param {number} sizeBytes
+ * @param {number} bitrate
+ */
+function durationFromSizeBytes(sizeBytes, bitrate) {
+  const bytes = Number(sizeBytes) || 0
+  const rate = Number(bitrate) || 0
+  if (bytes <= 0 || rate <= 0) return 0
+  const bitsPerSecond = rate > 10000 ? rate : rate * 1000
+  return (bytes * 8) / bitsPerSecond
+}
+
+/**
  * @param {number} actualSec
  * @param {number} expectedSec
  */
@@ -242,6 +259,7 @@ function describePreview({ actualDurationSec, expectedDurationSec } = {}) {
 }
 
 module.exports = {
+  durationFromSizeBytes,
   estimateAudioDurationSec,
   isPreviewDuration,
   describePreview,

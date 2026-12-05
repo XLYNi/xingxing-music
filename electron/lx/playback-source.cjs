@@ -12,6 +12,9 @@ const {
   logPlayUrl,
 } = require('./playback-probe.cjs')
 const { getPrimaryPlayUrl } = require('./playback-primary.cjs')
+const { search } = require('./search.cjs')
+const { pickKugouMatch } = require('./kugou.cjs')
+const { cleanQuery } = require('./query.cjs')
 
 /** @typedef {import('./playback-probe.cjs').LxTrack} LxTrack */
 /** @typedef {import('./playback-probe.cjs').PlayUrlResult} PlayUrlResult */
@@ -138,6 +141,53 @@ async function getCustomPlayUrl(track, requestedQuality) {
 }
 
 /**
+ * QQ 平台同曲兜底。
+ *
+ * 落雪·QQ 的曲目在未登录/无会员时官方直链必失败，CCNET 又要 10 秒以上且常给死链。
+ * 这里用歌名+歌手去酷狗找同一首：酷狗无需登录，实测搜索 100–200ms、取流 250–600ms。
+ * 只在 tx 平台触发；匹配要求歌名归一化相等、歌手互相包含、双方时长差 ≤5 秒，
+ * 避免播成伴奏、live 或翻唱。取到的地址仍按落雪规则校验完整音频。
+ * @param {LxTrack} track
+ * @param {string} requestedQuality
+ * @returns {Promise<PlayUrlResult|null>}
+ */
+async function getKugouCrossUrl(track, requestedQuality) {
+  if ((track.platform || 'tx') !== 'tx') return null
+  const title = track?.title || track?.musicInfo?.name || ''
+  const artist = track?.artist || track?.musicInfo?.singer || ''
+  if (!title) return null
+  const query = cleanQuery(title, artist) || String(title)
+  let list = []
+  try {
+    list = await withTimeout(search(query, 'kg', 8), 5000, '酷狗同曲搜索超时')
+  } catch (err) {
+    return { ok: false, msg: '酷狗同曲搜索失败：' + errorMessage(err) }
+  }
+  const hit = pickKugouMatch(list, track)
+  if (!hit) return { ok: false, msg: '酷狗未找到歌名+歌手+时长匹配的曲目' }
+  // 搜索结果字段是 unknown 形态，取流侧按 LxTrack 消费，这里显式收敛一次。
+  /** @type {LxTrack} */
+  const crossTrack = {
+    platform: 'kg',
+    mid: String(hit.mid || hit.musicInfo?.hash || ''),
+    title: String(hit.title || ''),
+    artist: String(hit.artist || ''),
+    duration: Number(hit.duration) || 0,
+    musicInfo: /** @type {Record<string, unknown>} */ (hit.musicInfo || {}),
+  }
+  try {
+    const primary = await getPrimaryPlayUrl(crossTrack, requestedQuality)
+    const accepted = await ensureFullTrack(primary, crossTrack)
+    if (accepted?.ok) {
+      return { ...accepted, engine: 'kugou-cross/' + (accepted.engine || 'unknown') }
+    }
+    return { ok: false, msg: '酷狗同曲取流失败：' + (accepted?.msg || '未知原因') }
+  } catch (err) {
+    return { ok: false, msg: '酷狗同曲取流失败：' + errorMessage(err) }
+  }
+}
+
+/**
  * @param {PlayUrlResult|null} result
  * @param {LxTrack} track
  * @returns {Promise<PlayUrlResult|null>}
@@ -210,6 +260,20 @@ async function getPlayUrl(track, quality) {
     return acceptedCustom
   }
 
+  // QQ 专有短板：官方要会员、CCNET 慢且常给死链。星海对 QQ 也要求认证，
+  // 与其白等一次 6 秒超时，不如先用酷狗同曲兜底（几百毫秒）。
+  const cross = await getKugouCrossUrl(track, requestedQuality)
+  if (cross?.ok) {
+    logPlayUrl({
+      platform,
+      quality: requestedQuality,
+      engine: cross.engine,
+      started,
+      ok: true,
+    })
+    return cross
+  }
+
   const secondary = await getSecondaryPlayUrl(track, requestedQuality)
   const acceptedSecondary = await ensureFullTrack(secondary, track)
   if (acceptedSecondary?.ok) {
@@ -224,12 +288,18 @@ async function getPlayUrl(track, quality) {
   }
   logPlayUrl({ platform, quality: requestedQuality, engine: 'none', started, ok: false })
   const customError = acceptedCustom?.msg ? '自定义源：' + acceptedCustom.msg : ''
+  const crossError = cross?.msg ? '酷狗同曲：' + cross.msg : ''
   if (acceptedSecondary?.msg) {
     return {
       ok: false,
-      msg: [primaryError, customError, '备用源：' + acceptedSecondary.msg].filter(Boolean).join('；'),
+      msg: [primaryError, customError, crossError, '备用源：' + acceptedSecondary.msg]
+        .filter(Boolean)
+        .join('；'),
     }
   }
-  return { ok: false, msg: [primaryError, customError].filter(Boolean).join('；') || '取流失败' }
+  return {
+    ok: false,
+    msg: [primaryError, customError, crossError].filter(Boolean).join('；') || '取流失败',
+  }
 }
 module.exports = { getPlayUrl, getCustomPlayUrl }
