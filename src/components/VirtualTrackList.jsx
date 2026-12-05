@@ -30,12 +30,7 @@ function PlainList({ tracks, className, renderRow, endReach }) {
     onEnd: endReach?.onEnd ?? null,
   })
   return (
-    <div
-      ref={listRef}
-      className={`track-list ${className}`.trim()}
-      role="list"
-      aria-label="歌曲列表"
-    >
+    <div ref={listRef} className={`track-list ${className}`.trim()} role="list" aria-label="歌曲列表">
       {tracks.map((track, i) => renderRow(track, i, { setSize: tracks.length }))}
     </div>
   )
