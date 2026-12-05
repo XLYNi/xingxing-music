@@ -34,11 +34,6 @@
     color: var(--muted);
   }
 
-  .bar-cover-ph .ic {
-    width: 18px;
-    height: 18px;
-  }
-
   .bar-title {
     white-space: nowrap;
     overflow: hidden;
@@ -55,17 +50,6 @@
     text-overflow: ellipsis;
     font-size: var(--t-sm);
     margin-top: calc(var(--s-0-25) * var(--ui-scale));
-  }
-
-  .bar-buffering {
-    flex-shrink: 0;
-    font-weight: 400;
-    font-size: var(--t-cap);
-    padding: calc(var(--s-0-25) * var(--ui-scale)) calc(var(--s-1-5) * var(--ui-scale));
-    border-radius: var(--r-pill);
-    background: var(--accent-soft);
-    color: var(--accent);
-    animation: buffer-pulse 1.2s ease-in-out infinite;
   }
 
   .bar-center {
@@ -99,15 +83,6 @@
   .controls button:hover {
     background: rgba(var(--surface), 0.38);
     color: var(--text);
-  }
-
-  .controls button:active {
-    transform: none;
-  }
-
-  .controls button .ic {
-    width: 17px;
-    height: 17px;
   }
 
   .controls .play-btn {
@@ -167,10 +142,6 @@
   .bar-volume button .ic {
     width: 17px;
     height: 17px;
-  }
-
-  .bar-volume input[type='range'] {
-    max-width: 84px;
   }
 
   @media (max-width: 860px) {
