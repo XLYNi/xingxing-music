@@ -3,9 +3,10 @@ import { ElectronAPI, baseKey, queueSignature } from '../lib/trackUtils.js'
 import { toOnlineTrack } from '../lib/trackParse.js'
 
 /*
- * N-ENDLESS：官方推荐流无限续拉。两种官方机制：- QQ「猜你喜欢电台 / 私人雷达」：分页型，startPage 递增 + excludeMids 去重 + nextPage。- 汽水「推荐流 /
+ * N-ENDLESS：官方推荐流无限续拉。三种官方机制：- QQ「猜你喜欢电台 / 私人雷达」：分页型，startPage 递增 + excludeMids 去重 + nextPage。- 汽水「推荐流 /
  * 场景电台」：feed 型，回传 playedMedia（已入队曲目），服务器据此推
- * 不重复的新歌，靠 hasMore 判断是否还有；这才是汽水官方 song-tab feed 的连续拉机制。两者都在「当前正播该场景池」且「洗牌袋剩余 ≤ TAIL_THRESHOLD 首」时自动续拉，
+ * 不重复的新歌，靠 hasMore 判断是否还有；这才是汽水官方 song-tab feed 的连续拉机制。- 网易云「私人漫游」：无游标型，/weapi/v1/radio/get 每次都是一次独立随机抽歌，
+ * 只能靠 excludeIds 把已听曲目挡掉，因此按「抽拉次数」续拉，连续抽不到新歌才判定抽干。三种机制都在「当前正播该场景池」且「洗牌袋剩余 ≤ TAIL_THRESHOLD 首」时自动续拉，
  * 追加到播放队列与场景池，实现无限流。对播放内核零改动：只复用已有 enqueueTracks。
  */
 
@@ -13,13 +14,15 @@ import { toOnlineTrack } from '../lib/trackParse.js'
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('../types/models').FeedResult} FeedResult */
 /** @typedef {import('../types/models').DiscoverState} DiscoverState */
-/** @typedef {{ field: string, api: 'qqRadioTrack' | 'qqGuess' | 'qishuiFeed' | 'qishuiSceneFeed', mode: 'page' | 'feed', src: string }} PoolConfig */
+/** @typedef {{ field: string, api: 'qqRadioTrack' | 'qqGuess' | 'qishuiFeed' | 'qishuiSceneFeed' | 'neteaseRoaming', mode: 'page' | 'feed' | 'pull', src: string }} PoolConfig */
 /** @typedef {{ list: Track[], id?: string, ctxId?: string, bagKey?: string, random?: boolean }} PlayContext */
 /** @typedef {{ key: string, signature?: string, order: number[], pos: number, history?: number[] }} ShuffleBag */
 /** @type {Record<string, PoolConfig>} */
 const POOL = {
   'discover-radio': { field: 'radio', api: 'qqRadioTrack', mode: 'page', src: 'qq' },
   'discover-rec': { field: 'recommend', api: 'qqGuess', mode: 'page', src: 'qq' },
+  // 网易云私人漫游：官方 private FM 本身就是无限抽，前端原先只拉 20 次就停，这里接成续拉池。
+  'netease-roaming': { field: 'neteaseRoaming', api: 'neteaseRoaming', mode: 'pull', src: 'netease' },
   'qishui-feed': { field: 'qishuiFeed', api: 'qishuiFeed', mode: 'feed', src: 'qishui' },
   'qishui-scene': { field: 'qishuiScene', api: 'qishuiSceneFeed', mode: 'feed', src: 'qishui' },
 }
@@ -28,6 +31,10 @@ const POOL = {
 const TAIL_THRESHOLD = 8
 // QQ 分页型每次续拉多少页
 const PULL_PAGES = 6
+// 网易云漫游每次续拉抽几次（单次只回 2–4 首，去重后约 8–15 首新歌）
+const PULL_ROAMS = 8
+// 漫游连续多少次抽不到新歌就认定池子抽干；它没有游标，只能靠空拉判断
+const ROAM_EMPTY_LIMIT = 3
 
 // 收集已在队列 / 场景池里的 mid，作为去重的 playedMedia。
 /**
@@ -120,13 +127,17 @@ export default function useEndlessFeed({
     if (sb.order.length - (sb.pos + 1) > TAIL_THRESHOLD) return
     if (loadingRef.current[bag]) return
 
-    // 续拉凭据 + 终止判断（两种机制不同）
+    // 续拉凭据 + 终止判断（三种机制不同）
     let token
     let nextPage = 0
     if (cfg.mode === 'page') {
       if (typeof pool.nextPage !== 'number' || !Number.isFinite(pool.nextPage)) return
       nextPage = pool.nextPage
       token = String(nextPage)
+    } else if (cfg.mode === 'pull') {
+      // 漫游没有游标：hasMore=false 就停；凭据带前缀，避免池为空时和清空后的 '' 撞成同一个值。
+      if (pool.hasMore === false) return
+      token = `roam:${(pool.list || []).length}`
     } else {
       // 汽水：hasMore=false 时停止拉取；用当前池长度做凭据，池变长后可继续拉下一批。
       if (pool.hasMore === false) return
@@ -149,6 +160,9 @@ export default function useEndlessFeed({
     if (cfg.mode === 'page') {
       const fn = cfg.api === 'qqRadioTrack' ? api.qqRadioTrack : api.qqGuess
       call = Promise.resolve().then(() => fn(PULL_PAGES, 0, nextPage, excludeMids))
+    } else if (cfg.mode === 'pull') {
+      // 网易云漫游的 excludeIds 与 QQ 的 excludeMids 同形（都按 mid 收集），直接复用。
+      call = Promise.resolve().then(() => api.neteaseRoaming(PULL_ROAMS, excludeMids))
     } else if (cfg.field === 'qishuiScene') {
       call = Promise.resolve().then(() => api.qishuiSceneFeed(excludeMids, false, String(pool.sceneId || 1)))
     } else {
@@ -215,6 +229,22 @@ export default function useEndlessFeed({
                     ? res.nextPage
                     : nextPage + PULL_PAGES,
                 exhausted: false,
+              },
+            }
+          }
+          if (cfg.mode === 'pull') {
+            // 漫游没有游标：一次抽不到新歌不代表抽干（随机抽很容易撞上已听），先清掉凭据让 effect 再试，
+            // 连续 ROAM_EMPTY_LIMIT 次都空才置 hasMore=false 停下，避免对上游变成无限轮询。
+            const streak = add.length ? 0 : (emptyStreakRef.current[bag] || 0) + 1
+            emptyStreakRef.current[bag] = streak
+            if (!add.length) lastTokenRef.current[bag] = ''
+            return {
+              ...d,
+              [cfg.field]: {
+                ...cur,
+                list: add.length ? [...(cur.list || []), ...add] : cur.list || [],
+                total: (Number(cur.total) || 0) + add.length,
+                hasMore: streak < ROAM_EMPTY_LIMIT,
               },
             }
           }
