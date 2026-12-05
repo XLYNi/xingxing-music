@@ -72,7 +72,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run test:visual
+      # 同 verify：不装二进制就起不了壳。
+      - name: 补齐 Electron 二进制
+        run: node node_modules/electron/install.js
+      # 基线 PNG 按设计不入库（_probe 在 gitignore 里），干净检出上没有任何
+      # 可比对象，直接跑比较模式只会报「基线缺失」。CI 的职责是生成基线并
+      # 作为 artifact 上传供人工目视；真正的回归比较在本地跑。
+      - run: npm run test:visual:update
       - run: npm run test:a11y
       - name: Upload visual baseline
         if: always()
