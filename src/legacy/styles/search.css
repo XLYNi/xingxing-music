@@ -1,0 +1,49 @@
+/*
+ * 搜索 — legacy.styles 层
+ *
+ * 7 条规则，归拢自 1 个原文件：
+ *   - src/styles.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.styles {
+  html[data-theme='dark'] .global-search input::placeholder {
+    color: var(--text-muted-soft);
+  }
+
+  .gs-icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--icon-muted);
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    transition: stroke var(--ios-dur-hover) var(--ios-ease-out);
+  }
+
+  .global-search:focus-within .gs-icon {
+    stroke: var(--accent);
+  }
+
+  .global-search input::placeholder {
+    color: var(--placeholder);
+  }
+
+  .gs-clear svg {
+    width: 9px;
+    height: 9px;
+    fill: none;
+    stroke: var(--placeholder);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+
+  .gs-clear:hover {
+    background: var(--accent-soft);
+  }
+
+  .gs-clear:hover svg {
+    stroke: var(--accent);
+  }
+}

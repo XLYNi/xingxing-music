@@ -1,0 +1,64 @@
+/*
+ * 账号 — legacy.styles 层
+ *
+ * 8 条规则，归拢自 1 个原文件：
+ *   - src/styles-2.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.styles {
+  .account-list {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--s-2-5) * var(--ui-scale));
+    padding: calc(var(--s-4) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale));
+  }
+
+  .account-sync {
+    margin: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
+      calc(var(--s-5) * var(--ui-scale));
+    padding: calc(var(--s-4) * var(--ui-scale));
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    background: rgba(120, 116, 134, 0.06);
+    border: 1px solid rgba(120, 116, 134, 0.14);
+  }
+
+  .account-sync-title {
+    font-size: var(--t-md);
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .account-sync-desc {
+    margin-top: calc(var(--s-1-5) * var(--ui-scale));
+    font-size: var(--t-cap);
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .account-sync-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    margin-top: calc(var(--s-3) * var(--ui-scale));
+  }
+
+  .account-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .account-name {
+    font-size: var(--t-md);
+    font-weight: 500;
+  }
+
+  .account-state {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-1-5) * var(--ui-scale));
+    font-size: var(--t-cap);
+    color: var(--muted);
+    margin-top: calc(var(--s-1) * var(--ui-scale));
+  }
+}

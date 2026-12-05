@@ -1,0 +1,66 @@
+/*
+ * 下载页 — legacy.styles 层
+ *
+ * 8 条规则，归拢自 1 个原文件：
+ *   - src/styles.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.styles {
+  .download-row {
+    cursor: pointer;
+  }
+
+  .download-row .row-remove {
+    flex-shrink: 0;
+  }
+
+  .download-tasks {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 0 14px;
+  }
+
+  .download-task {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--ios-separator);
+    border-radius: var(--r-sm);
+    background: var(--ios-bg-elevated);
+    color: var(--ios-label);
+    font-size: 12px;
+  }
+
+  .download-task-name {
+    flex: 0 1 240px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .download-task-state {
+    flex: 0 0 auto;
+    color: var(--ios-label-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .download-task-bar {
+    flex: 1 1 auto;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--ios-separator);
+  }
+
+  .download-task-bar i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ios-tint);
+    transition: width 180ms ease;
+  }
+}

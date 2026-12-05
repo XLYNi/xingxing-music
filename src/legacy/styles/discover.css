@@ -1,0 +1,58 @@
+/*
+ * 发现页与在线音源 — legacy.styles 层
+ *
+ * 7 条规则，归拢自 1 个原文件：
+ *   - src/styles.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.styles {
+  .lx-explore {
+    flex: none;
+    overflow: visible;
+    padding-bottom: calc(var(--s-2) * var(--ui-scale));
+  }
+
+  .lx-group-title {
+    padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) 0;
+    font-size: var(--t-md);
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: baseline;
+    gap: calc(var(--s-2) * var(--ui-scale));
+  }
+
+  .lx-group-title span {
+    font-size: var(--t-cap);
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  .lx-hot {
+    flex: none;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .lx-hot-title {
+    padding: calc(var(--s-4) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
+      calc(var(--s-2-5) * var(--ui-scale));
+    font-size: var(--t-base);
+    font-weight: 600;
+  }
+
+  .lx-hot-title span {
+    font-size: var(--t-cap);
+    font-weight: 400;
+    color: var(--muted);
+    margin-left: calc(var(--s-1-5) * var(--ui-scale));
+  }
+
+  .lx-hot-loading {
+    padding: 30px calc(var(--s-5-5) * var(--ui-scale));
+    font-size: var(--t-sm);
+    color: var(--muted);
+  }
+}

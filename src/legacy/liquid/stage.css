@@ -1,0 +1,261 @@
+/*
+ * 播放页与歌词 — legacy.liquid 层
+ *
+ * 38 条规则，归拢自 4 个原文件：
+ *   - src/design/ui-liquid/04-popovers-stage.css
+ *   - src/design/ui-liquid/04-popovers-stage-2.css
+ *   - src/design/ui-liquid/05-overlays.css
+ *   - src/design/ui-liquid/06-controls.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.liquid {
+  .stage-cover-ph {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0;
+    color: var(--accent);
+    background: rgba(255, 255, 255, 0.05);
+    border: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  }
+
+  .stage-cover {
+    width: 66%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    object-fit: cover;
+    z-index: var(--z-raised-2, 2);
+    background: rgba(255, 255, 255, 0.05);
+    border: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  }
+
+  [data-theme='dark'] .stage-cover-ph {
+    background: rgba(255, 255, 255, 0.03);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+
+  [data-theme='dark'] .stage-cover {
+    background: rgba(255, 255, 255, 0.03);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+
+  .stage-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-raised-3, 3);
+    display: flex;
+    flex-direction: column;
+    border-radius: 0;
+    background-color: rgba(var(--surface), 0.48);
+    background-image: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.05) 34%,
+      rgba(255, 255, 255, 0) 72%,
+      rgba(255, 255, 255, 0.08) 100%
+    );
+    backdrop-filter: blur(38px) saturate(175%) brightness(104%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.52),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    pointer-events: auto;
+    clip-path: path('M0 0 L2 0 L2 2 L0 2 Z');
+  }
+
+  .app:has(> .stage-sheet) :is(.side-nav, .content, .playerbar) {
+    backdrop-filter: none;
+  }
+
+  .stage-sheet::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-base, 0);
+    pointer-events: none;
+    opacity: 0.2;
+    mix-blend-mode: soft-light;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 180px 180px;
+  }
+
+  [data-theme='dark'] .stage-sheet {
+    background-image: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, 0) 72%,
+      rgba(255, 255, 255, 0.05) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  }
+
+  .stage-blob {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: var(--z-raised-3, 3);
+    pointer-events: none;
+    filter: drop-shadow(0 18px 44px rgba(44, 30, 70, 0.2)) drop-shadow(0 4px 12px rgba(44, 30, 70, 0.08));
+    will-change: clip-path;
+  }
+
+  .stage-blob-body {
+    position: absolute;
+    inset: 0;
+    background-color: transparent;
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.24));
+    background-size: 100% var(--stage-h, 152px);
+    background-position: 0 var(--stage-top, 0px);
+    background-repeat: no-repeat;
+    backdrop-filter: blur(22px) saturate(170%) brightness(104%);
+    will-change: clip-path;
+  }
+
+  [data-theme='dark'] .stage-blob {
+    filter: drop-shadow(0 18px 44px rgba(58, 50, 74, 0.22)) drop-shadow(0 4px 12px rgba(0, 0, 0, 0.1));
+  }
+
+  [data-theme='dark'] .stage-blob-body {
+    background-color: transparent;
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.07));
+    backdrop-filter: blur(20px) saturate(150%) brightness(102%);
+  }
+
+  .stage-shadow {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: var(--z-raised, 1);
+    pointer-events: none;
+  }
+
+  .stage-shadow .sh-sheet {
+    fill: rgba(30, 22, 52, 0.4);
+    stroke: none;
+    filter: blur(13px);
+    transform: translate(0, 12px);
+  }
+
+  [data-theme='dark'] .stage-shadow path {
+    fill: rgba(0, 0, 0, 0.55);
+  }
+
+  .stage-bar-rim {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    z-index: var(--z-overlay-2, 6);
+    pointer-events: none;
+  }
+
+  .stage-bar-rim path {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.4);
+    stroke-width: 1;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    filter: drop-shadow(0 1px 0 rgba(28, 20, 44, 0.22));
+  }
+
+  [data-theme='dark'] .stage-bar-rim path {
+    stroke: rgba(255, 255, 255, 0.16);
+  }
+
+  .stage-bar-rim .stage-arch-rim {
+    stroke: rgba(72, 58, 96, 0.14);
+    stroke-width: 2;
+    filter: blur(1.1px) drop-shadow(0 1px 1px rgba(28, 20, 44, 0.1));
+  }
+
+  .stage-bar-rim .stage-drop-rim {
+    stroke: rgba(72, 58, 96, 0.22);
+  }
+
+  [data-theme='dark'] .stage-bar-rim .stage-arch-rim {
+    stroke: rgba(255, 255, 255, 0.34);
+  }
+
+  [data-theme='dark'] .stage-bar-rim .stage-drop-rim {
+    stroke: rgba(255, 255, 255, 0.34);
+  }
+
+  .stage-sheet .stage {
+    padding: 56px 56px 112px;
+  }
+
+  .stage-sheet .stage-inner {
+    position: relative;
+    z-index: var(--z-raised, 1);
+    max-width: 1000px;
+  }
+
+  .stage-sheet .stage-disc {
+    cursor: default;
+  }
+
+  .stage-sheet .stage-back {
+    letter-spacing: 0.5px;
+    margin-bottom: calc(var(--s-1-5) * var(--ui-scale));
+  }
+
+  .stage-sheet .stage-back svg {
+    transform: none;
+  }
+
+  .stage-sheet .stage-lyrics::-webkit-scrollbar {
+    width: 0;
+  }
+
+  .stage-sheet .stage-badges {
+    animation: ui-item-drop 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) 0.1s both;
+  }
+
+  .stage-sheet .stage-title {
+    animation: ui-item-drop 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) 0.17s both;
+  }
+
+  .stage-sheet .stage-artist {
+    animation: ui-item-drop 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) 0.23s both;
+  }
+
+  .stage-sheet .stage-lyric-head {
+    animation: ui-item-drop 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) 0.29s both;
+  }
+
+  .stage-sheet .stage-lyrics {
+    animation: ui-item-drop 0.46s cubic-bezier(0.2, 0.7, 0.3, 1) 0.35s both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage-sheet .stage-badges {
+      animation: none;
+    }
+
+    .stage-sheet .stage-title {
+      animation: none;
+    }
+
+    .stage-sheet .stage-artist {
+      animation: none;
+    }
+
+    .stage-sheet .stage-lyric-head {
+      animation: none;
+    }
+
+    .stage-sheet .stage-lyrics {
+      animation: none;
+    }
+  }
+}

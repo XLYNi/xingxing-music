@@ -1,0 +1,45 @@
+/*
+ * 播放条与控件 — legacy.styles 层
+ *
+ * 7 条规则，归拢自 2 个原文件：
+ *   - src/styles.css
+ *   - src/styles-2.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.styles {
+  html[data-theme='dark'] .bar-cover-ph {
+    background: var(--cover-placeholder-bg);
+    color: var(--cover-placeholder-text);
+  }
+
+  html[data-theme='dark'] .controls button {
+    color: var(--text-muted-soft);
+  }
+
+  .playerbar > .bar-info {
+    position: relative;
+    z-index: var(--z-raised, 1);
+  }
+
+  .playerbar > .bar-center {
+    position: relative;
+    z-index: var(--z-raised, 1);
+  }
+
+  .playerbar > .bar-volume {
+    position: relative;
+    z-index: var(--z-raised, 1);
+  }
+
+  .bar-text {
+    min-width: 0;
+  }
+
+  .bar-title-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-1-5) * var(--ui-scale));
+    min-width: 0;
+  }
+}

@@ -1,0 +1,148 @@
+/*
+ * 卡片与内容区 — legacy.v2 层
+ *
+ * 18 条规则，归拢自 3 个原文件：
+ *   - src/ui-v2.css
+ *   - src/ui-v2-2.css
+ *   - src/ui-v2-4.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.v2 {
+  html[data-theme='dark'] .lx-load-btn {
+    border-color: var(--stroke-ui);
+    background: var(--fill-ui);
+    color: var(--text);
+  }
+
+  html[data-theme='dark'] .lx-load-btn:hover {
+    border-color: var(--stroke-ui-strong);
+    background: var(--fill-ui-hover);
+  }
+
+  html[data-theme='dark'] .content-head {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .content-head {
+    display: flex;
+    justify-content: space-between;
+    gap: calc(var(--s-3) * var(--ui-scale));
+    flex-shrink: 0;
+    padding: calc(var(--s5) * var(--ui-scale)) calc(var(--s6) * var(--ui-scale))
+      calc(var(--s3) * var(--ui-scale));
+    border-bottom: 1px solid rgba(var(--surface), 0.28);
+    align-items: flex-start;
+  }
+
+  .content-head h2 {
+    font-size: var(--t-2xl);
+    font-weight: 600;
+    letter-spacing: -0.2px;
+    line-height: 1.2;
+  }
+
+  .content-sub {
+    user-select: text;
+    display: block;
+    font-size: var(--t-sm);
+    margin-top: calc(var(--s1) * var(--ui-scale));
+    color: var(--muted);
+  }
+
+  .lx-load-btn {
+    margin-left: auto;
+    font-weight: 500;
+    height: 24px;
+    padding: 0 calc(var(--s-2) * var(--ui-scale));
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+    font-size: var(--t-cap);
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid rgba(var(--surface), 0.4);
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--s-1) * var(--ui-scale));
+    transition:
+      background-color var(--ios-dur-hover) var(--ios-ease-out),
+      color var(--ios-dur-hover) var(--ios-ease-out);
+  }
+
+  .lx-load-btn:hover {
+    background: rgba(var(--surface), 0.45);
+    color: var(--accent);
+    border-color: rgba(var(--surface), 0.65);
+  }
+
+  .lx-load-btn .ic {
+    width: 12px;
+    height: 12px;
+  }
+
+  .lx-load-slot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--s-3) * var(--ui-scale));
+    flex-wrap: wrap;
+    margin: calc(var(--s2) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
+      calc(var(--s3) * var(--ui-scale));
+    padding: calc(var(--s3) * var(--ui-scale)) calc(var(--s4) * var(--ui-scale));
+    border-radius: calc(var(--r-md) * var(--ui-scale));
+    background: rgba(var(--surface), 0.32);
+    border: 1px solid var(--card-stroke);
+  }
+
+  .lx-load-slot span {
+    font-size: var(--t-sm);
+    color: var(--muted);
+  }
+
+  .scenario-card .scenario-label {
+    background: rgba(var(--surface), 0.18);
+    color: var(--text);
+  }
+
+  .scenario-play:active {
+    transform: none;
+  }
+
+  .scenario-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: var(--z-raised-3, 3);
+    border: none;
+    font-size: var(--t-title);
+    cursor: pointer;
+    width: 24px;
+    height: 28px;
+    background: rgba(var(--surface), 0.22);
+    color: var(--muted);
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+    transition:
+      background-color var(--ios-dur-hover) var(--ios-ease-out),
+      color var(--ios-dur-hover) var(--ios-ease-out);
+  }
+
+  .scenario-nav:hover {
+    background: rgba(var(--surface), 0.55);
+    color: var(--text);
+    transform: translateY(-50%);
+  }
+
+  html[data-theme='dark'] .scenario-cover-ph .ic {
+    opacity: 0.8;
+  }
+
+  @media (max-width: 980px) {
+    .content-head {
+      padding: calc(var(--s4) * var(--ui-scale)) calc(var(--s4) * var(--ui-scale))
+        calc(var(--s3) * var(--ui-scale));
+    }
+
+    .content-head h2 {
+      font-size: var(--t-xl);
+    }
+  }
+}

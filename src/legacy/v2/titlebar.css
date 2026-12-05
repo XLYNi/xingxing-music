@@ -1,0 +1,50 @@
+/*
+ * 标题栏 — legacy.v2 层
+ *
+ * 4 条规则，归拢自 1 个原文件：
+ *   - src/ui-v2.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.v2 {
+  .titlebar-brand {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    font-size: var(--t-base);
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: var(--text);
+    gap: calc(var(--s-2) * var(--ui-scale));
+    text-shadow: 0 1px 1px rgba(255, 255, 255, 0.38);
+  }
+
+  .brand-name {
+    white-space: nowrap;
+  }
+
+  .brand-music {
+    display: inline-block;
+    margin-left: calc(var(--s-0-25) * var(--ui-scale));
+    transform: translateY(1px);
+    font-family: 'Segoe Script', 'Ink Free', 'Freestyle Script', cursive;
+    font-size: var(--t-xl);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0.2px;
+    color: inherit;
+  }
+
+  .titlebar-controls button {
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    transition:
+      background var(--ios-dur-hover) var(--ios-ease-out),
+      color var(--ios-dur-hover) var(--ios-ease-out);
+    width: 40px;
+    border-radius: 0;
+  }
+}

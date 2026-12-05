@@ -21,32 +21,53 @@ const LAYER_ORDER = [
 ]
 const LAYERS_FILE = path.join(SRC, 'design', 'layers.css')
 const MAIN_FILE = path.join(SRC, 'main.jsx')
-const EXPECTED_LAYER = new Map([
-  ['styles.css', 'legacy.styles'],
-  ['styles-2.css', 'legacy.styles'],
-  ['styles-3.css', 'legacy.styles'],
-  ['ui-v2.css', 'legacy.v2'],
-  ['ui-v2-2.css', 'legacy.v2'],
-  ['ui-v2-3.css', 'legacy.v2'],
-  ['ui-v2-4.css', 'legacy.v2'],
-  ['ui-liquid.css', 'legacy.liquid'],
-  ['ui-liquid-2.css', 'legacy.liquid'],
-  ['ui-liquid-3.css', 'legacy.liquid'],
-  ['design/ui-liquid/02-content.css', 'legacy.liquid'],
-  ['design/ui-liquid/03-playerbar.css', 'legacy.liquid'],
-  ['design/ui-liquid/03-playerbar-2.css', 'legacy.liquid'],
-  ['design/ui-liquid/03-playerbar-3.css', 'legacy.liquid'],
-  ['design/ui-liquid/04-popovers-stage.css', 'legacy.liquid'],
-  ['design/ui-liquid/04-popovers-stage-2.css', 'legacy.liquid'],
-  ['design/ui-liquid/05-overlays.css', 'legacy.liquid'],
-  ['design/ui-liquid/05-overlays-2.css', 'legacy.liquid'],
-  ['design/ui-liquid/06-controls.css', 'legacy.liquid'],
+
+/*
+ * legacy 三个次层按「域」拆成独立文件。层内按域固定顺序导入：
+ * 结构 → 组件 → 页面 → 基础兜底。这个顺序同时是级联顺序，
+ * 改动会改变同特异性规则的胜负，因此由 test/css-regroup.test.mjs 守着。
+ */
+const LEGACY_DOMAINS = [
+  'titlebar',
+  'sidebar',
+  'search',
+  'playerbar',
+  'tracklist',
+  'card',
+  'discover',
+  'stage',
+  'history',
+  'downloads',
+  'settings',
+  'modal',
+  'wall',
+  'account',
+  'base',
+]
+const LEGACY_LAYERS = ['styles', 'v2', 'liquid']
+
+/** 生成 legacy 层的登记表：只有实际存在的文件才算（并不要求每个域都存在） */
+function legacyEntries() {
+  const out = []
+  for (const layerSlug of LEGACY_LAYERS) {
+    for (const dom of LEGACY_DOMAINS) {
+      out.push([`legacy/${layerSlug}/${dom}.css`, `legacy.${layerSlug}`])
+    }
+  }
+  return out
+}
+
+const EXPECTED_LAYER = new Map(legacyEntries())
+/* 非 legacy 层仍是单文件，单独登记。 */
+for (const [rel, layer] of [
   ['design/tokens.css', 'tokens'],
   ['design/content-layer.css', 'content'],
   ['design/functional-layer.css', 'functional'],
   ['design/a11y.css', 'a11y'],
   ['design/overrides.css', 'overrides'],
-])
+]) {
+  EXPECTED_LAYER.set(rel, layer)
+}
 
 let failed = 0
 const fail = (msg) => {
@@ -170,11 +191,13 @@ if (!failed) ok('!important 仅限 a11y 层')
     }
   })
 
+  // 弹层本体的玻璃检查：legacy 按域重组后，弹窗规则集中在 liquid/modal.css。
   const overlayFiles = [
-    path.join(SRC, 'design', 'ui-liquid', '04-popovers-stage.css'),
-    path.join(SRC, 'design', 'ui-liquid', '05-overlays.css'),
+    path.join(SRC, 'legacy', 'liquid', 'modal.css'),
+    path.join(SRC, 'legacy', 'liquid', 'stage.css'),
   ]
   for (const overlayCss of overlayFiles) {
+    if (!fs.existsSync(overlayCss)) continue
     const overlayRoot = postcss.parse(fs.readFileSync(overlayCss, 'utf8'), { from: overlayCss })
     overlayRoot.walkRules((rule) => {
       if (!/\.login-modal|\.modal-mask\s*>/.test(rule.selector)) return
@@ -193,27 +216,18 @@ if (!failed) ok('内容层与弹窗本体没有叠玻璃')
 /* 5. main.jsx 的 CSS import 顺序必须与层契约一致。 */
 const mainRaw = fs.readFileSync(MAIN_FILE, 'utf8')
 const cssImports = [...mainRaw.matchAll(/import\s+['"](.+?\.css)['"]/g)].map((m) => m[1].replace(/^\.\//, ''))
+/* 只有实际存在的 legacy 域文件参与顺序比对。 */
+const expectedLegacy = []
+for (const layerSlug of LEGACY_LAYERS) {
+  for (const dom of LEGACY_DOMAINS) {
+    if (fs.existsSync(path.join(SRC, 'legacy', layerSlug, `${dom}.css`))) {
+      expectedLegacy.push(`legacy/${layerSlug}/${dom}.css`)
+    }
+  }
+}
 const expectedImports = [
   'design/layers.css',
-  'styles.css',
-  'styles-2.css',
-  'styles-3.css',
-  'ui-v2.css',
-  'ui-v2-2.css',
-  'ui-v2-3.css',
-  'ui-v2-4.css',
-  'ui-liquid.css',
-  'ui-liquid-2.css',
-  'ui-liquid-3.css',
-  'design/ui-liquid/02-content.css',
-  'design/ui-liquid/03-playerbar.css',
-  'design/ui-liquid/03-playerbar-2.css',
-  'design/ui-liquid/03-playerbar-3.css',
-  'design/ui-liquid/04-popovers-stage.css',
-  'design/ui-liquid/04-popovers-stage-2.css',
-  'design/ui-liquid/05-overlays.css',
-  'design/ui-liquid/05-overlays-2.css',
-  'design/ui-liquid/06-controls.css',
+  ...expectedLegacy,
   'design/tokens.css',
   'design/content-layer.css',
   'design/functional-layer.css',

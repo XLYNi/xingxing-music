@@ -15,21 +15,30 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-const FILES = [
-  'src/styles.css',
-  'src/styles-2.css',
-  'src/styles-3.css',
-  'src/ui-v2.css',
-  'src/ui-v2-2.css',
-  'src/ui-v2-3.css',
-  'src/ui-v2-4.css',
-  'src/ui-liquid.css',
-  'src/ui-liquid-2.css',
-  'src/ui-liquid-3.css',
+/*
+ * 参与判定的 CSS 文件：legacy 三层按域拆分的全部文件 + 设计层单文件。
+ * 重组后 legacy 文件名是域（titlebar/sidebar/…），用 glob 收，避免新增域时要改这里。
+ */
+const LEGACY_ROOT = 'src/legacy'
+const DESIGN_FILES = [
   'src/design/tokens.css',
   'src/design/content-layer.css',
   'src/design/functional-layer.css',
 ]
+
+function collectLegacyFiles() {
+  const out = []
+  for (const layerSlug of ['styles', 'v2', 'liquid']) {
+    const dir = path.join(LEGACY_ROOT, layerSlug)
+    if (!fs.existsSync(dir)) continue
+    for (const entry of fs.readdirSync(dir)) {
+      if (entry.endsWith('.css')) out.push(path.join(dir, entry).replace(/\\/g, '/'))
+    }
+  }
+  return out
+}
+
+const FILES = [...collectLegacyFiles(), ...DESIGN_FILES]
 const SCAN_ROOTS = ['src', 'electron', 'public', 'index.html']
 const CODE_EXT = /\.(jsx?|mjs|ts|html)$/
 
@@ -94,6 +103,14 @@ const isDynamic = (cls) => {
     if (!pre.endsWith('-')) continue
     const re = new RegExp('(^|[^\\w-])' + escapeRe(pre) + '\\$\\{')
     if (re.test(codeText)) return true
+    /*
+     * 字符串拼接形式：`'live-wall-chip is-' + (p.type || 'unknown')`。
+     * 类名后缀在运行时才产生，静态扫描永远看不到 `is-web` 字面量。
+     * 这里同样按「前缀 + ' + 」识别，前缀须落在类名起点。
+     * 同时接受双引号与模板字面量的左半段。
+     */
+    const concatRe = new RegExp('(^|[^\\w-])' + escapeRe(pre) + '[\'"`]?\\s*\\+')
+    if (concatRe.test(codeText)) return true
   }
   return false
 }

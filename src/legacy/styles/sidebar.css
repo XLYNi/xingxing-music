@@ -1,0 +1,48 @@
+/*
+ * 侧栏导航 — legacy.styles 层
+ *
+ * 8 条规则，归拢自 1 个原文件：
+ *   - src/styles.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.styles {
+  html[data-theme='dark'] .nav-group-label {
+    color: var(--text-muted-soft);
+  }
+
+  .nav-toast-act {
+    align-self: flex-start;
+    font-size: var(--t-xs);
+    color: var(--info-strong);
+    text-decoration: underline;
+    padding: 0;
+  }
+
+  .nav-toast-act:hover {
+    color: var(--accent);
+  }
+
+  @media (max-height: 620px) {
+    .side-nav {
+      padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-2) * var(--ui-scale));
+    }
+
+    .nav-stage {
+      padding: calc(var(--s-1-75) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+      margin-bottom: calc(var(--s-1-5) * var(--ui-scale));
+    }
+
+    .nav-group {
+      margin-bottom: calc(var(--s-1-5) * var(--ui-scale));
+    }
+
+    .nav-group-label {
+      padding-bottom: calc(var(--s-0-75) * var(--ui-scale));
+    }
+
+    .nav-item {
+      padding: calc(var(--s-1-25) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    }
+  }
+}

@@ -1,0 +1,71 @@
+/*
+ * 标题栏 — legacy.liquid 层
+ *
+ * 9 条规则，归拢自 2 个原文件：
+ *   - src/design/ui-liquid/03-playerbar-2.css
+ *   - src/design/ui-liquid/05-overlays.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.liquid {
+  .brand-star {
+    font-size: var(--t-base);
+    line-height: 1;
+    color: var(--brand-orange);
+    text-shadow: 0 1px 4px rgba(214, 108, 82, 0.32);
+  }
+
+  .titlebar-brand .ic {
+    width: var(--i-sm);
+    height: var(--i-sm);
+    color: var(--brand-orange);
+  }
+
+  .titlebar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    padding-left: calc(var(--s-4) * var(--ui-scale));
+    -webkit-app-region: no-drag;
+    height: var(--titlebar-h);
+    border-bottom: 0;
+    position: relative;
+    z-index: var(--z-titlebar, 5);
+    backdrop-filter: none;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .titlebar-drag {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 150px;
+    -webkit-app-region: drag;
+  }
+
+  .titlebar-brand {
+    position: relative;
+    z-index: var(--z-raised, 1);
+    pointer-events: none;
+  }
+
+  [data-theme='dark'] .titlebar {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  [data-theme='dark'] .titlebar-brand {
+    color: rgba(255, 255, 255, 0.92);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);
+  }
+
+  [data-theme='dark'] .titlebar-controls button {
+    color: rgba(255, 255, 255, 0.66);
+  }
+
+  [data-theme='dark'] .titlebar-controls button:hover {
+    color: var(--on-strong);
+  }
+}

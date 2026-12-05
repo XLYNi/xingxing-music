@@ -1,0 +1,219 @@
+/*
+ * 曲目列表与队列 — legacy.liquid 层
+ *
+ * 35 条规则，归拢自 7 个原文件：
+ *   - src/ui-liquid.css
+ *   - src/ui-liquid-2.css
+ *   - src/design/ui-liquid/02-content.css
+ *   - src/design/ui-liquid/03-playerbar-2.css
+ *   - src/design/ui-liquid/03-playerbar-3.css
+ *   - src/design/ui-liquid/04-popovers-stage.css
+ *   - src/design/ui-liquid/06-controls.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.liquid {
+  .content .track-list::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .content .queue-list::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .content .track-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .content .queue-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .content .track-list::-webkit-scrollbar-thumb {
+    background: rgba(88, 78, 108, 0.26);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
+
+  .content .queue-list::-webkit-scrollbar-thumb {
+    background: rgba(88, 78, 108, 0.26);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--r-xs) * var(--ui-scale));
+  }
+
+  html[data-theme='dark'] :is(.content .track-list, .content .queue-list)::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.22);
+    background-clip: padding-box;
+  }
+
+  .content .queue-list {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - var(--bar-safe)),
+      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - var(--bar-safe)),
+      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
+    );
+    padding-bottom: var(--bar-safe);
+  }
+
+  .row-check {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--switch-on);
+    cursor: pointer;
+  }
+
+  .content .track-row + .track-row {
+    margin-top: calc(var(--s-1) * var(--ui-scale));
+  }
+
+  .content .track-row:hover {
+    background: rgba(255, 255, 255, 0.34);
+  }
+
+  .content .track-row {
+    height: 48px;
+    border-radius: calc(var(--r-sm) * var(--ui-scale));
+    padding: calc(var(--s-1-25) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    gap: calc(var(--s-2-5) * var(--ui-scale));
+  }
+
+  .content .track-row .row-cover {
+    width: 36px;
+    height: 36px;
+  }
+
+  .content .track-row .row-cover-ph {
+    width: 36px;
+    height: 36px;
+  }
+
+  .content > .track-list {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      var(--mask-opaque) 10px,
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
+    );
+    padding-top: calc(var(--s-2) * var(--ui-scale));
+    padding-bottom: calc(var(--bar-h) + var(--bar-inset));
+  }
+
+  .row-checkbox.checked {
+    background: rgba(52, 44, 66, 0.9);
+    border-color: rgba(52, 44, 66, 0.9);
+  }
+
+  html[data-theme='dark'] .row-checkbox.checked {
+    background: rgba(52, 44, 66, 0.9);
+    border-color: rgba(52, 44, 66, 0.9);
+  }
+
+  .track-row.selected {
+    border-color: transparent;
+    background: rgba(255, 255, 255, 0.58);
+    box-shadow: inset 2px 0 0 rgba(60, 52, 76, 0.55);
+  }
+
+  .track-row.selected:hover {
+    border-color: transparent;
+    background: rgba(255, 255, 255, 0.58);
+    box-shadow: inset 2px 0 0 rgba(60, 52, 76, 0.55);
+  }
+
+  .track-row.select-mode.selected:hover {
+    background: rgba(255, 255, 255, 0.58);
+    box-shadow: inset 2px 0 0 rgba(60, 52, 76, 0.55);
+  }
+
+  html[data-theme='dark'] .track-row.selected {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.34);
+  }
+
+  html[data-theme='dark'] .track-row.selected:hover {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.34);
+  }
+
+  html[data-theme='dark'] .track-row.select-mode.selected:hover {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 2px 0 0 rgba(255, 255, 255, 0.34);
+  }
+
+  .track-row.active .row-index {
+    opacity: 1;
+    color: rgba(60, 52, 76, 0.92);
+  }
+
+  .track-row.active .row-play {
+    opacity: 1;
+    pointer-events: auto;
+    color: rgba(60, 52, 76, 0.88);
+  }
+
+  html[data-theme='dark'] .track-row.active .row-index {
+    color: rgba(255, 255, 255, 0.86);
+  }
+
+  html[data-theme='dark'] .track-row.active .row-play {
+    color: rgba(255, 255, 255, 0.82);
+  }
+
+  .track-row.active {
+    border-color: rgba(var(--surface), 0.5);
+    background: rgba(255, 255, 255, 0.52);
+  }
+
+  html[data-theme='dark'] .track-row.active {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.09);
+  }
+
+  .track-row.active:hover {
+    background: rgba(255, 255, 255, 0.62);
+  }
+
+  html[data-theme='dark'] .track-row.active:hover {
+    background: rgba(255, 255, 255, 0.13);
+  }
+
+  .row-remove:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.55);
+    color: var(--text);
+  }
+
+  html[data-theme='dark'] .row-remove:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  [data-theme='dark'] .content .track-row.active {
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+
+  .track-row.is-down {
+    filter: brightness(0.975);
+  }
+}

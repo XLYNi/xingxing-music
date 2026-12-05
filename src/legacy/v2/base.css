@@ -1,0 +1,125 @@
+/*
+ * 全局重置与基础控件 — legacy.v2 层
+ *
+ * 19 条规则，归拢自 3 个原文件：
+ *   - src/ui-v2.css
+ *   - src/ui-v2-3.css
+ *   - src/ui-v2-4.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.v2 {
+  .app {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+    background: var(--app-bg);
+  }
+
+  html[data-theme='dark'] .app .bg-texture {
+    opacity: 0.55;
+  }
+
+  @keyframes v2-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .head-actions {
+    display: flex;
+    gap: calc(var(--s2) * var(--ui-scale));
+    align-items: center;
+  }
+
+  .src-tag.lx::before {
+    background: var(--brand-lx);
+  }
+
+  .src-tag.netease::before {
+    background: var(--brand-netease);
+  }
+
+  .src-tag.qishui::before {
+    background: var(--brand-qishui);
+  }
+
+  .src-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--s-1-25) * var(--ui-scale));
+    padding: 0 calc(var(--s-1-75) * var(--ui-scale)) 0 calc(var(--s-1-25) * var(--ui-scale));
+    height: 18px;
+    font-size: var(--t-cap);
+    line-height: 1;
+    border: 1px solid rgba(var(--surface), 0.4);
+    border-radius: var(--r-pill);
+    vertical-align: 0;
+    margin-right: 0;
+    color: var(--muted);
+    background: rgba(var(--surface), 0.38);
+    border-color: rgba(var(--surface), 0.4);
+  }
+
+  .src-tag.lx {
+    color: var(--muted);
+    background: rgba(var(--surface), 0.38);
+    border-color: rgba(var(--surface), 0.4);
+  }
+
+  .src-tag.netease {
+    color: var(--muted);
+    background: rgba(var(--surface), 0.38);
+    border-color: rgba(var(--surface), 0.4);
+  }
+
+  .src-tag.qishui {
+    color: var(--muted);
+    background: rgba(var(--surface), 0.38);
+    border-color: rgba(var(--surface), 0.4);
+  }
+
+  input[type='range']:hover::-webkit-slider-thumb {
+    opacity: 1;
+    transform: none;
+  }
+
+  input[type='range']:focus-visible::-webkit-slider-thumb {
+    transform: none;
+  }
+
+  .ic {
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+  }
+
+  button .ic {
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app .bg-texture {
+      animation: none;
+    }
+
+    * {
+      transition-duration: 0.01ms;
+      animation-duration: 0.01ms;
+    }
+
+    *::before {
+      transition-duration: 0.01ms;
+      animation-duration: 0.01ms;
+    }
+
+    *::after {
+      transition-duration: 0.01ms;
+      animation-duration: 0.01ms;
+    }
+  }
+}

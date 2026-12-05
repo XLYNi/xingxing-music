@@ -1,0 +1,21 @@
+/*
+ * 播放历史页 — legacy.styles 层
+ *
+ * 2 条规则，归拢自 1 个原文件：
+ *   - src/styles-2.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.styles {
+  .history-row button {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .history-row .history-clear {
+    color: var(--muted);
+    margin-left: auto;
+  }
+}

@@ -1,0 +1,93 @@
+/*
+ * 曲目列表与队列 — legacy.styles 层
+ *
+ * 17 条规则，归拢自 2 个原文件：
+ *   - src/styles.css
+ *   - src/styles-2.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.styles {
+  html[data-theme='dark'] .empty-hint p {
+    color: var(--text-muted-soft);
+  }
+
+  .track-row.draggable {
+    cursor: grab;
+  }
+
+  .track-row.draggable:active {
+    cursor: grabbing;
+  }
+
+  .track-row.select-mode {
+    cursor: pointer;
+  }
+
+  .filter-row button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .filter-row button:disabled:hover {
+    background: none;
+  }
+
+  .track-row.draggable .row-index {
+    position: relative;
+  }
+
+  .track-row.draggable:hover .row-index {
+    color: transparent;
+  }
+
+  .queue-list .track-row {
+    padding: calc(var(--s-1-25) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    gap: calc(var(--s-2-5) * var(--ui-scale));
+  }
+
+  .queue-list .row-cover {
+    width: 32px;
+    height: 32px;
+  }
+
+  .playing-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: calc(var(--s-half) * var(--ui-scale));
+    height: 12px;
+  }
+
+  .playing-bars i {
+    display: block;
+    width: 2px;
+    background: var(--accent);
+    border-radius: 1px;
+    animation: bar 1s ease-in-out infinite;
+  }
+
+  .playing-bars i:nth-child(1) {
+    height: 60%;
+    animation-delay: 0s;
+  }
+
+  .playing-bars i:nth-child(2) {
+    height: 100%;
+    animation-delay: 0.2s;
+  }
+
+  .playing-bars i:nth-child(3) {
+    height: 75%;
+    animation-delay: 0.4s;
+  }
+
+  .empty-hint span {
+    font-size: var(--t-sm);
+    line-height: 1.6;
+    max-width: 260px;
+  }
+
+  .empty-hint > .soft-btn {
+    margin-top: calc(var(--s-1-5) * var(--ui-scale));
+  }
+}

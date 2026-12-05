@@ -5,29 +5,51 @@ import ErrorBoundary from './ui/ErrorBoundary.jsx'
 import { ConfirmProvider } from './ui/ConfirmDialog.jsx'
 /* 级联层顺序只声明一次，必须在所有分层文件之前加载。 */
 import './design/layers.css'
-import './styles.css'
-import './styles-2.css'
-import './styles-3.css'
-import './ui-v2.css'
-import './ui-v2-2.css'
-import './ui-v2-3.css'
-import './ui-v2-4.css'
-import './ui-liquid.css'
-import './ui-liquid-2.css'
-import './ui-liquid-3.css'
-import './design/ui-liquid/02-content.css'
-import './design/ui-liquid/03-playerbar.css'
-import './design/ui-liquid/03-playerbar-2.css'
-import './design/ui-liquid/03-playerbar-3.css'
-import './design/ui-liquid/04-popovers-stage.css'
-import './design/ui-liquid/04-popovers-stage-2.css'
-import './design/ui-liquid/05-overlays.css'
-import './design/ui-liquid/05-overlays-2.css'
-import './design/ui-liquid/06-controls.css'
+/*
+ * legacy 三个次层各自按「域」拆成独立文件，不再按原文件行数机械切段。
+ * 每个文件只放一个域（标题栏 / 侧栏 / 播放条 / 列表 / 卡片 / 弹层 …），
+ * 文件名直接说明内容。导入顺序固定为：
+ *   legacy.styles → legacy.v2 → legacy.liquid，层内按域固定序。
+ * 规则内部顺序与原拼接一致，因此像素输出不变（见 test/css-regroup.test.mjs）。
+ */
+import './legacy/styles/titlebar.css'
+import './legacy/styles/sidebar.css'
+import './legacy/styles/search.css'
+import './legacy/styles/playerbar.css'
+import './legacy/styles/tracklist.css'
+import './legacy/styles/card.css'
+import './legacy/styles/discover.css'
+import './legacy/styles/stage.css'
+import './legacy/styles/history.css'
+import './legacy/styles/downloads.css'
+import './legacy/styles/modal.css'
+import './legacy/styles/account.css'
+import './legacy/styles/base.css'
+import './legacy/v2/titlebar.css'
+import './legacy/v2/sidebar.css'
+import './legacy/v2/search.css'
+import './legacy/v2/playerbar.css'
+import './legacy/v2/tracklist.css'
+import './legacy/v2/card.css'
+import './legacy/v2/stage.css'
+import './legacy/v2/modal.css'
+import './legacy/v2/base.css'
+import './legacy/liquid/titlebar.css'
+import './legacy/liquid/sidebar.css'
+import './legacy/liquid/search.css'
+import './legacy/liquid/playerbar.css'
+import './legacy/liquid/tracklist.css'
+import './legacy/liquid/card.css'
+import './legacy/liquid/stage.css'
+import './legacy/liquid/settings.css'
+import './legacy/liquid/modal.css'
+import './legacy/liquid/wall.css'
+import './legacy/liquid/account.css'
+import './legacy/liquid/base.css'
 /*
  * 设计令牌与内容层标准材质。tokens 定义 --ios-* 命名空间；
  * content-layer 只作用于内容层元素，替代内容卡片上的位移折射。
- * 两者放在 ui-liquid.css 之后，保证层叠优先级。
+ * 两者放在 legacy 之后，保证层叠优先级。
  */
 import './design/tokens.css'
 import './design/content-layer.css'

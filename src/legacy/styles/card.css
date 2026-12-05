@@ -1,0 +1,181 @@
+/*
+ * 卡片与内容区 — legacy.styles 层
+ *
+ * 29 条规则，归拢自 3 个原文件：
+ *   - src/styles.css
+ *   - src/styles-2.css
+ *   - src/styles-3.css
+ *
+ * 规则顺序与原文件拼接顺序一致（级联等价）。
+ */
+@layer legacy.styles {
+  html[data-theme='dark'] .content-sub {
+    color: var(--text-muted-soft);
+  }
+
+  html[data-theme='dark'] .scenario-card .scenario-label {
+    color: var(--text-on-media);
+  }
+
+  .lx-home {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .lx-home::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .lx-home::-webkit-scrollbar-thumb {
+    background: rgba(140, 130, 160, 0.25);
+    border-radius: calc(var(--r-2xs) * var(--ui-scale));
+  }
+
+  .lx-fresh {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) 0;
+    font-size: var(--t-cap);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lx-fresh-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .discover-area.lx-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+    gap: calc(var(--s-3) * var(--ui-scale));
+    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
+      calc(var(--s-1) * var(--ui-scale));
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .lx-card-grid .entry-cover-icon {
+    font-size: calc(30px * var(--fs, 1));
+  }
+
+  .lx-card-grid .entry-meta {
+    padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-2-5) * var(--ui-scale))
+      calc(var(--s-2-5) * var(--ui-scale));
+  }
+
+  .lx-card-grid .entry-meta h3 {
+    font-size: var(--t-md);
+    margin-bottom: calc(var(--s-half) * var(--ui-scale));
+  }
+
+  .lx-card-grid .entry-open {
+    right: 6px;
+    bottom: 6px;
+    padding: calc(var(--s-0-75) * var(--ui-scale)) calc(var(--s-1-75) * var(--ui-scale));
+    font-size: var(--t-xs);
+  }
+
+  .discover-area {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(var(--s-4) * var(--ui-scale));
+    align-content: start;
+    padding: calc(var(--s-5) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale))
+      calc(var(--s-6) * var(--ui-scale));
+  }
+
+  .discover-area:not(.lx-card-grid) {
+    grid-auto-rows: minmax(241px, auto);
+  }
+
+  .discover-area::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .discover-area::-webkit-scrollbar-thumb {
+    background: rgba(140, 130, 160, 0.25);
+    border-radius: calc(var(--r-2xs) * var(--ui-scale));
+  }
+
+  .scenario-inner {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-3-5) * var(--ui-scale));
+    min-height: 0;
+    flex: 1;
+  }
+
+  .scenario-loading {
+    opacity: 0.85;
+  }
+
+  .scenario-loading .scenario-cover-ph {
+    animation: spin 2.5s linear infinite;
+    font-size: calc(28px * var(--fs, 1));
+    color: rgba(70, 86, 150, 0.5);
+  }
+
+  .scenario-text {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    z-index: var(--z-raised, 1);
+    appearance: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .scenario-nav.prev {
+    left: 6px;
+  }
+
+  .scenario-nav.next {
+    right: 6px;
+  }
+
+  .entry-cover > img + .entry-open {
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  }
+
+  .entry-badge.badge-wy {
+    background: var(--badge-wy);
+  }
+
+  .entry-badge.badge-kg {
+    background: var(--badge-kg);
+  }
+
+  .entry-badge.badge-kw {
+    background: var(--badge-kw);
+  }
+
+  .entry-badge.badge-tx {
+    background: var(--badge-tx);
+  }
+
+  .entry-badge.badge-hot {
+    background: rgba(150, 90, 200, 0.85);
+  }
+
+  @media (max-width: 900px) {
+    .discover-area {
+      grid-template-columns: 1fr;
+    }
+  }
+}
