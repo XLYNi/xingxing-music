@@ -38,6 +38,7 @@ _liquid-refactor-backup/
 build/*
 !build/icon.png
 release/
+release-build/
 .tooling/
 
 # LX 内核（第三方混淆文件，运行需要但不必入库）

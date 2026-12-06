@@ -1,6 +1,6 @@
 {
   "name": "xingxing-music",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "星星Music —— 本地与在线音乐播放器，iOS 液态玻璃风格的桌面客户端",
   "author": "星落",
@@ -62,7 +62,7 @@
     "jschardet": "4.1.0",
     "music-metadata": "13.0.1",
     "pinyin-pro": "3.29.5",
-    "qishui-music-api": "0.2.1",
+    "qishui-music-api": "0.2.2",
     "qqmusic-api-enhanced": "1.0.11",
     "qrcode": "^1.5.4"
   },

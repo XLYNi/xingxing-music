@@ -1,5 +1,6 @@
 /* 汽水音源 · 搜索、取流与歌词。对外只暴露纯数据与可注入 client 的结果，IPC 在 qishui-ipc 注册。 */
 const { call, isAuthError, errCode } = require('./qishui-client.cjs')
+const { seoTrack } = require('./qishui-luna.cjs')
 const { abortError } = require('./lib/search-session.cjs')
 const { errorMessage } = require('./lib/errors.cjs')
 /**
@@ -201,6 +202,15 @@ const QISHUI_AUDIO_SUFFIXES = [
   'volces.com',
   'pstatp.com',
   'bdcgslb.com',
+  // Luna 取流实际下发的主机族（v5-luna / v5-se-yz-luna 等），与车机域名不重叠。
+  'douyinvod.com',
+  'douyinscdn.com',
+  'bytefcdn.com',
+  'byteicdn.com',
+  'ibytedtos.com',
+  'bytetos.com',
+  'volcvideo.com',
+  'zjcdn.com',
   'smtcdns.com',
 ]
 /**
@@ -221,10 +231,27 @@ async function getPlayUrl(track, requestedQuality = 'standard') {
   if (!id) return { ok: false, msg: '缺少汽水歌曲 ID' }
   const quality = QISHUI_QUALITIES.has(requestedQuality) ? requestedQuality : 'standard'
   try {
-    // 车机接口只给未加密明文；档位由账号权益与上游实际返回决定，不在本地伪造。
-    const src = /** @type {{ url?: string, quality?: string, preview?: boolean, clipStartMs?: number }} */ (
-      await call('audio', { id, quality })
-    )
+    // 车机 /media/mget 已不下发 player_info，主路径改为 Luna 的 seo_track；
+    // 上游现把 video_model 下发为 JSON 字符串，解析由 qishui-luna 的 asVideoModel 负责。
+    /** @type {{ url?: string, quality?: string, preview?: boolean, durationMs?: number, clipStartMs?: number, encrypted?: boolean }} */
+    let src
+    try {
+      src = await seoTrack(id, { quality })
+    } catch (err) {
+      const code = String(/** @type {{code?: string}} */ (err)?.code || '')
+      // 匿名拿不到（会员曲/版权）时才动车机接口，避免每首歌都白打一次车机。
+      if (
+        !['auth-required', 'not-playable', 'upstream', 'rateLimit', 'verify', 'invalid-response'].includes(
+          code,
+        )
+      )
+        throw err
+      src =
+        /** @type {{ url?: string, quality?: string, preview?: boolean, durationMs?: number, clipStartMs?: number, encrypted?: boolean }} */ (
+          await call('audio', { id, quality })
+        )
+    }
+    if (src?.encrypted) return { ok: false, msg: '汽水返回了加密音频，暂不支持' }
     if (!src?.url) return { ok: false, msg: '汽水未返回可播放音频' }
     // 上游 URL 不可信：只允许绝对 http(s)，避免把 file:/javascript:/data: 之类
     // 的地址交给渲染层当媒体源。
@@ -250,7 +277,9 @@ async function getPlayUrl(track, requestedQuality = 'standard') {
     }
   } catch (err) {
     if (isAuthError(err)) return { ok: false, needLogin: true, msg: '播放汽水歌曲需要登录' }
-    return { ok: false, msg: qishuiErrorText(err) }
+    const text = qishuiErrorText(err)
+    // rejected 是上游非 0 码的兜底分类，直接抛英文码对用户没有信息量。
+    return { ok: false, msg: text === 'rejected' ? '汽水拒绝了这次请求：会员专享或版权限制' : text }
   }
 }
 
