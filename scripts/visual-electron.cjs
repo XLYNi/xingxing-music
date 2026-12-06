@@ -99,6 +99,8 @@ function runBaseline() {
     // 截图只是本次结果；和版本库里的指纹基线比对后，才决定视觉门是否通过。
     const args = [path.join(root, 'tools/probe/compare-visual.mjs'), outDir]
     if (updateBaseline) args.push('--update')
+    // --ci：分辨率与基线录制机器不同时跳过像素比较，只产出截图。
+    if (process.argv.includes('--ci')) args.push('--ci')
     const compare = spawn(process.execPath, args, {
       cwd: root,
       stdio: 'inherit',

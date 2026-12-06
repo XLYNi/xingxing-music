@@ -84,7 +84,7 @@ jobs:
       # 作为 artifact 上传供人工目视；真正的回归比较在本地跑。
       - name: 视觉基线
         shell: pwsh
-        run: npm run test:visual:update *> visual.log; $code=$LASTEXITCODE; Get-Content visual.log -Tail 60; exit $code
+        run: npm run test:visual:update -- --ci *> visual.log; $code=$LASTEXITCODE; Get-Content visual.log -Tail 60; exit $code
       - name: 无障碍
         shell: pwsh
         run: npm run test:a11y *> a11y.log; $code=$LASTEXITCODE; Get-Content a11y.log -Tail 60; exit $code

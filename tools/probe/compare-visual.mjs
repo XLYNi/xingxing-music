@@ -27,6 +27,9 @@ const outDir = process.argv[2] && !process.argv[2].startsWith('--') ? process.ar
 const update = process.argv.includes('--update')
 const approve = process.argv.includes('--approve')
 const allowDirty = process.argv.includes('--allow-dirty') || process.env.XINGXING_VISUAL_ALLOW_DIRTY === '1'
+// CI runner 的分辨率与基线录制机器不同（runner 1024×720，本地 1620×1083），
+// 这种系统性尺寸差异下逐张比对只会稳定失败；CI 只负责产出截图供人工目视。
+const ciMode = process.argv.includes('--ci') || process.env.XINGXING_VISUAL_CI === '1'
 const currentPath = path.join(root, outDir, 'baseline.json')
 const baselinePath = path.join(root, 'tools', 'probe', 'visual-baseline.json')
 const threshold = Number(process.env.XINGXING_VISUAL_MAE || DEFAULT_MAE_THRESHOLD)
@@ -105,6 +108,19 @@ function reviewSummary() {
     if (!newShots.has(name)) lines.push(`删除状态 ${name}`)
   }
   return lines
+}
+
+// 基线尺寸与本次截图不一致时，逐张像素比对没有意义：差异来自拍摄机器而非 UI。
+// CI 下直接跳过比较并成功退出，截图仍由 artifact 上传供人工核对；本地不启用，避免掩盖真实回归。
+const sizeMismatched = current.shots.some((/** @type {Record<string, unknown>} */ shot) => {
+  const old = oldShots.get(shot.name)
+  return old && (old.width !== shot.width || old.height !== shot.height)
+})
+if (ciMode && sizeMismatched) {
+  console.log(
+    '[visual-diff] 基线尺寸与本次截图不一致（CI runner 与基线录制机器分辨率不同），跳过像素比较，只保留截图产物。',
+  )
+  process.exit(0)
 }
 
 if (update && approve) {
