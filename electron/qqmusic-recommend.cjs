@@ -216,7 +216,8 @@ async function getHot(limit = 0) {
       console.warn('[qqmusic] 榜单曲目批次失败:', i, errorMessage(err))
       continue
     }
-    const v = info?.body?.CgiGetTrackInfo || info?.body?.req_0 || {}
+    // 上游结构有两种：嵌套在 CgiGetTrackInfo/req_0 下，或直接平铺在 body.tracks。
+    const v = info?.body?.CgiGetTrackInfo || info?.body?.req_0 || info?.body || {}
     const got = v?.data?.tracks || v?.tracks || []
     for (const t of got) if (t && t.mid) tracks.push(mapSong(t))
     if (i + BATCH < ids.length) await new Promise((resolve) => setTimeout(resolve, 300))

@@ -81,7 +81,7 @@
  * @typedef {{ song?: Array<{ songId?: string | number }>, title?: string }} QqHotDetailData
  * @typedef {{ body?: { data?: QqHotDetailData, GetDetail?: { data?: QqHotDetailData }, req_0?: { data?: QqHotDetailData } } }} QqHotDetailResponse
  * @typedef {{ data?: { tracks?: QqSong[] }, tracks?: QqSong[] }} QqHotTrackData
- * @typedef {{ body?: { CgiGetTrackInfo?: QqHotTrackData, req_0?: QqHotTrackData } }} QqHotTracksResponse
+ * @typedef {{ body?: QqHotTrackData & { CgiGetTrackInfo?: QqHotTrackData, req_0?: QqHotTrackData } }} QqHotTracksResponse
  * @typedef {{
  *   ok: boolean,
  *   url?: string,
