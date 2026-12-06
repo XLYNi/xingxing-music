@@ -3,6 +3,7 @@ const ne = require('./netease-login.cjs')
 const { post, postEapi } = require('./netease-http.cjs')
 const { errorMessage } = require('./lib/errors.cjs')
 const { mapSong, filterPlayable } = require('./netease-play.cjs')
+const { getSongsByIds } = require('./netease-detail.cjs')
 const { getUserId } = require('./netease-account.cjs')
 /**
  * @typedef {{
@@ -200,6 +201,54 @@ async function getRoaming(pulls = 20, excludeIds = []) {
 // ---------- 私人雷达（每日个性化歌单）----------
 // N-ORIGINAL：原版私人雷达是一个「每日更新的个性化歌单」（专属封面/歌单名，可点进列表），不是每日推荐歌曲列表。先从 recommend/resource 找雷达歌单（specialType=201），
 // 再取详情。
+// v3 歌单详情只把前 n 首展开成 tracks，完整曲目顺序在 trackIds 里：只读 tracks 会让大歌单被
+// n=100 截断。这里按 trackIds 顺序补齐缺失曲目，最多展开到 1000 首，避免极端歌单拖垮发现页首屏。
+/**
+ * @param {NeteasePlaylist} pl
+ * @returns {Promise<NeteaseSong[]>}
+ */
+async function expandPlaylistTracks(pl) {
+  const base = (Array.isArray(pl?.tracks) ? pl.tracks : []).filter(Boolean)
+  const ids = (Array.isArray(pl?.trackIds) ? pl.trackIds : []).map((x) => String(x?.id || '')).filter(Boolean)
+  if (!ids.length) return base
+  const EXPAND_LIMIT = 1000
+  const have = new Set(base.map((t) => String(t.id)))
+  const missing = ids.filter((id) => !have.has(id)).slice(0, Math.max(0, EXPAND_LIMIT - base.length))
+  if (!missing.length) return base
+  /** @type {NeteaseSong[]} */
+  let extra = []
+  try {
+    extra = await getSongsByIds(missing)
+  } catch {
+    // 补页失败不致命：保留已经拿到的 tracks，卡片照常出内容。
+    extra = []
+  }
+  if (!extra.length) return base
+  // 按 trackIds 的原始顺序拼回去，别把补出来的曲目全堆到末尾打乱歌单顺序。
+  const byId = new Map()
+  for (const t of [...base, ...extra]) {
+    const id = String(t?.id || '')
+    if (id) byId.set(id, t)
+  }
+  /** @type {NeteaseSong[]} */
+  const ordered = []
+  const seen = new Set()
+  for (const id of ids) {
+    const t = byId.get(id)
+    if (!t || seen.has(id)) continue
+    seen.add(id)
+    ordered.push(t)
+  }
+  // tracks 里有、trackIds 里没有的曲目补在末尾，避免丢歌。
+  for (const t of base) {
+    const id = String(t?.id || '')
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    ordered.push(t)
+  }
+  return ordered
+}
+
 /** @returns {Promise<NeteaseResult>} */
 async function getRadar() {
   if (!ne.hasCookie()) return { ok: false, needLogin: true, msg: '私人雷达需要登录' }
@@ -208,12 +257,10 @@ async function getRadar() {
   try {
     const r = await post('/weapi/v1/discovery/recommend/resource', {})
     const list = r?.recommend || []
-    // 雷达歌单：specialType===201 或名称含「私人雷达」；找不到则退回第一个推荐歌单
+    // 只认 specialType=201 或名称含「私人雷达」；都没有就放弃这条路径回落每日推荐。
+    // 不能拿 list[0] 兜底——那可能是任意一张小歌单，会顶着「私人雷达」的名义上卡片。
     radarPl =
-      list.find((p) => p.specialType === 201) ||
-      list.find((p) => /私人雷达/.test(p.name || '')) ||
-      list[0] ||
-      null
+      list.find((p) => p.specialType === 201) || list.find((p) => /私人雷达/.test(p.name || '')) || null
   } catch {
     /* 下面回落每日推荐 */
   }
@@ -222,7 +269,7 @@ async function getRadar() {
       const d = await post('/weapi/v3/playlist/detail', { id: radarPl.id, n: 100, s: 0 })
       const raw = d?.playlist
       const pl = /** @type {NeteasePlaylist} */ (Array.isArray(raw) ? raw[0] || {} : raw || {})
-      const songs = pl?.tracks || []
+      const songs = await expandPlaylistTracks(pl)
       if (songs.length) {
         return await filterPlayable({
           ok: true,
@@ -251,4 +298,4 @@ async function getRadar() {
     source: 'radar-daily-fallback',
   })
 }
-module.exports = { getHeartbeat, getRoaming, getRadar }
+module.exports = { getHeartbeat, getRoaming, getRadar, expandPlaylistTracks }
