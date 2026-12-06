@@ -145,10 +145,11 @@ body.is-hover #close {
     background-color var(--t-hover) var(--ease);
   z-index: 7;
 }
-/* 锁定态下这枚胶囊是唯一可点的入口，不能再挂一个 hover 条件：
-   鼠标刚移进来那一拍主进程还没轮询到 is-hover，pointer-events 仍是 none，
-   按下就被吃掉，表现就是「点了解锁没反应」。 */
-body.is-locked #unlock {
+/* 锁定态下这枚胶囊是唯一可点的入口，平时收起，鼠标靠近窗口顶部才浮出：
+   is-near-unlock 由主进程按鼠标屏幕坐标判定后下发（锁定后窗口穿透，渲染层收不到 mousemove），
+   所以不依赖 DOM :hover，也不会有"鼠标进来了胶囊还没显示"的空档。
+   常驻一枚浮标压在桌面上太吵，这里只在需要时才让它出现。 */
+body.is-locked.is-near-unlock #unlock {
   opacity: 1;
   transform: translate(-50%, 0);
   pointer-events: auto;

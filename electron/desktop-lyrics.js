@@ -97,6 +97,9 @@ let fontLevel = 0
 // 整体缩放：字号、行距、留白、控制条一起等比变。与字号档位相乘，字号档调“字多大”，缩放调“整块多大”（含控制条与四周留白）。
 let scale = 1
 let locked = false
+// 锁定状态不跨会话记忆：每次歌词窗加载后的第一次偏好应用只用来「引导」——强制解锁，
+// 之后（设置页/浮层里的切换）才按设置里的值走。
+let lockedBootstrapped = false
 let layout = 'double'
 let palette = 'dusk'
 let pin = true
@@ -202,7 +205,15 @@ function applyPrefs(p) {
   layout = typeof p.layout === 'string' && LAYOUTS.includes(p.layout) ? p.layout : layout
   palette = typeof p.palette === 'string' && PALETTES[p.palette] ? p.palette : palette
   opacity = Number.isFinite(p.opacity) ? Math.min(1, Math.max(0.35, Number(p.opacity))) : opacity
-  const nextLocked = typeof p.locked === 'boolean' ? p.locked : locked
+  // 锁定状态不跨会话记忆：第一次应用偏好时强制解锁，并把设置里的存量 locked 归零，
+  // 否则设置页开关会显示成「开」而歌词其实是解锁的。引导之后用户主动切换锁定照常生效。
+  let nextLocked = false
+  if (lockedBootstrapped) {
+    nextLocked = typeof p.locked === 'boolean' ? p.locked : locked
+  } else {
+    lockedBootstrapped = true
+    if (p.locked === true) savePrefs({ locked: false })
+  }
   const nextPin = typeof p.pin === 'boolean' ? p.pin : pin
   applyPalette()
   applyLayout()

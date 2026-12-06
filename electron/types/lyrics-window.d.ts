@@ -40,9 +40,10 @@ interface DesktopLyricsProgress {
   progress?: number
 }
 
-/** 鼠标轮询包：over 控制控制条浮出，interactive 控制点击穿透。 */
+/** 鼠标轮询包：over 控制控制条浮出，nearUnlock 控制锁定态解锁胶囊浮出，interactive 控制点击穿透。 */
 interface DesktopLyricsHover {
   over?: boolean
+  nearUnlock?: boolean
   interactive?: boolean
 }
 

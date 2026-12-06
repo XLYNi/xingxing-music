@@ -7,6 +7,8 @@ function syncInteractionState() {
   }
 }
 
+/* 锁定状态只在本次打开期间有效：歌词窗每次加载都会先回到解锁态（见 applyPrefs 的首次引导），
+   运行中用户切锁定则照常生效并写入设置，所以设置页的开关不会失灵。 */
 /** @param {unknown} v @param {boolean} [persist] */
 function setLocked(v, persist = true) {
   locked = !!v

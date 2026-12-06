@@ -199,7 +199,8 @@ applyPalette()
 applyLayout()
 applyFont()
 applyOpacity()
-setLocked(locked, false)
+// 锁定状态不跨会话记忆：每次打开都从未锁定开始（首次引导在 applyPrefs 里，不写设置）。
+setLocked(false, false)
 setPin(pin, false)
 view.innerHTML = '<div class="empty"><h3>桌面歌词</h3><p>等待歌词 · 未锁定时拖动窗口移动位置</p></div>'
 window.lyricsAPI.onSettings?.((prefs) => applyPrefs(prefs))

@@ -145,6 +145,7 @@ window.lyricsAPI.onProgress?.((d) => {
 window.lyricsAPI.onHover?.((d) => {
   if (!d) return
   document.body.classList.toggle('is-hover', !!d.over)
+  document.body.classList.toggle('is-near-unlock', !!d.nearUnlock)
   document.body.classList.toggle('is-interactive', !!d.interactive)
   // 指针移出窗内时菜单跟着收起，避免一块不可点的面板挂在桌面上。
   if (!d.over && menuOpen) setMenu(false)

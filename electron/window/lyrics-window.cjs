@@ -36,6 +36,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
   /** @type {NodeJS.Timeout | null} */
   let lyricsHoverTimer = null // 主进程轮询穿透定时器
   let lyricsHovered = false // 鼠标是否在歌词窗内（决定控制条浮出）
+  /** 鼠标是否落在窗口顶部条带：锁定态只有这里浮出「解锁」胶囊，平时收起，避免一枚浮标常驻桌面。 */
+  let lyricsNearUnlock = false
   let lyricsInteractive = false // 当前是否处于"可交互"状态（功能层命中）
   let lyricsLocked = false // 歌词位置是否锁定（锁定后只留中央解锁胶囊）
   let lyricsMenuOpen = false // 设置菜单是否展开（展开时整窗可点，保证点外能关闭）
@@ -177,6 +179,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       const inTopBand = inWindow && localY >= 0 && localY <= LYRICS_CLICK_BAND_H
       // 解锁胶囊在顶部中央：宽约 64px，留一圈命中余量，手指不用压在字上。
       const inUnlock = lyricsLocked && inTopBand && Math.abs(localX - b.width / 2) <= 72
+      // 浮出范围比可点范围宽：整条顶部带都算「靠近」，用户不用精确压到中央才看得见入口。
+      const nearUnlock = inTopBand
       // 解锁时整窗始终接管鼠标，不等鼠标进入窗口的轮询，避免快速点进来第一下漏给下层
       // 锁住后才把正文和空白区放给下层窗口，只留中央解锁胶囊。
       const interactive = !lyricsLocked || (inWindow && (lyricsMenuOpen || inUnlock))
@@ -187,16 +191,21 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
         lyricsHovered = inWindow
         hoverChanged = true
       }
+      if (nearUnlock !== lyricsNearUnlock) {
+        lyricsNearUnlock = nearUnlock
+        hoverChanged = true
+      }
       if (interactive !== lyricsInteractive) {
         lyricsInteractive = interactive
         lyricsWindow.setIgnoreMouseEvents(!interactive, { forward: true })
         hoverChanged = true
       }
-      // over 决定控制条浮出，interactive 决定窗口是否接管鼠标；一次包发完，避免连发两包。
+      // over 决定控制条浮出，nearUnlock 决定解锁胶囊浮出，interactive 决定窗口是否接管鼠标；一次包发完，避免连发两包。
       if (hoverChanged) {
         lyricsWindow.webContents.send('desktop-lyrics-hover', {
           over: lyricsHovered,
           interactive: lyricsInteractive,
+          nearUnlock: lyricsNearUnlock,
         })
       }
       // 未命中窗口时慢一点巡检；进入窗口后要快速判离，避免控制条/穿透状态滞后。
@@ -213,6 +222,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     }
     lyricsInteractive = false
     lyricsHovered = false
+    lyricsNearUnlock = false
   }
 
   function createLyricsWindow() {
