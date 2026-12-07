@@ -22,7 +22,7 @@ React、Electron、Vite、Vitest、ESLint、Prettier、TypeScript、electron-bui
 
 ## 不随仓库分发的音源脚本
 
-`electron/lx/CCNET.js` 与 `electron/lx/xinghai-music-sourcev3.2.22.js` 被 `.gitignore` 排除：
+`electron/lx/CCNET.js` 与 `electron/lx/xinghai-music-sourcev3.2.23.js` 被 `.gitignore` 排除：
 
 - 两份文件没有随附可核实的许可证文本，来源与再分发条款未确认。
 - 它们不属于本仓库的 MIT 许可范围；克隆仓库不会获得这两份脚本，也不会获得任何再分发授权。

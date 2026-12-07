@@ -13,9 +13,9 @@ const root = path.join(__dirname, '..')
 // 渲染层与主进程都要扫：Electron 的 .cjs 同样是手写 JSDoc，漏扫就会让 any 在门禁外回涨。
 // 两个第三方单文件引擎保持原样，不属于本仓维护范围，扫描时按相对路径排除。
 const scanRoots = [path.join(root, 'src'), path.join(root, 'electron')]
-const EXCLUDED = new Set(['electron/lx/CCNET.js', 'electron/lx/xinghai-music-sourcev3.2.22.js'])
+const EXCLUDED = new Set(['electron/lx/CCNET.js', 'electron/lx/xinghai-music-sourcev3.2.23.js'])
 const BASELINE_CONFIG =
-  'src/**/*.{js,jsx,ts,tsx} + electron/**/*.{cjs,js}（排除第三方 vendor：electron/lx/CCNET.js、electron/lx/xinghai-music-sourcev3.2.22.js）'
+  'src/**/*.{js,jsx,ts,tsx} + electron/**/*.{cjs,js}（排除第三方 vendor：electron/lx/CCNET.js、electron/lx/xinghai-music-sourcev3.2.23.js）'
 const baselinePath = path.join(root, 'typecheck-any-baseline.json')
 const update = process.argv.includes('--update')
 

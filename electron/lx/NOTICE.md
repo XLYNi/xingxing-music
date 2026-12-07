@@ -1,14 +1,14 @@
 # LX 内核文件说明（electron/lx/）
 
 `CCNET.js`（3.7.0，约 2.1 MB，混淆后的第三方落雪音源内核）与
-`xinghai-music-sourcev3.2.22.js`（3.2.22，约 25 KB，星海备用源）用于在线音源解析，运行时由
+`xinghai-music-sourcev3.2.23.js`（3.2.23，约 25 KB，星海备用源）用于在线音源解析，运行时由
 `electron/lxsource.cjs` 在隔离的 utilityProcess 中加载。
 
 ## 为什么不在仓库里
 
 - 两个文件都没有随附许可证文本，来源与再分发条款未核实；在确认授权前不纳入版本库，
   避免把不明授权的二进制/脚本随源码分发。
-- `.gitignore` 因此忽略 `electron/lx/CCNET.js` 与 `electron/lx/xinghai-music-sourcev3.2.22.js`。
+- `.gitignore` 因此忽略 `electron/lx/CCNET.js` 与 `electron/lx/xinghai-music-sourcev3.2.23.js`。
 
 ## 本地复现要求
 
@@ -42,11 +42,11 @@ node scripts/verify-lx.cjs
 - 通过 `LX_BOARD_HARD_CAP` / 搜索分页上限限制单次结果规模。
 - 若两个副本都缺失，落雪相关功能应报"内核缺失"，不要回退到在主进程 `vm` 里执行。
 
-## 第二引擎：星海 3.2.22（默认备用）
+## 第二引擎：星海 3.2.23（默认备用）
 
 `electron/lx/engines.cjs` 把星海作为默认启用的第二引擎：CCNET 始终先取流，只有主源失败才调用。
-运行时不会直接执行远程脚本；脚本默认随包放在 `electron/lx/xinghai-music-sourcev3.2.22.js`，
-首次启动复制到 userData 的 `lx/xinghai-music-sourcev3.2.22.js`（开发态为 `dev-data/lx/`）。
+运行时不会直接执行远程脚本；脚本默认随包放在 `electron/lx/xinghai-music-sourcev3.2.23.js`，
+首次启动复制到 userData 的 `lx/xinghai-music-sourcev3.2.23.js`（开发态为 `dev-data/lx/`）。
 若安装包未带该文件，才从锁定直链下载并校验 SHA-256，之后只读本地副本。
 `XINGXING_LX_SECONDARY=0` 可强制关闭；`XINGXING_LX_SECONDARY_SCRIPT` 仍可覆盖脚本路径。
 

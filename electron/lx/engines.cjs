@@ -14,10 +14,10 @@ const DATA_DIR =
 const PRIMARY_FILE = 'CCNET.js'
 const PRIMARY_BUNDLED_PATH = path.join(__dirname, PRIMARY_FILE)
 const DEFAULT_PRIMARY_PATH = path.join(DATA_DIR, 'lx', PRIMARY_FILE)
-const SECONDARY_FILE = 'xinghai-music-sourcev3.2.22.js'
+const SECONDARY_FILE = 'xinghai-music-sourcev3.2.23.js'
 const SECONDARY_BUNDLED_PATH = path.join(__dirname, SECONDARY_FILE)
 const DEFAULT_SECONDARY_PATH = path.join(DATA_DIR, 'lx', SECONDARY_FILE)
-const SECONDARY_SOURCE_URL = 'https://zrcdy.dpdns.org/lx/xinghai-music-sourcev3.2.22.js'
+const SECONDARY_SOURCE_URL = 'https://zrcdy.dpdns.org/lx/xinghai-music-sourcev3.2.23.js'
 const SECONDARY_SCRIPT_PATH = path.resolve(process.env.XINGXING_LX_SECONDARY_SCRIPT || DEFAULT_SECONDARY_PATH)
 const STATE_PATH = path.join(DATA_DIR, 'lx', 'engine-state.json')
 
@@ -74,16 +74,16 @@ const ENGINES = [
   },
   {
     id: 'xinghai',
-    label: '星海音乐源 3.2.22',
+    label: '星海音乐源 3.2.23',
     labelBase: '星海音乐源',
-    version: '3.2.22',
-    defaultVersion: '3.2.22',
+    version: '3.2.23',
+    defaultVersion: '3.2.23',
     file: path.basename(SECONDARY_SCRIPT_PATH),
     path: SECONDARY_SCRIPT_PATH,
     // 显式覆盖路径时由调用方自带脚本，不能把默认内置副本复制到自定义路径。
     bundledPath: SECONDARY_SCRIPT_PATH === DEFAULT_SECONDARY_PATH ? SECONDARY_BUNDLED_PATH : undefined,
-    sha256: '314252c78e7dbc5c7a620369c27db824d61c0145a3bac741f51bf259901041d2',
-    defaultSha256: '314252c78e7dbc5c7a620369c27db824d61c0145a3bac741f51bf259901041d2',
+    sha256: '32354bd9c539e15c96cf3c3bbeff862ea446b17097eb40730ed0a14b3f400cee',
+    defaultSha256: '32354bd9c539e15c96cf3c3bbeff862ea446b17097eb40730ed0a14b3f400cee',
     role: 'fallback',
     // 默认启用；XINGXING_LX_SECONDARY=0 可强制关闭。脚本缺失时不会影响主源，首次真正需要兜底时再下载到 userData，或由启动预热提前下载。
     enabled: process.env.XINGXING_LX_SECONDARY !== '0',
@@ -91,9 +91,10 @@ const ENGINES = [
     license: 'unverified',
     ackEnv: 'LX_XINGHAI_LICENSE_ACK',
     allowedHosts: [
-      'yy1.zddyr.top',
+      // 3.2.23 起星海把主域名收敛到 yy.kxwa.top（旧 zddyr 域名被注册局封禁）；
+      // zrcdy.dpdns.org 只用于本仓下载上游脚本。
+      'yy.kxwa.top',
       'zrcdy.dpdns.org',
-      'yy.zddyr.top',
       'music-api.gdstudio.xyz',
       'api.chksz.com',
     ],

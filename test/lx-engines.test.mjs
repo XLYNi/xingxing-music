@@ -12,8 +12,8 @@ const require = createRequire(import.meta.url)
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STAR_PATH = process.env.XINGXING_LX_SECONDARY_SCRIPT
   ? path.resolve(process.env.XINGXING_LX_SECONDARY_SCRIPT)
-  : fs.existsSync(path.join(root, 'electron', 'lx', 'xinghai-music-sourcev3.2.22.js'))
-    ? path.join(root, 'electron', 'lx', 'xinghai-music-sourcev3.2.22.js')
+  : fs.existsSync(path.join(root, 'electron', 'lx', 'xinghai-music-sourcev3.2.23.js'))
+    ? path.join(root, 'electron', 'lx', 'xinghai-music-sourcev3.2.23.js')
     : path.join(os.tmpdir(), 'xingxing-missing-xinghai-sample.js')
 
 function runEnginesScript(env) {
@@ -63,9 +63,8 @@ test('LX 引擎：显式脚本路径仍可覆盖星海路径', () => {
   assert.equal(out.secondaryEnabled, true)
   assert.equal(out.secondaryPath, STAR_PATH)
   assert.deepEqual(out.allowedHosts, [
-    'yy1.zddyr.top',
+    'yy.kxwa.top',
     'zrcdy.dpdns.org',
-    'yy.zddyr.top',
     'music-api.gdstudio.xyz',
     'api.chksz.com',
   ])
@@ -142,7 +141,7 @@ test('LX 引擎：本地星海样本哈希与锁定值一致', (t) => {
     return
   }
   const hash = crypto.createHash('sha256').update(fs.readFileSync(STAR_PATH)).digest('hex')
-  assert.equal(hash, '314252c78e7dbc5c7a620369c27db824d61c0145a3bac741f51bf259901041d2')
+  assert.equal(hash, '32354bd9c539e15c96cf3c3bbeff862ea446b17097eb40730ed0a14b3f400cee')
 })
 
 test('星海内置副本在首次启动时复制到运行目录', (t) => {
@@ -159,7 +158,7 @@ test('星海内置副本在首次启动时复制到运行目录', (t) => {
       "const crypto = require('crypto')",
       "const lx = require('./electron/lxsource.cjs')",
       'lx.warmup().then((r) => {',
-      "  const p = process.env.XINGXING_DATA_DIR + '/lx/xinghai-music-sourcev3.2.22.js'",
+      "  const p = process.env.XINGXING_DATA_DIR + '/lx/xinghai-music-sourcev3.2.23.js'",
       '  const buf = fs.readFileSync(p)',
       "  const hash = crypto.createHash('sha256').update(buf).digest('hex')",
       '  process.stdout.write(JSON.stringify({ ok: r.ok, msg: r.msg, hash, bytes: buf.length }))',
@@ -169,8 +168,8 @@ test('星海内置副本在首次启动时复制到运行目录', (t) => {
       execFileSync(process.execPath, ['-e', script], { cwd: root, env, encoding: 'utf8' }),
     )
     assert.equal(out.ok, true, out.msg)
-    assert.equal(out.hash, '314252c78e7dbc5c7a620369c27db824d61c0145a3bac741f51bf259901041d2')
-    assert.equal(out.bytes, 25332)
+    assert.equal(out.hash, '32354bd9c539e15c96cf3c3bbeff862ea446b17097eb40730ed0a14b3f400cee')
+    assert.equal(out.bytes, 25535)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

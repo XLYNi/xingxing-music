@@ -9,10 +9,10 @@
       "note": "落雪 CCNET 单文件引擎（上游打包产物，不参与本仓 lint/类型门）"
     },
     {
-      "path": "electron/lx/xinghai-music-sourcev3.2.22.js",
-      "sha256": "314252c78e7dbc5c7a620369c27db824d61c0145a3bac741f51bf259901041d2",
-      "bytes": 25332,
-      "note": "星海音源 v3.2.22（上游脚本，不参与本仓 lint/类型门）"
+      "path": "electron/lx/xinghai-music-sourcev3.2.23.js",
+      "sha256": "32354bd9c539e15c96cf3c3bbeff862ea446b17097eb40730ed0a14b3f400cee",
+      "bytes": 25535,
+      "note": "星海音源 v3.2.23（上游脚本，不参与本仓 lint/类型门）"
     }
   ]
 }

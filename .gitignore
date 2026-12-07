@@ -43,7 +43,7 @@ release-build/
 
 # LX 内核（第三方混淆文件，运行需要但不必入库）
 electron/lx/CCNET.js
-electron/lx/xinghai-music-sourcev3.2.22.js
+electron/lx/xinghai-music-sourcev3.2.23.js
 
 # 覆盖率产物（c8 与 vitest 的中间数据，不入库）
 coverage/

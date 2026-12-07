@@ -16,7 +16,7 @@ const ratchet = fs.readFileSync(path.join(root, 'scripts/typecheck-any-ratchet.c
 const baseline = JSON.parse(fs.readFileSync(path.join(root, 'typecheck-any-baseline.json'), 'utf8'))
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 
-const VENDOR_PATHS = ['electron/lx/CCNET.js', 'electron/lx/xinghai-music-sourcev3.2.22.js']
+const VENDOR_PATHS = ['electron/lx/CCNET.js', 'electron/lx/xinghai-music-sourcev3.2.23.js']
 
 test('锁文件恰好覆盖两份第三方脚本', () => {
   const paths = lock.files.map((f) => f.path).sort()
