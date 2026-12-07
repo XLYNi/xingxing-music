@@ -22,6 +22,7 @@ import {
 } from '../lib/lyricsParse.js'
 import useDesktopLyricsPush from './useDesktopLyricsPush.js'
 import { getTime, subscribeTime } from '../lib/timeStore.ts'
+import { getClipOffset } from '../lib/clipClock.js'
 import { errorText } from '../lib/errorText.js'
 
 /** @typedef {import('../types/models').Track} Track */
@@ -364,9 +365,9 @@ export default function useLyrics({
    */
   const [currentLyricIndex, setCurrentLyricIndex] = useState(-1)
   useEffect(() => {
-    setCurrentLyricIndex(findLyricIndex(lyrics, getTime(), lyricOffset))
+    setCurrentLyricIndex(findLyricIndex(lyrics, getTime() + getClipOffset(), lyricOffset))
     return subscribeTime((t) => {
-      const i = findLyricIndex(lyrics, t, lyricOffset)
+      const i = findLyricIndex(lyrics, t + getClipOffset(), lyricOffset)
       setCurrentLyricIndex((prev) => (prev === i ? prev : i))
     })
   }, [lyrics, lyricOffset])
@@ -425,16 +426,18 @@ export default function useLyrics({
     const api = ElectronAPI()
     return subscribeTime((t) => {
       const i = currentLyricIndex
+      // 试听片段的媒体时间从 0 起，歌词时间轴是整首歌，两边差一个 clip 偏移。
+      const clock = t + lyricOffset + getClipOffset()
       if (i < 0 || !lyrics[i]) {
-        api?.desktopLyricsProgress?.({ index: i, progress: 0, time: t + lyricOffset })
+        api?.desktopLyricsProgress?.({ index: i, progress: 0, time: clock })
         return
       }
       const start = lyrics[i].time
       const next = i + 1 < lyrics.length ? lyrics[i + 1].time : 0
       const end = lyrics[i].end || next || start + 4
       const span = Math.max(0.2, end - start)
-      const p = Math.max(0, Math.min(1, (t + lyricOffset - start) / span))
-      api?.desktopLyricsProgress?.({ index: i, progress: p, time: t + lyricOffset })
+      const p = Math.max(0, Math.min(1, (clock - start) / span))
+      api?.desktopLyricsProgress?.({ index: i, progress: p, time: clock })
     })
   }, [desktopLyrics, lyrics, currentLyricIndex, lyricOffset])
 

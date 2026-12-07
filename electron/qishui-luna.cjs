@@ -33,6 +33,9 @@ const REQUEST_TIMEOUT_MS = 12000
  *   status_info?: { status_code?: number, code?: number },
  *   error_code?: number,
  *   data?: { error_code?: number },
+ *   seo_track?: {
+ *     track?: { preview?: { start?: number, duration?: number }, audition_info?: { start_time_ms?: number } },
+ *   },
  *   track_player?: { video_model?: LunaVideoModel },
  * }} LunaPayload */
 /** @typedef {{
@@ -40,6 +43,7 @@ const REQUEST_TIMEOUT_MS = 12000
  *   quality: string,
  *   preview: boolean,
  *   durationMs: number,
+ *   clipStartMs?: number,
  *   encrypted: boolean,
  *   keyHex: string,
  * }} LunaPlayable */
@@ -225,6 +229,12 @@ function pickPlayable(payload, quality) {
   // 上游现把 video_model 下发为 JSON 字符串；兼容旧的对象形式。
   const model = asVideoModel(payload?.track_player?.video_model)
   const durationS = Number(model?.video_duration) || 0
+  // 试听片段起点只写在 seo_track.track.preview.start（audition_info.start_time_ms 同值），
+  // video_model 里没有；漏读会让媒体时间从 0 算起，歌词与实际播放的副歌整段错位。
+  const previewStartMs =
+    Number(
+      payload?.seo_track?.track?.preview?.start ?? payload?.seo_track?.track?.audition_info?.start_time_ms,
+    ) || 0
   const variants = variantList(model).filter((item) => {
     const meta = item?.video_meta || {}
     const codec = String(meta.codec_type || '').toLowerCase()
@@ -256,8 +266,9 @@ function pickPlayable(payload, quality) {
   return {
     url: selected.main_url || '',
     quality: String(selected.video_meta?.quality || 'medium'),
-    preview: Boolean(model?.is_preview),
+    preview: Boolean(model?.is_preview) || previewStartMs > 0,
     durationMs: Math.round(durationS * 1000),
+    ...(previewStartMs > 0 ? { clipStartMs: Math.round(previewStartMs) } : {}),
     encrypted,
     keyHex: encrypted ? decodeSpadeKey(encrypt?.spade_a) : '',
   }

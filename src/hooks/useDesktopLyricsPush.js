@@ -7,6 +7,7 @@
 import { useEffect } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { getTime } from '../lib/timeStore.ts'
+import { getClipOffset } from '../lib/clipClock.js'
 
 /** @typedef {{ time: number, end?: number, text: string, trans?: string, chars?: unknown[] | null }} DesktopLyricLine */
 
@@ -24,6 +25,8 @@ export default function useDesktopLyricsPush({
   // 浮窗不显示整条进度条，currentTime 每 250ms 变化不触发整份歌词 IPC，逐行填色走单独的轻量 progress 包，避免把 lines 数组反复序列化。
   useEffect(() => {
     if (!desktopLyrics) return
+    // 试听片段的媒体时间轴从 0 起，歌词是整首歌时间，统一叠到 clip 偏移上。
+    const clip = getClipOffset()
     ElectronAPI()?.desktopLyricsUpdate?.({
       lines: lyrics.map((l) => ({
         text: l.text,
@@ -34,9 +37,10 @@ export default function useDesktopLyricsPush({
       })),
       index: currentLyricIndex,
       // 新行首次上屏时也带一个绝对歌词时间，逐字填色不用等到下一个 4 Hz 进度包
-      time: getTime() + lyricOffset,
-      // chars 的 start 是原始音频时间；桌面端用 time 做钟摆时要先剔掉这个偏移
-      offset: lyricOffset,
+      time: getTime() + lyricOffset + clip,
+      // 桌面窗用 time 减这个值还原时钟去对 chars 的起唱时间。time 已经是歌曲时间轴，
+      // chars.start 也是同一轴（试听片段已把 clip 叠进 time），这里再减就会把逐字轴整体推迟一整段。
+      offset: 0,
       title: current?.title || '尚未播放',
       artist: current?.artist || '选择一首音乐开始',
       playing: isPlaying,

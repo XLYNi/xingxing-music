@@ -49,6 +49,15 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
    */
   /** @type {number | null} */
   let lyricsAnchorX = null
+  /*
+   * 纵向锚点（顶边，DIP）和用户落位时的高度。以前 fit 直接拿当前 bounds.y 夹取：
+   * 窗口贴到屏幕下半部时，长句把高度顶出工作区、y 被往上夹，短句缩回后 y 不会退回原位，
+   * 每换一句就往上爬一点，看着就是“歌词框自己在晃”。改成固定锚点后，短句一定回到原位。
+   */
+  /** @type {number | null} */
+  let lyricsAnchorY = null
+  /** @type {number | null} */
+  let lyricsAnchorH = null
   /** @type {NodeJS.Timeout | null} */
   let lyricsDragTimer = null
   /** @type {NodeJS.Timeout | null} */
@@ -116,6 +125,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       // 多算半个差值，松手后第一次换句窗口就横跳一下。
       const fixed = lyricsWindow.getBounds()
       lyricsAnchorX = fixed.x + fixed.width / 2
+      lyricsAnchorY = fixed.y
+      lyricsAnchorH = fixed.height
     }
     if (wasDragging) saveLyricsPos(true)
   }
@@ -273,6 +284,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     })
     // 首次贴合的横向锚点 = 建窗位置的中心；之后只在拖动结束时更新。
     lyricsAnchorX = pos.x + LYRICS_W / 2
+    lyricsAnchorY = pos.y
+    lyricsAnchorH = LYRICS_H
     // 整体缩放由渲染层的 --s 控制（Ctrl+滚轮自己接管并 preventDefault），这里把 Chromium 自带的视觉缩放钉死，避免两层缩放叠加把布局算乱。
     lyricsWindow.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {})
     // 桌面歌词窗只应播放本地页面：禁止开新窗、禁止导航到任何外部地址
@@ -465,7 +478,17 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
             ? lyricsAnchorX
             : b.x + b.width / 2
         const x = Math.min(Math.max(Math.round(center - w / 2), wa.x), wa.x + wa.width - w)
-        const y = Math.min(Math.max(b.y, wa.y), wa.y + wa.height - h)
+        /*
+         * 纵向同样用固定锚点，不用当前 y：贴在下半屏时高度一超界，旧写法把 y 往上顶，
+         * 短句回来也不会退回，窗口逐句往上爬，看起来就是“在晃”。
+         * 落点的高度放不下新高度时改为底边对齐（字幕贴底时向上长），保证底边不动。
+         */
+        const anchorY =
+          typeof lyricsAnchorY === 'number' && Number.isFinite(lyricsAnchorY) ? lyricsAnchorY : b.y
+        const anchorH =
+          typeof lyricsAnchorH === 'number' && Number.isFinite(lyricsAnchorH) ? lyricsAnchorH : b.height
+        const baseY = anchorY + h > wa.y + wa.height ? anchorY + anchorH - h : anchorY
+        const y = Math.min(Math.max(Math.round(baseY), wa.y), wa.y + wa.height - h)
         lyricsWindow.setBounds({ x, y, width: w, height: h })
         // 每次换句都会改尺寸，位置没变就不必再触发一次合并写盘。
         if (x !== b.x || y !== b.y) saveLyricsPos()

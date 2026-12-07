@@ -11,6 +11,7 @@ import { prepareAudioOutput } from './audioOutput.js'
 import { cancelCrossfade, startCrossfadeGhost } from './crossfade.js'
 import { cancelAudioFade, startAudioFade } from './audioFade.js'
 import { applyStartAt, armClipSeek, dropClipSeek, waitForAudioReady } from './audioLoad.js'
+import { setClipOffset } from './clipClock.js'
 import { isLocalTrack, resolveAttemptLimit, takePlayToken, isPlayTokenCurrent } from './playbackResolve.js'
 import { resolveStreamWithRetry } from './streamResolver.js'
 import { rollbackFailedPlay } from './playbackRollback.js'
@@ -162,6 +163,8 @@ export default function createPlay({
       setCurrentTime(0)
       setDuration(0)
     }
+    // 切歌先清掉上一首的试听偏移，解析/装载成功后再按本次流重新写。
+    setClipOffset(null)
     setIsBuffering(true)
     bufferingRef.current = true
     bufferingTokenRef.current = token
@@ -192,6 +195,8 @@ export default function createPlay({
       })
       if (!audio) return
       audio.src = cached.url
+      // 试听片段：媒体 0 秒对应整首歌的 clipStartMs，歌词侧据此换算行号。
+      setClipOffset(cached)
       // 汽水试听段只对整首音频按片段起点跳转；预览文件必须从 0 开始。
       seekClip = armClipSeek(audio, cached, { isStale: () => !valid() })
       // 等"可播"信号而非只等 play 被调用——加载期间收到新切歌指令时，令牌变化会让本次结果作废，不会把旧曲从头重播当成"切歌成功"。
