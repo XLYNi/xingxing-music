@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
-/** @typedef {{ width?: number, height?: number }} LyricsSize */
+/** @typedef {{ width?: number, height?: number, contentTop?: number }} LyricsSize */
 /** @typedef {{ locked?: boolean, menuOpen?: boolean }} InteractionState */
 /** @typedef {(data: unknown) => void} LyricsListener */
 
@@ -43,13 +43,19 @@ contextBridge.exposeInMainWorld('lyricsAPI', {
   dragStart: () => ipcRenderer.send('desktop-lyrics-drag-start'),
   dragEnd: () => ipcRenderer.send('desktop-lyrics-drag-end'),
   // 尺寸按内容实测回报；宽高一起给，主进程负责夹工作区。旧调用只传数字时按高度处理。
+  // contentTop 是歌词块（.pair / .empty）在窗口内的顶部偏移：锁定时顶部要给解锁胶囊留白，
+  // 这个值会从 14 跳到 40；主进程拿它当“文字屏幕位置”的锚，切锁定就不会把字推下去。
   /** @param {number | LyricsSize} size */
   fit: (size) =>
     ipcRenderer.send(
       'desktop-lyrics-fit',
       typeof size === 'number'
         ? { height: size }
-        : { width: size && size.width, height: size && size.height },
+        : {
+            width: size && size.width,
+            height: size && size.height,
+            contentTop: size && size.contentTop,
+          },
     ),
   /** @param {string} cmd */
   command: (cmd) => ipcRenderer.send('desktop-lyrics-command', { cmd }),

@@ -8,7 +8,7 @@ const { writeFileAtomic, writeFileAtomicAsync } = require('../lib/atomic-write.c
 const { createLyricsDragState, stepLyricsDrag } = require('../lib/lyrics-drag.cjs')
 const { errorMessage } = require('../lib/errors.cjs')
 
-const LYRICS_CLICK_BAND_H = 44 // 顶部控制条高度；锁定态的解锁胶囊落在这条带里
+const LYRICS_CLICK_BAND_H = 44 // 控制条/底部留白的高度；锁定态的解锁胶囊落在这条带里
 /* 窗口不再常驻 800×190 的固定画布：渲染层按当前歌词实测文字尺寸后回报，这里只负责夹到工作区。初始值只用于第一帧和“还没量到内容”的兜底。 */
 const LYRICS_W = 640
 const LYRICS_H = 132
@@ -50,14 +50,15 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
   /** @type {number | null} */
   let lyricsAnchorX = null
   /*
-   * 纵向锚点（顶边，DIP）和用户落位时的高度。以前 fit 直接拿当前 bounds.y 夹取：
-   * 窗口贴到屏幕下半部时，长句把高度顶出工作区、y 被往上夹，短句缩回后 y 不会退回原位，
-   * 每换一句就往上爬一点，看着就是“歌词框自己在晃”。改成固定锚点后，短句一定回到原位。
+   * 纵向锚定的是“歌词文字的顶边”（DIP），不是窗口顶边：锁定态顶部要给解锁胶囊留 40px、
+   * 非锁定只留 14px，按窗口顶边钉住就会把整块字推下去（解锁再推回来）。按文字顶边钉住后，
+   * 窗口自己在背后让位，字在屏幕上不动；菜单展开加高也走同一条规则。
+   * 以前直接用当前 bounds.y 夹取，贴在下半屏时还会逐句往上爬，这里一并修掉。
    */
   /** @type {number | null} */
-  let lyricsAnchorY = null
-  /** @type {number | null} */
-  let lyricsAnchorH = null
+  let lyricsAnchorContentY = null
+  /** @type {number} */
+  let lyricsLastContentTop = 0
   /** @type {NodeJS.Timeout | null} */
   let lyricsDragTimer = null
   /** @type {NodeJS.Timeout | null} */
@@ -125,8 +126,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       // 多算半个差值，松手后第一次换句窗口就横跳一下。
       const fixed = lyricsWindow.getBounds()
       lyricsAnchorX = fixed.x + fixed.width / 2
-      lyricsAnchorY = fixed.y
-      lyricsAnchorH = fixed.height
+      // 落位后按“窗口顶 + 当前文字偏移”重记文字锚点，下一句换行/锁定都从新位置起算。
+      lyricsAnchorContentY = fixed.y + lyricsLastContentTop
     }
     if (wasDragging) saveLyricsPos(true)
   }
@@ -187,11 +188,12 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       const inWindow = pt.x >= b.x && pt.x <= b.x + b.width && pt.y >= b.y && pt.y <= b.y + b.height
       const localX = pt.x - b.x
       const localY = pt.y - b.y
-      const inTopBand = inWindow && localY >= 0 && localY <= LYRICS_CLICK_BAND_H
-      // 解锁胶囊在顶部中央：宽约 64px，留一圈命中余量，手指不用压在字上。
-      const inUnlock = lyricsLocked && inTopBand && Math.abs(localX - b.width / 2) <= 72
-      // 浮出范围比可点范围宽：整条顶部带都算「靠近」，用户不用精确压到中央才看得见入口。
-      const nearUnlock = inTopBand
+      // 解锁胶囊挂在窗口底部（控制条收起后那条留白正好空着），所以命中区也走底部中央。
+      const inBottomBand = inWindow && localY >= b.height - LYRICS_CLICK_BAND_H && localY <= b.height
+      // 宽约 64px，留一圈命中余量，手指不用压在胶囊上也能点到。
+      const inUnlock = lyricsLocked && inBottomBand && Math.abs(localX - b.width / 2) <= 72
+      // 浮出范围比可点范围宽：整条底部带都算「靠近」，用户不用精确压到中央才看得见入口。
+      const nearUnlock = inBottomBand
       // 解锁时整窗始终接管鼠标，不等鼠标进入窗口的轮询，避免快速点进来第一下漏给下层
       // 锁住后才把正文和空白区放给下层窗口，只留中央解锁胶囊。
       const interactive = !lyricsLocked || (inWindow && (lyricsMenuOpen || inUnlock))
@@ -284,8 +286,9 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     })
     // 首次贴合的横向锚点 = 建窗位置的中心；之后只在拖动结束时更新。
     lyricsAnchorX = pos.x + LYRICS_W / 2
-    lyricsAnchorY = pos.y
-    lyricsAnchorH = LYRICS_H
+    // 文字锚点等第一包 fit 拿到真实 contentTop 再定，避免用建窗时的默认留白算偏。
+    lyricsAnchorContentY = null
+    lyricsLastContentTop = 0
     // 整体缩放由渲染层的 --s 控制（Ctrl+滚轮自己接管并 preventDefault），这里把 Chromium 自带的视觉缩放钉死，避免两层缩放叠加把布局算乱。
     lyricsWindow.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {})
     // 桌面歌词窗只应播放本地页面：禁止开新窗、禁止导航到任何外部地址
@@ -459,7 +462,13 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     // 歌词窗尺寸由渲染层实测后回报：高度包住当前双行（开菜单时临时加高），宽度包住这首歌最长的一句。主进程只做上下限与工作区夹取。
     ipcMain.on(
       'desktop-lyrics-fit',
-      (event, /** @type {{ width?: number|string, height?: number|string }} */ { width, height } = {}) => {
+      (
+        event,
+        /**
+         * @type {{ width?: number|string, height?: number|string, contentTop?: number|string }}
+         */
+        { width, height, contentTop } = {},
+      ) => {
         if (!isLyricsSender(event)) return
         if (!lyricsWindow || lyricsWindow.isDestroyed()) return
         // 拖动中不改尺寸：移动和 resize 同时进行会明显掉帧，松手后下一句歌词自然会再对齐一次。
@@ -470,7 +479,9 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
         const maxH = Math.min(LYRICS_MAX_H, wa.height)
         const w = Math.min(Math.max(Math.round(Number(width) || b.width), LYRICS_MIN_W), maxW)
         const h = Math.min(Math.max(Math.round(Number(height) || b.height), LYRICS_MIN_H), maxH)
-        if (w === b.width && h === b.height) return
+        const topRaw = Number(contentTop)
+        const top = Number.isFinite(topRaw) ? Math.max(0, Math.round(topRaw)) : lyricsLastContentTop
+        lyricsLastContentTop = top
         // 宽度围绕中心：换句时窗口左右同时收放，视觉上文字不会横移。
         // 中心取固定锚点（拖动结束/新建时更新），不从当前 bounds 反推，避免逐次取整累积漂移。
         const center =
@@ -479,16 +490,16 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
             : b.x + b.width / 2
         const x = Math.min(Math.max(Math.round(center - w / 2), wa.x), wa.x + wa.width - w)
         /*
-         * 纵向同样用固定锚点，不用当前 y：贴在下半屏时高度一超界，旧写法把 y 往上顶，
-         * 短句回来也不会退回，窗口逐句往上爬，看起来就是“在晃”。
-         * 落点的高度放不下新高度时改为底边对齐（字幕贴底时向上长），保证底边不动。
+         * 纵向锚定文字顶边，不锚窗口顶边：锁定/解锁只改顶部留白（14 ↔ 40），
+         * 锚窗口的话字会整块被推下去再推回来。锚文字后窗口自己上移让位，字在屏幕上不动。
+         * 第一包 fit 之前没有 contentTop，用当前 y + 本次偏移作为起点。
          */
-        const anchorY =
-          typeof lyricsAnchorY === 'number' && Number.isFinite(lyricsAnchorY) ? lyricsAnchorY : b.y
-        const anchorH =
-          typeof lyricsAnchorH === 'number' && Number.isFinite(lyricsAnchorH) ? lyricsAnchorH : b.height
-        const baseY = anchorY + h > wa.y + wa.height ? anchorY + anchorH - h : anchorY
-        const y = Math.min(Math.max(Math.round(baseY), wa.y), wa.y + wa.height - h)
+        if (typeof lyricsAnchorContentY !== 'number' || !Number.isFinite(lyricsAnchorContentY)) {
+          lyricsAnchorContentY = b.y + top
+        }
+        const y = Math.min(Math.max(Math.round(lyricsAnchorContentY - top), wa.y), wa.y + wa.height - h)
+        // 尺寸和位置都没变就不 setBounds：菜单收起、同一句重复 fit 时不要白重绘一帧透明窗。
+        if (x === b.x && y === b.y && w === b.width && h === b.height) return
         lyricsWindow.setBounds({ x, y, width: w, height: h })
         // 每次换句都会改尺寸，位置没变就不必再触发一次合并写盘。
         if (x !== b.x || y !== b.y) saveLyricsPos()

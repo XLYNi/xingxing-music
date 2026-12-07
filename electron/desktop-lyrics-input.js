@@ -87,6 +87,14 @@ closeBottom.addEventListener('click', () => window.lyricsAPI.close())
 // 未锁定时整窗都能拖动；不再交给系统 drag region，而是按住后让主进程跟着鼠标移动窗口。
 // 拖动结束后窗口位置由主进程落盘；这里只负责按下/松手和指针捕获。
 let dragPointerId = /** @type {number | null} */ (null)
+let dragOriginX = 0
+let dragOriginY = 0
+/*
+ * 按下后先不进入拖动。单击（切歌、暂停、聚焦窗口）如果立刻 setDragging：
+ * 歌词块会被钉宽、view 改成左对齐、控制条和关闭钮重新换算 left/top，松手又全部还原，
+ * 这一来一回的两帧布局变化就是“点一下闪一下”。位移超过阈值才正式开始拖。
+ */
+const DRAG_START_DISTANCE = 4
 /* 拖动期间停掉逐字 rAF：透明窗移动本来就要重合成整块，再叠一层 60fps 文字样式写入，在中低端机器上就是肉眼可见的掉帧。松手后按同一时钟续上，进度包会再校准。 */
 /** @param {boolean} v */
 function setDragging(v) {
@@ -102,28 +110,12 @@ function setDragging(v) {
     if (pairEl) pairEl.style.width = Math.round(pairEl.getBoundingClientRect().width) + 'px'
     view.style.alignItems = 'flex-start'
     /*
-     * 控制条和右上角关闭钮都是绝对定位、吃窗口尺寸：条是 left:50% + bottom，窗口一变宽变高就横竖都偏；× 贴右边，直接跟着右边缘走。把两者的实际位置换算成 left/top 钉住，对面那一边置
-     * auto。
+     * 控制条和关闭钮在拖动期间由 CSS 整条藏掉（body.is-dragging），
+     * 不再需要把它们的位置换算成 left/top 钉住——那一步本身就会让它们闪一帧。
      */
-    const cr = controls.getBoundingClientRect()
-    controls.style.left = Math.round(cr.left + cr.width / 2) + 'px'
-    controls.style.top = Math.round(cr.top) + 'px'
-    controls.style.bottom = 'auto'
-    const xr = closeBtn.getBoundingClientRect()
-    if (xr.width > 0) {
-      closeBtn.style.left = Math.round(xr.left) + 'px'
-      closeBtn.style.top = Math.round(xr.top) + 'px'
-      closeBtn.style.right = 'auto'
-    }
   } else {
     if (pairEl) pairEl.style.width = ''
     view.style.alignItems = ''
-    controls.style.left = ''
-    controls.style.top = ''
-    controls.style.bottom = ''
-    closeBtn.style.left = ''
-    closeBtn.style.top = ''
-    closeBtn.style.right = ''
   }
   if (dragging) {
     stopCharClock()
@@ -131,10 +123,24 @@ function setDragging(v) {
     paintRaf = requestAnimationFrame(tickChars)
   }
 }
-function endWindowDrag() {
+/** @param {Event} [e] */
+function endWindowDrag(e) {
   if (dragPointerId === null) return
+  // 只认发起这次按下的指针；另一个手指抬起不能替它收尾。
+  const pid = e && 'pointerId' in e ? Number(e.pointerId) : NaN
+  if (Number.isFinite(pid) && pid !== dragPointerId) return
   const id = dragPointerId
   dragPointerId = null
+  if (!dragging) {
+    // 单击：没有真正开始拖动，尺寸、对齐、控制条都没改过，直接放掉指针即可。
+    // 这里绝不能走 dragEnd + forceFit：fitLine 会把字号重排一遍，正是那一下闪。
+    try {
+      if (document.body.hasPointerCapture(id)) document.body.releasePointerCapture(id)
+    } catch {
+      // 指针已释放或窗口已失焦时无需处理
+    }
+    return
+  }
   /* 先让主进程收尾、把被系统撑大的尺寸改回按下时的值，再摘掉钉住的样式：顺序反了会有一帧在"撑大的窗口"里按居中排，字和条一起横跳一下。 */
   try {
     window.lyricsAPI.dragEnd?.()
@@ -161,12 +167,22 @@ function startWindowDrag(e) {
   if (e.target instanceof Element && e.target.closest('button')) return
   e.preventDefault()
   dragPointerId = e.pointerId
-  setDragging(true)
+  dragOriginX = e.clientX
+  dragOriginY = e.clientY
   try {
     document.body.setPointerCapture(e.pointerId)
   } catch {
     // 捕获失败仍可拖动，主进程按光标位移移动窗口
   }
+}
+/** 位移过阈值才真正进入拖动：单击（点歌、暂停、聚焦）不再触发任何布局重排。 */
+/** @param {PointerEvent} e */
+function moveWindowDrag(e) {
+  if (dragPointerId === null || e.pointerId !== dragPointerId || dragging) return
+  const dx = e.clientX - dragOriginX
+  const dy = e.clientY - dragOriginY
+  if (dx * dx + dy * dy < DRAG_START_DISTANCE * DRAG_START_DISTANCE) return
+  setDragging(true)
   try {
     window.lyricsAPI.dragStart?.()
   } catch {
@@ -174,6 +190,7 @@ function startWindowDrag(e) {
   }
 }
 document.body.addEventListener('pointerdown', startWindowDrag)
+document.body.addEventListener('pointermove', moveWindowDrag)
 document.body.addEventListener('pointerup', endWindowDrag)
 document.body.addEventListener('pointercancel', endWindowDrag)
 document.body.addEventListener('lostpointercapture', endWindowDrag)

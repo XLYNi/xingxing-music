@@ -1,7 +1,7 @@
 /**
  * 设置 · 播放
  *
- * 默认播放模式、续播、失败跳过、淡入与音频输出设备。
+ * 默认播放模式、续播、淡入与音频输出设备。
  */
 import SegLiquid from '../../ui/SegLiquid.jsx'
 import { PLAY_MODES } from '../../lib/trackUtils.js'
@@ -36,17 +36,6 @@ export default function PlaybackSettings() {
           checked={playbackPrefs.restoreSession !== false}
           onChange={(/** @type {boolean} */ on) => changePlaybackPrefs({ restoreSession: on })}
           label="启动时恢复播放现场"
-        />
-      </div>
-      <div className="set-row">
-        <div className="set-label">
-          <span>播放失败自动跳过</span>
-          <em>完整重试仍取不到流时自动跳下一首；最多连续跳 3 首，避免整队列无源时循环重试</em>
-        </div>
-        <SetSwitch
-          checked={playbackPrefs.autoSkipFailed === true}
-          onChange={(/** @type {boolean} */ on) => changePlaybackPrefs({ autoSkipFailed: on })}
-          label="播放失败自动跳过"
         />
       </div>
       <div className="set-row set-row-stack">

@@ -115,12 +115,14 @@ body.is-hover #close {
 }
 
 /* 锁定后不留控制条：只留歌词，鼠标靠近时浮出一枚「解锁」胶囊。
-     这是锁定态唯一的功能入口，避免锁死后再也解不开。 */
+     这是锁定态唯一的功能入口，避免锁死后再也解不开。
+     胶囊放在底部：控制条收起后那条 44px 留白正好空着，放这里不用给顶部多留空间，
+     锁/解锁时窗口尺寸和坐标就都能保持不变。 */
 #unlock {
   position: absolute;
-  top: calc(10px * var(--s));
+  bottom: calc(8px * var(--s));
   left: 50%;
-  transform: translate(-50%, -5px);
+  transform: translate(-50%, 5px);
   -webkit-app-region: no-drag;
   height: calc(30px * var(--s));
   padding: 0 calc(12px * var(--s)) 0 calc(9px * var(--s));
@@ -190,21 +192,33 @@ body.is-locked #close {
   justify-content: flex-start;
   /* 窗口按文字实测收放，所以内边距必须紧凑：上下只给控制条/解锁胶囊留一条，
        左右只留字形描边的余量，不再用 38px 固定留白撑出一圈空框。
-       四个值都乘 --s：整体缩放时留白跟着字一起变，比例才不会走样。 */
+       四个值都乘 --s：整体缩放时留白跟着字一起变，比例才不会走样。
+
+       顶部两种状态都只留 14：解锁胶囊改放在底部那条 44px 留白里（控制条收起后正好空着），
+       顶部不再为它多留 26px。这样锁/解锁的 padding 完全一致，窗口尺寸和坐标都不变，
+       解锁态的文字也不会被顶低一截。 */
   padding: calc(14px * var(--s)) calc(18px * var(--s)) calc(44px * var(--s));
   min-width: 0;
   overflow: hidden;
 }
-body.is-locked #view {
-  padding: calc(40px * var(--s)) calc(18px * var(--s)) calc(14px * var(--s));
-}
 /* 拖动时整块文字不再逐字重绘（见 desktop-lyrics.js 的 setDragging），
      入场动画也停掉，把这一帧的绘制预算全部让给窗口移动。 */
-body.is-dragging .pair {
+body.is-dragging .pair .cur {
   animation: none;
 }
+/* 拖动时把歌词提升成独立合成层：透明窗每帧 setBounds 都要重绘整面，
+     逐字 span 的描边和阴影跟着重画就是肉眼可见的闪。交给 GPU 平移这一层后，
+     拖动过程只做合成，不再重排重绘。松手摘掉类，文字恢复次像素清晰度。
+     控制条同理，而且它此刻正被钉住 left/top，直接藏掉最干净，免得在窗口边缘闪。 */
 body.is-dragging #view {
-  will-change: auto;
+  will-change: transform;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+body.is-dragging #controls,
+body.is-dragging #close {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 /* 双行：固定上左 / 下右两个槽位。当前句不是永远钉在上槽，
@@ -216,7 +230,10 @@ body.is-dragging #view {
   flex-direction: column;
   min-width: 0;
   opacity: var(--lyric-alpha, 1);
-  animation: lyric-in 260ms var(--ease);
+}
+/* 只有真正的换句（当前句变了）才让新句淡入；下一句、译文原地替换，不再整块重播动画。 */
+.pair .cur.is-enter {
+  animation: lyric-in 220ms var(--ease);
 }
 .line {
   text-align: left;

@@ -34,7 +34,7 @@ test('播放成功：canplay 后提交播放态、索引与历史', async () => 
   assert.equal(k.failedTrackRef.current, null)
 })
 
-test('业务性无源错误不重试，源、索引、进度和播放态完整回滚', async () => {
+test('业务性无源错误不重试，失败后撤源并停在目标曲', async () => {
   const audio = new FakeAudio()
   audio.src = 'old-source'
   audio.currentTime = 12
@@ -56,9 +56,9 @@ test('业务性无源错误不重试，源、索引、进度和播放态完整�
   assert.equal(ok, undefined)
   assert.equal(k.calls.resolve.length, 1, '业务性错误不应该继续重试')
   assert.equal(k.calls.invalidate.length, 0, '业务性错误不应该清缓存')
-  assert.equal(k.audio.src, 'old-source')
-  assert.equal(k.audio.currentTime, 12)
-  assert.equal(k.currentIndexRef.current, 0)
+  // 不再回滚上一首：坏源撤掉，索引停在用户点的目标曲
+  assert.equal(k.audio.src, '')
+  assert.equal(k.currentIndexRef.current, 1)
   assert.equal(k.failedTrackRef.current.track.key, trackB.key)
   assert.match(k.ui.err, /暂无可播放音源/)
   assert.equal(k.ui.buffering, false)
@@ -153,7 +153,7 @@ test('旧令牌退出时不能收走新起播的缓冲态', async () => {
   assert.equal(k.currentIndexRef.current, 1)
 })
 
-test('play() 被拒绝时会重试，终态失败回滚旧音源与旧进度', async () => {
+test('play() 被拒绝时会重试，终态失败撤掉音源并停在目标曲', async () => {
   const audio = new FakeAudio()
   audio.src = 'old-source'
   audio.currentTime = 7
@@ -179,16 +179,16 @@ test('play() 被拒绝时会重试，终态失败回滚旧音源与旧进度', a
 
   assert.equal(ok, undefined)
   assert.equal(k.calls.resolve.length, 1, '本地曲重试复用首次解析结果')
-  assert.equal(k.audio.playCalls, 3, '两次起播失败 + 一次回滚后恢复旧曲')
-  assert.equal(k.audio.src, 'old-source')
-  assert.equal(k.audio.currentTime, 7)
+  assert.equal(k.audio.playCalls, 2, '两次起播都失败，不再回滚旧曲')
+  // 失败后直接撤掉坏源，不回滚上一首；索引停在目标曲，等下一首流程接管
+  assert.equal(k.audio.src, '')
   assert.equal(k.currentIndexRef.current, 0)
   assert.match(k.ui.err, /NotAllowedError/)
   assert.equal(k.ui.buffering, false)
   assert.equal(k.historyRef.current.length, 0)
 })
 
-test('canplay 之前的媒体 error 事件会走重试并最终回滚', async () => {
+test('canplay 之前的媒体 error 事件会走重试，终态失败撤源', async () => {
   const audio = new FakeAudio()
   audio.src = 'old-source'
   audio.currentTime = 3
@@ -214,8 +214,8 @@ test('canplay 之前的媒体 error 事件会走重试并最终回滚', async ()
 
   assert.equal(ok, undefined)
   assert.equal(k.calls.resolve.length, 1, '本地曲重试复用首次解析结果')
-  assert.equal(k.audio.playCalls, 3)
-  assert.equal(k.audio.src, 'old-source')
+  assert.equal(k.audio.playCalls, 2)
+  assert.equal(k.audio.src, '')
   assert.match(k.ui.err, /音频解码失败/)
   assert.equal(k.historyRef.current.length, 0)
 })

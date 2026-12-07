@@ -37,6 +37,8 @@ export default function CacheSettings() {
   const [info, setInfo] = useState(/** @type {CacheInfo | null} */ (null))
   const [items, setItems] = useState(/** @type {CacheItem[]} */ ([]))
   const [busy, setBusy] = useState('')
+  // 已缓存曲目默认收起：缓存多了以后列表能铺满整屏，把下面的设置全挤下去。
+  const [listOpen, setListOpen] = useState(false)
   const refreshSeqRef = useRef(0)
 
   /** @returns {Promise<CacheInfo | null>} */
@@ -302,37 +304,50 @@ export default function CacheSettings() {
         </div>
       ) : null}
       {items.length > 0 ? (
-        <div className="cache-list" role="region" aria-label="已缓存曲目">
-          <div className="cache-list-head">
+        <div className={'cache-list' + (listOpen ? ' is-open' : '')} role="region" aria-label="已缓存曲目">
+          {/* 91 首缓存铺开能占满整屏，默认收起只留标题行；要看明细再展开，展开后列表自己也限高滚动。 */}
+          <button
+            type="button"
+            className="cache-list-head"
+            aria-expanded={listOpen}
+            onClick={() => setListOpen((v) => !v)}
+          >
             <span>已缓存曲目</span>
             <em>{count > items.length ? `显示最近 ${items.length} / ${count} 首` : `${items.length} 首`}</em>
-          </div>
-          {items.map((/** @type {CacheItem} */ item) => (
-            <div className="cache-row" key={item.key}>
-              <span className="cache-row-main">
-                <span className="cache-row-title" title={item.title || item.key}>
-                  {item.title || '未记录标题'}
-                </span>
-                <span className="cache-row-sub">
-                  {[item.artist, item.album].filter(Boolean).join(' · ') || '未知歌手'}
-                  {item.source
-                    ? ` · ${/** @type {Record<string, string>} */ (SOURCE_LABEL)[item.source] || item.source}`
-                    : ''}
-                  {item.quality ? ` · ${item.quality}` : ''}
-                </span>
-              </span>
-              <span className="cache-row-size">{formatBytes(item.size)}</span>
-              <button
-                type="button"
-                className="set-mini-btn"
-                disabled={!!busy}
-                onClick={() => removeOne(item)}
-                title="删除这首缓存"
-              >
-                {busy === item.key ? '删除中…' : '删除'}
-              </button>
+            <span className="cache-list-chevron" aria-hidden="true">
+              ⌄
+            </span>
+          </button>
+          {listOpen ? (
+            <div className="cache-list-body">
+              {items.map((/** @type {CacheItem} */ item) => (
+                <div className="cache-row" key={item.key}>
+                  <span className="cache-row-main">
+                    <span className="cache-row-title" title={item.title || item.key}>
+                      {item.title || '未记录标题'}
+                    </span>
+                    <span className="cache-row-sub">
+                      {[item.artist, item.album].filter(Boolean).join(' · ') || '未知歌手'}
+                      {item.source
+                        ? ` · ${/** @type {Record<string, string>} */ (SOURCE_LABEL)[item.source] || item.source}`
+                        : ''}
+                      {item.quality ? ` · ${item.quality}` : ''}
+                    </span>
+                  </span>
+                  <span className="cache-row-size">{formatBytes(item.size)}</span>
+                  <button
+                    type="button"
+                    className="set-mini-btn"
+                    disabled={!!busy}
+                    onClick={() => removeOne(item)}
+                    title="删除这首缓存"
+                  >
+                    {busy === item.key ? '删除中…' : '删除'}
+                  </button>
+                </div>
+              ))}
             </div>
-          ))}
+          ) : null}
         </div>
       ) : count > 0 ? (
         <p className="settings-group-note">缓存列表读取中…</p>

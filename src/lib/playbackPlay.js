@@ -1,5 +1,5 @@
 /*
- * 播放状态机：解析地址 → 元数据立即提交 → 等 canplay → 提交播放态 → 失败完整回滚。
+ * 播放状态机：解析地址 → 元数据立即提交 → 等 canplay → 提交播放态 → 失败沿队列前进。
  *
  * 这里只编排副作用，不持有 React 状态：ref 与 setter 全部由内核 hook 注入，
  * 因此可以在纯 Node 环境用假 audio 直接驱动，不需要渲染 React 树。
@@ -14,7 +14,7 @@ import { applyStartAt, armClipSeek, dropClipSeek, waitForAudioReady } from './au
 import { setClipOffset } from './clipClock.js'
 import { isLocalTrack, resolveAttemptLimit, takePlayToken, isPlayTokenCurrent } from './playbackResolve.js'
 import { resolveStreamWithRetry } from './streamResolver.js'
-import { rollbackFailedPlay } from './playbackRollback.js'
+import { handlePlayFailure } from './playbackFailure.js'
 import { commitPlaybackSuccess } from './playbackCommit.js'
 
 /** @template T @typedef {{ current: T }} MutableRef */
@@ -85,7 +85,6 @@ export default function createPlay({
   audioGraphRef,
   teardownEqRef,
   audioQualityRef,
-  autoSkipFailedRef,
   fadeInMsRef,
   crossfadeMsRef,
   nextTrackRef,
@@ -109,12 +108,9 @@ export default function createPlay({
     const startAt = Number(options?.startAt) || 0
     let audio = audioRef.current
     if (!audio) return
-    // 切歌前快照必须在 teardownEq 之前取：拆线会清掉 audio.src，之后解析失败时就没有可回滚的上一首了。
+    // 切歌前只需要记下“上一首”是谁：交叉淡化要用它判断是不是同一首。
+    // 失败不再回滚上一首，所以音源/进度快照一并删掉。
     const prevIndex = currentIndexRef.current
-    const prevSrc = audio.src
-    const prevTime = audio.currentTime
-    const prevDuration = Number.isFinite(audio.duration) ? audio.duration : 0
-    const prevPaused = audio.paused
     const token = takePlayToken(playTokenRef) // 每次点歌让旧请求令牌过期
     setPlayErr('')
     failedTrackRef.current = null
@@ -277,19 +273,11 @@ export default function createPlay({
     }
     const lastErr = outcome.error
     if (stale()) return
-    await rollbackFailedPlay({
+    handlePlayFailure({
       audio,
-      prevSrc,
-      prevTime,
-      prevDuration,
-      prevPaused,
-      prevIndex,
       crossfadeGhost,
       bufferingRef,
       setIsBuffering,
-      setCurrentIndex,
-      setDuration,
-      setCurrentTime,
       setIsPlaying,
       valid,
       cancelAudioFade,
@@ -298,7 +286,6 @@ export default function createPlay({
       index,
       lastErr,
       setPlayErr,
-      autoSkipFailedRef,
       autoSkipChainRef,
       playlistRef,
       nextTrackRef,

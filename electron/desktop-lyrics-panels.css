@@ -3,22 +3,31 @@
 .empty {
   text-align: center;
   color: var(--empty-fg);
+  /* 字号放大到歌词档位后一行可能比最小窗宽还长：不折行，等主进程按实测宽度把窗撑开，
+     折行会让高度先跳一档再回落，看起来像闪一下。 */
+  white-space: nowrap;
 }
+/*
+ * 空态（加载中 / 暂无歌词 / 前奏间奏）不再是 12–14px 的小注脚：
+ * 它和正常歌词占同一块屏幕，字号也跟歌词同一档，切歌时不会整块突然缩成一小条。
+ */
 .empty h3 {
-  font-size: calc(14px * var(--s));
+  font-size: var(--cur-size);
   font-weight: 600;
   margin-bottom: calc(6px * var(--s));
   letter-spacing: 0.4px;
 }
 .empty p {
-  font-size: calc(12px * var(--s));
+  font-size: var(--cur-size);
   opacity: 0.9;
 }
 
+/* 换句只让新当前句淡入 + 上移 4px，不做缩放：整块歌词一起从 0.992 放大到 1，
+   每次换句都像“跳着放大一下”，是最容易被看成闪烁的一帧。 */
 @keyframes lyric-in {
   from {
     opacity: 0;
-    transform: translateY(5px) scale(0.992);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;

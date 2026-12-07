@@ -170,16 +170,47 @@
 
   .cache-list-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: calc(var(--s-2) * var(--ui-scale));
+    width: 100%;
     padding: calc(var(--s-2) * var(--ui-scale)) calc(var(--s-3) * var(--ui-scale));
+    font: inherit;
     font-size: var(--t-xs);
     color: var(--ios-label-2);
+    text-align: left;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .cache-list-head:hover {
+    background: rgba(120, 116, 134, 0.07);
   }
 
   .cache-list-head em {
+    margin-left: auto;
     font-style: normal;
+  }
+
+  .cache-list-chevron {
+    flex: none;
+    font-size: 11px;
+    line-height: 1;
+    transition: transform 0.18s ease;
+  }
+
+  .cache-list.is-open .cache-list-chevron {
+    transform: rotate(180deg);
+  }
+
+  /* 展开后列表自己也限高，91 首不至于把设置页拉成几千像素；滚动留在列表内部。 */
+  .cache-list-body {
+    max-height: calc(300px * var(--ui-scale));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .cache-row {

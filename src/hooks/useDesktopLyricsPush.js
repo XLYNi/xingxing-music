@@ -43,6 +43,8 @@ export default function useDesktopLyricsPush({
       offset: 0,
       title: current?.title || '尚未播放',
       artist: current?.artist || '选择一首音乐开始',
+      // 切歌标识：浮窗按它重置“整首歌统一字号”，避免长句切短句时字号突然放大。
+      key: current?.key || '',
       playing: isPlaying,
       // 切歌清空到新歌词返回之间，lines 是空但语义是「正在加载」；
       // 浮窗据此显示加载文案，而不是「暂无歌词」。

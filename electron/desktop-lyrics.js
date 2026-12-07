@@ -271,9 +271,25 @@ function fitAll(availPx) {
   const cur = /** @type {HTMLElement | null} */ (view.querySelector('.cur'))
   const next = /** @type {HTMLElement | null} */ (view.querySelector('.next'))
   const trans = /** @type {HTMLElement | null} */ (view.querySelector('.trans'))
-  fitLine(cur, currentFontSize(), Math.max(10, Math.round(16 * scale)), avail)
-  fitLine(next, currentNextSize(), Math.max(9, Math.round(14 * scale)), avail)
-  fitLine(trans, currentTransSize(), Math.max(8, Math.round(10 * scale)), avail)
+  /*
+   * 字号基准由“整首歌最长的一句”决定（ensureSongSize 切歌时算一次），当前句/下一句/译文按同一比例缩。
+   * 之前每句都用自己的长度收字：长句 20px、下一句短就跳回 36px，换句像在放大缩小地跳。
+   */
+  const base = currentFontSize()
+  const curMax = songCurSize > 0 ? Math.min(songCurSize, base) : base
+  const ratio = base > 0 ? curMax / base : 1
+  fitLine(cur, curMax, Math.max(10, Math.round(16 * scale)), avail)
+  /*
+   * 下一句和当前句同字号：双行只在颜色/透明度上分主次。以前下一句小 1/6，
+   * 轮到它变成当前句时会整行放大 20%，一次换句就是一次“跳着放大”。
+   */
+  fitLine(next, curMax, Math.max(9, Math.round(14 * scale)), avail)
+  fitLine(
+    trans,
+    Math.max(9, Math.round(currentTransSize() * ratio)),
+    Math.max(8, Math.round(10 * scale)),
+    avail,
+  )
 }
 
 function applyFont() {

@@ -29,6 +29,8 @@ interface DesktopLyricsData {
   time?: number
   playing?: boolean
   title?: string
+  // 切歌标识：浮窗用它判断是否要重算“整首歌统一字号”
+  key?: string
   // 切歌后歌词还没回来：lines 为空但这是「正在加载」，不是「这首没有歌词」
   loading?: boolean
 }
@@ -73,7 +75,7 @@ interface LyricsWindowAPI {
   setPin?(on: boolean): void
   dragStart?(): void
   dragEnd?(): void
-  fit?(size: { width?: number; height?: number }): void
+  fit?(size: { width?: number; height?: number; contentTop?: number }): void
   command(cmd: string | undefined): void
   close(): Promise<void> | void
   getSettings?(): Promise<DesktopLyricsSettingsResult>

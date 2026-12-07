@@ -8,6 +8,8 @@ function render(d) {
   clockOffset = Number(d.offset) || 0
   view.dataset.layout = layout
   const lines = d.lines || []
+  // 整首歌的字号只在这里定一次：换句不再按单句重收，避免长句切短句时字号跳一下。
+  ensureSongSize(lines, d.key)
   // 窗口尺寸跟着这一包内容走：宽按当前这两句实测，高按这组文字实测。
   dataSeen = true
   if (!lines.length) {
@@ -79,16 +81,18 @@ function render(d) {
         .map((c) => '<span class="ch" data-ch="' + escAttr(c.text) + '">' + esc(c.text) + '</span>')
         .join('')
     : esc(cur.text)
+  // 只有换句才播入场动画：暂停/恢复、译文更新这类同句重绘不该整块闪一遍。
+  const resetProgress = i !== lastIndex
   const curHtml =
     '<div class="line cur' +
     (d.playing ? '' : ' is-paused') +
     (hasChars ? ' has-chars' : '') +
+    (resetProgress ? ' is-enter' : '') +
     '" data-text="' +
     escAttr(cur.text) +
     '">' +
     curInner +
     '</div>'
-  const resetProgress = i !== lastIndex
   if (resetProgress) lastTime = -1
   lastIndex = i
   clockPlaying = !!d.playing
