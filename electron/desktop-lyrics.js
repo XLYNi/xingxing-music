@@ -10,17 +10,8 @@ const view = byId('view')
 const playBtn = byId('playToggle')
 const lockBtn = byId('lock')
 const unlockBtn = byId('unlock')
-const lockRow = byId('lockRow')
-const pinRow = byId('pinRow')
 const controls = byId('controls')
 const settingsBtn = byId('settingsBtn')
-const menu = byId('menu')
-const fontDownMenu = /** @type {HTMLButtonElement} */ (byId('fontDownMenu'))
-const fontUpMenu = /** @type {HTMLButtonElement} */ (byId('fontUpMenu'))
-const fontValue = byId('fontValue')
-const scaleValue = byId('scaleValue')
-const layoutSeg = byId('layoutSeg')
-const paletteSwatches = byId('paletteSwatches')
 const closeBtn = byId('close')
 const closeBottom = byId('closeBottom')
 // HTML 文本/属性统一转义，含单引号，避免未来改用单引号属性时被注入。
@@ -174,20 +165,10 @@ function applyPalette() {
   root.style.setProperty('--next-shadow', p.nextShadow)
   root.style.setProperty('--cur-shadow', p.curShadow)
   root.style.setProperty('--trans-shadow', p.transShadow)
-  const swatches = /** @type {HTMLElement[]} */ (
-    Array.from(paletteSwatches.querySelectorAll('[data-palette]'))
-  )
-  swatches.forEach((el) => {
-    el.setAttribute('aria-pressed', el.dataset.palette === palette ? 'true' : 'false')
-  })
 }
 
 function applyLayout() {
   view.dataset.layout = layout
-  const segButtons = /** @type {HTMLElement[]} */ (Array.from(layoutSeg.querySelectorAll('[data-layout]')))
-  segButtons.forEach((el) => {
-    el.setAttribute('aria-pressed', el.dataset.layout === layout ? 'true' : 'false')
-  })
   fitAll()
 }
 
@@ -227,8 +208,6 @@ function applyPrefs(p) {
 function applyScale() {
   root.style.setProperty('--s', String(scale))
   applyFont()
-  // 面板里的缩放行跟滚轮共用同一个 scale，显示要一起刷新。
-  if (scaleValue) scaleValue.textContent = Math.round(scale * 100) + '%'
   fitWindow()
 }
 
@@ -296,9 +275,6 @@ function applyFont() {
   root.style.setProperty('--cur-size', currentFontSize() + 'px')
   root.style.setProperty('--next-size', currentNextSize() + 'px')
   root.style.setProperty('--trans-size', currentTransSize() + 'px')
-  fontValue.textContent = String(currentFontSize())
-  fontDownMenu.disabled = fontLevel <= -2
-  fontUpMenu.disabled = fontLevel >= 4
   fitAll()
   fitWindow()
 }

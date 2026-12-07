@@ -1,4 +1,4 @@
-// 桌面歌词窗 · 控件状态：锁定/置顶/排版/配色/菜单与交互状态同步。
+// 桌面歌词窗 · 控件状态：锁定/置顶/设置菜单开合与交互状态同步。
 function syncInteractionState() {
   try {
     window.lyricsAPI?.setInteractionState?.({ locked, menuOpen })
@@ -13,7 +13,6 @@ function syncInteractionState() {
 function setLocked(v, persist = true) {
   locked = !!v
   lockBtn.setAttribute('aria-pressed', locked ? 'true' : 'false')
-  lockRow.setAttribute('aria-pressed', locked ? 'true' : 'false')
   lockBtn.title = locked ? '解锁歌词位置' : '锁定歌词位置'
   lockBtn.setAttribute('aria-label', lockBtn.title)
   // 锁定时收起控制条和菜单，只留歌词与悬停解锁浮标
@@ -22,14 +21,12 @@ function setLocked(v, persist = true) {
   if (locked) {
     setMenu(false)
     const active = /** @type {HTMLElement | null} */ (document.activeElement)
-    if (active && (controls.contains(active) || menu.contains(active) || active === closeBtn)) active.blur()
+    if (active && (controls.contains(active) || active === closeBtn)) active.blur()
   } else if (document.activeElement === unlockBtn) {
     unlockBtn.blur()
   }
   // CSS 只把控制条压成透明；锁定时必须真正移出 Tab 顺序，否则键盘还能摸到看不见的按钮。
   controls.inert = locked
-  // 解锁后如果菜单仍是关闭态，也不能把“关闭菜单”的 inert 一起解除。
-  menu.inert = locked || !menuOpen
   closeBtn.inert = locked
   // 解锁胶囊是锁死状态下唯一接管鼠标的入口，任何时候都不能 inert，否则锁上就再也解不开
   unlockBtn.inert = false
@@ -42,10 +39,7 @@ function setLocked(v, persist = true) {
 
 /** @param {unknown} v @param {boolean} [persist] */
 function setPin(v, persist = true) {
-  if (!pinRow) return
   pin = !!v
-  pinRow.setAttribute('aria-pressed', pin ? 'true' : 'false')
-  pinRow.title = pin ? '当前总在最前' : '已取消总在最前'
   try {
     window.lyricsAPI.setPin?.(pin)
   } catch {
@@ -54,34 +48,64 @@ function setPin(v, persist = true) {
   if (persist) savePrefs({ pin })
 }
 
-/** @param {string | undefined} v */
-function setLayout(v) {
-  if (!v || !LAYOUTS.includes(v)) return
-  layout = v
-  applyLayout()
-  // 单行/居中/交错要算的句子不同，宽度得跟着重算。
-  fitWindow()
-  savePrefs({ layout })
-}
-
-/** @param {string | undefined} v */
-function setPalette(v) {
-  if (!v || !PALETTES[v]) return
-  palette = v
-  applyPalette()
-  savePrefs({ palette })
-}
-
-/** @param {boolean} open */
-function setMenu(open) {
-  menuOpen = !!open
-  document.body.classList.toggle('menu-open', menuOpen)
-  settingsBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false')
-  menu.setAttribute('aria-hidden', menuOpen ? 'false' : 'true')
-  // 只设 aria-hidden 不会移出 Tab 顺序：关闭的菜单必须 inert。
-  menu.inert = !menuOpen
-  if (!menuOpen && menu.contains(document.activeElement)) settingsBtn.focus()
-  fitWindow()
-  // 菜单一展开就让主进程整窗接管鼠标，否则点菜单外会穿透，菜单收不起来。
+function markMenuClosed() {
+  if (!menuOpen) return
+  menuOpen = false
+  settingsBtn.setAttribute('aria-expanded', 'false')
   syncInteractionState()
 }
+
+/** 齿轮在窗口内的位置；菜单浮窗按它定位。 */
+function menuAnchor() {
+  const r = settingsBtn.getBoundingClientRect()
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+}
+
+/*
+ * 窗口因为换句/字号变化而收放时，齿轮会跟着窗口右边缘移动。
+ * 菜单已经开着就只把新锚点送过去，让主进程重新贴到齿轮右下；
+ * 不重新 show/focus，避免每换一句菜单都抢一次焦点。
+ */
+function refreshMenuAnchor() {
+  if (!menuOpen) return
+  try {
+    const p = window.lyricsAPI?.openSettingsMenu?.(menuAnchor())
+    if (p && typeof p.catch === 'function') p.catch(() => {})
+  } catch {
+    // 预览环境没有原生桥时忽略
+  }
+}
+
+/**
+ * 设置菜单是独立浮窗：这里只把齿轮的位置交给主进程，不再为了塞下菜单去改歌词窗尺寸。
+ * 开合不会移动歌词，也不会把歌词窗撑高。
+ * @param {boolean} open
+ */
+function setMenu(open) {
+  if (menuOpen === !!open) return
+  if (open) {
+    menuOpen = true
+    settingsBtn.setAttribute('aria-expanded', 'true')
+    try {
+      const p = window.lyricsAPI.openSettingsMenu?.(menuAnchor())
+      if (p && typeof p.then === 'function') {
+        p.then((ok) => {
+          if (!ok) markMenuClosed()
+        }).catch(() => markMenuClosed())
+      }
+    } catch {
+      markMenuClosed()
+    }
+    syncInteractionState()
+  } else {
+    try {
+      window.lyricsAPI.closeSettingsMenu?.()
+    } catch {
+      // 预览环境没有原生桥时只关本地状态
+    }
+    markMenuClosed()
+  }
+}
+
+// 菜单被主进程关掉（点桌面其它地方、Escape、切锁定）时，把齿轮的展开态收回。
+window.lyricsAPI.onMenuClosed?.(() => markMenuClosed())

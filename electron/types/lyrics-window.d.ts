@@ -75,13 +75,28 @@ interface LyricsWindowAPI {
   setPin?(on: boolean): void
   dragStart?(): void
   dragEnd?(): void
+  onDragEnded?(cb: () => void): () => void
   fit?(size: { width?: number; height?: number; contentTop?: number }): void
   command(cmd: string | undefined): void
+  openSettingsMenu?(anchor: { left: number; top: number; right: number; bottom: number }): Promise<boolean>
+  closeSettingsMenu?(): void
+  onMenuClosed?(cb: () => void): () => void
   close(): Promise<void> | void
   getSettings?(): Promise<DesktopLyricsSettingsResult>
   setSettings(patch: DesktopLyricsPrefs): Promise<DesktopLyricsSettingsResult>
 }
 
+/** 独立设置菜单浮窗（desktop-lyrics-menu.html）的渲染侧类型。 */
+interface LyricsMenuAPI {
+  getSettings(): Promise<DesktopLyricsSettingsResult>
+  setSettings(patch: DesktopLyricsPrefs): Promise<DesktopLyricsSettingsResult>
+  onSettings(cb: (prefs: DesktopLyricsPrefs) => void): () => void
+  fit(size: { width: number; height: number }): void
+  close(): void
+  closeLyrics(): void
+}
+
 interface Window {
   lyricsAPI: LyricsWindowAPI
+  lyricsMenuAPI: LyricsMenuAPI
 }

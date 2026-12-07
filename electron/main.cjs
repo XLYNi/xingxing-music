@@ -110,6 +110,7 @@ registerSchemePrivileges()
 const settings = createSettings({
   getMainWindow: () => mainWindowApi?.get() || null,
   getLyricsWindow: () => lyricsApi?.get() || null,
+  getLyricsMenuWindow: () => lyricsApi?.getMenu() || null,
   onCloseActionChanged: () => trayApi?.refreshMenu(),
   onMediaKeysChanged: () => {
     trayApi?.registerMediaKeys()
@@ -150,6 +151,8 @@ lyricsApi = createLyricsWindowModule({
   isMainContentSender: mainWindowApi.isMainContentSender,
   lyricsPreloadPath: path.join(__dirname, 'lyrics-preload.cjs'),
   lyricsHtmlPath: path.join(__dirname, 'desktop-lyrics.html'),
+  lyricsMenuPreloadPath: path.join(__dirname, 'lyrics-menu-preload.cjs'),
+  lyricsMenuHtmlPath: path.join(__dirname, 'desktop-lyrics-menu.html'),
 })
 
 trayApi = createTrayModule({

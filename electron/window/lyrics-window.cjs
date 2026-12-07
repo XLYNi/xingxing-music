@@ -9,6 +9,9 @@ const { createLyricsDragState, stepLyricsDrag } = require('../lib/lyrics-drag.cj
 const { errorMessage } = require('../lib/errors.cjs')
 
 const LYRICS_CLICK_BAND_H = 44 // 控制条/底部留白的高度；锁定态的解锁胶囊落在这条带里
+/* 设置菜单是独立浮窗：它不属于歌词窗，可以盖到歌词窗外面的桌面上，开合也不改歌词窗尺寸。 */
+const LYRICS_MENU_W = 288
+const LYRICS_MENU_H = 208
 /* 窗口不再常驻 800×190 的固定画布：渲染层按当前歌词实测文字尺寸后回报，这里只负责夹到工作区。初始值只用于第一帧和“还没量到内容”的兜底。 */
 const LYRICS_W = 640
 const LYRICS_H = 132
@@ -24,12 +27,26 @@ const LYRICS_MAX_H = 700
  *   isMainContentSender: (event: import('electron').IpcMainEvent | import('electron').IpcMainInvokeEvent) => boolean,
  *   lyricsPreloadPath: string,
  *   lyricsHtmlPath: string,
+ *   lyricsMenuPreloadPath: string,
+ *   lyricsMenuHtmlPath: string,
  * }} options
  */
-function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPreloadPath, lyricsHtmlPath }) {
+function createLyricsWindowModule({
+  getMainWindow,
+  isMainContentSender,
+  lyricsPreloadPath,
+  lyricsHtmlPath,
+  lyricsMenuPreloadPath,
+  lyricsMenuHtmlPath,
+}) {
   const LYRICS_POS_FILE = dataFile('lyrics-position.json')
   /** @type {import('electron').BrowserWindow | null} */
   let lyricsWindow = null
+  /** @type {import('electron').BrowserWindow | null} */
+  let lyricsMenuWindow = null
+  /** 菜单位置的锚点：齿轮按钮在歌词窗里的矩形（CSS/DIP 坐标）。 */
+  /** @type {{ left: number, top: number, right: number, bottom: number } | null} */
+  let lyricsMenuAnchor = null
   /** @type {unknown} */
   /** @type {Record<string, unknown>|null} */
   let lastLyricsData = null // 缓存最近一次歌词数据，窗口加载完成后补推，避免首帧空白
@@ -40,7 +57,6 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
   let lyricsNearUnlock = false
   let lyricsInteractive = false // 当前是否处于"可交互"状态（功能层命中）
   let lyricsLocked = false // 歌词位置是否锁定（锁定后只留中央解锁胶囊）
-  let lyricsMenuOpen = false // 设置菜单是否展开（展开时整窗可点，保证点外能关闭）
   /** @type {ReturnType<typeof createLyricsDragState> | null} */
   let lyricsDragState = null // 顶部拖动带正在拖动时的起始窗口/鼠标位置
   /*
@@ -119,7 +135,15 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       const b = lyricsWindow.getBounds()
       if (b.width !== keepW || b.height !== keepH) {
         try {
-          lyricsWindow.setBounds({ x: b.x, y: b.y, width: keepW, height: keepH })
+          // 横向按“中心”补回，不按左边缘：拖动中窗口被系统撑大时，左边缘不动会让
+          // 整块字的视觉中心偏掉，缩回后重新按中心贴合就会横跳一下。
+          const centerX = b.x + b.width / 2
+          lyricsWindow.setBounds({
+            x: Math.round(centerX - keepW / 2),
+            y: b.y,
+            width: keepW,
+            height: keepH,
+          })
         } catch {}
       }
       // 锚点按"改回尺寸之后"的中心算：拖动中被撑大过的话，用旧边界算会把中心
@@ -196,9 +220,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       const nearUnlock = inBottomBand
       // 解锁时整窗始终接管鼠标，不等鼠标进入窗口的轮询，避免快速点进来第一下漏给下层
       // 锁住后才把正文和空白区放给下层窗口，只留中央解锁胶囊。
-      const interactive = !lyricsLocked || (inWindow && (lyricsMenuOpen || inUnlock))
+      const interactive = !lyricsLocked || (inWindow && inUnlock)
 
-      if (!inWindow) lyricsMenuOpen = false
       let hoverChanged = false
       if (inWindow !== lyricsHovered) {
         lyricsHovered = inWindow
@@ -236,6 +259,150 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     lyricsInteractive = false
     lyricsHovered = false
     lyricsNearUnlock = false
+  }
+
+  /** @param {import('electron').IpcMainEvent} event */
+  function isMenuSender(event) {
+    return (
+      !!lyricsMenuWindow && !lyricsMenuWindow.isDestroyed() && event?.sender === lyricsMenuWindow.webContents
+    )
+  }
+
+  function notifyLyricsMenuClosed() {
+    if (lyricsWindow && !lyricsWindow.isDestroyed()) {
+      lyricsWindow.webContents.send('desktop-lyrics-menu-closed')
+    }
+  }
+
+  /*
+   * 菜单浮窗的位置：齿轮右下方 8px，右边放不下就翻到齿轮左侧，底下放不下就翻到齿轮上方。
+   * 歌词窗本身一动不动——这正是它和旧的内嵌菜单最大的区别：开设置不再把歌词顶上去或撑大窗口。
+   */
+  /** @param {number} w @param {number} h */
+  function placeLyricsMenu(w, h) {
+    const win = lyricsMenuWindow
+    const lw = lyricsWindow
+    const a = lyricsMenuAnchor
+    if (!win || win.isDestroyed() || !lw || lw.isDestroyed() || !a) return
+    const lb = lw.getBounds()
+    const wa = screen.getDisplayMatching(lb).workArea
+    const width = Math.min(Math.max(Math.round(w), 200), wa.width)
+    const height = Math.min(Math.max(Math.round(h), 80), wa.height)
+    const gap = 8
+    // 和 QQ 一样：菜单贴在齿轮正下方，右边缘与齿轮右边缘对齐；
+    // 贴右边界放不下就整体左移，贴底放不下就翻到齿轮上方。
+    let x = lb.x + a.right - width
+    let y = lb.y + a.bottom + gap
+    if (x + width > wa.x + wa.width) x = wa.x + wa.width - width
+    if (x < wa.x) x = wa.x
+    if (y + height > wa.y + wa.height) y = lb.y + a.top - height - gap
+    x = Math.min(Math.max(Math.round(x), wa.x), wa.x + wa.width - width)
+    y = Math.min(Math.max(Math.round(y), wa.y), wa.y + wa.height - height)
+    const b = win.getBounds()
+    if (b.x === x && b.y === y && b.width === width && b.height === height) return
+    win.setBounds({ x, y, width, height })
+  }
+
+  let lyricsMenuNotifyOnClose = true
+
+  /** @param {boolean} [notify] */
+  function closeLyricsMenu(notify = true) {
+    const win = lyricsMenuWindow
+    if (!win || win.isDestroyed()) {
+      lyricsMenuWindow = null
+      if (notify) notifyLyricsMenuClosed()
+      return
+    }
+    lyricsMenuNotifyOnClose = notify
+    lyricsMenuWindow = null
+    win.destroy()
+    if (notify) notifyLyricsMenuClosed()
+  }
+
+  /** @param {{ left: number, top: number, right: number, bottom: number }} anchor */
+  function openLyricsMenu(anchor) {
+    if (!lyricsWindow || lyricsWindow.isDestroyed()) return false
+    lyricsMenuAnchor = anchor
+    const existing = lyricsMenuWindow
+    if (existing && !existing.isDestroyed()) {
+      const b = existing.getBounds()
+      placeLyricsMenu(b.width, b.height)
+      // 换句/缩放时渲染层会补新锚点，这里只挪位置，不再 show/focus 抢焦点。
+      return true
+    }
+    const lb = lyricsWindow.getBounds()
+    const wa = screen.getDisplayMatching(lb).workArea
+    const width = Math.min(LYRICS_MENU_W, wa.width)
+    const height = Math.min(LYRICS_MENU_H, wa.height)
+    const win = new BrowserWindow({
+      width,
+      height,
+      x: wa.x,
+      y: wa.y,
+      parent: lyricsWindow,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      show: false,
+      hasShadow: false,
+      backgroundColor: '#00000000',
+      webPreferences: {
+        preload: lyricsMenuPreloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    })
+    lyricsMenuWindow = win
+    lyricsMenuNotifyOnClose = true
+    const menuUrl = 'app://lyrics/' + lyricsMenuHtmlPath.replace(/^.*[\\/]/, '')
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('will-navigate', (event, url) => {
+      if (url !== menuUrl) event.preventDefault()
+    })
+    /*
+     * 透明浮窗 show/focus 的头一两帧会先收到一次 blur（焦点从无到有），
+     * 直接按 blur 关窗会让菜单刚出现就自己消失。收到 blur 先等一拍，
+     * 真失焦（点到桌面/主窗）才关；期间重新获得焦点就取消。
+     */
+    let blurTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
+    win.once('ready-to-show', () => {
+      if (!lyricsMenuWindow || lyricsMenuWindow !== win || win.isDestroyed()) return
+      const b = win.getBounds()
+      placeLyricsMenu(b.width, b.height)
+      win.show()
+      win.focus()
+    })
+    win.on('focus', () => {
+      if (blurTimer) {
+        clearTimeout(blurTimer)
+        blurTimer = null
+      }
+    })
+    win.on('blur', () => {
+      if (win.isDestroyed()) return
+      // 打开 DevTools 调试菜单时不因为焦点跑到 DevTools 就自动收起来。
+      if (win.webContents.isDevToolsOpened()) return
+      if (blurTimer) clearTimeout(blurTimer)
+      blurTimer = setTimeout(() => {
+        blurTimer = null
+        if (win.isDestroyed() || win.isFocused()) return
+        closeLyricsMenu(true)
+      }, 160)
+    })
+    win.on('closed', () => {
+      if (lyricsMenuWindow === win) lyricsMenuWindow = null
+      if (lyricsMenuNotifyOnClose) notifyLyricsMenuClosed()
+    })
+    void win.loadURL(menuUrl).catch((err) => {
+      console.warn('[lyrics-window] 加载桌面歌词设置菜单失败:', errorMessage(err))
+    })
+    return true
   }
 
   function createLyricsWindow() {
@@ -277,7 +444,6 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       },
     })
     lyricsLocked = false
-    lyricsMenuOpen = false
     // 必须走 app:// 而不是 file://：打包后 fuse 关掉了 file 协议的额外特权，
     // loadFile 读 asar 内的 html 会直接 ERR_FILE_NOT_FOUND，窗口留在屏上却是一片空白。
     const lyricsUrl = 'app://lyrics/' + lyricsHtmlPath.replace(/^.*[\\/]/, '')
@@ -342,8 +508,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     lyricsWindow.on('close', () => saveLyricsPos(true)) // 关窗前窗口还活着，强制落一次
     lyricsWindow.on('closed', () => {
       stopLyricsHoverWatch()
+      closeLyricsMenu(false)
       lyricsLocked = false
-      lyricsMenuOpen = false
       lyricsWindow = null
     })
     startLyricsHoverWatch()
@@ -351,7 +517,10 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
 
   /** @param {import('electron').IpcMainEvent | import('electron').IpcMainInvokeEvent} event */
   function isLyricsSender(event) {
-    return !!lyricsWindow && !lyricsWindow.isDestroyed() && event?.sender === lyricsWindow.webContents
+    const sender = event?.sender
+    if (!sender) return false
+    if (lyricsWindow && !lyricsWindow.isDestroyed() && sender === lyricsWindow.webContents) return true
+    return !!lyricsMenuWindow && !lyricsMenuWindow.isDestroyed() && sender === lyricsMenuWindow.webContents
   }
 
   // 开/关都回执，渲染层不再“盲发”后把按钮点亮。
@@ -359,8 +528,8 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     // 必须 destroy 而非 hide——隐藏的窗口仍计入 window-all-closed，否则关掉主窗口后进程残留且无托盘入口，只能任务管理器结束。
     endLyricsDrag()
     stopLyricsHoverWatch()
+    closeLyricsMenu(false)
     lyricsLocked = false
-    lyricsMenuOpen = false
     const closing = lyricsWindow
     lyricsWindow = null
     // 先让 invoke 的回执发出去，下一拍再 destroy；否则歌词窗自己点关闭时，页面在 await 返回前就被销毁，promise 永远不落地。
@@ -390,6 +559,46 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
       if (!isMainContentSender(event) && !isLyricsSender(event)) return false
       closeLyricsWindow()
       return true
+    })
+    // 齿轮菜单：歌词窗只负责把齿轮的屏幕位置交给主进程，菜单由独立浮窗渲染。
+    ipcMain.handle(
+      'desktop-lyrics-menu-open',
+      (event, /** @type {{ anchor?: unknown }} */ { anchor } = {}) => {
+        if (!isLyricsSender(event)) return false
+        const a = /** @type {{ left?: unknown, top?: unknown, right?: unknown, bottom?: unknown }} */ (anchor)
+        if (!a || typeof a !== 'object') return false
+        const left = Number(a.left)
+        const top = Number(a.top)
+        const right = Number(a.right)
+        const bottom = Number(a.bottom)
+        if (![left, top, right, bottom].every((n) => Number.isFinite(n))) return false
+        if (right <= left || bottom <= top) return false
+        try {
+          return openLyricsMenu({ left, top, right, bottom })
+        } catch (err) {
+          console.warn('[lyrics-window] 打开桌面歌词设置菜单失败:', errorMessage(err))
+          return false
+        }
+      },
+    )
+    ipcMain.on('desktop-lyrics-menu-close', (event) => {
+      if (!isLyricsSender(event)) return
+      closeLyricsMenu(true)
+    })
+    // 菜单自己量完内容后回报尺寸：主进程只改菜单浮窗，不碰歌词窗。
+    ipcMain.on(
+      'desktop-lyrics-menu-fit',
+      (event, /** @type {{ width?: unknown, height?: unknown }} */ { width, height } = {}) => {
+        if (!isMenuSender(event)) return
+        const w = Number(width)
+        const h = Number(height)
+        if (!Number.isFinite(w) || !Number.isFinite(h)) return
+        placeLyricsMenu(w, h)
+      },
+    )
+    ipcMain.on('desktop-lyrics-menu-close-lyrics', (event) => {
+      if (!isMenuSender(event)) return
+      closeLyricsWindow()
     })
     // 浮窗可能先从托盘/快捷键打开，主窗挂载时用它对齐开关状态；
     // 否则渲染层以为没开，useDesktopLyricsPush 一直不推数据，窗就是一块空白。
@@ -426,13 +635,12 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
         lyricsWindow.webContents.send('desktop-lyrics-progress', data)
       }
     })
-    // 歌词窗把锁定/菜单状态报给主进程：锁定后只留中央解锁胶囊可点，菜单展开时整窗暂时接管，否则点菜单外面会穿透到下层窗口。
+    // 歌词窗把锁定状态报给主进程：锁定后只留中央解锁胶囊可点，其余区域穿透。
     ipcMain.on(
       'desktop-lyrics-interaction',
-      (event, /** @type {{ locked?: boolean, menuOpen?: boolean }} */ { locked, menuOpen } = {}) => {
+      (event, /** @type {{ locked?: boolean, menuOpen?: boolean }} */ { locked } = {}) => {
         if (!isLyricsSender(event)) return
         lyricsLocked = !!locked
-        lyricsMenuOpen = !!menuOpen
       },
     )
     // 顶部拖动带不依赖系统 drag region：按下开始，松手结束；窗口移动由主进程按光标位移完成。
@@ -443,6 +651,9 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     ipcMain.on('desktop-lyrics-drag-end', (event) => {
       if (!isLyricsSender(event)) return
       endLyricsDrag()
+      // 尺寸补完再让渲染层摘掉拖动中钉住的排版，否则它会先在“还没缩回去”的
+      // 窗口宽度里重排一帧，等 setBounds 生效再排一帧，松手就是左右挪一下。
+      event.sender.send('desktop-lyrics-drag-ended')
     })
     // 浮窗里的上一首/播放/下一首、歌词提前/延后只发命令，播放状态仍由主窗口持有；主进程只做转发。
     ipcMain.on('desktop-lyrics-command', (event, /** @type {{ cmd?: string }} */ { cmd } = {}) => {
@@ -514,6 +725,7 @@ function createLyricsWindowModule({ getMainWindow, isMainContentSender, lyricsPr
     stopHoverWatch: stopLyricsHoverWatch,
     isLyricsSender,
     get: () => lyricsWindow,
+    getMenu: () => lyricsMenuWindow,
   }
 }
 

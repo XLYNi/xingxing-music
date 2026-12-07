@@ -13,17 +13,11 @@ const DOUBLE_SPREAD = 48
  * 字会按“更宽的窗口”排版然后被窗口裁掉一截。上限也夹到屏幕可用宽度以内。
  */
 const LYRICS_MAX_W = 1400
-const MENU_MIN_W = 300
+const MIN_CONTENT_W = 300
 let lastFitW = 0
 let lastFitH = 0
 let lastContentTop = 0
 let lastHealAt = 0
-/*
- * 菜单展开时补在窗口顶部的透明留白（DIP）。菜单贴窗口底边，窗口靠近屏幕底时
- * 只能往上长；如果直接让主进程把 y 往上夹，字就跟着上移——这就是“点设置整块歌词被带偏”。
- * 补出这段留白后，文字在屏幕上的位置不变，长高的部分全在字上方（透明）。
- */
-let menuPadTop = 0
 /*
  * 整首歌统一字号：以前每次换句都按当前这句重新收字，长句 20px、下一句短就跳回 36px，
  * 一句一个字号，看起来就是“换句时跳着放大”。现在切歌时先按整首最长的一句算出
@@ -33,6 +27,13 @@ let songKey = ''
 let songCurSize = 0
 /* 整首最宽一句的像素宽（按统一字号量）：窗口宽度按它定死，长短句交替时窗不再一伸一缩。 */
 let songWidth = 0
+/*
+ * 整首歌里出现过的最大双行高度。同一首歌内只增不减：有译文的句子比没译文的高，
+ * 末句没有下一句又只剩一行；如果每句都按当次实测高度去 fit，窗口会在换句时
+ * 一次次 setBounds 重新合成——透明窗上就是肉眼可见的“闪一下/抬一下”。
+ * 多出来的部分是透明留白，不影响可读性，换来的是一首歌内窗口完全静止。
+ */
+let songMaxPairH = 0
 
 /** @param {string} text @param {number} max @param {number} min @param {number} avail */
 function fitSizeFor(text, max, min, avail) {
@@ -53,12 +54,15 @@ function ensureSongSize(lines, key) {
     songKey = ''
     songCurSize = 0
     songWidth = 0
+    songMaxPairH = 0
     return
   }
   // scale 直接决定字号基准，滚轮改缩放时要重算，一并编进 key。
   const k = String(key || '') + '@' + scale
   if (k === songKey && songCurSize > 0) return
   songKey = k
+  // 换歌/改缩放后重新累计最高双行，上一首的留白不沿用。
+  songMaxPairH = 0
   const scr = window.screen || {}
   const capW = Math.max(300, Math.min(LYRICS_MAX_W, (scr.availWidth || 1600) - 40))
   const avail = Math.max(80, capW - padX() * 2)
@@ -109,10 +113,6 @@ function padBottom() {
    */
   return Math.round(44 * scale)
 }
-function barOffset() {
-  // 控制条 bottom:8 + 高 32 + 与歌词之间留 7
-  return Math.round(47 * scale)
-}
 
 /* 用 canvas 量字宽：DOM 量法要先渲染一遍，而窗口宽度又要先定下来，会互相追。字号/字重/字距与 CSS 对齐（当前句 700 字重、.5px 字距、1px 硬描边）。 */
 /** @param {string} text @param {number} size @param {number} [weight] @returns {number} */
@@ -154,13 +154,7 @@ function pairHeight() {
 }
 
 function contentHeight() {
-  return Math.ceil(pairHeight() + padTop() + padBottom() + 2 + menuPadTop)
-}
-
-/* 顶部的额外留白只在菜单需要向上让位时存在；收起菜单立刻清掉，窗口跟着缩回去。 */
-function applyMenuPad() {
-  // 内联值会盖掉 CSS 里的 calc，所以这里要直接把 padTop() 一起写进去。
-  view.style.paddingTop = menuPadTop > 0 ? padTop() + menuPadTop + 'px' : ''
+  return Math.ceil(pairHeight() + padTop() + padBottom() + 2)
 }
 
 /**
@@ -174,7 +168,7 @@ function contentTop() {
 }
 
 function fitWindow() {
-  if (!dataSeen && !menuOpen) return
+  if (!dataSeen) return
   /*
    * 拖动中一律不重量。窗口此刻会被系统一点点改大（1.5 倍 DPI 上实测 6 段来回 +48px），这里如果按“当前宽度”重排字号，下一句的盒子会越撑越宽；它是右对齐的，文字就一路往左退，
    * 松手再缩回——手感正是“越拖两句离得越远”。
@@ -196,38 +190,25 @@ function fitWindow() {
   )
   const curW = window.outerWidth || 0
   const curH = window.outerHeight || 0
-  // 菜单展开时不改宽：菜单是贴右边缘的实色面板，换句时窗口横向收放会把它拖着走，收起菜单再回到贴合宽度。拖动中同理，尺寸等松手后再对齐。
-  const w = menuOpen || dragging ? Math.max(curW, MENU_MIN_W) : Math.max(needW, MENU_MIN_W)
+  // 拖动中不改尺寸：窗口会被系统撑大，按当前宽度算只会越算越大；松手后的下一句再对齐。
+  const w = dragging ? Math.max(curW, MIN_CONTENT_W) : Math.max(needW, MIN_CONTENT_W)
   // 3px 迟滞：文字高度的小数舍入不该每句都触发一次 resize；窗口边缘动 1-2px 肉眼看不出，
   // 但每次动都会让贴边时的文字中心挪一格，累积起来就成了“左右晃动”。
   const nextW = Math.abs(w - curW) < 3 ? curW : Math.min(w, capW)
   // 顺序很重要：先按目标宽度定字号，再量高度。
   // 反过来的话，量到的是“刚被旧宽度压小”的那一版字高，窗口会永远慢一拍。
   fitAll(nextW - px * 2)
-  // 菜单展开时把整块面板放到歌词下面，不压住任何一句：窗口高度 = 歌词 + 间距 + 菜单 + 控制条占位。
-  const menuH = menu.offsetHeight || 0
-  const menuExtra = menuOpen ? 10 + menuH + barOffset() : 0
-  const baseContent = Math.ceil(pairHeight() + padTop() + padBottom() + 2)
-  const availH = (scr.availHeight || 1000) - 80
   /*
-   * 文字此刻在屏幕上的顶边。菜单要靠窗口向上长来腾地方时，这个位置必须钉死：
-   * 以前窗口贴到屏幕下半部，主进程只能把 y 往上夹，字就跟着上移——正是“点设置整块歌词被带偏”。
+   * 交错布局按整首歌里最高的双行定高，不按“当前这一句”实测：有译文的句子更高，
+   * 末句又只剩一行；逐句 fit 会让透明窗在换句时反复 setBounds 重新合成，看起来就是闪。
+   * 居中/单行布局的槽位本来就固定，按实测高度贴边即可。
    */
-  const textTopScreen = (window.screenY || 0) + padTop() + menuPadTop
-  // 窗口底边（与 menuPad 无关：y 上移多少，高度就补多少，底边不动）
-  const bottomEdge = textTopScreen - padTop() + baseContent + menuExtra
-  let wantPad = 0
-  if (menuOpen) {
-    const overflow = bottomEdge - (scr.availHeight || 1000)
-    if (overflow > 0) wantPad = overflow
-    // 向上长不能越过屏幕顶部，也不能超过主进程允许的高度上限。
-    wantPad = Math.max(0, Math.min(wantPad, textTopScreen - padTop()))
-    wantPad = Math.min(wantPad, Math.max(0, availH - (baseContent + menuExtra)))
-  }
-  menuPadTop = Math.round(wantPad)
-  applyMenuPad()
-  const content = baseContent + menuPadTop
-  const rawH = content + menuExtra
+  const measuredPairH = pairHeight()
+  const pairH = layout === 'double' ? Math.max(measuredPairH, songMaxPairH) : measuredPairH
+  if (layout === 'double' && pairH > songMaxPairH) songMaxPairH = pairH
+  const content = Math.ceil(pairH + padTop() + padBottom() + 2)
+  const availH = (scr.availHeight || 1000) - 80
+  const rawH = content
   const h = Math.min(rawH, availH)
   const nextH = Math.abs(h - curH) < 2 ? curH : h
   // 锁定切换只改 padding，宽高可能都落在迟滞内，但 contentTop 会从 14 跳到 40；
@@ -281,13 +262,11 @@ window.lyricsAPI.onHover?.((d) => {
   document.body.classList.toggle('is-hover', !!d.over)
   document.body.classList.toggle('is-near-unlock', !!d.nearUnlock)
   document.body.classList.toggle('is-interactive', !!d.interactive)
-  // 指针移出窗内时菜单跟着收起，避免一块不可点的面板挂在桌面上。
-  if (!d.over && menuOpen) setMenu(false)
   // 自愈：窗口尺寸不总是靠 fit 事件维持——DPI 切换、系统改窗口或其他残留
   // 都可能留下一块比文字大一圈的透明框。鼠标一进来就按当前文字重新贴合一次，
   // 差 8px 以上才动。加 800ms 冷却：锁定切换会先改 padding，若这里跟着每 30ms
   // 重排一次 fitAll，宽度会在两档之间来回，看起来就是“字一直左右晃”。
-  if (d.over && !menuOpen && !dragging) {
+  if (d.over && !dragging) {
     const wantH = contentHeight()
     const now = performance.now()
     if (Math.abs((window.outerHeight || 0) - wantH) > 8 && now - lastHealAt > 800) {

@@ -175,7 +175,6 @@ body.is-locked.is-near-unlock #unlock {
 
 /* 锁定态收起所有可交互外壳，解锁浮标是例外。 */
 body.is-locked #controls,
-body.is-locked #menu,
 body.is-locked #close {
   opacity: 0 !important;
   pointer-events: none !important;
@@ -201,29 +200,15 @@ body.is-locked #close {
   min-width: 0;
   overflow: hidden;
 }
-/* 拖动时整块文字不再逐字重绘（见 desktop-lyrics.js 的 setDragging），
-     入场动画也停掉，把这一帧的绘制预算全部让给窗口移动。 */
-body.is-dragging .pair .cur {
-  animation: none;
-}
-/* 拖动时把歌词提升成独立合成层：透明窗每帧 setBounds 都要重绘整面，
-     逐字 span 的描边和阴影跟着重画就是肉眼可见的闪。交给 GPU 平移这一层后，
-     拖动过程只做合成，不再重排重绘。松手摘掉类，文字恢复次像素清晰度。
-     控制条同理，而且它此刻正被钉住 left/top，直接藏掉最干净，免得在窗口边缘闪。 */
-body.is-dragging #view {
-  will-change: transform;
-  transform: translateZ(0);
-  backface-visibility: hidden;
-}
+/* 控制条在拖动时由 CSS 整条藏掉，它此刻正被钉住 left/top，直接藏掉最干净，免得在窗口边缘闪。 */
 body.is-dragging #controls,
 body.is-dragging #close {
   opacity: 0 !important;
   pointer-events: none !important;
 }
 
-/* 双行：固定上左 / 下右两个槽位。当前句不是永远钉在上槽，
-     而是随行号在上下槽位交替；下一句始终占另一个槽位。
-     QQ 的循环就是旧下一句原地变当前句，只替换另一槽位。 */
+/* 双行：固定上左 / 下右两个槽位。当前句永远在上槽，下一句永远在下槽，
+   不再按行号交替——交替时金色高亮每句在上下两排之间跳，眼睛得跟着上下找当前句。 */
 .pair {
   width: 100%;
   display: flex;
@@ -231,10 +216,7 @@ body.is-dragging #close {
   min-width: 0;
   opacity: var(--lyric-alpha, 1);
 }
-/* 只有真正的换句（当前句变了）才让新句淡入；下一句、译文原地替换，不再整块重播动画。 */
-.pair .cur.is-enter {
-  animation: lyric-in 220ms var(--ease);
-}
+/* 换句直接替换：入场淡入会让逐字歌词在每句开头闪一下，这里不再给 .cur 挂动画。 */
 .line {
   text-align: left;
   white-space: nowrap;
@@ -394,6 +376,18 @@ body.is-dragging #close {
   align-self: center;
   margin-right: 0;
   text-align: center;
+}
+/* 居中双行也按行号交替上下槽：当前句落在下槽时，下槽仍居中，只是和下句换位置。
+   两行都保持 text-align:center，不引入左右错位。 */
+#view[data-layout='center'] .pair.is-flip .cur {
+  order: 2;
+  /* 居中的上下两槽间距和非交替时一致（7px）：下一句被提升为当前句时原地变金，
+     不会因为交错多出 18px 的下槽留白而往下跳一截。 */
+  margin-top: calc(7px * var(--s));
+}
+#view[data-layout='center'] .pair.is-flip .next {
+  order: 1;
+  margin-top: 0;
 }
 
 /* 单行：只留当前句；下一句在 DOM 里保留，切换模式时不必重排整份歌词。 */

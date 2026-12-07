@@ -7,23 +7,8 @@ settingsBtn.addEventListener('click', (e) => {
   e.stopPropagation()
   setMenu(!menuOpen)
 })
-fontDownMenu.addEventListener('click', () => {
-  if (fontLevel > -2) {
-    fontLevel--
-    applyFont()
-    savePrefs({ fontLevel })
-  }
-})
-fontUpMenu.addEventListener('click', () => {
-  if (fontLevel < 4) {
-    fontLevel++
-    applyFont()
-    savePrefs({ fontLevel })
-  }
-})
-/* 面板里的缩放行：给"不知道能滚滚轮"的人一个看得见的入口，和滚轮走同一个 applyScalePatch。 */
-byId('scaleDownMenu').addEventListener('click', () => applyScalePatch(scale - 0.05))
-byId('scaleUpMenu').addEventListener('click', () => applyScalePatch(scale + 0.05))
+// 换句或缩放让窗口收放时，齿轮跟着窗口边缘移动，菜单要重新贴过去。
+window.addEventListener('resize', () => refreshMenuAnchor())
 /* 整体缩放：Ctrl+滚轮直接改 scale（一档 5%），与字号档位相乘。锁定时整窗穿透、收不到滚轮事件，所以设置页也放了一条相同的滑杆。 */
 /** @param {number} next */
 function applyScalePatch(next) {
@@ -55,7 +40,6 @@ let wheelAcc = 0
 window.addEventListener(
   'wheel',
   (e) => {
-    if (menuOpen) return
     e.preventDefault()
     if (!e.deltaY) return
     wheelAcc += e.deltaY
@@ -68,19 +52,7 @@ window.addEventListener(
 )
 
 lockBtn.addEventListener('click', () => setLocked(!locked))
-lockRow.addEventListener('click', () => setLocked(!locked))
 unlockBtn.addEventListener('click', () => setLocked(false))
-if (pinRow) pinRow.addEventListener('click', () => setPin(!pin))
-const layoutButtons = /** @type {HTMLElement[]} */ (Array.from(layoutSeg.querySelectorAll('[data-layout]')))
-layoutButtons.forEach((el) => {
-  el.addEventListener('click', () => setLayout(el.dataset.layout))
-})
-const paletteButtons = /** @type {HTMLElement[]} */ (
-  Array.from(paletteSwatches.querySelectorAll('[data-palette]'))
-)
-paletteButtons.forEach((el) => {
-  el.addEventListener('click', () => setPalette(el.dataset.palette))
-})
 closeBtn.addEventListener('click', () => window.lyricsAPI.close())
 closeBottom.addEventListener('click', () => window.lyricsAPI.close())
 
@@ -89,6 +61,9 @@ closeBottom.addEventListener('click', () => window.lyricsAPI.close())
 let dragPointerId = /** @type {number | null} */ (null)
 let dragOriginX = 0
 let dragOriginY = 0
+/* 松手后等主进程补尺寸的这段过渡：这期间继续钉住排版，避免在旧宽度里重排。 */
+let dragEndPending = /** @type {number | null} */ (null)
+let dragEndTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
 /*
  * 按下后先不进入拖动。单击（切歌、暂停、聚焦窗口）如果立刻 setDragging：
  * 歌词块会被钉宽、view 改成左对齐、控制条和关闭钮重新换算 left/top，松手又全部还原，
@@ -100,6 +75,8 @@ const DRAG_START_DISTANCE = 4
 function setDragging(v) {
   if (dragging === !!v) return
   dragging = !!v
+  // 拖歌词时菜单还挂在原来的屏幕位置会离齿轮越来越远，直接收起。
+  if (dragging) setMenu(false)
   document.body.classList.toggle('is-dragging', dragging)
   /*
    * 拖动中窗口会被系统一点点改大（1.5 倍 DPI 上实测 6 段来回宽了 48px）。歌词块是 width:100%，窗口一变宽它就跟着变宽：右对齐的下一句一路往右滑，
@@ -141,11 +118,25 @@ function endWindowDrag(e) {
     }
     return
   }
-  /* 先让主进程收尾、把被系统撑大的尺寸改回按下时的值，再摘掉钉住的样式：顺序反了会有一帧在"撑大的窗口"里按居中排，字和条一起横跳一下。 */
+  /* 松手后先让主进程收尾、把被系统撑大的尺寸改回按下时的值，等它回一条 ack 再摘钉住的样式。
+     顺序反了会有一帧在“撑大的窗口”里按居中排，字和条一起横跳一下——这正是松手后左右移动的来源。 */
+  dragEndPending = id
   try {
     window.lyricsAPI.dragEnd?.()
   } catch {
-    // 预览环境没有原生桥时忽略
+    finishWindowDrag(id)
+    return
+  }
+  // 预览环境没有主进程 ack：留一条兜底，别让钉住的排版卡死。
+  dragEndTimer = setTimeout(() => finishWindowDrag(id), 200)
+}
+/** 主进程补完尺寸（或兜底超时）后再完成这次松手：摘钉、补渲染、释放指针、重新贴合。 @param {number} id */
+function finishWindowDrag(id) {
+  if (dragEndPending === null) return
+  dragEndPending = null
+  if (dragEndTimer) {
+    clearTimeout(dragEndTimer)
+    dragEndTimer = null
   }
   setDragging(false)
   // 拖动中挂起的换句在这里补一帧，再按新文字对齐一次尺寸。
@@ -163,8 +154,10 @@ function endWindowDrag(e) {
 }
 /** @param {PointerEvent} e */
 function startWindowDrag(e) {
-  if (locked || menuOpen || e.button !== 0 || dragPointerId !== null) return
+  if (locked || e.button !== 0 || dragPointerId !== null) return
   if (e.target instanceof Element && e.target.closest('button')) return
+  // 上一次松手的收尾还没等到 ack 就又按下了：先把旧钉拆掉，别把两次拖动混在一起。
+  if (dragEndPending !== null) finishWindowDrag(dragEndPending)
   e.preventDefault()
   dragPointerId = e.pointerId
   dragOriginX = e.clientX
@@ -196,14 +189,11 @@ document.body.addEventListener('pointercancel', endWindowDrag)
 document.body.addEventListener('lostpointercapture', endWindowDrag)
 window.addEventListener('pointerup', endWindowDrag)
 window.addEventListener('blur', endWindowDrag)
-
-document.addEventListener('pointerdown', (e) => {
-  if (!menuOpen) return
-  const target = /** @type {Node | null} */ (e.target)
-  if (!target) return
-  if (menu.contains(target) || settingsBtn.contains(target)) return
-  setMenu(false)
+// 主进程把松手后的尺寸补正完才回来：这时再摘钉，字不会先在撑大的宽度里排一遍。
+window.lyricsAPI.onDragEnded?.(() => {
+  if (dragEndPending !== null) finishWindowDrag(dragEndPending)
 })
+
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && menuOpen) {
     e.preventDefault()

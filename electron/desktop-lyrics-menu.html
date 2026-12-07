@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"
+    />
+    <title>桌面歌词设置</title>
+    <link rel="stylesheet" href="desktop-lyrics-menu.css" />
+  </head>
+  <body>
+    <div id="wrap">
+      <div id="card" class="card" role="menu" aria-label="桌面歌词设置">
+        <div class="page" id="page-main">
+          <div class="row">
+            <span class="ico" aria-hidden="true">T</span>
+            <span class="label">字体大小</span>
+            <div class="stepper">
+              <button id="fontDown" type="button" title="减小字号" aria-label="减小字号">−</button>
+              <button id="fontUp" type="button" title="增大字号" aria-label="增大字号">+</button>
+            </div>
+          </div>
+          <button class="row" type="button" data-page="color">
+            <span class="ico" aria-hidden="true"></span>
+            <span class="label">字体颜色</span>
+            <span class="chev" aria-hidden="true">›</span>
+          </button>
+          <button class="row" type="button" data-page="style">
+            <span class="ico" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2">
+                <path d="M5 3 3 4.5 4 7l1.5-.6V13h5V6.4L12 7l1-2.5L11 3 9.5 4h-3z" />
+              </svg>
+            </span>
+            <span class="label">歌词样式</span>
+            <span class="chev" aria-hidden="true">›</span>
+          </button>
+          <button class="row" type="button" data-page="actions">
+            <span class="ico" aria-hidden="true"></span>
+            <span class="label">歌词操作</span>
+            <span class="chev" aria-hidden="true">›</span>
+          </button>
+        </div>
+
+        <div class="page" id="page-color" hidden>
+          <button class="back" type="button" data-back><span aria-hidden="true">‹</span> 字体颜色</button>
+          <button class="row pick" type="button" data-palette="dusk">
+            <span class="dot dusk" aria-hidden="true"></span>
+            <span class="label">暮光</span>
+            <span class="tick" aria-hidden="true">✓</span>
+          </button>
+          <button class="row pick" type="button" data-palette="sakura">
+            <span class="dot sakura" aria-hidden="true"></span>
+            <span class="label">晚樱</span>
+            <span class="tick" aria-hidden="true">✓</span>
+          </button>
+          <button class="row pick" type="button" data-palette="moon">
+            <span class="dot moon" aria-hidden="true"></span>
+            <span class="label">月白</span>
+            <span class="tick" aria-hidden="true">✓</span>
+          </button>
+        </div>
+
+        <div class="page" id="page-style" hidden>
+          <button class="back" type="button" data-back><span aria-hidden="true">‹</span> 歌词样式</button>
+          <button class="row pick" type="button" data-layout="double">
+            <span class="ico" aria-hidden="true"></span>
+            <span class="label">交错双行</span>
+            <span class="tick" aria-hidden="true">✓</span>
+          </button>
+          <button class="row pick" type="button" data-layout="center">
+            <span class="ico" aria-hidden="true"></span>
+            <span class="label">居中双行</span>
+            <span class="tick" aria-hidden="true">✓</span>
+          </button>
+          <button class="row pick" type="button" data-layout="single">
+            <span class="ico" aria-hidden="true"></span>
+            <span class="label">单行</span>
+            <span class="tick" aria-hidden="true">✓</span>
+          </button>
+          <div class="row">
+            <span class="ico" aria-hidden="true">⤢</span>
+            <span class="label">整体缩放</span>
+            <div class="stepper">
+              <button id="scaleDown" type="button" title="整体缩小 5%" aria-label="整体缩小">−</button>
+              <span id="scaleValue" class="value">100%</span>
+              <button id="scaleUp" type="button" title="整体放大 5%" aria-label="整体放大">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="page" id="page-actions" hidden>
+          <button class="back" type="button" data-back><span aria-hidden="true">‹</span> 歌词操作</button>
+          <button class="row" id="pinRow" type="button" aria-pressed="true">
+            <span class="ico" aria-hidden="true">⇧</span>
+            <span class="label">总在最前</span>
+            <span class="switch" aria-hidden="true"></span>
+          </button>
+          <button class="row" id="lockRow" type="button" aria-pressed="false">
+            <span class="ico" aria-hidden="true">⌾</span>
+            <span class="label">锁定位置</span>
+            <span class="switch" aria-hidden="true"></span>
+          </button>
+          <button class="row danger" id="closeLyrics" type="button">
+            <span class="ico" aria-hidden="true">×</span>
+            <span class="label">关闭桌面歌词</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <script src="desktop-lyrics-menu.js"></script>
+  </body>
+</html>

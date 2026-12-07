@@ -13,27 +13,28 @@
  */
 .empty h3 {
   font-size: var(--cur-size);
-  font-weight: 600;
+  font-weight: 700;
   margin-bottom: calc(6px * var(--s));
-  letter-spacing: 0.4px;
+  letter-spacing: calc(0.5px * var(--s));
+  /* 空态不是一块灰色占位：标题沿用当前句的金色，副行沿用下一句的冷蓝，
+     和正常双行歌词是同一套颜色、同一层描边，切歌时不会突然变成另一种样子。 */
+  color: var(--cur-fill);
+  text-shadow: var(--cur-shadow);
+  -webkit-text-stroke: calc(1px * var(--s)) var(--lyric-stroke);
+  paint-order: stroke fill;
 }
 .empty p {
   font-size: var(--cur-size);
-  opacity: 0.9;
+  font-weight: 600;
+  letter-spacing: calc(0.3px * var(--s));
+  color: var(--next-fg);
+  text-shadow: var(--next-shadow);
+  -webkit-text-stroke: calc(0.7px * var(--s)) var(--lyric-stroke);
+  paint-order: stroke fill;
 }
 
-/* 换句只让新当前句淡入 + 上移 4px，不做缩放：整块歌词一起从 0.992 放大到 1，
-   每次换句都像“跳着放大一下”，是最容易被看成闪烁的一帧。 */
-@keyframes lyric-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
+/* 换句不做淡入/位移：220ms 的 opacity 0→1 在逐字歌词上就是"闪一下"，
+   上一句瞬间消失、新句从全透明长回来，比直接换句更像故障。 */
 
 /* 悬停控制条：只在鼠标进入歌词窗时浮出。它是功能层，允许有一块实色底，
      不做 backdrop-filter，也不在歌词上再叠玻璃。 */
@@ -61,8 +62,7 @@
     transform var(--t-hover) var(--ease);
   z-index: 5;
 }
-body.is-hover #controls,
-body.menu-open #controls {
+body.is-hover #controls {
   opacity: 1;
   transform: translate(-50%, 0);
   pointer-events: auto;
@@ -131,193 +131,6 @@ body.menu-open #controls {
   opacity: 0.9;
 }
 
-/* 设置菜单：功能层。参考 QQ/网易的白色小面板，实色、无 blur，不和歌词抢材质。
-     面板本身不跟 --s 缩放（只跟着控制条抬高），它是设置界面而不是歌词内容。 */
-#menu {
-  position: absolute;
-  bottom: calc(47px * var(--s));
-  right: 12px;
-  width: 258px;
-  max-height: calc(100vh - 56px);
-  padding: 6px;
-  border-radius: 13px;
-  background: #fbfafd;
-  border: 1px solid rgba(48, 38, 66, 0.13);
-  box-shadow:
-    0 18px 44px -12px rgba(15, 10, 28, 0.42),
-    0 3px 10px -5px rgba(15, 10, 28, 0.2);
-  color: #2a2434;
-  -webkit-app-region: no-drag;
-  cursor: default;
-  overflow: auto;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(5px);
-  transition:
-    opacity var(--t-hover) var(--ease),
-    transform var(--t-hover) var(--ease);
-  z-index: 6;
-}
-body.menu-open #menu {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-#menu::-webkit-scrollbar {
-  width: 0;
-}
-.menu-row {
-  width: 100%;
-  min-height: 34px;
-  padding: 0 8px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font:
-    12.5px/1.3 'Microsoft YaHei',
-    'Segoe UI',
-    sans-serif;
-  text-align: left;
-  cursor: pointer;
-}
-.menu-row:hover {
-  background: rgba(62, 48, 95, 0.06);
-}
-.menu-label {
-  flex: 1;
-  min-width: 0;
-  color: rgba(42, 36, 52, 0.8);
-}
-.menu-ico {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(54, 46, 72, 0.62);
-  font-size: 13px;
-}
-.menu-sep {
-  height: 1px;
-  margin: 4px 8px;
-  background: rgba(48, 38, 66, 0.1);
-}
-.seg {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-}
-.seg button {
-  height: 24px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: rgba(42, 36, 52, 0.56);
-  font:
-    11.5px/1 'Microsoft YaHei',
-    'Segoe UI',
-    sans-serif;
-  cursor: pointer;
-}
-.seg button[aria-pressed='true'] {
-  background: rgba(255, 209, 66, 0.44);
-  color: #3c2b10;
-  font-weight: 600;
-}
-.stepper {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.stepper button {
-  width: 22px;
-  height: 24px;
-  border: 0;
-  border-radius: 6px;
-  background: rgba(62, 48, 95, 0.06);
-  color: #4e4162;
-  font:
-    12px/1 'Microsoft YaHei',
-    'Segoe UI',
-    sans-serif;
-  cursor: pointer;
-}
-.stepper button:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-.stepper span {
-  min-width: 28px;
-  text-align: center;
-  color: rgba(42, 36, 52, 0.8);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-.swatches {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.swatch {
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 2px solid rgba(255, 255, 255, 0.8);
-  border-radius: 50%;
-  cursor: pointer;
-  box-shadow: 0 0 0 1px rgba(54, 40, 70, 0.14);
-}
-.swatch[aria-pressed='true'] {
-  box-shadow:
-    0 0 0 2px rgba(54, 40, 70, 0.72),
-    0 0 0 3px rgba(255, 255, 255, 0.9);
-}
-.swatch.dusk {
-  background: linear-gradient(135deg, #9fd7ff 0 50%, #ffe36b 50% 100%);
-}
-.swatch.sakura {
-  background: linear-gradient(135deg, #ffc1d3 0 50%, #ff9fba 50% 100%);
-}
-.swatch.moon {
-  background: linear-gradient(135deg, #ffffff 0 50%, #ffd36e 50% 100%);
-}
-.switch {
-  position: relative;
-  width: 28px;
-  height: 16px;
-  flex: 0 0 28px;
-  border-radius: 8px;
-  background: rgba(58, 48, 78, 0.18);
-  transition: background 140ms var(--ease);
-}
-.switch::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 10, 28, 0.2);
-  transition:
-    transform 140ms var(--ease),
-    background 140ms var(--ease);
-}
-.menu-row[aria-pressed='true'] .switch {
-  background: #d9ab25;
-}
-.menu-row[aria-pressed='true'] .switch::after {
-  transform: translateX(12px);
-  background: #fff9dd;
-}
-
 /* 缩放回执：功能层的一小块玻璃，只在滚轮改变整体缩放时闪 0.7 秒。
      不跟随 --s 缩放——它报的是"当前百分之多少"，本身不该跟着变。 */
 #scale-hud {
@@ -357,7 +170,6 @@ body.menu-open #menu {
 @media (prefers-reduced-motion: reduce) {
   .pair,
   #controls,
-  #menu,
   * {
     animation: none !important;
     transition: none !important;

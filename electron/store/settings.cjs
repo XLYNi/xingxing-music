@@ -37,6 +37,7 @@ const {
  * @param {{
  *   getMainWindow: () => import('electron').BrowserWindow | null,
  *   getLyricsWindow: () => import('electron').BrowserWindow | null,
+ *   getLyricsMenuWindow?: () => import('electron').BrowserWindow | null,
  *   onCloseActionChanged?: (action: 'quit' | 'tray') => void | Promise<void>,
  *   onMediaKeysChanged?: (enabled: boolean) => void | Promise<void>,
  *   onAutoLaunchChanged?: (enabled: boolean) => { ok?: boolean, msg?: string } | void | Promise<{ ok?: boolean, msg?: string } | void>,
@@ -49,6 +50,7 @@ const {
 function createSettings({
   getMainWindow,
   getLyricsWindow,
+  getLyricsMenuWindow,
   onCloseActionChanged,
   onMediaKeysChanged,
   onAutoLaunchChanged,
@@ -116,13 +118,17 @@ function createSettings({
     /** @param {import('electron').IpcMainInvokeEvent} event */
     const isLyricsSender = (event) => {
       const lw = getLyricsWindow()
-      return !!lw && !lw.isDestroyed() && event?.sender === lw.webContents
+      if (lw && !lw.isDestroyed() && event?.sender === lw.webContents) return true
+      const lm = getLyricsMenuWindow?.()
+      return !!lm && !lm.isDestroyed() && event?.sender === lm.webContents
     }
     function broadcastLyricsPrefs() {
       const mw = getMainWindow()
       if (mw && !mw.isDestroyed()) mw.webContents.send('lyrics-settings-changed', appSettings.lyrics)
       const lw = getLyricsWindow()
       if (lw && !lw.isDestroyed()) lw.webContents.send('desktop-lyrics-settings', appSettings.lyrics)
+      const lm = getLyricsMenuWindow?.()
+      if (lm && !lm.isDestroyed()) lm.webContents.send('desktop-lyrics-settings', appSettings.lyrics)
     }
 
     ipcMain.handle('get-close-action', async () => appSettings.closeAction)
@@ -319,6 +325,8 @@ function createSettings({
           lw.setAlwaysOnTop(appSettings.lyrics.pin, 'screen-saver')
           lw.webContents.send('desktop-lyrics-settings', appSettings.lyrics)
         }
+        const lm = getLyricsMenuWindow?.()
+        if (lm && !lm.isDestroyed()) lm.webContents.send('desktop-lyrics-settings', appSettings.lyrics)
       } catch {}
       return { ok: true, settings: publicSettings() }
     })

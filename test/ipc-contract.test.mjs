@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const files = ['electron/preload.cjs', 'electron/lyrics-preload.cjs']
+const files = ['electron/preload.cjs', 'electron/lyrics-preload.cjs', 'electron/lyrics-menu-preload.cjs']
 
 /* 按调用位置扫描，而不是按行匹配：lyrics-preload 的 fit 把通道名写在下一行，单行正则永远看不到。 */
 function readIpcCalls(rel) {

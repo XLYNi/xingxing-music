@@ -76,67 +76,6 @@
         <span class="close-x">×</span>
       </button>
     </div>
-    <div id="menu" role="menu" aria-label="桌面歌词设置" aria-hidden="true">
-      <div class="menu-row">
-        <span class="menu-ico">▤</span><span class="menu-label">排版</span>
-        <div class="seg" id="layoutSeg">
-          <button data-layout="double" aria-pressed="true">交错</button>
-          <button data-layout="center" aria-pressed="false">居中</button>
-          <button data-layout="single" aria-pressed="false">单行</button>
-        </div>
-      </div>
-      <div class="menu-row">
-        <span class="menu-ico">T</span><span class="menu-label">字号</span>
-        <div class="stepper">
-          <button id="fontDownMenu" title="减小字号" aria-label="减小字号">−</button>
-          <span id="fontValue">36</span>
-          <button id="fontUpMenu" title="增大字号" aria-label="增大字号">+</button>
-        </div>
-      </div>
-      <div class="menu-row">
-        <span class="menu-ico">⤢</span><span class="menu-label">缩放</span>
-        <div class="stepper">
-          <button id="scaleDownMenu" title="整体缩小 5%" aria-label="整体缩小">−</button>
-          <span id="scaleValue">100%</span>
-          <button id="scaleUpMenu" title="整体放大 5%" aria-label="整体放大">+</button>
-        </div>
-      </div>
-      <div class="menu-row">
-        <span class="menu-ico">◐</span><span class="menu-label">配色</span>
-        <div class="swatches" id="paletteSwatches">
-          <button
-            class="swatch dusk"
-            data-palette="dusk"
-            aria-pressed="true"
-            title="暮光：冷蓝＋金黄"
-            aria-label="暮光配色"
-          ></button>
-          <button
-            class="swatch sakura"
-            data-palette="sakura"
-            aria-pressed="false"
-            title="晚樱：粉调双行"
-            aria-label="晚樱配色"
-          ></button>
-          <button
-            class="swatch moon"
-            data-palette="moon"
-            aria-pressed="false"
-            title="月白：白＋暖金"
-            aria-label="月白配色"
-          ></button>
-        </div>
-      </div>
-      <div class="menu-sep" aria-hidden="true"></div>
-      <button class="menu-row" id="pinRow" aria-pressed="true" role="menuitemcheckbox">
-        <span class="menu-ico">⇧</span><span class="menu-label">总在最前</span
-        ><span class="switch" aria-hidden="true"></span>
-      </button>
-      <button class="menu-row" id="lockRow" aria-pressed="false" role="menuitemcheckbox">
-        <span class="menu-ico">⌾</span><span class="menu-label">锁定位置</span
-        ><span class="switch" aria-hidden="true"></span>
-      </button>
-    </div>
     <script src="desktop-lyrics.js"></script>
     <script src="desktop-lyrics-render.js"></script>
     <script src="desktop-lyrics-controls.js"></script>
