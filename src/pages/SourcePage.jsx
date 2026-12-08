@@ -308,8 +308,9 @@ export default function SourcePage() {
             value={lxPlatform || ''}
             onChange={(v) => {
               setLxPlatform(v)
-              // 平台切换等同关闭详情：走统一入口，保留滚动恢复与转场。
-              changeDetail(null)
+              /* 首页原地切平台不该借道「关闭详情」的整页转场：那会把 0.08s 淡出 + 0.18s 上移淡入
+                 套在一次纯粹的数据过滤上，看起来像整页被翻了一遍。只有确实停在详情页时才关。 */
+              if (detailList) changeDetail(null)
               const kw = keyword.trim()
               if (kw) {
                 // 有搜索词：按新平台重搜
