@@ -1,0 +1,29 @@
+name: Sync Gitee
+
+# main 每次更新后把代码强制推到 Gitee 镜像，保证 raw 上的 latest.json 始终跟 GitHub 一致。
+# Gitee 侧的历史可能因网页直接编辑而与 GitHub 分叉，所以用强制推送覆盖。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: 推送到 Gitee
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "未配置 GITEE_TOKEN，跳过本次同步"
+            exit 0
+          fi
+          git push --force "https://xlyni:${GITEE_TOKEN}@gitee.com/xlyni/xingxing-music.git" HEAD:main
