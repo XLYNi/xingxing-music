@@ -1,5 +1,9 @@
 /* 设置页「数据与关于」：版本信息、更新检查、备份恢复、缓存清理与重启。 */
 const { app, dialog, session, shell } = require('electron')
+
+/* 手动下载入口：国内直连 GitHub 更新源经常超时，这里固定指向夸克网盘分享页。
+   渲染层只能“打开这一个地址”，参数里不带 URL——避免这道门变成任意外链的开口。 */
+const MANUAL_UPDATE_URL = 'https://pan.quark.cn/s/456b98415796'
 const { errorMessage } = require('./lib/errors.cjs')
 const { writeFileAtomicAsync } = require('./lib/atomic-write.cjs')
 const { dataFile, dataDir } = require('./data-path.cjs')
@@ -10,6 +14,7 @@ const {
   installUpdateNow,
   getUpdateStatus,
 } = require('./auto-update.cjs')
+const { checkManifestUpdate } = require('./update-manifest.cjs')
 
 /**
  * @param {import('electron').IpcMain} ipcMain
@@ -53,6 +58,15 @@ function registerAppIpc(ipcMain, { mainWindowApi, settings }) {
     if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
     return installUpdateNow()
   })
+  /* 启动提醒：读国内版本清单（Gitee），只回答“有没有新版”，不碰安装包。 */
+  ipcMain.handle('app-check-manifest', async (event) => {
+    if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+    try {
+      return await checkManifestUpdate(app.getVersion())
+    } catch (err) {
+      return { ok: false, msg: errorMessage(err) || '版本清单不可达' }
+    }
+  })
   ipcMain.handle('app-open-data-dir', async (event) => {
     if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
     try {
@@ -61,6 +75,17 @@ function registerAppIpc(ipcMain, { mainWindowApi, settings }) {
       return err ? { ok: false, msg: err } : { ok: true, dir }
     } catch (err) {
       return { ok: false, msg: errorMessage(err) || '打开数据目录失败' }
+    }
+  })
+
+  /* 手动更新：交给系统浏览器打开夸克分享页，应用内不碰下载与登录态。 */
+  ipcMain.handle('app-open-manual-update', async (event) => {
+    if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+    try {
+      await shell.openExternal(MANUAL_UPDATE_URL)
+      return { ok: true, url: MANUAL_UPDATE_URL }
+    } catch (err) {
+      return { ok: false, msg: errorMessage(err) || '打开夸克网盘失败' }
     }
   })
 

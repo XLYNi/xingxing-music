@@ -647,6 +647,34 @@
     justify-content: center;
   }
 
+  /* 更新提醒：说明可能多行，按钮最多三个，宽度比通用确认框略宽 */
+  .update-modal {
+    width: min(400px, calc(100vw - 48px));
+  }
+
+  .update-notes {
+    margin: calc(var(--s-1-75) * var(--ui-scale)) 0 0;
+    max-height: 40vh;
+    overflow: auto;
+    font-size: var(--t-sm);
+    line-height: 1.55;
+    color: var(--muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .update-hint {
+    margin: calc(var(--s-1-75) * var(--ui-scale)) 0 0;
+    font-size: var(--t-sm);
+    line-height: 1.5;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+
+  .update-actions {
+    flex-wrap: wrap;
+  }
+
   .modal-title-row {
     display: flex;
     align-items: center;

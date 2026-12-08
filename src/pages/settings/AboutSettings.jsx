@@ -149,6 +149,22 @@ export default function AboutSettings({ appInfo, appInfoError }) {
       ) : null}
       <div className="set-row">
         <div className="set-label">
+          <span>手动下载</span>
+          <em>自动更新连不上 GitHub 时，用夸克网盘取最新安装包；需要登录夸克账号后保存或下载</em>
+        </div>
+        <button
+          type="button"
+          className="set-action-btn"
+          onClick={async () => {
+            const r = await ElectronAPI()?.openManualUpdate?.()
+            if (r && r.ok === false) setToast({ text: r.msg || '打开夸克网盘失败' })
+          }}
+        >
+          打开夸克网盘
+        </button>
+      </div>
+      <div className="set-row">
+        <div className="set-label">
           <span>数据备份与恢复</span>
           <em>备份设置、歌单、本地曲库与播放现场；恢复前自动保留当前文件副本</em>
         </div>

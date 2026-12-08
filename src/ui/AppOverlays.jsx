@@ -5,6 +5,7 @@
  * 壁纸 → 快捷键 → 歌词 → 歌单 → 加入歌单 → 右键菜单 → audio。
  */
 import TrackContextMenu from '../components/TrackContextMenu.jsx'
+import UpdatePrompt from '../components/UpdatePrompt.jsx'
 import AudioOutlet from './AudioOutlet.jsx'
 import {
   ShortcutsDialog,
@@ -169,6 +170,9 @@ export default function AppOverlays({
         downloading={contextMenu.downloading}
         downloadProgress={contextMenu.downloadProgress}
       />
+
+      {/* 启动更新提醒：国内版本清单或 GitHub 检查任一发现新版时弹一次 */}
+      <UpdatePrompt />
 
       {/* key 随 EQ 拆线递增：换 key 让 React 卸载旧元素、挂载全新元素，彻底解除 Web Audio 接管 */}
       <AudioOutlet key={audio.epoch} audioRef={audio.audioRef} />

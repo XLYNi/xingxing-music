@@ -209,6 +209,14 @@ export interface AppUpdateState {
   message?: string
   downloadProgress?: number
   feedHost?: string
+  notes?: string
+}
+
+export interface UpdateManifestResult extends IpcResult {
+  hasUpdate?: boolean
+  version?: string
+  current?: string
+  notes?: string
 }
 
 export interface CacheTrackInfo {
@@ -467,6 +475,8 @@ export interface SettingsApi {
   downloadAppUpdate(): Promise<AppUpdateState>
   installAppUpdate(): Promise<AppUpdateState>
   onAppUpdateStatus(cb: (state: AppUpdateState) => void): Unsubscribe
+  checkUpdateManifest(): Promise<UpdateManifestResult>
+  openManualUpdate(): Promise<IpcResult>
   openDataDir(): Promise<IpcResult>
   exportBackup(): Promise<IpcResult & { count?: number }>
   importBackup(): Promise<IpcResult>
