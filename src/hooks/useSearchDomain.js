@@ -43,6 +43,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
     clearSearchHistory,
     handleGlobalSearch,
     clearGlobalSearch,
+    resetSearch,
     runSearchFromHistory,
     loadMoreSearch,
     searchingMore,
@@ -145,6 +146,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
     searchSources,
     searching,
     searchingMore,
+    resetSearch,
     setAllFilter,
     setSearchErr,
     setSearchResults,
@@ -170,6 +172,7 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
     searchHasMore,
     searchMoreError,
     selectSource,
+    resetSearch,
     searchContextValue,
   }
 }

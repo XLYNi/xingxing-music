@@ -60,14 +60,19 @@
    * 输入联想下拉：功能层浮层，挂在 body 上（侧栏有 isolation，留在栏内会被层叠上下文和
    * 圆角裁切限制）。底色只跟 --surface 走，浅/深色自动适配；条目高亮用 --accent-soft。
    * 不加 backdrop-filter：玻璃层门禁只减不增，0.9 的不透明底已经能压住下层。
+   *
+   * 尺寸全部乘 --ui-scale：字号缩放到 0.9 时圆角、行高、内距必须同步收，
+   * 否则小字号下会看到"字很小、行很胖、圆角很圆"的三层错位。
+   * 次要文字统一用 --muted 而不是 --icon-muted：后者是按图标描边调的灰度，
+   * 压在 0.9 白的玻璃上只有 2.6:1，达不到正文 4.5:1。
    */
   .gs-suggest {
     position: fixed;
     z-index: var(--z-popover);
-    max-height: 336px;
+    max-height: calc(336px * var(--ui-scale));
     overflow-y: auto;
-    padding: var(--s-1) 0;
-    border-radius: var(--r-md);
+    padding: calc(var(--s-1) * var(--ui-scale)) 0;
+    border-radius: calc(var(--r-md) * var(--ui-scale));
     border: 1px solid rgba(var(--surface), 0.62);
     background: rgba(var(--surface), 0.9);
     box-shadow: var(--float-shadow);
@@ -78,7 +83,7 @@
     align-items: center;
     gap: calc(var(--s-2) * var(--ui-scale));
     width: 100%;
-    min-height: 34px;
+    min-height: calc(34px * var(--ui-scale));
     padding: 0 calc(var(--s-2-5) * var(--ui-scale));
     border: 0;
     background: transparent;
@@ -104,23 +109,41 @@
 
   .gs-suggest-sub {
     flex: 0 1 auto;
-    max-width: 40%;
+    max-width: 38%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--icon-muted);
-    font-size: var(--t-2xs);
+    color: var(--muted);
+    font-size: var(--t-xs);
+  }
+
+  /* 平台与类型两列都定宽：逐条按内容自适应会让右侧两条竖列来回错位，扫读时非常吵。 */
+  .gs-suggest-src {
+    flex: none;
+    width: 2.6em;
+    color: var(--muted);
+    font-size: var(--t-xs);
+    text-align: right;
+    letter-spacing: 0.02em;
   }
 
   .gs-suggest-type {
     flex: none;
-    color: var(--icon-muted);
-    font-size: var(--t-2xs);
+    width: 2.2em;
+    color: var(--muted);
+    font-size: var(--t-xs);
+    text-align: right;
     letter-spacing: 0.02em;
   }
 
   .gs-suggest-item.is-active .gs-suggest-sub,
+  .gs-suggest-item.is-active .gs-suggest-src,
   .gs-suggest-item.is-active .gs-suggest-type {
+    color: var(--text);
+  }
+
+  /* 末行「搜索当前词」是出口而不是建议：压低一档，仍与正文同色阶。 */
+  .gs-suggest-item.is-query .gs-suggest-word {
     color: var(--muted);
   }
 }

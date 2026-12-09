@@ -381,6 +381,7 @@ export interface NeteaseApi {
   neteaseLogout(): Promise<IpcResult>
   neteaseStatus(): Promise<LoginStatusResult>
   neteaseSearch(keyword: string, count?: number, offset?: number, sessionId?: string): Promise<FeedResult>
+  neteaseSuggest(keyword: string): Promise<SuggestResult>
   neteasePlayUrl(id: string | undefined, quality?: string): Promise<PlayUrlResult>
   neteaseLyric(id: string | undefined): Promise<LyricResult>
   neteaseFavorite(limit?: number): Promise<FeedResult>
@@ -395,6 +396,7 @@ export interface QishuiApi {
   qishuiLogout(): Promise<IpcResult>
   qishuiStatus(): Promise<LoginStatusResult>
   qishuiSearch(keyword: string, count?: number, offset?: number, sessionId?: string): Promise<FeedResult>
+  qishuiSuggest(keyword: string): Promise<SuggestResult>
   qishuiPlayUrl(track: TrackPayload, quality?: string): Promise<PlayUrlResult>
   qishuiLyric(track: LyricTrackPayload): Promise<LyricResult>
   qishuiLiked(): Promise<FeedResult>
@@ -413,6 +415,7 @@ export interface LxApi {
     page?: number,
     sessionId?: string,
   ): Promise<FeedResult>
+  lxSuggest(keyword: string): Promise<SuggestResult>
   lxPlayUrl(track: TrackPayload, quality?: string): Promise<PlayUrlResult>
   lxLyric(track: LyricTrackPayload): Promise<LyricResult>
   lxToplist(): Promise<FeedBoardsResult>

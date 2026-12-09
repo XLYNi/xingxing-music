@@ -12,9 +12,22 @@
  */
 const { errorMessage } = require('./lib/errors.cjs')
 const { withSearchRequest } = require('./lib/search-session.cjs')
-const { search, getPlayUrl, getLyric, normalizePlayUrl } = require('./netease-play.cjs')
+const { createSuggestCache } = require('./lib/suggest-cache.cjs')
+const {
+  search,
+  suggest: fetchSuggest,
+  getPlayUrl,
+  getLyric,
+  normalizePlayUrl,
+} = require('./netease-play.cjs')
 const { getUserId, getFavorite } = require('./netease-account.cjs')
 const { getHeartbeat, getRoaming, getRadar } = require('./netease-recommend.cjs')
+
+/*
+ * 联想的节流与取消都在 suggest-cache 里：它没有 sessionId，不能被「取消搜索」
+ * 牵连，但同样需要同一个词复用、换词时掐掉上一次请求。
+ */
+const cachedSuggest = createSuggestCache(fetchSuggest)
 
 /**
  * @typedef {{
@@ -51,6 +64,19 @@ function register(ipcMain) {
             msg: errorMessage(err),
             list: [],
           }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'netease-suggest',
+    /** @type {NeteaseIpcHandler} */ (
+      async (_e, { keyword } = {}) => {
+        try {
+          // null 表示这次请求已被更新的一个词顶掉，上层下拉早就换了内容，静默返回空表。
+          return { ok: true, list: (await cachedSuggest(String(keyword || ''))) || [] }
+        } catch (err) {
+          return { ok: false, msg: errorMessage(err), list: [] }
         }
       }
     ),

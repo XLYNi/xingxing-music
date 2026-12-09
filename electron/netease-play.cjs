@@ -188,6 +188,47 @@ async function search(keyword, count = 30, offset = 0, signal) {
   return { ok: true, total: j.result?.songCount || songs.length, list }
 }
 
+// ---------- 输入联想 ----------
+// 官方的联想接口一次能带歌名、歌手、专辑三类，正好对上搜索框要的三种角标。
+// 上限压到 6：联想只是"少敲几个字"，给多了会把真正的搜索结果挤到视口外。
+/**
+ * @param {string} keyword
+ * @param {AbortSignal | null} [signal]
+ * @returns {Promise<Array<{ word: string, type: 'song' | 'singer' | 'album', sub: string }>>}
+ */
+async function suggest(keyword, signal) {
+  const q = String(keyword || '').trim()
+  if (!q || q.length > 40) return []
+  /** @type {NeteaseResponse} */
+  const j = await post('/weapi/search/suggest/web', { s: q, limit: 6 }, signal)
+  // 限流时上游回的是 4xx/5xx 的 body，没有 result；当作"这个词没有联想"，不要抛给输入框。
+  const result = /** @type {{ songs?: NeteaseSong[], artists?: NeteaseSong[], albums?: NeteaseSong[] }} */ (
+    j?.result || {}
+  )
+  /** @type {Array<{ word: string, type: 'song' | 'singer' | 'album', sub: string }>} */
+  const out = []
+  for (const s of result.songs || []) {
+    const name = String(s.name || '')
+    if (!name) continue
+    out.push({
+      word: name,
+      type: 'song',
+      sub: (s.artists || s.ar || []).map((x) => (typeof x === 'string' ? x : x.name || '')).join(' / '),
+    })
+  }
+  for (const a of result.artists || []) {
+    const name = String(a.name || '')
+    if (name) out.push({ word: name, type: 'singer', sub: '' })
+  }
+  for (const al of result.albums || []) {
+    const name = String(al.name || '')
+    if (!name) continue
+    const owner = /** @type {{ name?: string } | undefined } */ (al.artist)
+    out.push({ word: name, type: 'album', sub: String(owner?.name || '') })
+  }
+  return out
+}
+
 // 查询一批歌曲的可播放状态（一次批量请求，0.1s 级）→ 返回有源的 id 集合
 // 用于推荐池过滤：官方 dailySongs/radio 里常混入版权限制(code=-110)的歌，不过滤的话卡片随机到这些歌就会「暂无可播放音源」。
 // 推荐链路会反复过滤同一批歌，2 分钟缓存避免每次心跳/雷达/漫游都多打一轮上游。
@@ -440,6 +481,7 @@ module.exports = {
   mapSong,
   filterPlayable,
   search,
+  suggest,
   getPlayUrl,
   getLyric,
   normalizePlayUrl,

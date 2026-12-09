@@ -204,6 +204,22 @@ await runSearch('Smoke Tone')
 await sleep(900)
 state('search', await audit('search'))
 
+/*
+ * 输入联想下拉：挂在 body 上的浮层，只在"正在输入"时存在，搜索页的结论替代不了它。
+ * 这里靠 CDP 插入真实文本触发 React 的 onChange；即使四个音源全部超时，
+ * 末行「搜索当前词」也一定在，所以下拉必然展开，不依赖外网。
+ */
+await ev(`(() => { const el = document.querySelector('.global-search input'); el?.focus(); return !!el })()`)
+await send('Input.insertText', { text: '星星' })
+await sleep(1400)
+if (await waitFor('.gs-suggest', 4000)) {
+  state('search-suggest', await audit('search-suggest'))
+} else {
+  console.log('[a11y] 联想下拉没有展开，跳过 search-suggest')
+}
+await ev(`document.querySelector('.gs-clear')?.click()`)
+await sleep(400)
+
 console.log('nav queue =', await clickNav('播放队列'))
 await sleep(900)
 await waitFor('.content-head', 5000)

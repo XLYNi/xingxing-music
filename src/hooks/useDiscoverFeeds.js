@@ -75,7 +75,9 @@ export default function useDiscoverFeeds({
         // 成功后锁不释放是常态，但空结果必须放锁并重试，否则这张卡会一直空到重启。
         if (!Array.isArray(res.list) || !res.list.length) {
           req[key] = false
-          scheduleDiscoverRetry(key)
+          // 只有"永远该有内容"的推荐卡才值得重试：收藏为空是账号的真实状态，
+          // 对它退避重试等于给零收藏账号挂了一个每 60s 一次的上游请求，永远不会停。
+          if (key === 'recommend' || key === 'radio') scheduleDiscoverRetry(key)
         } else if (res.partial) {
           // 主进程已取到一部分但分页/详情有失败时，先展示已有内容，再退避补全。
           req[key] = false

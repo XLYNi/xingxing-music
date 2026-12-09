@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { collectSuggest } from '../lib/suggestMerge.js'
 import { ElectronAPI } from '../lib/trackUtils.js'
 
-/** @typedef {import('../types/electronApi').SuggestItem} SuggestItem */
+/** @typedef {{ word: string, type: 'song' | 'singer' | 'album' | 'mv' | 'query', sub: string, src: string }} Row */
 
+/** @type {Record<string, string>} */
 const TYPE_LABEL = { song: '单曲', singer: '歌手', album: '专辑', mv: 'MV' }
 const DEBOUNCE_MS = 220
-const MAX_ITEMS = 8
+// 真正的建议条数；末尾还会补一条「搜索当前词」，所以总行数是 MAX_ITEMS + 1。
+const MAX_ITEMS = 7
 
 /**
  * @typedef {Object} HeaderSearchProps
@@ -21,13 +24,15 @@ const MAX_ITEMS = 8
 
 /*
  * 搜索框自己持有输入值，敲字只重渲染这一小块；提交时才把关键词写回 App 并触发全源搜索。
- * 输入联想走 QQ 的 smartbox：停 220ms 才发一次请求，响应带序号，迟到的旧请求直接丢；
- * 请求失败保持静默（下拉不出现），不把网络错误推到输入框上。
+ *
+ * 输入联想向 QQ / 网易 / 汽水 / 落雪四个音源同时要一份，按下发顺序轮转合并（见
+ * lib/suggestMerge.js）。停 220ms 才发一轮，响应带序号，迟到的旧请求直接丢；
+ * 请求失败保持静默（下拉只剩「搜索当前词」这一条），不把网络错误推到输入框上。
  */
 /** @param {HeaderSearchProps} props */
 export default function HeaderSearch({ value, setKeyword, onSearch, onClear, searching, inputRef, active }) {
   const [text, setText] = useState(value)
-  const [sugs, setSugs] = useState(/** @type {SuggestItem[]} */ ([]))
+  const [rows, setRows] = useState(/** @type {Row[]} */ ([]))
   const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState(-1)
   const [anchor, setAnchor] = useState(
@@ -54,32 +59,40 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
     }
     if (!kw) {
       seqRef.current += 1
-      setSugs([])
+      setRows([])
       setOpen(false)
       return
     }
     const seq = ++seqRef.current
     const timer = setTimeout(() => {
-      const api = ElectronAPI()
-      if (!api || typeof api.qqSuggest !== 'function') return
-      Promise.resolve(api.qqSuggest(kw))
-        .then((res) => {
+      collectSuggest(ElectronAPI(), kw, { max: MAX_ITEMS })
+        .then((list) => {
           if (seq !== seqRef.current) return
-          const list = res?.ok && Array.isArray(res.list) ? res.list.slice(0, MAX_ITEMS) : []
-          setSugs(list)
+          // 末尾永远留一条「搜索当前词」：既是最稳的出口，也让方向键选到底时仍然有落点。
+          /** @type {Row[]} */
+          const next = list.map((item) => ({
+            word: item.word,
+            type: item.type,
+            sub: item.sub,
+            src: item.src,
+          }))
+          next.push({ word: kw, type: 'query', sub: '', src: '' })
+          setRows(next)
           setCursor(-1)
-          setOpen(list.length > 0)
+          setOpen(true)
         })
         .catch(() => {
           if (seq !== seqRef.current) return
-          setSugs([])
-          setOpen(false)
+          setRows([{ word: kw, type: 'query', sub: '', src: '' }])
+          setCursor(-1)
+          setOpen(true)
         })
     }, DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [text])
 
-  // 打开期间锚点跟随输入框；窗口尺寸变化、窗口失焦都收起。
+  // 打开期间锚点跟随输入框。窗口尺寸变化、输入框自身尺寸变化、窗口失焦都要正确处理：
+  // 只监听 resize 会让「侧栏收起 / 字号缩放 / 导航态切换」后的下拉错位。
   useEffect(() => {
     if (!open) return
     const el = inputRef?.current || formRef.current?.querySelector('input')
@@ -90,9 +103,17 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
     }
     calc()
     const hide = () => setOpen(false)
+    const observer = new ResizeObserver(calc)
+    observer.observe(el)
+    if (formRef.current) observer.observe(formRef.current)
     window.addEventListener('resize', calc)
     window.addEventListener('blur', hide)
+    // 位置也可能在没有尺寸变化的情况下被推走（导航态切换给搜索框加了外边距），
+    // 轮询重算比监听所有可能的祖先布局变化便宜得多，而且只在展开期间跑。
+    const tick = setInterval(calc, 200)
     return () => {
+      clearInterval(tick)
+      observer.disconnect()
       window.removeEventListener('resize', calc)
       window.removeEventListener('blur', hide)
     }
@@ -118,14 +139,17 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
     return kw
   }
 
-  /** @param {SuggestItem} item */
-  const pick = (item) => {
-    pickedRef.current = item.word
-    setText(item.word)
-    commit(item.word)
+  /** @param {Row} row */
+  const pick = (row) => {
+    // 选中即作废在途联想：不回填，否则迟到的响应会把刚收起的下拉重新弹出来。
+    seqRef.current += 1
+    pickedRef.current = row.word
+    setText(row.word)
+    commit(row.word)
     setOpen(false)
-    setSugs([])
-    if (!searching) onSearch(null, item.word)
+    setRows([])
+    // 搜索进行中也要能换词再搜：旧逻辑用 searching 拦住这一句，导致点建议只改词不出结果。
+    onSearch(null, row.word)
   }
 
   /** @param {import('react').FormEvent<HTMLFormElement>} e */
@@ -151,25 +175,25 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
       setOpen(false)
       return
     }
-    if (!open || !sugs.length) return
+    if (!open || !rows.length) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setCursor((i) => (i + 1) % sugs.length)
+      setCursor((i) => (i + 1) % rows.length)
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setCursor((i) => (i <= 0 ? sugs.length - 1 : i - 1))
+      setCursor((i) => (i <= 0 ? rows.length - 1 : i - 1))
     } else if (e.key === 'Tab') {
       setOpen(false)
     } else if (e.key === 'Enter' && cursor >= 0) {
       // 有选中项时 Enter 取这一条，不再落到表单提交
       e.preventDefault()
-      pick(sugs[cursor])
+      pick(rows[cursor])
     }
   }
 
   const width = anchor ? Math.max(anchor.width, 292) : 292
   const left = anchor ? Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8)) : 0
-  const expanded = open && sugs.length > 0
+  const expanded = open && rows.length > 0
 
   return (
     <>
@@ -208,7 +232,7 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
               setText('')
               commit('')
               setOpen(false)
-              setSugs([])
+              setRows([])
               onClear?.()
               inputRef?.current?.focus()
             }}
@@ -239,22 +263,30 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
             aria-label="搜索建议"
             style={{ left, top: anchor.top + 6, width }}
           >
-            {sugs.map((item, i) => (
+            {rows.map((row, i) => (
               <button
                 type="button"
                 id={`gs-suggest-opt-${i}`}
-                key={`${item.type}:${item.word}`}
+                key={`${row.src}:${row.type}:${row.word}`}
                 role="option"
                 aria-selected={i === cursor}
-                className={`gs-suggest-item${i === cursor ? ' is-active' : ''}`}
+                className={`gs-suggest-item${i === cursor ? ' is-active' : ''}${
+                  row.type === 'query' ? ' is-query' : ''
+                }`}
                 // 保持输入框焦点，否则点列表会先触发 blur 再收不到 click
                 onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setCursor(i)}
-                onClick={() => pick(item)}
+                onClick={() => pick(row)}
               >
-                <span className="gs-suggest-word">{item.word}</span>
-                {item.sub && <span className="gs-suggest-sub">{item.sub}</span>}
-                <span className="gs-suggest-type">{TYPE_LABEL[item.type]}</span>
+                {row.type === 'query' ? (
+                  <span className="gs-suggest-word">搜索“{row.word}”</span>
+                ) : (
+                  <>
+                    <span className="gs-suggest-word">{row.word}</span>
+                    {row.sub && <span className="gs-suggest-sub">{row.sub}</span>}
+                    <span className="gs-suggest-src">{row.src}</span>
+                    <span className="gs-suggest-type">{TYPE_LABEL[row.type]}</span>
+                  </>
+                )}
               </button>
             ))}
           </div>,

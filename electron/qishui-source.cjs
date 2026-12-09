@@ -9,6 +9,7 @@
  * 的返回结构兼容。车机 audio 返回带签名的明文 HTTPS URL，直接交给播放器。
  */
 const { call, isLoggedIn, isAuthError } = require('./qishui-client.cjs')
+const { createSuggestCache } = require('./lib/suggest-cache.cjs')
 const {
   authFail,
   coverFromUrlCover,
@@ -78,6 +79,27 @@ async function getRecentCached(limit = 100) {
   }
 }
 
+/*
+ * 输入联想：车机开放协议里没有 suggest 接口，只能用一次小限额搜索顶替。
+ * 未登录时不发——匿名态这趟请求大概率直接回鉴权错误，白绕一圈还会把空结果写进缓存。
+ * 只取前 5 条：汽水的搜索是整包返回，联想要的是"提示"，不是又一份结果页。
+ */
+/**
+ * @param {string} keyword
+ * @param {AbortSignal} signal
+ * @returns {Promise<Array<{ word: string, type: 'song', sub: string }>>}
+ */
+async function suggest(keyword, signal) {
+  const q = String(keyword || '').trim()
+  if (!q || !isLoggedIn()) return []
+  const res = await search(q, 6, 0, signal)
+  const list = Array.isArray(res?.list) ? res.list : []
+  return list
+    .slice(0, 5)
+    .filter((t) => t && t.title)
+    .map((t) => ({ word: String(t.title), type: /** @type {const} */ ('song'), sub: String(t.artist || '') }))
+}
+
 // 不感兴趣：车机写接口，需要登录态。disliked 必须是 boolean。
 /**
  * @param {string} id
@@ -123,6 +145,7 @@ function register(ipcMain) {
   registerQishuiIpc(ipcMain, {
     qishuiErrorText,
     search,
+    suggest: createSuggestCache(suggest),
     getPlayUrl,
     getLyric,
     getLikedCached,

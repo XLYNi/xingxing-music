@@ -136,6 +136,7 @@ const sources = {
     neteaseStatus: () => ipcRenderer.invoke('netease-status'),
     neteaseSearch: (keyword, count, offset, sessionId) =>
       ipcRenderer.invoke('netease-search', { keyword, count, offset, sessionId }),
+    neteaseSuggest: (keyword) => ipcRenderer.invoke('netease-suggest', { keyword }),
     neteasePlayUrl: (id, quality) => ipcRenderer.invoke('netease-playurl', { id, quality }),
     neteaseLyric: (id) => ipcRenderer.invoke('netease-lyric', { id }),
     neteaseFavorite: (limit) => ipcRenderer.invoke('netease-favorite', { limit }),
@@ -150,6 +151,7 @@ const sources = {
     qishuiStatus: () => ipcRenderer.invoke('qishui-status'),
     qishuiSearch: (keyword, count, offset, sessionId) =>
       ipcRenderer.invoke('qishui-search', { keyword, count, offset, sessionId }),
+    qishuiSuggest: (keyword) => ipcRenderer.invoke('qishui-suggest', { keyword }),
     qishuiPlayUrl: (track, quality) => ipcRenderer.invoke('qishui-playurl', { track, quality }),
     qishuiLyric: (track) => ipcRenderer.invoke('qishui-lyric', { track }),
     qishuiLiked: () => ipcRenderer.invoke('qishui-liked'),
@@ -162,6 +164,7 @@ const sources = {
   lx: {
     lxSearch: (keyword, platform, count, all, page, sessionId) =>
       ipcRenderer.invoke('lx-search', { keyword, platform, count, all, page, sessionId }),
+    lxSuggest: (keyword) => ipcRenderer.invoke('lx-suggest', { keyword }),
     lxPlayUrl: (track, quality) => ipcRenderer.invoke('lx-playurl', { track, quality }),
     lxLyric: (track) => ipcRenderer.invoke('lx-lyric', { track }),
     lxToplist: () => ipcRenderer.invoke('lx-toplist'),

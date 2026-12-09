@@ -107,7 +107,7 @@ export async function auditWorstCaseContrast(client, opts = {}) {
         // 对比度必须达标；内容层现在是 transparent（文字直接压壁纸或专辑图），
         // 亮度由壁纸/封面决定，只记台账不阻断。舞台页整页叠在专辑图上，算内容。
         const functional = !!el.closest(
-          '.side-nav, .titlebar, .playerbar, .modal-mask, .ctx-mask, .ctx-menu, .ps-popover',
+          '.side-nav, .titlebar, .playerbar, .modal-mask, .ctx-mask, .ctx-menu, .ps-popover, .gs-suggest',
         )
         // 浮层打开时整页会被压暗，此时背景里的文字不是「正在被读的表面」，
         // 量到的低对比度是压暗造成的，跳过。

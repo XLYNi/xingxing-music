@@ -38,16 +38,7 @@ export default function SourcePage() {
     onDragEndStable,
   } = usePlayerActions()
   const { detailList, setDetailList, nav } = useNavigation()
-  const {
-    doSearch,
-    keyword,
-    searchErr,
-    searchResults,
-    searching,
-    setSearchErr,
-    setSearchResults,
-    setSearching,
-  } = useSearch()
+  const { doSearch, keyword, resetSearch, searchErr, searchResults, searching } = useSearch()
   const {
     discover,
     loadLxHot,
@@ -312,19 +303,19 @@ export default function SourcePage() {
                  套在一次纯粹的数据过滤上，看起来像整页被翻了一遍。只有确实停在详情页时才关。 */
               if (detailList) changeDetail(null)
               /*
-               * 判据是「当前是否真的在展示搜索结果」，不是搜索框里有没有残留词：
+               * 判据是「这一刻是否真的在跑/展示搜索」，不是搜索框里有没有残留词：
                * 顶部搜索框提交过的词会一直留在 keyword 里，按它判断会把榜单里的普通切平台
                * 误当成「搜索结果里换平台」，平白再搜一轮、整页跳成搜索列表。
+               * 但只看结果条数也不够：第一页在途时结果刚被清空，切平台会落进 else，
+               * 只清展示态而不让令牌失效，旧平台的结果回来照样能填进新平台的列表。
                */
               const kw = keyword.trim()
-              if (searchResults.length > 0 && kw) {
-                // 搜索结果里切平台：按新平台重搜
+              if (kw && (searching || searchResults.length > 0)) {
+                // 搜索结果里切平台：按新平台重搜（doSearch 会先让上一轮在途请求失效）
                 doSearch(kw, 'lx', v)
               } else {
-                // 榜单/详情里切平台：只过滤榜单，顺手清掉上一次搜索的残留
-                setSearchResults([])
-                setSearchErr('')
-                setSearching(false)
+                // 榜单/详情里切平台：只过滤榜单，顺手把上一次搜索的残留连在途请求一起作废
+                resetSearch()
               }
             }}
             items={LX_PLATFORMS}

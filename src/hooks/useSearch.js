@@ -205,15 +205,20 @@ export default function useSearch({
 
   const { push: pushSearchHistory, clear: clearSearchHistory } = useSearchHistory(setSearchHistory)
 
-  const clearGlobalSearch = useCallback(() => {
-    // 清空输入框等于放弃这一轮搜索：先取消主进程 IPC，再让结果/错误/hasMore 一起失效。
+  /**
+   * 放弃当前这一轮结果：撤销在途请求、让令牌失效，并清掉结果、错误与分页状态。
+   *
+   * 与 clearGlobalSearch 的差别只在于保留输入框里的词——切平台是"同一句话换个平台看"，
+   * 把用户刚打的字一起抹掉等于逼他重打一遍。只清展示态而不递增令牌是切平台回填旧结果的根源：
+   * 在途请求的 token 仍然等于当前值，回来时照样能写进结果集。
+   */
+  const resetSearch = useCallback(() => {
     cancelSession(searchSessionRef.current)
     searchTokenRef.current += 1
     searchingMoreRef.current = false
     setSearchingMore(false)
     resultsRef.current = []
     searchModeRef.current = null
-    setKeyword('')
     setSearchResults([])
     setSearchErr('')
     setSearchNotice('')
@@ -222,13 +227,18 @@ export default function useSearch({
   }, [
     cancelSession,
     searchSessionRef,
-    setKeyword,
     searchTokenRef,
     setSearchErr,
     setSearchNotice,
     setSearchResults,
     setSearching,
   ])
+
+  const clearGlobalSearch = useCallback(() => {
+    // 清空输入框等于放弃这一轮搜索：先取消主进程 IPC，再让结果/错误/hasMore 一起失效。
+    resetSearch()
+    setKeyword('')
+  }, [resetSearch, setKeyword])
   /** @type {(event?: { preventDefault?: () => void } | null, kwOverride?: string, page?: number, append?: boolean) => Promise<void>} */
   const handleGlobalSearch = async (e, kwOverride, page = 1, append = false) => {
     e?.preventDefault?.()
@@ -465,6 +475,7 @@ export default function useSearch({
     clearSearchHistory,
     handleGlobalSearch,
     clearGlobalSearch,
+    resetSearch,
     runSearchFromHistory,
     loadMoreSearch,
     searchingMore,

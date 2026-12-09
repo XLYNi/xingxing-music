@@ -21,10 +21,10 @@ vi.mock('../../src/components/TrackRow.jsx', () => ({
   default: () => <div data-testid="track-row" />,
 }))
 
-function renderLxPage({ detailList = null, keyword = '', searchResults = [] } = {}) {
+function renderLxPage({ detailList = null, keyword = '', searchResults = [], searching = false } = {}) {
   const setLxPlatform = vi.fn()
   const setDetailList = vi.fn()
-  const setSearchResults = vi.fn()
+  const resetSearch = vi.fn()
   window.electronAPI = {}
   const player = {
     contextListsRef: { current: {} },
@@ -42,12 +42,10 @@ function renderLxPage({ detailList = null, keyword = '', searchResults = [] } = 
   const search = {
     doSearch: vi.fn(),
     keyword,
+    resetSearch,
     searchErr: '',
     searchResults,
-    searching: false,
-    setSearchErr: vi.fn(),
-    setSearchResults,
-    setSearching: vi.fn(),
+    searching,
   }
   const explore = {
     discover: {},
@@ -89,35 +87,44 @@ function renderLxPage({ detailList = null, keyword = '', searchResults = [] } = 
       </SearchContext.Provider>
     </PlayerProviders>,
   )
-  return { doSearch: search.doSearch, setLxPlatform, setDetailList, setSearchResults }
+  return { doSearch: search.doSearch, resetSearch, setLxPlatform, setDetailList }
 }
 
 describe('SourcePage 落雪平台切换', () => {
   it('首页切平台只改平台，不触发关闭详情的转场', () => {
-    const { setLxPlatform, setDetailList, setSearchResults } = renderLxPage()
+    const { setLxPlatform, setDetailList, resetSearch } = renderLxPage()
     fireEvent.click(screen.getByRole('button', { name: 'QQ' }))
     expect(setLxPlatform).toHaveBeenCalledWith('tx')
     expect(setDetailList).not.toHaveBeenCalled()
     // 没有搜索词时清空结果，避免旧平台的列表残留在新平台视图里
-    expect(setSearchResults).toHaveBeenCalledWith([])
+    expect(resetSearch).toHaveBeenCalledTimes(1)
   })
 
   it('搜索框有残留词但只在看榜单：切平台不重搜', () => {
-    const { doSearch, setLxPlatform, setSearchResults } = renderLxPage({ keyword: '晴天' })
+    const { doSearch, setLxPlatform, resetSearch } = renderLxPage({ keyword: '晴天' })
     fireEvent.click(screen.getByRole('button', { name: 'QQ' }))
     expect(setLxPlatform).toHaveBeenCalledWith('tx')
     // 残留词 ≠ 搜索态：这里必须只清结果、不发起搜索
     expect(doSearch).not.toHaveBeenCalled()
-    expect(setSearchResults).toHaveBeenCalledWith([])
+    expect(resetSearch).toHaveBeenCalledTimes(1)
   })
 
   it('确实在看搜索结果：切平台按新平台重搜', () => {
-    const { doSearch, setSearchResults } = renderLxPage({
+    const { doSearch, resetSearch } = renderLxPage({
       keyword: '晴天',
       searchResults: [{ key: 'lx:1', name: '晴天' }],
     })
     fireEvent.click(screen.getByRole('button', { name: 'QQ' }))
     expect(doSearch).toHaveBeenCalledWith('晴天', 'lx', 'tx')
-    expect(setSearchResults).not.toHaveBeenCalled()
+    expect(resetSearch).not.toHaveBeenCalled()
+  })
+
+  // 第一页在途时结果集刚被清空：不能因为"当前 0 条结果"就把这轮搜索当成没发生，
+  // 否则只会清展示态、不递增令牌，旧平台的结果回来照样填进新平台的列表。
+  it('搜索第一页还在路上：切平台仍然重搜', () => {
+    const { doSearch, resetSearch } = renderLxPage({ keyword: '晴天', searching: true })
+    fireEvent.click(screen.getByRole('button', { name: 'QQ' }))
+    expect(doSearch).toHaveBeenCalledWith('晴天', 'lx', 'tx')
+    expect(resetSearch).not.toHaveBeenCalled()
   })
 })

@@ -23,6 +23,7 @@ const {
 const { checkLxUpdates } = require('./lx/updates.cjs')
 const customEngines = require('./lx/custom-engines.cjs')
 const { withSearchRequest } = require('./lib/search-session.cjs')
+const { createSuggestCache } = require('./lib/suggest-cache.cjs')
 
 /** @typedef {{ getSourceSettings?: () => unknown, getMainWindow?: () => import('electron').BrowserWindow|null }} LxSourceDeps */
 /** @typedef {{ keyword?: string, platform?: string, count?: number, all?: boolean, page?: number, sessionId?: string }} LxSearchPayload */
@@ -77,6 +78,33 @@ function register(ipcMain, { getSourceSettings, getMainWindow } = {}) {
           aborted: err instanceof Error && err.name === 'AbortError',
           msg: errorMessage(err),
         }
+      }
+    },
+  )
+  /*
+   * 输入联想：落雪没有独立 suggest，只能用单平台小限额搜索顶替。
+   * 只查酷我/酷狗——tx 与 wy 已经有直连通道，再问一遍会让同一首歌在下拉里出现两次。
+   * 两个平台都没启用时直接返回空，不做无意义的上游请求。
+   */
+  const cachedSuggest = createSuggestCache(async (keyword, signal) => {
+    const platform = ['kw', 'kg'].find((id) => sourceKeys(id).length > 0)
+    if (!platform) return []
+    const list = await searchPlatform(keyword, platform, 4, 1, signal)
+    return list.slice(0, 4).map((t) => ({
+      word: t.title,
+      type: /** @type {const} */ ('song'),
+      sub: t.artist || '',
+    }))
+  })
+  ipcMain.handle(
+    'lx-suggest',
+    /** @type {(event: import('electron').IpcMainInvokeEvent, payload?: { keyword?: string }) => Promise<unknown>} */
+    async (_e, { keyword } = {}) => {
+      try {
+        // null = 被更新的词顶掉，下拉已换内容，静默回空表。
+        return { ok: true, list: (await cachedSuggest(String(keyword || ''))) || [] }
+      } catch (err) {
+        return { ok: false, msg: errorMessage(err), list: [] }
       }
     },
   )

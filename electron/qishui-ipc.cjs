@@ -19,6 +19,7 @@ const { withSearchRequest } = require('./lib/search-session.cjs')
  * @typedef {{
  *   qishuiErrorText: (err: unknown) => string,
  *   search: (keyword: string, count?: number, offset?: number, signal?: AbortSignal | null) => Promise<unknown>,
+ *   suggest: (keyword: string) => Promise<unknown>,
  *   getPlayUrl: (track: object, quality?: string) => Promise<unknown>,
  *   getLyric: (track: object) => Promise<unknown>,
  *   getLikedCached: () => Promise<unknown>,
@@ -38,6 +39,7 @@ function registerQishuiIpc(ipcMain, handlers) {
   const {
     qishuiErrorText,
     search,
+    suggest,
     getPlayUrl,
     getLyric,
     getLikedCached,
@@ -63,6 +65,19 @@ function registerQishuiIpc(ipcMain, handlers) {
             msg: qishuiErrorText(err),
             list: [],
           }
+        }
+      }
+    ),
+  )
+  ipcMain.handle(
+    'qishui-suggest',
+    /** @type {QishuiIpcHandler} */ (
+      async (_e, { keyword } = {}) => {
+        try {
+          // null = 被更新的词顶掉，下拉已经换内容了，无需再回填。
+          return { ok: true, list: (await suggest(String(keyword || ''))) || [] }
+        } catch (err) {
+          return { ok: false, msg: qishuiErrorText(err), list: [] }
         }
       }
     ),

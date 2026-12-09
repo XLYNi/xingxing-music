@@ -1,6 +1,7 @@
 /* QQ 音乐 IPC：搜索、播放、歌词、QRC、收藏、雷达/电台/榜单，含视觉 fixture 分支。 */
 const { errorMessage } = require('./lib/errors.cjs')
 const { withSearchRequest } = require('./lib/search-session.cjs')
+const { createSuggestCache } = require('./lib/suggest-cache.cjs')
 const { search, suggest } = require('./qqmusic-search.cjs')
 const { getPlayUrl } = require('./qqmusic-play.cjs')
 const { getLyric, getQrcForTrack } = require('./qqmusic-lyric.cjs')
@@ -35,12 +36,15 @@ function register(ipcMain) {
     ),
   )
   // 输入联想：不带 sessionId、不参与搜索会话取消；高频短请求失败就让下拉空着。
+  // 同词复用、换词即取消交给 suggest-cache：smartbox 对连续请求很敏感，边打边发容易整段空回。
+  const cachedSuggest = createSuggestCache(suggest)
   ipcMain.handle(
     'qq-suggest',
     /** @type {QqIpcHandler} */ (
       async (_e, { keyword } = {}) => {
         try {
-          return { ok: true, list: await suggest(String(keyword || '')) }
+          // null = 被更新的词顶掉，下拉已换内容，静默回空表。
+          return { ok: true, list: (await cachedSuggest(String(keyword || ''))) || [] }
         } catch (err) {
           return { ok: false, msg: errorMessage(err), list: [] }
         }
