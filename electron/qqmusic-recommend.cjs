@@ -107,6 +107,11 @@ async function getGuess(pages = 0, limit = 0, startPage = 0, excludeMids = []) {
   )
   const list = songs.map(mapSong)
   const out = limit > 0 ? list.slice(0, limit) : list
+  // 只有首屏空才是异常：登录态偶发失效/风控时接口会回 200 空壳（tracks:null），
+  // 前端把它当成功就不会再重试，卡片会一直空到重启。续拉撞空是正常"没更多了"，
+  // 保持 ok:true 让 useEndlessFeed 用自己的连续空页计数收尾。
+  const firstLoad = startPage === 0 && (!Array.isArray(excludeMids) || excludeMids.length === 0)
+  if (!out.length && firstLoad) return { ok: false, msg: '雷达推荐暂时没有数据，请稍后重试' }
   return {
     ok: true,
     total: out.length,
@@ -154,6 +159,10 @@ async function getRadioTrack(pages = 0, limit = 0, startPage = 0, excludeMids = 
   )
   const list = songs.map(mapSong)
   const out = limit > 0 ? list.slice(0, limit) : list
+  // 同上：电台接口在登录态飘忽时会返回 tracks:null 的空壳，首屏空必须当失败让前端重试；
+  // 续拉撞空是正常收尾，交给 useEndlessFeed 的连续空页计数。
+  const firstLoad = startPage === 0 && (!Array.isArray(excludeMids) || excludeMids.length === 0)
+  if (!out.length && firstLoad) return { ok: false, msg: '猜你喜欢暂时没有数据，请稍后重试' }
   return {
     ok: true,
     total: out.length,

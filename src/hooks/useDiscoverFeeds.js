@@ -71,8 +71,13 @@ export default function useDiscoverFeeds({
         req[key] = false
         scheduleDiscoverRetry(key)
       } else if (res && res.ok === true) {
-        // 主进程已取到一部分但分页/详情有失败时，先展示已有内容，再退避补全。
-        if (res.partial) {
+        // 成功但零首（上游空壳已经由主进程转成 ok:false，这里再兜一层）：
+        // 成功后锁不释放是常态，但空结果必须放锁并重试，否则这张卡会一直空到重启。
+        if (!Array.isArray(res.list) || !res.list.length) {
+          req[key] = false
+          scheduleDiscoverRetry(key)
+        } else if (res.partial) {
+          // 主进程已取到一部分但分页/详情有失败时，先展示已有内容，再退避补全。
           req[key] = false
           scheduleDiscoverRetry(key)
         } else delete discoverRetryRef.current[key]
