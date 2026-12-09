@@ -16,8 +16,12 @@ import SourcePage from '../../src/pages/SourcePage.jsx'
 vi.mock('../../src/pages/LxHomeSection.jsx', () => ({
   default: () => <div data-testid="lx-home" />,
 }))
+// 搜索结果态只需验证「有没有重搜」，列表行本身用占位，避免为一行 mock 整条 track 形状。
+vi.mock('../../src/components/TrackRow.jsx', () => ({
+  default: () => <div data-testid="track-row" />,
+}))
 
-function renderLxPage({ detailList = null } = {}) {
+function renderLxPage({ detailList = null, keyword = '', searchResults = [] } = {}) {
   const setLxPlatform = vi.fn()
   const setDetailList = vi.fn()
   const setSearchResults = vi.fn()
@@ -37,9 +41,9 @@ function renderLxPage({ detailList = null } = {}) {
   }
   const search = {
     doSearch: vi.fn(),
-    keyword: '',
+    keyword,
     searchErr: '',
-    searchResults: [],
+    searchResults,
     searching: false,
     setSearchErr: vi.fn(),
     setSearchResults,
@@ -85,7 +89,7 @@ function renderLxPage({ detailList = null } = {}) {
       </SearchContext.Provider>
     </PlayerProviders>,
   )
-  return { setLxPlatform, setDetailList, setSearchResults }
+  return { doSearch: search.doSearch, setLxPlatform, setDetailList, setSearchResults }
 }
 
 describe('SourcePage 落雪平台切换', () => {
@@ -96,5 +100,24 @@ describe('SourcePage 落雪平台切换', () => {
     expect(setDetailList).not.toHaveBeenCalled()
     // 没有搜索词时清空结果，避免旧平台的列表残留在新平台视图里
     expect(setSearchResults).toHaveBeenCalledWith([])
+  })
+
+  it('搜索框有残留词但只在看榜单：切平台不重搜', () => {
+    const { doSearch, setLxPlatform, setSearchResults } = renderLxPage({ keyword: '晴天' })
+    fireEvent.click(screen.getByRole('button', { name: 'QQ' }))
+    expect(setLxPlatform).toHaveBeenCalledWith('tx')
+    // 残留词 ≠ 搜索态：这里必须只清结果、不发起搜索
+    expect(doSearch).not.toHaveBeenCalled()
+    expect(setSearchResults).toHaveBeenCalledWith([])
+  })
+
+  it('确实在看搜索结果：切平台按新平台重搜', () => {
+    const { doSearch, setSearchResults } = renderLxPage({
+      keyword: '晴天',
+      searchResults: [{ key: 'lx:1', name: '晴天' }],
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'QQ' }))
+    expect(doSearch).toHaveBeenCalledWith('晴天', 'lx', 'tx')
+    expect(setSearchResults).not.toHaveBeenCalled()
   })
 })
