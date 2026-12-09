@@ -5,6 +5,7 @@ const { getCookie } = require('./qqmusic-auth.cjs')
 
 /** @typedef {import('./qqmusic-types.cjs').QqSong} QqSong */
 /** @typedef {import('./qqmusic-types.cjs').QqMappedTrack} QqMappedTrack */
+/** @typedef {import('./qqmusic-types.cjs').QqSdkApi} QqSdkApi */
 /** @typedef {import('./qqmusic-types.cjs').QqRadarResponse} QqRadarResponse */
 /** @typedef {import('./qqmusic-types.cjs').QqRadioResponse} QqRadioResponse */
 /** @typedef {import('./qqmusic-types.cjs').QqHotDetailResponse} QqHotDetailResponse */
@@ -75,9 +76,10 @@ async function fetchPagesBatched(
  * @param {number} limit
  * @param {number} [startPage]
  * @param {unknown[]} [excludeMids]
+ * @param {{ api?: QqSdkApi }} [deps] 测试注入 SDK；生产调用不传，走模块单例
  */
-async function getGuess(pages = 0, limit = 0, startPage = 0, excludeMids = []) {
-  const api = await getApi()
+async function getGuess(pages = 0, limit = 0, startPage = 0, excludeMids = [], deps = {}) {
+  const api = deps.api || (await getApi())
   const cookie = getCookie()
   if (!api.requestCgi) throw new Error('当前 QQ 音乐 API 版本不支持个性化推荐接口')
   // IPC 的 pages 不可信，最多 60 页，避免一次调用把推荐接口翻几百页。
@@ -130,9 +132,10 @@ async function getGuess(pages = 0, limit = 0, startPage = 0, excludeMids = []) {
  * @param {number} limit
  * @param {number} [startPage]
  * @param {unknown[]} [excludeMids]
+ * @param {{ api?: QqSdkApi }} [deps] 测试注入 SDK；生产调用不传，走模块单例
  */
-async function getRadioTrack(pages = 0, limit = 0, startPage = 0, excludeMids = []) {
-  const api = await getApi()
+async function getRadioTrack(pages = 0, limit = 0, startPage = 0, excludeMids = [], deps = {}) {
+  const api = deps.api || (await getApi())
   const cookie = getCookie()
   if (!api.requestCgi) throw new Error('当前 QQ 音乐 API 版本不支持电台推荐接口')
   // 同上，分页参数统一封顶。
