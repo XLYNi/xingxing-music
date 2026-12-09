@@ -55,4 +55,72 @@
   [data-theme='dark'] .global-search:not(.nav-search):has(input:focus-visible) {
     outline-color: rgba(196, 188, 255, 0.95);
   }
+
+  /*
+   * 输入联想下拉：功能层浮层，挂在 body 上（侧栏有 isolation，留在栏内会被层叠上下文和
+   * 圆角裁切限制）。底色只跟 --surface 走，浅/深色自动适配；条目高亮用 --accent-soft。
+   * 不加 backdrop-filter：玻璃层门禁只减不增，0.9 的不透明底已经能压住下层。
+   */
+  .gs-suggest {
+    position: fixed;
+    z-index: var(--z-popover);
+    max-height: 336px;
+    overflow-y: auto;
+    padding: var(--s-1) 0;
+    border-radius: var(--r-md);
+    border: 1px solid rgba(var(--surface), 0.62);
+    background: rgba(var(--surface), 0.9);
+    box-shadow: var(--float-shadow);
+  }
+
+  .gs-suggest-item {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--s-2) * var(--ui-scale));
+    width: 100%;
+    min-height: 34px;
+    padding: 0 calc(var(--s-2-5) * var(--ui-scale));
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .gs-suggest-item.is-active,
+  .gs-suggest-item:hover {
+    background: var(--accent-soft);
+  }
+
+  .gs-suggest-word {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--t-sm);
+  }
+
+  .gs-suggest-sub {
+    flex: 0 1 auto;
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--icon-muted);
+    font-size: var(--t-2xs);
+  }
+
+  .gs-suggest-type {
+    flex: none;
+    color: var(--icon-muted);
+    font-size: var(--t-2xs);
+    letter-spacing: 0.02em;
+  }
+
+  .gs-suggest-item.is-active .gs-suggest-sub,
+  .gs-suggest-item.is-active .gs-suggest-type {
+    color: var(--muted);
+  }
 }

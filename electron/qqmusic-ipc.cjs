@@ -1,7 +1,7 @@
 /* QQ 音乐 IPC：搜索、播放、歌词、QRC、收藏、雷达/电台/榜单，含视觉 fixture 分支。 */
 const { errorMessage } = require('./lib/errors.cjs')
 const { withSearchRequest } = require('./lib/search-session.cjs')
-const { search } = require('./qqmusic-search.cjs')
+const { search, suggest } = require('./qqmusic-search.cjs')
 const { getPlayUrl } = require('./qqmusic-play.cjs')
 const { getLyric, getQrcForTrack } = require('./qqmusic-lyric.cjs')
 const { getFavorite } = require('./qqmusic-account.cjs')
@@ -30,6 +30,19 @@ function register(ipcMain) {
             msg: errorMessage(err),
             list: [],
           }
+        }
+      }
+    ),
+  )
+  // 输入联想：不带 sessionId、不参与搜索会话取消；高频短请求失败就让下拉空着。
+  ipcMain.handle(
+    'qq-suggest',
+    /** @type {QqIpcHandler} */ (
+      async (_e, { keyword } = {}) => {
+        try {
+          return { ok: true, list: await suggest(String(keyword || '')) }
+        } catch (err) {
+          return { ok: false, msg: errorMessage(err), list: [] }
         }
       }
     ),

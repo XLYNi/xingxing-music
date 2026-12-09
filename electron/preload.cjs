@@ -118,6 +118,7 @@ const sources = {
   qq: {
     qqSearch: (keyword, page, count, sessionId) =>
       ipcRenderer.invoke('qq-search', { keyword, page, count, sessionId }),
+    qqSuggest: (keyword) => ipcRenderer.invoke('qq-suggest', { keyword }),
     qqPlayUrl: (mid, quality) => ipcRenderer.invoke('qq-playurl', { mid, quality }),
     qqLyric: (mid) => ipcRenderer.invoke('qq-lyric', { mid }),
     qqQrc: (opts) => ipcRenderer.invoke('qq-qrc', { opts }),

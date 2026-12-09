@@ -345,8 +345,22 @@ export interface SearchApi {
   searchCancel(sessionId: string): void
 }
 
+/** 搜索联想词：word 是要填进搜索框的词，type 决定列表里的类型角标。 */
+export interface SuggestItem {
+  word: string
+  type: 'song' | 'singer' | 'album' | 'mv'
+  sub: string
+}
+
+export interface SuggestResult {
+  ok: boolean
+  list: SuggestItem[]
+  msg?: string
+}
+
 export interface QqApi {
   qqSearch(keyword: string, page?: number, count?: number, sessionId?: string): Promise<FeedResult>
+  qqSuggest(keyword: string): Promise<SuggestResult>
   qqPlayUrl(mid: string | undefined, quality?: string): Promise<PlayUrlResult>
   qqLyric(mid: string | undefined): Promise<LyricResult>
   qqQrc(opts: unknown): Promise<LyricResult>

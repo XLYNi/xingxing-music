@@ -50,6 +50,17 @@
       border: 1px solid CanvasText;
     }
 
+    /* 联想下拉的玻璃底与 --accent-soft 高亮在强制配色下会被系统色板抹掉。 */
+    .gs-suggest {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      box-shadow: none;
+    }
+    .gs-suggest-item.is-active {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+
     /* 注意：正文文本在强制配色下会被 Chromium 垫一层 Canvas 背板来保证对比度
        （标题、行号、时长、品牌字都会看到白色底块）。这是平台的可读性兜底，
        不要对文本用 forced-color-adjust: none 关掉它——那会让高对比度用户

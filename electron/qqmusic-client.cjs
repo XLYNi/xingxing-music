@@ -303,4 +303,4 @@ function callPackage(api, method, args = [], label = 'qq-package') {
     },
   )
 }
-module.exports = { getApi, mapSong, request, requestText, requestCgi, callPackage }
+module.exports = { getApi, mapSong, request, requestOnce, requestText, requestCgi, callPackage }

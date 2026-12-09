@@ -1,6 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import HeaderSearch from '../../src/components/HeaderSearch.jsx'
+
+afterEach(() => {
+  delete window.electronAPI
+})
+
+/* 只装 sources.qq.qqSuggest：ElectronAPI() 会把命名空间展开成扁平方法。 */
+function installSuggest(qqSuggest) {
+  window.electronAPI = { sources: { qq: { qqSuggest } } }
+}
 
 function renderSearch(overrides = {}) {
   const props = {
@@ -51,5 +60,45 @@ describe('HeaderSearch', () => {
     expect(props.setKeyword).toHaveBeenCalledWith('')
     expect(props.onClear).toHaveBeenCalledTimes(1)
     expect(screen.getByLabelText('全局搜索')).toHaveValue('')
+  })
+
+  it('输入后出现联想，点选把词写回并直接搜索', async () => {
+    const qqSuggest = vi.fn(async () => ({
+      ok: true,
+      list: [{ word: '牵丝戏', type: 'song', sub: '银临/Aki阿杰' }],
+    }))
+    installSuggest(qqSuggest)
+    const { props } = renderSearch()
+    fireEvent.change(screen.getByLabelText('全局搜索'), { target: { value: '牵' } })
+    await vi.waitFor(() => expect(screen.getByRole('listbox')).toBeTruthy())
+    expect(qqSuggest).toHaveBeenCalledWith('牵')
+    fireEvent.click(screen.getByRole('option', { name: /牵丝戏/ }))
+    expect(props.setKeyword).toHaveBeenCalledWith('牵丝戏')
+    expect(props.onSearch).toHaveBeenCalledTimes(1)
+    expect(props.onSearch.mock.calls[0][1]).toBe('牵丝戏')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    // 写回同一个词不能再来一轮联想，否则搜索完下拉会自己弹第二遍
+    await new Promise((r) => setTimeout(r, 320))
+    expect(qqSuggest).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('Esc 收起联想下拉', async () => {
+    installSuggest(vi.fn(async () => ({ ok: true, list: [{ word: '牵手', type: 'song', sub: '苏芮' }] })))
+    renderSearch()
+    const input = screen.getByLabelText('全局搜索')
+    fireEvent.change(input, { target: { value: '牵' } })
+    await vi.waitFor(() => expect(screen.getByRole('listbox')).toBeTruthy())
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('联想请求失败时保持静默，不出现空下拉', async () => {
+    const qqSuggest = vi.fn(async () => ({ ok: false, msg: 'HTTP 403', list: [] }))
+    installSuggest(qqSuggest)
+    renderSearch()
+    fireEvent.change(screen.getByLabelText('全局搜索'), { target: { value: '牵' } })
+    await vi.waitFor(() => expect(qqSuggest).toHaveBeenCalled())
+    expect(screen.queryByRole('listbox')).toBeNull()
   })
 })
