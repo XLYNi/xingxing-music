@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeUISettingsPayload } from '../src/lib/settingsLoad.js'
+import { normalizeUISettingsPayload, resolveTheme } from '../src/lib/settingsLoad.js'
 import { createOptimisticChanger } from '../src/lib/settingsSave.js'
 import {
   DEFAULT_DOWNLOAD_PREFS,
@@ -31,10 +31,21 @@ test('设置加载：旧版 reduceTransparency 等价于最不透明档位', () 
   assert.equal(normalizeUISettingsPayload({ liquidGlass: Number.NaN }).liquidGlass, 0.5)
 })
 
-test('设置加载：主题只接受 dark，其余一律 light', () => {
+test('设置加载：主题接受 dark/system，其余一律 light', () => {
   assert.equal(normalizeUISettingsPayload({ theme: 'dark' }).theme, 'dark')
   assert.equal(normalizeUISettingsPayload({ theme: 'light' }).theme, 'light')
+  assert.equal(normalizeUISettingsPayload({ theme: 'system' }).theme, 'system')
   assert.equal(normalizeUISettingsPayload({ theme: 'blue' }).theme, 'light')
+  assert.equal(normalizeUISettingsPayload({ theme: undefined }).theme, 'light')
+})
+
+test('主题解析：system 跟随系统明暗，显式值不受系统影响', () => {
+  assert.equal(resolveTheme('system', true), 'dark')
+  assert.equal(resolveTheme('system', false), 'light')
+  assert.equal(resolveTheme('dark', false), 'dark')
+  assert.equal(resolveTheme('light', true), 'light')
+  // 未知值按浅色兜底，不把非法字符串写进 data-theme。
+  assert.equal(resolveTheme('blue', true), 'light')
 })
 
 test('设置加载：偏好对象缺字段时补齐默认值，已存字段保留', () => {

@@ -271,6 +271,7 @@ export default function useAppContextValues({
     liquidGlass,
     reduceMotion,
     theme,
+    themeMode,
   } = settings
 
   const appearanceContextValue = useAppearanceContextValue({
@@ -288,6 +289,7 @@ export default function useAppContextValues({
     pickWall,
     resetWall,
     theme,
+    themeMode,
     wall,
     wallInputRef,
     reduceMotion,

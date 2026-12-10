@@ -45,6 +45,7 @@ const {
  *   onDownloadSettingsChanged?: (settings: DownloadSettings) => void | Promise<void>,
  *   onCacheSettingsChanged?: (settings: CacheSettings) => void | Promise<void>,
  *   onLibraryWatchChanged?: (folders: string[]) => void | Promise<void>,
+ *   getSystemDark?: () => boolean,
  * }} options
  */
 function createSettings({
@@ -58,6 +59,8 @@ function createSettings({
   onDownloadSettingsChanged,
   onCacheSettingsChanged,
   onLibraryWatchChanged,
+  // 主题设为「跟随系统」时，窗口底色要按当前系统明暗解析。默认值只为单测/无窗口场景兜底。
+  getSystemDark = () => false,
 }) {
   /** @type {AppSettings} */
   let appSettings = {
@@ -160,11 +163,12 @@ function createSettings({
         const systemPatch = asRecord(patch.system)
         if (!patchRaw || typeof patchRaw !== 'object') return { ok: false }
         const prev = JSON.parse(JSON.stringify(appSettings))
-        if (patch.theme === 'dark' || patch.theme === 'light') {
+        if (patch.theme === 'dark' || patch.theme === 'light' || patch.theme === 'system') {
           appSettings.theme = patch.theme
           const win = getMainWindow()
           try {
-            if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(patch.theme))
+            if (win && !win.isDestroyed())
+              win.setBackgroundColor(themeBackground(appSettings.theme, getSystemDark()))
           } catch {}
           const lw = getLyricsWindow()
           try {
@@ -247,7 +251,8 @@ function createSettings({
           } catch {}
           const win = getMainWindow()
           try {
-            if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(prev.theme))
+            if (win && !win.isDestroyed())
+              win.setBackgroundColor(themeBackground(prev.theme, getSystemDark()))
           } catch {}
           // 内存与磁盘回滚后，系统注册项/监听器也要回到旧值。
           try {
@@ -319,7 +324,8 @@ function createSettings({
       }
       try {
         const win = getMainWindow()
-        if (win && !win.isDestroyed()) win.setBackgroundColor(themeBackground(appSettings.theme))
+        if (win && !win.isDestroyed())
+          win.setBackgroundColor(themeBackground(appSettings.theme, getSystemDark()))
         const lw = getLyricsWindow()
         if (lw && !lw.isDestroyed()) {
           lw.setAlwaysOnTop(appSettings.lyrics.pin, 'screen-saver')

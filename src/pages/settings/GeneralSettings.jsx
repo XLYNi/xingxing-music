@@ -22,7 +22,7 @@ export default function GeneralSettings() {
     fontScale,
     liquidGlass,
     reduceMotion,
-    theme,
+    themeMode,
   } = useAppearance()
 
   return (
@@ -33,11 +33,12 @@ export default function GeneralSettings() {
           <em>界面与玻璃层同时切换</em>
         </div>
         <SegLiquid
-          value={theme}
+          value={themeMode}
           onChange={changeTheme}
           items={[
             ['light', '浅色'],
             ['dark', '深色'],
+            ['system', '跟随系统'],
           ]}
         />
       </div>

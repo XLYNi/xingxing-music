@@ -22,6 +22,7 @@ import { useMemo } from 'react'
  * @property {(event: import('react').ChangeEvent<HTMLInputElement>) => Promise<void>} pickWall
  * @property {() => void} resetWall
  * @property {string} theme
+ * @property {string} themeMode
  * @property {import('../ui/customWall.js').WallState} wall
  * @property {import('react').RefObject<HTMLInputElement | null>} wallInputRef
  * @property {boolean} reduceMotion
@@ -43,6 +44,7 @@ export default function useAppearanceContextValue({
   pickWall,
   resetWall,
   theme,
+  themeMode,
   wall,
   wallInputRef,
   reduceMotion,
@@ -63,6 +65,7 @@ export default function useAppearanceContextValue({
       pickWall,
       resetWall,
       theme,
+      themeMode,
       wall,
       wallInputRef,
       reduceMotion,
@@ -82,6 +85,7 @@ export default function useAppearanceContextValue({
       pickWall,
       resetWall,
       theme,
+      themeMode,
       wall,
       wallInputRef,
       reduceMotion,

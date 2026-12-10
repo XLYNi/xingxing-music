@@ -89,9 +89,9 @@ async function loadAppSettings(current) {
   next.libraryWatch.folders = watchFolders
   next.shortcuts = sanitizeShortcuts(next.shortcuts)
   if (next.reduceMotion !== true) next.reduceMotion = false
-  // 主题（light/dark）与字号缩放（0.9/1/1.1/1.2）。读入时做白名单校验，防止坏值污染界面。
+  // 主题（light/dark/system）与字号缩放（0.9/1/1.1/1.2）。读入时做白名单校验，防止坏值污染界面。
   if (next.mediaKeys !== true) next.mediaKeys = false
-  if (next.theme !== 'dark' && next.theme !== 'light') next.theme = 'light'
+  if (next.theme !== 'dark' && next.theme !== 'light' && next.theme !== 'system') next.theme = 'light'
   if (![0.9, 1, 1.1, 1.2].includes(next.fontScale)) next.fontScale = 1
   // 「Liquid Glass」：连续档位 0–1（0 最清澈、.5 默认、1 最着色）。
   // 旧版的 reduceTransparency 是二值实色面，读盘时迁移一次：true → 1，false → 默认。

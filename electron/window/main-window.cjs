@@ -1,5 +1,5 @@
 /* 主窗口：窗口状态记忆、创建、外链/导航白名单、窗口控制 IPC。窗口对象只存在本模块；其它模块通过 getMainWindow/isMainContentSender 访问。 */
-const { BrowserWindow, screen, shell } = require('electron')
+const { BrowserWindow, screen, shell, nativeTheme } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { dataFile } = require('../data-path.cjs')
@@ -129,7 +129,7 @@ function createMainWindow({ isDev, preloadPath, distIndex, isAppUrl, isQuitting,
         minHeight: 560,
         frame: false, // 无边框，由 React 自绘标题栏
         icon: APP_ICON,
-        backgroundColor: themeBackground(getSettings().theme), // 跟着主题走，深色下不再闪白/漏浅角
+        backgroundColor: themeBackground(getSettings().theme, nativeTheme.shouldUseDarkColors), // 跟着主题走，深色下不再闪白/漏浅角
         webPreferences: {
           preload: preloadPath,
           contextIsolation: true,

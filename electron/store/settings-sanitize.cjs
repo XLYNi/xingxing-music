@@ -17,7 +17,7 @@ const { asRecord } = require('../lib/as-record.cjs')
  * @typedef {Record<string, string>} Shortcuts
  * @typedef {object} AppSettings
  * @property {'quit' | 'tray'} closeAction
- * @property {'light' | 'dark'} theme
+ * @property {'light' | 'dark' | 'system'} theme
  * @property {number} fontScale
  * @property {number} liquidGlass
  * @property {boolean} mediaKeys
@@ -334,9 +334,14 @@ function sanitizeLibraryWatchSettings(input, { requireApproved = false } = {}) {
 }
 
 // 窗口底色必须跟主题走：无边框窗口会在首帧、缩放、圆角处露出 backgroundColor，固定用浅色 #f7f7f5 时深色主题就会闪白/漏出一块浅角。
-/** @param {string} theme */
-function themeBackground(theme) {
-  return theme === 'dark' ? '#191b28' : '#f7f7f5'
+// 「跟随系统」不能把字面量 system 直接拿去比色，必须由调用方把当前系统明暗传进来，否则永远落到浅色分支。
+/**
+ * @param {string} theme
+ * @param {boolean} [systemDark]
+ */
+function themeBackground(theme, systemDark = false) {
+  const resolved = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
+  return resolved === 'dark' ? '#191b28' : '#f7f7f5'
 }
 
 // 持久化路径重新登记前必须确认“仍是可写目录”：配置文件被手改/备份导入注入的

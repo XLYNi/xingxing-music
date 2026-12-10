@@ -15,7 +15,17 @@ const {
   sanitizeSourceSettings,
   sanitizeLibraryWatchSettings,
   sanitizeShortcuts,
+  themeBackground,
 } = require('../electron/store/settings.cjs')
+
+test('窗口底色：跟随系统时按系统明暗解析，显式主题不受系统影响', () => {
+  assert.equal(themeBackground('system', true), '#191b28')
+  assert.equal(themeBackground('system', false), '#f7f7f5')
+  // 缺省第二参时按浅色兜底，避免单测或无窗口场景拿到 undefined。
+  assert.equal(themeBackground('system'), '#f7f7f5')
+  assert.equal(themeBackground('dark', false), '#191b28')
+  assert.equal(themeBackground('light', true), '#f7f7f5')
+})
 
 test('播放设置：默认值稳定，未知字段不落盘', () => {
   assert.deepEqual(sanitizePlaybackSettings(undefined), {

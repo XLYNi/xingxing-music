@@ -11,6 +11,7 @@ describe('通用设置的外观接线', () => {
       <AppearanceContext.Provider
         value={{
           theme: 'light',
+          themeMode: 'light',
           fontScale: 1,
           liquidGlass: 0.5,
           reduceMotion: false,
@@ -28,5 +29,31 @@ describe('通用设置的外观接线', () => {
 
     fireEvent.click(screen.getByText('深色'))
     expect(changeTheme).toHaveBeenCalledWith('dark')
+  })
+
+  it('主题提供「跟随系统」档，选中时回传 system', () => {
+    const changeTheme = vi.fn()
+    render(
+      <AppearanceContext.Provider
+        value={{
+          theme: 'light',
+          themeMode: 'system',
+          fontScale: 1,
+          liquidGlass: 0.5,
+          reduceMotion: false,
+          closeAction: 'quit',
+          changeTheme,
+          changeFontScale: vi.fn(),
+          changeLiquidGlass: vi.fn(),
+          changeReduceMotion: vi.fn(),
+          changeCloseAction: vi.fn(),
+        }}
+      >
+        <GeneralSettings />
+      </AppearanceContext.Provider>,
+    )
+
+    fireEvent.click(screen.getByText('跟随系统'))
+    expect(changeTheme).toHaveBeenCalledWith('system')
   })
 })

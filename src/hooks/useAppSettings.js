@@ -11,7 +11,7 @@ import { FONT_SCALES, DEFAULT_FONT_SCALE } from '../lib/prefs.ts'
 import { DEFAULT_AUDIO_QUALITY, normalizeAudioQuality } from '../lib/audioQuality.ts'
 import { DEFAULT_SHORTCUTS, normalizeShortcuts } from '../lib/shortcutKeys.js'
 import { PLAY_MODES } from '../lib/trackUtils.js'
-import { applyUISettingsToDom, normalizeUISettingsPayload } from '../lib/settingsLoad.js'
+import { applyUISettingsToDom, normalizeUISettingsPayload, resolveTheme } from '../lib/settingsLoad.js'
 import { createOptimisticChanger, createSettingsPatchWriter } from '../lib/settingsSave.js'
 import {
   DEFAULT_DOWNLOAD_PREFS,
@@ -51,6 +51,11 @@ import {
  * @property {boolean} [reduceMotion]
  */
 
+/** 当前系统是否深色；没有 matchMedia 的环境（旧内核、单测）按浅色处理。 */
+function prefersSystemDark() {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches
+}
+
 /** @param {AppSettingsArgs} args */
 export default function useAppSettings({
   autoSkipFailedRef,
@@ -61,7 +66,9 @@ export default function useAppSettings({
   setToast,
 }) {
   const [closeAction, setCloseActionState] = useState('quit')
+  // theme 存的是「偏好」：light / dark / system；实际生效的明暗由 systemDark 解析后得到。
   const [theme, setTheme] = useState('light')
+  const [systemDark, setSystemDark] = useState(prefersSystemDark)
   const [fontScale, setFontScale] = useState(1)
   const [liquidGlass, setLiquidGlass] = useState(DEFAULT_GLASS_LEVEL)
   // 各音源各自的音质档位：QQ/网易/汽水按官方叫法，落雪聚合按统一三档保存。
@@ -103,6 +110,23 @@ export default function useAppSettings({
     playbackPrefs.fadeInMs,
     playbackPrefs.crossfadeMs,
   ])
+
+  // 「跟随系统」的响应源：Chromium 的 prefers-color-scheme 直接由 Electron nativeTheme 驱动，
+  // 所以这里监听媒体查询即可覆盖系统改主题、日出日落定时切换，不需要主进程另发 IPC。
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
+    if (!mq) return
+    /** @param {MediaQueryListEvent} e */
+    const onChange = (e) => setSystemDark(!!e.matches)
+    mq.addEventListener?.('change', onChange)
+    return () => mq.removeEventListener?.('change', onChange)
+  }, [])
+
+  // 系统明暗变了且当前确实是「跟随系统」时，立即切根节点，不等下次重渲染。
+  useEffect(() => {
+    if (theme !== 'system') return
+    document.documentElement.setAttribute('data-theme', systemDark ? 'dark' : 'light')
+  }, [theme, systemDark])
 
   useEffect(() => {
     ElectronAPI()
@@ -162,7 +186,7 @@ export default function useAppSettings({
         // 续播快照稍后会覆盖 playMode；没有快照时，默认模式就是启动模式。
         if (Object.prototype.hasOwnProperty.call(PLAY_MODES, s.playback.defaultMode) && !restoredRef.current)
           applyDefaultPlayMode(s.playback.defaultMode)
-        applyUISettingsToDom(s, f)
+        applyUISettingsToDom(s, f, prefersSystemDark())
         setSettingsReady(true)
       })
       .catch(() => setSettingsReady(true))
@@ -184,13 +208,18 @@ export default function useAppSettings({
   /** @type {(t: string) => Promise<void>} */
   const changeTheme = useCallback(
     async (t) => {
+      const mode = t === 'dark' || t === 'system' ? t : 'light'
       const prev = theme
-      setTheme(t)
-      document.documentElement.setAttribute('data-theme', t)
-      const r = await ElectronAPI()?.setUISettings?.({ theme: t })
+      // 先算出生效值再落到 DOM：data-theme 永远只能是 light/dark。
+      /** @param {string} m */
+      const apply = (m) =>
+        document.documentElement.setAttribute('data-theme', resolveTheme(m, prefersSystemDark()))
+      setTheme(mode)
+      apply(mode)
+      const r = await ElectronAPI()?.setUISettings?.({ theme: mode })
       if (r && r.ok === false) {
         setTheme(prev)
-        document.documentElement.setAttribute('data-theme', prev)
+        apply(prev)
         setToast({ text: r.msg || '主题保存失败' })
       }
     },
@@ -417,6 +446,8 @@ export default function useAppSettings({
     shortcutsPrefs,
     sourcePrefs,
     systemPrefs,
-    theme,
+    theme: resolveTheme(theme, systemDark),
+    // 设置页需要看到用户选的是「跟随系统」还是显式浅/深；其余页面只关心最终生效值。
+    themeMode: theme,
   }
 }

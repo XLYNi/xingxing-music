@@ -27,7 +27,7 @@ import {
 
 /**
  * @typedef {Object} NormalizedUISettings
- * @property {'light' | 'dark'} theme
+ * @property {'light' | 'dark' | 'system'} theme
  * @property {number} liquidGlass
  * @property {PlaybackPrefs} playback
  * @property {DownloadPrefs} downloads
@@ -54,7 +54,7 @@ export function normalizeUISettingsPayload(payload) {
         ? 1
         : DEFAULT_GLASS_LEVEL
   return {
-    theme: s.theme === 'dark' ? 'dark' : 'light',
+    theme: s.theme === 'dark' || s.theme === 'system' ? s.theme : 'light',
     liquidGlass: Math.min(1, Math.max(0, storedLevel)),
     playback: /** @type {PlaybackPrefs} */ ({ ...DEFAULT_PLAYBACK_PREFS, ...(s.playback || {}) }),
     downloads: /** @type {DownloadPrefs} */ ({ ...DEFAULT_DOWNLOAD_PREFS, ...(s.downloads || {}) }),
@@ -70,15 +70,29 @@ export function normalizeUISettingsPayload(payload) {
 }
 
 /**
+ * 把主题偏好解析成实际生效的明暗。`system` 交给系统决定，其余原样收敛。
+ * 单独导出是为了让「跟随系统」能在单测里用假值直接验证，不依赖媒体查询。
+ * @param {string} mode
+ * @param {boolean} systemDark
+ * @returns {'light' | 'dark'}
+ */
+export function resolveTheme(mode, systemDark) {
+  if (mode === 'system') return systemDark ? 'dark' : 'light'
+  return mode === 'dark' ? 'dark' : 'light'
+}
+
+/**
  * 把归一化后的界面偏好写回 DOM：主题、字号、玻璃档位、降低动效。
  * 字号单独传入：档位常量在 prefs.ts，而本文件属于纯 JS 类型层，不能引 .ts。
  * 拆成纯函数是为了让「读了设置却没反映到界面」这类问题能被单测直接盯住。
  * @param {NormalizedUISettings} settings
  * @param {number} fontScale
+ * @param {boolean} [systemDark]
  */
-export function applyUISettingsToDom(settings, fontScale) {
+export function applyUISettingsToDom(settings, fontScale, systemDark = false) {
   const root = document.documentElement
-  root.setAttribute('data-theme', settings.theme)
+  // data-theme 只能是 light/dark：所有 CSS 分支都按这两个值写，落 'system' 会让整套配色失效。
+  root.setAttribute('data-theme', resolveTheme(settings.theme, systemDark))
   root.setAttribute('data-reduce-motion', settings.reduceMotion ? 'true' : 'false')
   root.style.setProperty('--fs', String(fontScale))
   root.style.setProperty('--lg-level', String(settings.liquidGlass))

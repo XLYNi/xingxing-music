@@ -5,7 +5,7 @@
  * 业务逻辑按领域拆到 login / *-source / store / net 等模块。
  */
 const { errorMessage } = require('./lib/errors.cjs')
-const { app, BrowserWindow, ipcMain, shell, globalShortcut } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, nativeTheme } = require('electron')
 const path = require('path')
 // 在 require 任何业务模块之前固定最终数据目录，
 // 保证所有模块看到同一个路径。
@@ -125,6 +125,8 @@ const settings = createSettings({
   onLibraryWatchChanged: async (folders) => {
     await libraryWatch.applyFolders(folders)
   },
+  // 主题设为「跟随系统」时，窗口底色按系统当前明暗解析。
+  getSystemDark: () => nativeTheme.shouldUseDarkColors,
 })
 
 mainWindowApi = createMainWindow({
@@ -134,6 +136,17 @@ mainWindowApi = createMainWindow({
   isAppUrl,
   isQuitting: () => appIsQuitting,
   getSettings: settings.get,
+})
+
+// 系统明暗切换（Windows 设置里改深色/浅色、定时切换）时，只有「跟随系统」需要跟。
+// 渲染层的 CSS 由 matchMedia 自行响应；这里补的是无边框窗口的底色，否则圆角与首帧会露出旧色。
+nativeTheme.on('updated', () => {
+  if (settings.get().theme !== 'system') return
+  const win = mainWindowApi?.get()
+  if (!win || win.isDestroyed()) return
+  try {
+    win.setBackgroundColor(settings.themeBackground('system', nativeTheme.shouldUseDarkColors))
+  } catch {}
 })
 
 // 缓存是播放旁路：必须在窗口加载前注册 IPC，索引恢复放到 ready 后与协议安装一起做。
