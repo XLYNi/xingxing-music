@@ -68,8 +68,38 @@ test('单源失败或超时只丢自己那一份', async () => {
     merged.map((item) => `${item.src}:${item.word}`),
     ['网易:晴天'],
   )
-  // QQ 的 900ms 超时必须生效，不能被一个不响应的源拖住整个下拉
+  // QQ 的 700ms 超时必须生效，不能被一个不响应的源拖住整个下拉
   assert.ok(Date.now() - started < 3000)
+})
+
+test('谁先回来谁先上屏，后到的源按原顺序补进去', async () => {
+  /** @type {(value: unknown) => void} */
+  let releaseSlow = () => {}
+  const slow = new Promise((resolve) => {
+    releaseSlow = resolve
+  })
+  /** @type {string[][]} */
+  const updates = []
+  const api = {
+    qqSuggest: async () => ({ ok: true, list: [song('晴天')] }),
+    neteaseSuggest: () => slow,
+  }
+  const pending = collectSuggest(api, '晴', {
+    max: 5,
+    onUpdate: (list) => updates.push(list.map((item) => `${item.src}:${item.word}`)),
+  })
+  // 只等一个微任务轮回：快源已经出结果，慢源还挂着
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual(updates, [['QQ:晴天']])
+
+  releaseSlow({ ok: true, list: [song('情歌')] })
+  const merged = await pending
+  assert.deepEqual(
+    merged.map((item) => `${item.src}:${item.word}`),
+    ['QQ:晴天', '网易:情歌'],
+  )
+  // 后到的源不会把 QQ 挤到后面，也不会重复补发同一批
+  assert.deepEqual(updates.at(-1), ['QQ:晴天', '网易:情歌'])
 })
 
 test('ok:false 的源被跳过，保留其它源', async () => {

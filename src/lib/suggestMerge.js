@@ -26,10 +26,10 @@
  */
 /** @type {SuggestProvider[]} */
 const PROVIDERS = [
-  { id: 'qq', label: 'QQ', timeout: 900, call: (api, kw) => api.qqSuggest?.(kw) },
-  { id: 'netease', label: '网易', timeout: 900, call: (api, kw) => api.neteaseSuggest?.(kw) },
-  { id: 'qishui', label: '汽水', timeout: 1500, call: (api, kw) => api.qishuiSuggest?.(kw) },
-  { id: 'lx', label: '落雪', timeout: 1500, call: (api, kw) => api.lxSuggest?.(kw) },
+  { id: 'qq', label: 'QQ', timeout: 700, call: (api, kw) => api.qqSuggest?.(kw) },
+  { id: 'netease', label: '网易', timeout: 700, call: (api, kw) => api.neteaseSuggest?.(kw) },
+  { id: 'qishui', label: '汽水', timeout: 1000, call: (api, kw) => api.qishuiSuggest?.(kw) },
+  { id: 'lx', label: '落雪', timeout: 1000, call: (api, kw) => api.lxSuggest?.(kw) },
 ]
 
 /**
@@ -81,16 +81,31 @@ export function mergeSuggest(groups, max) {
 
 /**
  * 向全部音源要联想并合并。
+ *
+ * 不再等四家全部回来才出下拉：谁先回来谁先上屏（onUpdate 增量回调），慢的源后补。
+ * 全部齐了仍返回最终列表，调用方可以只认最后一次结果。
  * @param {import('../types/electronApi').ElectronFlatApi | null | undefined} api
  * @param {string} keyword
- * @param {{ max?: number }} [options]
+ * @param {{ max?: number, onUpdate?: (list: SrcSuggest[]) => void }} [options]
  * @returns {Promise<SrcSuggest[]>}
  */
 export async function collectSuggest(api, keyword, options = {}) {
   const kw = String(keyword || '').trim()
   if (!kw || !api) return []
   const max = options.max || 8
-  const tasks = PROVIDERS.map((provider) => {
+  const onUpdate = options.onUpdate
+  // 每个源一个槽位，按 PROVIDERS 顺序占位：后到的源补进来时顺序仍然稳定，
+  // 不会出现"谁先回谁排前面"导致下拉每 100ms 重排一次。
+  /** @type {Array<{ label: string, list: SuggestItem[] } | null>} */
+  const slots = PROVIDERS.map(() => null)
+  const publish = () => {
+    if (!onUpdate) return
+    /** @type {Array<{ label: string, list: SuggestItem[] }>} */
+    const ready = []
+    for (const slot of slots) if (slot) ready.push(slot)
+    onUpdate(mergeSuggest(ready, max))
+  }
+  const tasks = PROVIDERS.map((provider, i) => {
     let task
     try {
       task = provider.call(api, kw)
@@ -98,7 +113,14 @@ export async function collectSuggest(api, keyword, options = {}) {
       task = undefined
     }
     // 通道不存在（旧版本主进程/未注入）就当这个源没有联想，不要让整个下拉挂掉。
-    return task ? withTimeout(task, provider.timeout) : Promise.resolve(null)
+    if (!task) return Promise.resolve(null)
+    return withTimeout(task, provider.timeout).then((res) => {
+      if (res?.ok && Array.isArray(res.list) && res.list.length) {
+        slots[i] = { label: provider.label, list: res.list }
+        publish()
+      }
+      return res
+    })
   })
   const results = await Promise.all(tasks)
   /** @type {Array<{ label: string, list: SuggestItem[] }>} */

@@ -7,7 +7,7 @@ import { ElectronAPI } from '../lib/trackUtils.js'
 
 /** @type {Record<string, string>} */
 const TYPE_LABEL = { song: '单曲', singer: '歌手', album: '专辑', mv: 'MV' }
-const DEBOUNCE_MS = 220
+const DEBOUNCE_MS = 160
 // 真正的建议条数；末尾还会补一条「搜索当前词」，所以总行数是 MAX_ITEMS + 1。
 const MAX_ITEMS = 7
 
@@ -26,7 +26,8 @@ const MAX_ITEMS = 7
  * 搜索框自己持有输入值，敲字只重渲染这一小块；提交时才把关键词写回 App 并触发全源搜索。
  *
  * 输入联想向 QQ / 网易 / 汽水 / 落雪四个音源同时要一份，按下发顺序轮转合并（见
- * lib/suggestMerge.js）。停 220ms 才发一轮，响应带序号，迟到的旧请求直接丢；
+ * lib/suggestMerge.js）。停 160ms 才发一轮；谁先回来谁先上屏，慢源后补，
+ * 不再等四家齐活。响应带序号，迟到的旧请求直接丢；
  * 请求失败保持静默（下拉只剩「搜索当前词」这一条），不把网络错误推到输入框上。
  */
 /** @param {HeaderSearchProps} props */
@@ -64,28 +65,39 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
       return
     }
     const seq = ++seqRef.current
+    /** @type {(list: import('../lib/suggestMerge').SrcSuggest[], partial: boolean) => void} */
+    const show = (list, partial) => {
+      // 末尾永远留一条「搜索当前词」：既是最稳的出口，也让方向键选到底时仍然有落点。
+      /** @type {Row[]} */
+      const next = list.map((item) => ({
+        word: item.word,
+        type: item.type,
+        sub: item.sub,
+        src: item.src,
+      }))
+      next.push({ word: kw, type: 'query', sub: '', src: '' })
+      setRows(next)
+      // 增量补源时别推翻用户已经按方向键选中的行，只在越界时收回到末行
+      if (partial) setCursor((c) => (c >= next.length ? next.length - 1 : c))
+      else setCursor(-1)
+      setOpen(true)
+    }
     const timer = setTimeout(() => {
-      collectSuggest(ElectronAPI(), kw, { max: MAX_ITEMS })
+      collectSuggest(ElectronAPI(), kw, {
+        max: MAX_ITEMS,
+        // 谁先回来谁先上屏：不再等四家全部到齐（慢源最多拖 1 秒）
+        onUpdate: (list) => {
+          if (seq !== seqRef.current) return
+          show(list, true)
+        },
+      })
         .then((list) => {
           if (seq !== seqRef.current) return
-          // 末尾永远留一条「搜索当前词」：既是最稳的出口，也让方向键选到底时仍然有落点。
-          /** @type {Row[]} */
-          const next = list.map((item) => ({
-            word: item.word,
-            type: item.type,
-            sub: item.sub,
-            src: item.src,
-          }))
-          next.push({ word: kw, type: 'query', sub: '', src: '' })
-          setRows(next)
-          setCursor(-1)
-          setOpen(true)
+          show(list, false)
         })
         .catch(() => {
           if (seq !== seqRef.current) return
-          setRows([{ word: kw, type: 'query', sub: '', src: '' }])
-          setCursor(-1)
-          setOpen(true)
+          show([], false)
         })
     }, DEBOUNCE_MS)
     return () => clearTimeout(timer)
@@ -102,7 +114,10 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
       setAnchor({ left: r.left, top: r.bottom, width: r.width })
     }
     calc()
-    const hide = () => setOpen(false)
+    const hide = () => {
+      seqRef.current += 1
+      setOpen(false)
+    }
     const observer = new ResizeObserver(calc)
     observer.observe(el)
     if (formRef.current) observer.observe(formRef.current)
@@ -127,6 +142,8 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
       const t = /** @type {Node | null} */ (e.target)
       if (!t) return
       if (formRef.current?.contains(t) || listRef.current?.contains(t)) return
+      // 点外面关掉后，在途联想回来也不许再把下拉顶开
+      seqRef.current += 1
       setOpen(false)
     }
     document.addEventListener('pointerdown', onDown)
@@ -163,6 +180,9 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
     const kw = text.trim()
     if (!kw) return
     commit(kw)
+    // 和点选一样要作废在途联想：否则回车后晚到的响应会把刚收起的下拉又弹出来
+    seqRef.current += 1
+    setRows([])
     setOpen(false)
     onSearch(e, kw)
   }
@@ -172,6 +192,9 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
     const native = /** @type {KeyboardEvent} */ (e.nativeEvent)
     if (native?.isComposing || native?.keyCode === 229) return
     if (e.key === 'Escape') {
+      // 关掉就彻底作废这一轮：在途请求回来时不能再弹
+      seqRef.current += 1
+      setRows([])
       setOpen(false)
       return
     }
@@ -183,6 +206,8 @@ export default function HeaderSearch({ value, setKeyword, onSearch, onClear, sea
       e.preventDefault()
       setCursor((i) => (i <= 0 ? rows.length - 1 : i - 1))
     } else if (e.key === 'Tab') {
+      seqRef.current += 1
+      setRows([])
       setOpen(false)
     } else if (e.key === 'Enter' && cursor >= 0) {
       // 有选中项时 Enter 取这一条，不再落到表单提交

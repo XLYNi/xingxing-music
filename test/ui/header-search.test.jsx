@@ -141,6 +141,26 @@ describe('HeaderSearch', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
+  it('回车搜索后在途联想不会把下拉重新弹出来', async () => {
+    /** @type {(value: unknown) => void} */
+    let release = () => {}
+    const qq = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
+    installSuggest({ qq })
+    const { props } = renderSearch()
+    fireEvent.change(screen.getByLabelText('全局搜索'), { target: { value: '牵' } })
+    await vi.waitFor(() => expect(qq).toHaveBeenCalled())
+    fireEvent.submit(screen.getByRole('search'))
+    expect(props.onSearch).toHaveBeenCalledTimes(1)
+    release({ ok: true, list: [{ word: '牵丝戏', type: 'song', sub: '' }] })
+    await new Promise((r) => setTimeout(r, 60))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
   it('末行「搜索当前词」直接把输入框里的词搜出去', async () => {
     installSuggest({ qq: vi.fn(async () => ({ ok: true, list: [] })) })
     const { props } = renderSearch()
@@ -149,6 +169,26 @@ describe('HeaderSearch', () => {
     fireEvent.click(screen.getByRole('option', { name: /搜索“牵”/ }))
     expect(props.onSearch).toHaveBeenCalledTimes(1)
     expect(props.onSearch.mock.calls[0][1]).toBe('牵')
+  })
+
+  it('慢源不拖住下拉：先回来的源先出，后到的补上', async () => {
+    /** @type {(value: unknown) => void} */
+    let release = () => {}
+    const slow = new Promise((resolve) => {
+      release = resolve
+    })
+    installSuggest({
+      qq: vi.fn(async () => ({ ok: true, list: [{ word: '牵丝戏', type: 'song', sub: '' }] })),
+      netease: () => slow,
+    })
+    renderSearch()
+    const input = screen.getByLabelText('全局搜索')
+    fireEvent.change(input, { target: { value: '牵' } })
+    await vi.waitFor(() => expect(screen.getByRole('option', { name: /牵丝戏/ })).toBeTruthy())
+    // 网易还在路上，下拉不能因此空着等它
+    expect(screen.queryByRole('option', { name: /晴天/ })).toBeNull()
+    release({ ok: true, list: [{ word: '晴天', type: 'song', sub: '周杰伦' }] })
+    await vi.waitFor(() => expect(screen.getByRole('option', { name: /晴天/ })).toBeTruthy())
   })
 
   it('鼠标划过不抢键盘游标', async () => {
