@@ -27,6 +27,7 @@ function trackKey(track) {
  * @property {(menu: MenuState) => void} onShowDetails
  * @property {(track: MenuTrack) => void} onDownload
  * @property {(menu: MenuState) => void} onRemoveFromQueue
+ * @property {(menu: MenuState, dir: 'up' | 'down' | 'top') => void} onMoveInQueue
  * @property {Set<string>} downloading
  * @property {Map<string, number>} downloadProgress
  */
@@ -43,6 +44,7 @@ export default function TrackContextMenu({
   onShowDetails,
   onDownload,
   onRemoveFromQueue,
+  onMoveInQueue,
   downloading,
   downloadProgress,
 }) {
@@ -128,6 +130,36 @@ export default function TrackContextMenu({
             <Icon name="download" size={14} />
             {isDownloading ? ((progress ?? 0) > 0 ? `下载中 ${progress}%` : '下载中…') : '下载到本地'}
           </button>
+        )}
+        {/*
+         * 队列排序的键盘/菜单替代路径：不拖也能排。
+         * 首项禁用上移与置顶，末项的"下移"由 moveTrackInQueue 自己判越界后无操作。
+         */}
+        {menu.listId === 'queue' && (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={menu.index <= 0}
+              onClick={run(() => onMoveInQueue(menu, 'up'))}
+            >
+              <Icon name="arrowUp" size={14} />
+              上移一位
+            </button>
+            <button type="button" role="menuitem" onClick={run(() => onMoveInQueue(menu, 'down'))}>
+              <Icon name="arrowDown" size={14} />
+              下移一位
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={menu.index <= 0}
+              onClick={run(() => onMoveInQueue(menu, 'top'))}
+            >
+              <Icon name="arrowUp" size={14} />
+              移到队首
+            </button>
+          </>
         )}
         {menu.listId === 'queue' && (
           <button

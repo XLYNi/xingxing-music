@@ -158,6 +158,8 @@ export default function Sidebar({
                     : label
                 }
                 aria-current={on ? 'page' : undefined}
+                /* 触摸拖拽靠 data-drop 找落点（指针事件没有 dragover）：两个复制落点标出来即可 */
+                data-drop={key === 'queue' ? 'queue' : key === 'playlist' ? 'playlist' : undefined}
                 /* 侧栏两处落点。「播放队列」= 直接入队；「我的歌单」= 松手弹出歌单选择器（不猜用户要加进哪一个）。其余导航项不接拖拽：拖错了只当一次普通点击，不会把歌塞进看不见的地方。 */
                 {...(key === 'queue'
                   ? {
@@ -214,7 +216,30 @@ export default function Sidebar({
                           }
                         },
                       }
-                    : {})}
+                    : key === 'library'
+                      ? {
+                          // 「本地曲库」是磁盘上真实文件的镜像，不接歌曲对象：与其静默当点击，
+                          // 不如明确告诉用户为什么进不去。
+                          onDragOver: (e) => {
+                            if (!dragTrackRef.current) return
+                            e.preventDefault()
+                            if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'
+                          },
+                          onDrop: (e) => {
+                            if (!dragTrackRef.current) return
+                            e.preventDefault()
+                            const tr = dragTrackRef.current
+                            dragTrackRef.current = null
+                            dragIndexRef.current = null
+                            setToast({
+                              text:
+                                tr?.source === 'local'
+                                  ? '这首本来就在本地曲库里'
+                                  : '本地曲库只收磁盘文件：先下载，它才会出现在这里',
+                            })
+                          },
+                        }
+                      : {})}
               >
                 <span className="nav-icon">
                   <Icon name={icon} size={18} filled={on} />

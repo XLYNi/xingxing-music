@@ -38,6 +38,7 @@ function setup({
   const setQueueSelected = vi.fn()
   const setQueueSelectMode = vi.fn()
   const moveTrackInPlaylist = vi.fn()
+  const setToast = vi.fn()
   const audioRef = { current: audio }
   const result = renderHook(() =>
     useQueueMutations({
@@ -67,6 +68,7 @@ function setup({
       setQueueSelected,
       setQueueSelectMode,
       moveTrackInPlaylist,
+      setToast,
     }),
   )
   return {

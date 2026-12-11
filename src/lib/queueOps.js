@@ -111,6 +111,76 @@ export function moveItem(list, from, to) {
   return { list: next, moved: true }
 }
 
+/**
+ * 按"空隙"移动：把 from 插到第 insertAt 个空位（0 = 队首，length = 队尾）。
+ *
+ * 与 moveItem 的区别在语义：moveItem 是"摘出来再顶掉该下标"，拖到某一行会让该行整体后移一格，
+ * 和用户看到的插入线对不上。拖动排序必须走这里——上半区给 insertAt=idx，下半区给 idx+1，
+ * 松手落点和那条线永远一致。
+ *
+ * @template T
+ * @param {T[] | null | undefined} list
+ * @param {number} from
+ * @param {number} insertAt
+ * @returns {{ list: T[], moved: boolean, index: number }}
+ */
+export function moveToSlot(list, from, insertAt) {
+  const current = Array.isArray(list) ? list : []
+  const len = current.length
+  if (
+    !Number.isInteger(from) ||
+    !Number.isInteger(insertAt) ||
+    from < 0 ||
+    from >= len ||
+    insertAt < 0 ||
+    insertAt > len
+  ) {
+    return { list: current, moved: false, index: from }
+  }
+  // 摘下 from 之后，它后面的空隙整体前移一格，所以插在它后方要减 1
+  const dest = insertAt > from ? insertAt - 1 : insertAt
+  if (dest === from) return { list: current, moved: false, index: from }
+  const next = [...current]
+  const [item] = next.splice(from, 1)
+  next.splice(dest, 0, item)
+  return { list: next, moved: true, index: dest }
+}
+
+/**
+ * 批量版 moveToSlot：把若干实例下标整块插到第 insertAt 个空位，块内顺序保持不变。
+ *
+ * 多选拖拽必须整批搬：逐首调用 moveToSlot 会让后面的下标全部错位，块内相对顺序也会乱。
+ *
+ * @template T
+ * @param {T[] | null | undefined} list
+ * @param {unknown[] | null | undefined} fromIndexes
+ * @param {number} insertAt
+ * @returns {{ list: T[], moved: boolean, indexes: number[] }}
+ */
+export function moveManyToSlot(list, fromIndexes, insertAt) {
+  const current = Array.isArray(list) ? list : []
+  const len = current.length
+  const picked = [
+    ...new Set(
+      (Array.isArray(fromIndexes) ? fromIndexes : [])
+        .map((index) => Number(index))
+        .filter((index) => Number.isInteger(index) && index >= 0 && index < len),
+    ),
+  ].sort((a, b) => a - b)
+  if (!picked.length || !Number.isInteger(insertAt) || insertAt < 0 || insertAt > len) {
+    return { list: current, moved: false, indexes: picked }
+  }
+  const taken = new Set(picked)
+  const moved = picked.map((index) => current[index])
+  const rest = current.filter((_, i) => !taken.has(i))
+  // 缺口按"已被搬走且原本在落点之前"的数量前移
+  const dest = insertAt - picked.filter((index) => index < insertAt).length
+  const next = [...rest.slice(0, dest), ...moved, ...rest.slice(dest)]
+  const unchanged = next.length === current.length && next.every((item, i) => item === current[i])
+  if (unchanged) return { list: current, moved: false, indexes: picked }
+  return { list: next, moved: true, indexes: moved.map((_, k) => dest + k) }
+}
+
 // 删除若干实例下标后，把选择集里更大的下标整体前移；无效下标直接丢弃。
 // 返回原 Set 表示没有变化，方便 React setState 直接复用旧引用。
 /** @param {Set<number>} selected @param {unknown[] | null | undefined} removedIndexes @returns {Set<number>} */

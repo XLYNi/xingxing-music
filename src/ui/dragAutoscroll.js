@@ -102,12 +102,15 @@ function stop() {
 export function installDragAutoscroll() {
   if (typeof document === 'undefined' || installed) return
   installed = true
+  // dragover 是每帧级别的指针来源（drag 会被 350ms 定时器限流，单靠它滚起来一顿一顿）
+  document.addEventListener('dragover', onDrag, true)
   document.addEventListener('drag', onDrag, true)
   document.addEventListener('dragend', stop, true)
   document.addEventListener('drop', stop, true)
   window.addEventListener('blur', stop)
   // 返回卸载，避免 HMR 后重复监听拖拽
   return () => {
+    document.removeEventListener('dragover', onDrag, true)
     document.removeEventListener('drag', onDrag, true)
     document.removeEventListener('dragend', stop, true)
     document.removeEventListener('drop', stop, true)

@@ -57,4 +57,37 @@ describe('TrackRow', () => {
     expect(props.onRemove).toHaveBeenCalledTimes(1)
     expect(props.onPlay).toHaveBeenCalledTimes(1)
   })
+
+  it('拖动悬停按上下半区画插入线，松手把同一方向交给落点', () => {
+    const onDrop = vi.fn()
+    renderRow({ onDrop })
+    const row = screen.getByRole('listitem')
+    // jsdom 没有布局，行高与位置得自己给，否则取中点的判定永远是 NaN
+    row.getBoundingClientRect = () =>
+      /** @type {DOMRect} */ ({
+        top: 0,
+        bottom: 50,
+        height: 50,
+        left: 0,
+        right: 400,
+        width: 400,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      })
+
+    // jsdom 的 DragEvent 不带 clientY，必须自己派发原生 MouseEvent（React 监听的是原生 dragover）
+    const fireDragOver = (clientY) =>
+      fireEvent(row, new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY }))
+
+    fireDragOver(40)
+    expect(row.className).toContain('is-drop-after')
+    fireDragOver(10)
+    expect(row.className).toContain('is-drop-before')
+
+    // 线画在上方，落点也必须说"插到这一行前面"
+    fireEvent(row, new MouseEvent('drop', { bubbles: true, cancelable: true, clientY: 10 }))
+    expect(onDrop).toHaveBeenCalledWith(expect.anything(), 2, 'before')
+    expect(row.className).not.toContain('is-drop')
+  })
 })

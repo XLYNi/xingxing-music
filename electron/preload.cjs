@@ -2,7 +2,7 @@
  * 预加载脚本：通过 contextBridge 暴露受控的 renderer API。
  * 只转发白名单 IPC 通道，不向页面暴露 Node 或 ipcRenderer 本体。
  */
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 // 同一 channel + 同一回调只注册一次；用引用计数让多个订阅者各自
 // 清理时不会把别人的监听一起摘掉。返回的清理函数是幂等的。
@@ -59,6 +59,15 @@ function subscribe(channel, cb) {
 /** @type {import('../src/types/electronApi').LibraryApi} */
 const library = {
   openAudioFiles: () => ipcRenderer.invoke('open-audio-files'),
+  parseAudioPaths: (paths) => ipcRenderer.invoke('parse-audio-paths', { paths }),
+  // 拖放拿到的 File 对象没有真实路径，只有 preload 里的 webUtils 能换算。
+  pathOfFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || ''
+    } catch {
+      return ''
+    }
+  },
   imageDataUrl: (url) => ipcRenderer.invoke('image-data-url', { url }),
   openAudioFolder: () => ipcRenderer.invoke('open-audio-folder'),
   openLyricFile: () => ipcRenderer.invoke('open-lyric-file'),

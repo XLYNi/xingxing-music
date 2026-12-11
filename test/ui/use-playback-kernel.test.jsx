@@ -126,6 +126,8 @@ describe('usePlaybackKernel', () => {
         'dropOnQueue',
         'enqueueTracks',
         'moveTrackInQueue',
+        'moveTrackToSlot',
+        'moveTracksToSlot',
         'nextTrack',
         'onDragEndStable',
         'onDragStartStable',

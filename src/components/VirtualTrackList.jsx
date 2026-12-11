@@ -19,10 +19,46 @@ const ROW_SIZE = 52 // 48px 行高 + 4px 相邻行间距，与 ui-liquid.css 保
  * @property {string} [className]
  * @property {(track: T, index: number, extra: import('../types/models').TrackRowExtra) => import('react').ReactNode} renderRow
  * @property {{ enabled: boolean, onEnd: (() => void) | null }} [endReach]
+ * @property {number | null} [pinIndex] 拖动期间必须常驻挂载的行下标
+ * @property {((e: import('react').DragEvent<HTMLDivElement>) => void) | null} [onDropAtEnd]
  */
 
+/**
+ * 列表末尾的空白落点：只有指针真的落在最后一行下方才算数。
+ * 行与行之间那 4px 间隙也是容器的，按坐标判定能避免"从行缝里松手就莫名追加到队尾"。
+ * @param {HTMLElement} root
+ * @param {number} y
+ */
+function belowLastRow(root, y) {
+  const rows = root.querySelectorAll(':scope > [role="listitem"]')
+  const last = rows[rows.length - 1]
+  if (!last) return true
+  return y > last.getBoundingClientRect().bottom
+}
+
+/**
+ * @param {((e: import('react').DragEvent<HTMLDivElement>) => void) | null} onDropAtEnd
+ * @returns {Record<string, (e: import('react').DragEvent<HTMLDivElement>) => void>}
+ */
+function endDropHandlers(onDropAtEnd) {
+  if (!onDropAtEnd) return {}
+  return {
+    onDragOver: (e) => {
+      if (!belowLastRow(e.currentTarget, e.clientY)) return
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+    },
+    onDrop: (e) => {
+      if (!belowLastRow(e.currentTarget, e.clientY)) return
+      e.preventDefault()
+      e.stopPropagation()
+      onDropAtEnd(e)
+    },
+  }
+}
+
 /** @template T @param {TrackListProps<T>} props */
-function PlainList({ tracks, className, renderRow, endReach }) {
+function PlainList({ tracks, className, renderRow, endReach, onDropAtEnd = null }) {
   const listRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   useScrollEnd(listRef, {
     enabled: endReach?.enabled === true,
@@ -30,14 +66,20 @@ function PlainList({ tracks, className, renderRow, endReach }) {
     onEnd: endReach?.onEnd ?? null,
   })
   return (
-    <div ref={listRef} className={`track-list ${className}`.trim()} role="list" aria-label="歌曲列表">
+    <div
+      ref={listRef}
+      className={`track-list ${className}`.trim()}
+      role="list"
+      aria-label="歌曲列表"
+      {...endDropHandlers(onDropAtEnd)}
+    >
       {tracks.map((track, i) => renderRow(track, i, { setSize: tracks.length }))}
     </div>
   )
 }
 
 /** @template T @param {TrackListProps<T>} props */
-function VirtualList({ tracks, className, renderRow, endReach }) {
+function VirtualList({ tracks, className, renderRow, endReach, pinIndex = null, onDropAtEnd = null }) {
   const parentRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   useScrollEnd(parentRef, {
     enabled: endReach?.enabled === true,
@@ -85,9 +127,44 @@ function VirtualList({ tracks, className, renderRow, endReach }) {
   }, [tracks])
   const rovingIndex = focusedIndex
   const firstIndex = items[0]?.index ?? 0
-  const start = items[0]?.start ?? 0
-  const end = items[items.length - 1]?.end ?? 0
-  const tail = Math.max(0, virtualizer.getTotalSize() - end)
+  /*
+   * 拖起来的行必须一直挂在 DOM 里：虚拟窗口一切换，源节点就被卸载，浏览器会当场
+   * 结束这次原生拖动（光标变禁止符号、自动滚动停、drop 再也不触发）。
+   * 因此把被拖的下标补回渲染计划，并按它自己的偏移插回原位，撑开的高度用占位补平。
+   */
+  const pinAt = typeof pinIndex === 'number' ? pinIndex : -1
+  const pinned = Number.isInteger(pinAt) && pinAt >= 0 && pinAt < tracks.length ? pinAt : -1
+  const pinnedOutside = pinned >= 0 && !items.some((item) => item.index === pinned)
+  const plan = pinnedOutside
+    ? [
+        ...items,
+        (() => {
+          const start = virtualizer.getOffsetForIndex(pinned)?.[0] ?? pinned * ROW_SIZE
+          return { index: pinned, start, end: start + ROW_SIZE }
+        })(),
+      ].sort((a, b) => a.start - b.start)
+    : items
+
+  /** @type {import('react').ReactNode[]} */
+  const rows = []
+  let cursor = 0
+  for (const item of plan) {
+    const gap = item.start - cursor
+    if (gap > 0) {
+      rows.push(<div key={`gap-${item.index}`} role="presentation" style={{ height: gap }} />)
+    }
+    rows.push(
+      renderRow(tracks[item.index], item.index, {
+        tabIndex: item.index === (rovingIndex >= 0 ? rovingIndex : firstIndex) ? 0 : -1,
+        onNavigate: navigate,
+        onRowFocus: setFocusedIndex,
+        rowRef: virtualizer.measureElement,
+        setSize: tracks.length,
+      }),
+    )
+    cursor = item.end
+  }
+  const tail = Math.max(0, virtualizer.getTotalSize() - cursor)
 
   return (
     <div
@@ -95,17 +172,9 @@ function VirtualList({ tracks, className, renderRow, endReach }) {
       className={`track-list ${className} virtual-track-list`.trim()}
       role="list"
       aria-label="歌曲列表"
+      {...endDropHandlers(onDropAtEnd)}
     >
-      {start > 0 && <div role="presentation" style={{ height: start }} />}
-      {items.map((item) =>
-        renderRow(tracks[item.index], item.index, {
-          tabIndex: item.index === (rovingIndex >= 0 ? rovingIndex : firstIndex) ? 0 : -1,
-          onNavigate: navigate,
-          onRowFocus: setFocusedIndex,
-          rowRef: virtualizer.measureElement,
-          setSize: tracks.length,
-        }),
-      )}
+      {rows}
       {tail > 0 && <div role="presentation" style={{ height: tail }} />}
     </div>
   )
@@ -126,12 +195,27 @@ export default function VirtualTrackList({
   onReachEnd = null,
   hasMore = false,
   loadingMore = false,
+  pinIndex = null,
+  onDropAtEnd = null,
 }) {
   // 加载中或没有下一页时关掉触发，滚动监听仍然挂着，只是不回调。
   const endReach = { enabled: hasMore === true && loadingMore !== true, onEnd: onReachEnd }
   return tracks.length > VIRTUAL_THRESHOLD ? (
-    <VirtualList tracks={tracks} className={className} renderRow={renderRow} endReach={endReach} />
+    <VirtualList
+      tracks={tracks}
+      className={className}
+      renderRow={renderRow}
+      endReach={endReach}
+      pinIndex={pinIndex}
+      onDropAtEnd={onDropAtEnd}
+    />
   ) : (
-    <PlainList tracks={tracks} className={className} renderRow={renderRow} endReach={endReach} />
+    <PlainList
+      tracks={tracks}
+      className={className}
+      renderRow={renderRow}
+      endReach={endReach}
+      onDropAtEnd={onDropAtEnd}
+    />
   )
 }

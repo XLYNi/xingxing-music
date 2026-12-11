@@ -1,5 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { ElectronAPI, baseKey } from '../lib/trackUtils.js'
+import { hasFiles } from '../lib/dragTypes.js'
 import { resetShuffleBag } from '../lib/shuffleBag.js'
 import { resolveLibraryTrack } from '../lib/libraryTarget.js'
 import { dedupeLibrarySnapshot } from '../lib/libraryDedupe.js'
@@ -54,6 +55,32 @@ export default function useLocalLibraryActions({
   resetCurrentAfterRemoval,
 }) {
   const confirm = useConfirm()
+  // 解析出来的文件 → 落库 + 建播放上下文。文件选择器和资源管理器拖入共用这一份，
+  // 免得"拖进来"和"点按钮选"对标签/去重/持久化的处理慢慢分叉。
+  /** @type {(files: import('../types/electronApi').LocalAudioFile[], options?: { play?: boolean }) => void} */
+  const ingestFiles = (files, options = {}) => {
+    const tracks = /** @type {Track[]} */ (files.map(toLocalTrack).filter(hasTrackKey))
+    if (!tracks.length) return
+    // 导入即落库持久化，重启后本地曲库仍然保留。
+    // 合并后的整库供切歌上下文引用（此前只含本次导入批次，下一首只在那批里打转）
+    // 同一路径再次导入时用新标签覆盖旧记录（老库里的文件名标题也能借此升级成 ID3 标签），不改变已有顺序，也不把重复 key 塞进整库。
+    const merged = new Map(
+      localLibraryRef.current.map((/** @type {Track} */ t) => /** @type {[string, Track]} */ ([t.key, t])),
+    )
+    for (const track of tracks) {
+      merged.set(track.key, { ...(merged.get(track.key) || {}), ...track })
+    }
+    const wholeLib = [...merged.values()]
+    // 统一走 persistLocalLibrary：state 与 localStorage 只有一处写入口
+    // 读盘失败/尚未加载时 persist 会拒绝；此时不能继续建播放上下文或开播。
+    if (persistLocalLibrary(wholeLib) === false) return
+    // 导入默认只入库，不打断当前播放。需要“导入并播放”的调用方显式传
+    // { play: true }，避免用户只想整理曲库时被迫切歌。
+    if (options?.play) addAndPlay(tracks)
+    // 导入后切歌限定在整库内，用 ctxId 指向 contextListsRef（id 是死字段）
+    contextListsRef.current.local = wholeLib
+    playContextRef.current = { list: wholeLib, ctxId: 'local', id: '', random: false, bagKey: '' }
+  }
   /** @type {(folder: boolean, options?: { play?: boolean }) => Promise<void>} */
   const importTracks = async (folder, options = {}) => {
     if (importBusyRef.current) return
@@ -92,30 +119,7 @@ export default function useLocalLibraryActions({
       if (!Array.isArray(picked) && picked?.metadataTruncated)
         notices.push('部分歌曲标签读取超时，已先用文件名导入')
       if (notices.length) setToast({ text: notices.join('；') })
-      if (files.length) {
-        const tracks = /** @type {Track[]} */ (files.map(toLocalTrack).filter(hasTrackKey))
-        // 导入即落库持久化，重启后本地曲库仍然保留。
-        // 合并后的整库供切歌上下文引用（此前只含本次导入批次，下一首只在那批里打转）
-        // 同一路径再次导入时用新标签覆盖旧记录（老库里的文件名标题也能借此升级成 ID3 标签），不改变已有顺序，也不把重复 key 塞进整库。
-        const merged = new Map(
-          localLibraryRef.current.map(
-            (/** @type {Track} */ t) => /** @type {[string, Track]} */ ([t.key, t]),
-          ),
-        )
-        for (const track of tracks) {
-          merged.set(track.key, { ...(merged.get(track.key) || {}), ...track })
-        }
-        const wholeLib = [...merged.values()]
-        // 统一走 persistLocalLibrary：state 与 localStorage 只有一处写入口
-        // 读盘失败/尚未加载时 persist 会拒绝；此时不能继续建播放上下文或开播。
-        if (persistLocalLibrary(wholeLib) === false) return
-        // 导入默认只入库，不打断当前播放。需要“导入并播放”的调用方显式传
-        // { play: true }，避免用户只想整理曲库时被迫切歌。
-        if (options?.play && tracks.length) addAndPlay(tracks)
-        // 导入后切歌限定在整库内，用 ctxId 指向 contextListsRef（id 是死字段）
-        contextListsRef.current.local = wholeLib
-        playContextRef.current = { list: wholeLib, ctxId: 'local', id: '', random: false, bagKey: '' }
-      }
+      if (files.length) ingestFiles(files, options)
     } catch (err) {
       setToast({ text: '导入失败：' + errorText(err) })
     } finally {
@@ -125,6 +129,87 @@ export default function useLocalLibraryActions({
       importBusyRef.current = false
     }
   }
+
+  // 资源管理器直接拖文件进窗口：路径由 preload 换出来，标签解析仍走主进程，
+  // 落库复用 ingestFiles，所以和"点按钮选文件"是同一条链路。
+  /** @type {(paths: string[]) => Promise<void>} */
+  const importPaths = async (paths) => {
+    if (importBusyRef.current || !Array.isArray(paths) || !paths.length) return
+    if (!localLibraryLoadedRef.current) {
+      setToast({ text: '本地曲库正在加载，请稍后再导入' })
+      return
+    }
+    importBusyRef.current = true
+    let unsub = null
+    try {
+      const api = ElectronAPI()
+      unsub =
+        api?.onAudioScanProgress?.((/** @type {ScanProgress | null} */ info) => {
+          if (!info) return
+          const text = info.done
+            ? `导入完成，找到 ${info.count} 首`
+            : `正在读取标签… ${info.parsed || 0}/${info.total || info.count || 0}`
+          setToast({ text })
+        }) || null
+      const picked = await api?.parseAudioPaths?.(paths)
+      const files = Array.isArray(picked) ? picked : []
+      if (!files.length) {
+        setToast({ text: '没有可导入的音频文件' })
+        return
+      }
+      ingestFiles(files)
+    } catch (err) {
+      setToast({ text: '导入失败：' + errorText(err) })
+    } finally {
+      try {
+        unsub?.()
+      } catch (_) {}
+      importBusyRef.current = false
+    }
+  }
+
+  // 拖拽进窗口时的默认行为是"用浏览器打开这个文件"（整个应用被替换成文件内容）。
+  // 这里统一接管：拖的是文件就吃掉事件，按音频扩展名导入；拖的是自家曲目则放行给列表落点。
+  const importPathsRef = useRef(importPaths)
+  useEffect(() => {
+    importPathsRef.current = importPaths
+  })
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    /** @param {DragEvent} e */
+    const onDragOver = (e) => {
+      if (!hasFiles(e.dataTransfer)) return
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+    }
+    /** @param {DragEvent} e */
+    const onDrop = (e) => {
+      if (!hasFiles(e.dataTransfer)) return
+      e.preventDefault()
+      const list = [...(e.dataTransfer?.files || [])]
+      const api = ElectronAPI()
+      const paths = list
+        .map((file) => {
+          try {
+            return api?.pathOfFile?.(file) || ''
+          } catch {
+            return ''
+          }
+        })
+        .filter(Boolean)
+      if (!paths.length) {
+        setToast({ text: '读不到拖入文件的路径，请改用「导入本地音乐」' })
+        return
+      }
+      importPathsRef.current(paths).catch(() => {})
+    }
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [setToast])
 
   // 批量删除本地曲库记录：一次落库、一次过滤队列。
   // DownloadsPage 一次删多个文件时必须走这里；循环调用单条删除会在同一个
@@ -288,5 +373,5 @@ export default function useLocalLibraryActions({
     setCurrentIndex,
   ])
 
-  return { importTracks, removeFromLibrary, removeLocalTracksByKeys, dedupeLibrary }
+  return { importTracks, importPaths, removeFromLibrary, removeLocalTracksByKeys, dedupeLibrary }
 }

@@ -33,6 +33,7 @@ import { SHUFFLE_LIST_IDS } from '../lib/scenes.js'
  *   enqueueTracks: (tracks: Track[]) => number,
  *   downloadTrack: (track: Track) => void,
  *   removeFromQueue: (index: number) => void,
+ *   moveInQueue: (from: number, to: number) => void,
  *   downloading: Set<string>,
  *   downloadProgress: Map<string, number>,
  * }} TrackContextMenuArgs
@@ -53,6 +54,7 @@ export default function useTrackContextMenu({
   enqueueTracks,
   downloadTrack,
   removeFromQueue,
+  moveInQueue,
   downloading,
   downloadProgress,
 }) {
@@ -162,6 +164,20 @@ export default function useTrackContextMenu({
     [removeFromQueue, resolveCtxIndex],
   )
 
+  // 队列排序的菜单入口：把右键那一行按 key 重新定位后挪一格或置顶。
+  // 边界不在这里拦——moveTrackInQueue 会判越界直接返回，菜单只管发意图。
+  /** @type {(menu: CtxMenu, dir: 'up' | 'down' | 'top') => void} */
+  const onMoveInQueue = useCallback(
+    (menu, dir) => {
+      const i = resolveCtxIndex(menu)
+      if (i < 0) return
+      if (dir === 'top') moveInQueue(i, 0)
+      else if (dir === 'up') moveInQueue(i, i - 1)
+      else moveInQueue(i, i + 1)
+    },
+    [moveInQueue, resolveCtxIndex],
+  )
+
   const contextMenu = useMemo(
     () => ({
       menu: ctxMenu,
@@ -174,6 +190,7 @@ export default function useTrackContextMenu({
       onShowDetails,
       onDownload: downloadTrack,
       onRemoveFromQueue,
+      onMoveInQueue,
       downloading,
       downloadProgress,
     }),
@@ -186,6 +203,7 @@ export default function useTrackContextMenu({
       onShowDetails,
       downloadTrack,
       onRemoveFromQueue,
+      onMoveInQueue,
       downloading,
       downloadProgress,
     ],

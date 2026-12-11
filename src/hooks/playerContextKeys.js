@@ -40,6 +40,7 @@ export const PLAYER_ACTION_KEYS = [
   'clearQueue',
   'confirmRemoveFromQueue',
   'removeSelectedFromQueue',
+  'moveTracksToSlot',
   'toggleQueueSelect',
   'setQueueSelected',
   'setQueueSelectMode',

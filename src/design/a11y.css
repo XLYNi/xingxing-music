@@ -8,6 +8,22 @@
    * 3. 高对比：关闭 soft-light 噪点，提升次级文字对比。
    */
 
+  /*
+   * 只给读屏的文本：视觉上收成 1px 并裁掉，但仍留在无障碍树里，
+   * 用来播报"已移动到第 N 位"这类没有可见焦点的状态变化。
+   */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* 歌单命名与歌词搜索共用此输入框；基类移除了 outline，这里用更高特异性补回焦点环。 */
   .pl-name-input:focus-visible {
     outline: 2px solid var(--focus-ring, var(--accent));

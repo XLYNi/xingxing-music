@@ -66,7 +66,7 @@ export default function useAppMusicDomains({
   setToast,
 }) {
   const { audioQuality, audioQualityRef, changeAudioQuality } = settings
-  const { current, reloadCurrent, enqueueTracks, removeFromQueue } = player
+  const { current, reloadCurrent, enqueueTracks, removeFromQueue, moveTrackInQueue } = player
   const { localLibrary, localLibraryRef, localLibraryLoadedRef, persistLocalLibrary, setAddToPlaylistFor } =
     library
   const { importBusyRef, playContextRef, contextListsRef, shuffleBagRef, lyricRef } = refs
@@ -187,6 +187,7 @@ export default function useAppMusicDomains({
     enqueueTracks,
     downloadTrack,
     removeFromQueue,
+    moveInQueue: moveTrackInQueue,
     downloading,
     downloadProgress,
   })

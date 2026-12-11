@@ -7,6 +7,8 @@ import {
   removeIndex,
   removeIndexes,
   moveItem,
+  moveToSlot,
+  moveManyToSlot,
   adjustSelectedIndexes,
   queuePlayNext,
 } from '../src/lib/queueOps.js'
@@ -130,4 +132,80 @@ test('queuePlayNext 把歌插到当前项之后并同步当前索引', () => {
     ['b', 'c', 'a'],
   )
   assert.equal(moveBefore.currentIndex, 1)
+})
+
+test('moveToSlot 按空隙插入，松手位置和插入线一致', () => {
+  // 下半区：插到第 2 行之后，摘出后空隙整体前移，最终落在 index 1
+  const down = moveToSlot([A, B, C, D], 0, 2)
+  assert.deepEqual(
+    down.list.map((item) => item.mid),
+    ['b', 'a', 'c', 'd'],
+  )
+  assert.equal(down.index, 1)
+
+  // 往上拖：插到第 1 行之前
+  const up = moveToSlot([A, B, C, D], 3, 1)
+  assert.deepEqual(
+    up.list.map((item) => item.mid),
+    ['a', 'd', 'b', 'c'],
+  )
+  assert.equal(up.index, 1)
+
+  // 队首/队尾两个极端空隙
+  assert.deepEqual(
+    moveToSlot([A, B, C], 2, 0).list.map((item) => item.mid),
+    ['c', 'a', 'b'],
+  )
+  assert.deepEqual(
+    moveToSlot([A, B, C], 0, 3).list.map((item) => item.mid),
+    ['b', 'c', 'a'],
+  )
+
+  // 落回原位不算移动：插在自己前面、或插在自己后面（摘出后等价）
+  assert.equal(moveToSlot([A, B, C], 1, 1).moved, false)
+  assert.equal(moveToSlot([A, B, C], 1, 2).moved, false)
+
+  // 越界直接忽略，不改列表引用
+  const list = [A, B]
+  const bad = moveToSlot(list, 5, 0)
+  assert.equal(bad.moved, false)
+  assert.equal(bad.list, list)
+})
+
+test('moveManyToSlot 整块搬多选，块内顺序不变、空出的缺口补齐', () => {
+  // 相邻两首一起往下拖到 C 之后
+  const down = moveManyToSlot([A, B, C, D], [0, 1], 3)
+  assert.deepEqual(
+    down.list.map((item) => item.mid),
+    ['c', 'a', 'b', 'd'],
+  )
+  assert.deepEqual(down.indexes, [1, 2])
+  assert.equal(down.list[1], A)
+  assert.equal(down.list[2], B)
+
+  // 不相邻的两首一起拖到队首，块内仍按原顺序
+  const up = moveManyToSlot([A, B, C, D], [3, 1], 0)
+  assert.deepEqual(
+    up.list.map((item) => item.mid),
+    ['b', 'd', 'a', 'c'],
+  )
+  assert.deepEqual(up.indexes, [0, 1])
+
+  // 落点夹在多选中间时按"缺口前移"折算，等于原地不动
+  assert.equal(moveManyToSlot([A, B, C, D], [1, 2], 2).moved, false)
+  // 已经连着拖到原位置也不动
+  assert.equal(moveManyToSlot([A, B, C, D], [1, 2], 1).moved, false)
+
+  // 越界下标被丢弃；全部无效时原样返回
+  const mixed = moveManyToSlot([A, B, C], [0, 9, -1], 3)
+  assert.deepEqual(
+    mixed.list.map((item) => item.mid),
+    ['b', 'c', 'a'],
+  )
+  const none = moveManyToSlot([A, B], [5], 0)
+  assert.equal(none.moved, false)
+  assert.deepEqual(
+    none.list.map((item) => item.mid),
+    ['a', 'b'],
+  )
 })

@@ -107,13 +107,14 @@ export function ContentHead(props) {
  * @property {string} text
  * @property {string} [hint]
  * @property {import('react').ReactNode} [action]
+ * @property {import('react').HTMLAttributes<HTMLDivElement>} [dropProps] 让空态本身当拖拽落点
  */
 
 /** @param {EmptyProps} props */
 export function Empty(props) {
-  const { icon, text, hint, action = null } = props
+  const { icon, text, hint, action = null, dropProps } = props
   return (
-    <div className="empty-hint">
+    <div className="empty-hint" {...dropProps}>
       <div className="empty-icon">
         <Icon name={glyphName(icon)} size={24} />
       </div>

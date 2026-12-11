@@ -26,6 +26,7 @@ import usePlaybackUiState from './hooks/usePlaybackUiState.js'
 import useAppSettings from './hooks/useAppSettings.js'
 import useAppRefs from './hooks/useAppRefs.js'
 import usePlayerDomain from './hooks/usePlayerDomain.js'
+import useTouchDragBridge from './hooks/useTouchDragBridge.js'
 import useAppMusicDomains from './hooks/useAppMusicDomains.js'
 import useAppContextValues from './hooks/useAppContextValues.js'
 
@@ -164,6 +165,8 @@ export default function App() {
   })
   // 会话动作仍按名字落到局部：页面与上下文值不用改取用路径。
   const { retryPlay, nextTrack, prevTrack, togglePlay } = player
+  // 触摸 / 笔拖拽：长按拿起后仍然落到同一套队列动作（鼠标走原生 HTML5 拖放）
+  useTouchDragBridge({ player, refs, setAddToPlaylistFor, setToast })
 
   const music = useAppMusicDomains({
     player,

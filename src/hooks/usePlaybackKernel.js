@@ -168,6 +168,8 @@ export default function usePlaybackKernel({
     clearQueue,
     removeSelectedFromQueue,
     moveTrackInQueue,
+    moveTrackToSlot,
+    moveTracksToSlot,
     onDragStartStable,
     onDragEndStable,
     onDropPlaylist,
@@ -203,6 +205,7 @@ export default function usePlaybackKernel({
     setQueueSelected,
     setQueueSelectMode,
     moveTrackInPlaylist,
+    setToast,
   })
 
   const { nextTrack, prevTrack } = useTrackNavigation({
@@ -236,6 +239,8 @@ export default function usePlaybackKernel({
     clearQueue,
     removeSelectedFromQueue,
     moveTrackInQueue,
+    moveTrackToSlot,
+    moveTracksToSlot,
     onDragStartStable,
     onDragEndStable,
     onDropQueue,

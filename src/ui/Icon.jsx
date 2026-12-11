@@ -215,6 +215,19 @@ const P = {
   chevronRight: <path d="M9 5.6l6.4 6.4-6.4 6.4" />,
   chevronLeft: <path d="M15 5.6L8.6 12l6.4 6.4" />,
   chevronDown: <path d="M6.6 9.4l5.4 5.2 5.4-5.2" />,
+  /* 队列排序：纯上下箭头，和翻页用的 chevron 区分开 */
+  arrowUp: (
+    <>
+      <path d="M12 19.4V5.2" />
+      <path d="M6.4 10.8 12 5.2l5.6 5.6" />
+    </>
+  ),
+  arrowDown: (
+    <>
+      <path d="M12 4.6v14.2" />
+      <path d="M6.4 13.2 12 18.8l5.6-5.6" />
+    </>
+  ),
   trash: (
     <>
       <path d="M4.8 7.4h14.4" />

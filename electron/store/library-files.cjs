@@ -126,6 +126,45 @@ function register(ipcMain, { getMainWindow, isMainContentSender, getDownloadDir 
     return enriched
   })
 
+  // 从资源管理器直接把文件拖进窗口：渲染层拿不到真实路径（Electron 32 起 File.path 已移除），
+  // 由 preload 用 webUtils 取路径后发到这里解析标签。只接受普通文件 + 音频扩展名，
+  // 并且和"选择文件"共用同一次路径放行，否则本地协议播放不了拖进来的曲子。
+  ipcMain.handle(
+    'parse-audio-paths',
+    /** @type {(event: import('electron').IpcMainInvokeEvent, payload?: { paths?: unknown }) => Promise<AudioFileCandidate[]>} */
+    async (event, { paths } = {}) => {
+      if (!allowed(event)) return []
+      const list = Array.isArray(paths) ? paths : []
+      const exts = new Set(AUDIO_EXTENSIONS.map((e) => '.' + e))
+      /** @type {AudioFileCandidate[]} */
+      const files = []
+      for (const raw of list.slice(0, 500)) {
+        if (typeof raw !== 'string' || !path.isAbsolute(raw)) continue
+        if (!exts.has(path.extname(raw).toLowerCase())) continue
+        try {
+          const st = await fsp.stat(raw)
+          if (st.isFile()) files.push({ path: raw, name: path.basename(raw) })
+        } catch {
+          /* 拖进来的路径可能已被移动/删除，跳过即可 */
+        }
+      }
+      if (!files.length) return []
+      rememberLocalAudioPaths(files.map((f) => f.path))
+      /** @type {(info: ScanProgress) => void} */
+      const report = (info) => {
+        const win = getMainWindow()
+        if (!win || win.isDestroyed()) return
+        win.webContents.send('audio-scan-progress', info)
+      }
+      report({ count: 0, total: files.length, parsed: 0, parsing: true, done: false })
+      const enriched = await enrichAudioFiles(files, ({ parsed, total }) => {
+        report({ count: total, total, parsed, parsing: true, done: false })
+      })
+      report({ count: enriched.length, done: true })
+      return enriched
+    },
+  )
+
   // 选择文件夹并递归读取音频文件
   ipcMain.handle('open-audio-folder', async (/** @type {import("electron").IpcMainInvokeEvent} */ event) => {
     if (!allowed(event)) return []

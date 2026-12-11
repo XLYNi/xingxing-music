@@ -167,6 +167,7 @@ export default function AppOverlays({
         onShowDetails={contextMenu.onShowDetails}
         onDownload={contextMenu.onDownload}
         onRemoveFromQueue={contextMenu.onRemoveFromQueue}
+        onMoveInQueue={contextMenu.onMoveInQueue}
         downloading={contextMenu.downloading}
         downloadProgress={contextMenu.downloadProgress}
       />

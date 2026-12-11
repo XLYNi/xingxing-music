@@ -12,6 +12,8 @@ import {
   removeIndex as removeQueueIndex,
   removeIndexes as removeQueueIndexes,
   moveItem as moveQueueItem,
+  moveToSlot as moveQueueToSlot,
+  moveManyToSlot as moveQueueManyToSlot,
   adjustSelectedIndexes,
 } from '../lib/queueOps.js'
 import { appendShuffleBag } from '../lib/shuffleBag.js'
@@ -52,6 +54,7 @@ import { cancelAudioFade } from '../lib/audioFade.js'
  *   setQueueSelected: import('react').Dispatch<import('react').SetStateAction<Set<number>>>,
  *   setQueueSelectMode: import('react').Dispatch<import('react').SetStateAction<boolean>>,
  *   moveTrackInPlaylist: (id: string, from: number, to: number) => void,
+ *   setToast: (msg: { text: string, action?: { label: string, onClick: () => void } }) => void,
  * }} QueueMutationArgs
  */
 
@@ -84,6 +87,7 @@ export default function useQueueMutations({
   setQueueSelected,
   setQueueSelectMode,
   moveTrackInPlaylist,
+  setToast,
 }) {
   // 删掉"正在播放的那一首"的统一收尾：作废令牌、收回缓冲、停音源、索引归 -1、进度归零。
   // 单曲删、批量删、本地库删三个入口共用这一份收尾。
@@ -272,13 +276,40 @@ export default function useQueueMutations({
     ],
   )
 
+  // 排序类操作给一条可撤销的提示：拖动/右键挪错位置后不必再手动拖回来。
+  // 撤销按"曲目对象引用"重新定位当前曲，避免顺序变了以后按旧下标取到别的歌。
+  /** @type {(before: Track[], text: string) => void} */
+  const offerUndo = useCallback(
+    (before, text) => {
+      setToast({
+        text,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            const cur = currentIndexRef.current
+            const curTrack = cur >= 0 ? playlistRef.current[cur] : null
+            setPlaylist(before)
+            resetShuffleBag()
+            if (curTrack) {
+              const at = before.indexOf(curTrack)
+              if (at >= 0) setCurrentIndex(at)
+            }
+          },
+        },
+      })
+    },
+    [currentIndexRef, playlistRef, resetShuffleBag, setCurrentIndex, setPlaylist, setToast],
+  )
+
   // 队列拖拽排序：移动曲目并同步当前播放索引、上下文列表
   /** @type {(from: number, to: number) => void} */
   const moveTrackInQueue = useCallback(
     (from, to) => {
-      const result = moveQueueItem(playlistRef.current, from, to)
+      const before = playlistRef.current
+      const result = moveQueueItem(before, from, to)
       if (!result.moved) return
       setPlaylist(result.list)
+      offerUndo(before, '已调整顺序')
       // 队列只负责播放顺序，不把上下文列表覆盖成队列顺序。
       // 长度相同但顺序错配会串歌，也会让来源列表失去原貌。
       resetShuffleBag()
@@ -289,7 +320,53 @@ export default function useQueueMutations({
       else if (from > cur && to <= cur) ci = cur + 1
       if (ci !== cur) setCurrentIndex(ci)
     },
-    [currentIndexRef, playlistRef, resetShuffleBag, setCurrentIndex, setPlaylist],
+    [currentIndexRef, offerUndo, playlistRef, resetShuffleBag, setCurrentIndex, setPlaylist],
+  )
+
+  // 拖动排序：按"插入空隙"移动，落点就是拖动时画出来的那条线。
+  // 与 moveTrackInQueue 的差别见 lib/queueOps.moveToSlot：那个是替换下标，会让目标行整体后移。
+  /** @type {(from: number, insertAt: number) => number | null} */
+  const moveTrackToSlot = useCallback(
+    (from, insertAt) => {
+      const before = playlistRef.current
+      const result = moveQueueToSlot(before, from, insertAt)
+      if (!result.moved) return null
+      setPlaylist(result.list)
+      offerUndo(before, `已移动到第 ${result.index + 1} 位`)
+      resetShuffleBag()
+      const cur = currentIndexRef.current
+      if (cur != null && cur >= 0) {
+        const dest = result.index
+        let ci = cur
+        if (cur === from) ci = dest
+        else if (from < cur && dest >= cur) ci = cur - 1
+        else if (from > cur && dest <= cur) ci = cur + 1
+        if (ci !== cur) setCurrentIndex(ci)
+      }
+      return result.index
+    },
+    [currentIndexRef, offerUndo, playlistRef, resetShuffleBag, setCurrentIndex, setPlaylist],
+  )
+
+  // 多选批量拖动：整块搬到目标空隙，块内顺序保持不动。
+  // 返回被搬走的曲目在新队列里的下标（按升序），供队列页把选择集跟过去。
+  /** @type {(fromIndexes: number[], insertAt: number) => number[] | null} */
+  const moveTracksToSlot = useCallback(
+    (fromIndexes, insertAt) => {
+      const before = playlistRef.current
+      const result = moveQueueManyToSlot(before, fromIndexes, insertAt)
+      if (!result.moved) return null
+      const curTrack = currentIndexRef.current >= 0 ? before[currentIndexRef.current] : null
+      setPlaylist(result.list)
+      resetShuffleBag()
+      if (curTrack) {
+        const at = result.list.indexOf(curTrack)
+        if (at >= 0) setCurrentIndex(at)
+      }
+      offerUndo(before, `已移动 ${result.indexes.length} 首`)
+      return result.indexes
+    },
+    [currentIndexRef, offerUndo, playlistRef, resetShuffleBag, setCurrentIndex, setPlaylist],
   )
 
   // 稳定的拖拽/批量选择回调，供 TrackRow memo 比较器按引用判断，避免每次 App 重渲染都重建
@@ -383,29 +460,38 @@ export default function useQueueMutations({
   // 跨列表拖拽。队列页行落点有两种语义——
   // 同队列内拖动 = 排序；从别的列表拖来 = 插到该行位置（纯入队、不切歌）。
   // 两者都必须带着"当前播放索引"一起走，否则拖完当前曲会莫名跳到别首。
-  /** @type {(_e: unknown, idx: number) => void} */
+  // 事件只是拖放的信封，触摸路径传 null：动作只依赖 dragstart 记下的那几个 ref。
+  /** @type {(_e: unknown, idx: number, edge?: 'before' | 'after') => number | null} */
   const onDropQueue = useCallback(
-    (_e, idx) => {
+    (_e, idx, edge) => {
       const from = dragIndexRef.current
       const srcList = dragListIdRef.current
       const tr = dragTrackRef.current
       dragIndexRef.current = null
       dragTrackRef.current = null
+      // 插到这一行的上半区 = 插在它前面；下半区 = 插在它后面
+      const slot = Number.isInteger(idx) ? idx + (edge === 'after' ? 1 : 0) : -1
       if (srcList && srcList !== 'queue' && tr) {
-        const result = insertUniqueAt(playlistRef.current, tr, idx)
-        if (!result.inserted) return
+        if (slot < 0) return null
+        const result = insertUniqueAt(playlistRef.current, tr, slot)
+        if (!result.inserted) {
+          // 以前这里直接 return，界面上就是"拖了没反应"——重复项必须说一句
+          if (result.exists) setToast({ text: '这首歌已经在队列里了' })
+          return null
+        }
         setPlaylist(result.list)
         resetShuffleBag()
         const cur = currentIndexRef.current
         if (cur != null && result.at <= cur) {
           setCurrentIndex(cur + 1)
         }
-        return
+        return result.at
       }
-      if (from !== null) moveTrackInQueue(from, idx)
+      if (from !== null && slot >= 0) return moveTrackToSlot(from, slot)
+      return null
     },
     [
-      moveTrackInQueue,
+      moveTrackToSlot,
       dragIndexRef,
       dragListIdRef,
       dragTrackRef,
@@ -414,6 +500,7 @@ export default function useQueueMutations({
       resetShuffleBag,
       currentIndexRef,
       setCurrentIndex,
+      setToast,
     ],
   )
 
@@ -425,8 +512,11 @@ export default function useQueueMutations({
     dragTrackRef.current = null
     dragIndexRef.current = null
     if (!tr || srcList === 'queue') return 0
-    return enqueueTracks([tr])
-  }, [enqueueTracks, dragTrackRef, dragIndexRef, dragListIdRef])
+    const added = enqueueTracks([tr])
+    // 侧栏落点过去也是静默失败，和行内一样补一句
+    if (!added) setToast({ text: '这首歌已经在队列里了' })
+    return added
+  }, [enqueueTracks, dragTrackRef, dragIndexRef, dragListIdRef, setToast])
 
   return {
     resetCurrentAfterRemoval,
@@ -434,6 +524,8 @@ export default function useQueueMutations({
     clearQueue,
     removeSelectedFromQueue,
     moveTrackInQueue,
+    moveTrackToSlot,
+    moveTracksToSlot,
     onDragStartStable,
     onDragEndStable,
     onDropPlaylist,
