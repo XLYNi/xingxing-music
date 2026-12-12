@@ -48,22 +48,24 @@
     border-radius: calc(var(--r-xs) * var(--ui-scale));
   }
 
+  /* 和 .content > .track-list 保持一致：内容从控制条下方穿过，只在最底部
+     留 26px 柔化，播放条的 backdrop-filter 才有封面/列表可采样，而不是只看到壁纸。 */
   .content .lx-home {
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
       var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - var(--bar-safe)),
-      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
       var(--mask-opaque) 10px,
-      var(--mask-opaque) calc(100% - var(--bar-safe)),
-      transparent calc(100% - var(--bar-h) - var(--bar-inset, 12px))
+      var(--mask-opaque) calc(100% - 26px),
+      transparent 100%
     );
-    padding-bottom: var(--bar-safe);
+    padding-bottom: calc(var(--bar-h) + var(--bar-inset, 12px));
   }
 
   .content-head-cover {
