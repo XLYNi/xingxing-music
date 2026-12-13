@@ -68,10 +68,80 @@ function writeSlot(el, role, text, chars, playing) {
     (role === 'cur' && !playing ? ' is-paused' : '')
 }
 
+/**
+ * QRC / YRC 的逐字轴会在字与字之间塞纯空格占位（唱完一个字到下一个字之间的停顿），
+ * 这些空格不是歌词正文。直接把它们作为 .ch 画出来，会让下槽行宽多出几十像素，
+ * fitLine 只能整行降字号；同一首歌里空格占位多的句子就比别的句子小一号。
+ *
+ * 这里按 line.text 重建显示用的字符序列：
+ * - 文本里没有的空格全部丢掉；
+ * - 文本里真实存在的空格保留一处，时间取下一个可见字的起点；
+ * - 可见字沿用原始逐字时间，原始 token 里带多个字符时按字符均分时间。
+ *
+ * @param {LyricsLine} line
+ * @param {LyricsLine | null | undefined} nextLine
+ * @returns {LyricsChar[]}
+ */
+function alignCharsForText(line, nextLine) {
+  const text = Array.from(String(line.text || ''))
+  const raw = Array.isArray(line.chars) ? line.chars : []
+  /** @type {LyricsChar[]} */
+  const timed = []
+  for (const c of raw) {
+    const parts = Array.from(String(c.text || ''))
+    const n = parts.length
+    if (!n) continue
+    const start = Number(c.start)
+    const dur = Number(c.dur)
+    for (let j = 0; j < n; j++) {
+      const ch = parts[j]
+      if (/\s/.test(ch)) continue
+      timed.push({
+        text: ch,
+        // 同一个 token 里多个字符时没有独立时间，按 token 时长均分，至少不把它们挤到同一点。
+        start: Number.isFinite(start) ? start + (Number.isFinite(dur) ? (dur * j) / n : 0) : 0,
+        dur: Number.isFinite(dur) ? dur / n : 0,
+      })
+    }
+  }
+  const lineStart = Number(line.time)
+  const lineEnd = Number(line.end ?? nextLine?.time)
+  const from = Number.isFinite(lineStart) ? lineStart : 0
+  const to = Number.isFinite(lineEnd) && lineEnd > from ? lineEnd : from + text.length * 0.5
+  const step = Math.max(0.08, (to - from) / Math.max(1, text.length))
+  let cursor = 0
+  /** @type {LyricsChar[]} */
+  const out = []
+  for (const ch of text) {
+    if (/\s/.test(ch)) {
+      const next = timed[cursor]
+      const prev = out[out.length - 1]
+      const nextStart = next ? Number(next.start) : NaN
+      const prevStart = prev ? Number(prev.start) : NaN
+      const start = Number.isFinite(nextStart)
+        ? Math.max(0, nextStart - 0.01)
+        : Number.isFinite(prevStart)
+          ? prevStart + (Number(prev?.dur) || 0)
+          : from
+      out.push({ text: ch, start, dur: 0 })
+      continue
+    }
+    const hit = timed[cursor]
+    if (hit) {
+      // 文本是唯一显示依据：即使某平台 token 对不齐，也输出文本里的字，只借它的起点。
+      out.push({ text: ch, start: hit.start, dur: hit.dur })
+      cursor++
+    } else {
+      out.push({ text: ch, start: from + out.length * step, dur: step })
+    }
+  }
+  return out
+}
+
 /** 取一行的逐字轴；没有精确轴时按本句到下一句的时间均分。 @param {LyricsLine | null | undefined} line @param {LyricsLine | null | undefined} nextLine @returns {LyricsChar[]} */
 function charsFor(line, nextLine) {
   if (!line || !line.text) return []
-  if (Array.isArray(line.chars) && line.chars.length > 0) return line.chars
+  if (Array.isArray(line.chars) && line.chars.length > 0) return alignCharsForText(line, nextLine)
   const start = Number(line.time)
   const end = Number(line.end ?? nextLine?.time)
   const from = Number.isFinite(start) ? start : 0
@@ -80,11 +150,13 @@ function charsFor(line, nextLine) {
   return estimateChars(line.text, from, to)
 }
 
-/** @param {string} title @param {string} tip */
-function showEmpty(title, tip) {
+/** @param {string} title @param {string} tip @param {boolean} [playing] */
+function showEmpty(title, tip, playing = false) {
   clearCharState()
   dropLyricPair()
   view.innerHTML = '<div class="empty"><h3>' + esc(title) + '</h3><p>' + esc(tip) + '</p></div>'
+  // 空态没有逐字轴，不会走 render 末尾的 setPlayIcon；这里补一次，暂停/播放在前奏、加载中也要正确。
+  setPlayIcon(!!playing)
 }
 
 /** @param {DesktopLyricsData | null | undefined} d */
@@ -107,7 +179,7 @@ function render(d) {
     curText = ''
     nextText = ''
     transText = ''
-    showEmpty(d.title || '桌面歌词', d.loading ? '正在加载歌词…' : '暂无歌词 · 拖动顶部移动窗口')
+    showEmpty(d.title || '桌面歌词', d.loading ? '正在加载歌词…' : '暂无歌词 · 拖动顶部移动窗口', !!d.playing)
     fitWindow()
     return
   }
@@ -119,7 +191,7 @@ function render(d) {
     curText = ''
     nextText = ''
     transText = ''
-    showEmpty(d.title || '桌面歌词', d.playing ? '♪ 前奏 / 间奏…' : '已暂停')
+    showEmpty(d.title || '桌面歌词', d.playing ? '♪ 前奏 / 间奏…' : '已暂停', !!d.playing)
     fitWindow()
     return
   }
@@ -168,6 +240,11 @@ function render(d) {
   } else {
     setProgress(lastProgress)
   }
+  /*
+   * 拖动中窗口尺寸被钉住，fitWindow 会直接 return；但这一包可能换成更长的一句。
+   * 不重排字号就会沿用上一句的行宽，长句被省略号截断。这里只按钉住的宽度重排文字，不改窗口。
+   */
+  if (dragging && lyricPair) fitAll(Math.max(1, Math.round(lyricPair.getBoundingClientRect().width)))
   /*
    * 换句只重量一次尺寸。字号/槽位样式由菜单、设置、缩放各自在变更时应用，
    * 这里不再每句重复跑 applyFont/applyLayout：它们会再各做一轮 fitAll，

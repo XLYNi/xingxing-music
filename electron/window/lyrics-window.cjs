@@ -57,6 +57,8 @@ function createLyricsWindowModule({
   let lyricsNearUnlock = false
   let lyricsInteractive = false // 当前是否处于"可交互"状态（功能层命中）
   let lyricsLocked = false // 歌词位置是否锁定（锁定后只留中央解锁胶囊）
+  // 渲染层整体缩放；锁定态底部解锁胶囊的点击带要按它一起放大/缩小，不能固定 44px。
+  let lyricsScale = 1
   /** @type {ReturnType<typeof createLyricsDragState> | null} */
   let lyricsDragState = null // 顶部拖动带正在拖动时的起始窗口/鼠标位置
   /*
@@ -84,13 +86,20 @@ function createLyricsWindowModule({
   /** @type {NodeJS.Timeout | null} */
   let lyricsPosTimer = null
 
-  /** @returns {{ x: number, y: number } | null} */
+  /** @returns {{ x: number, y: number, width?: number, height?: number } | null} */
   function readLyricsPos() {
     try {
-      const p = /** @type {{ x?: number, y?: number }} */ (
+      const p = /** @type {{ x?: number, y?: number, width?: number, height?: number }} */ (
         JSON.parse(require('fs').readFileSync(LYRICS_POS_FILE, 'utf8'))
       )
-      if (Number.isFinite(p.x) && Number.isFinite(p.y)) return { x: Number(p.x), y: Number(p.y) }
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return null
+      /** @type {{ x: number, y: number, width?: number, height?: number }} */
+      const out = { x: Number(p.x), y: Number(p.y) }
+      // 旧版本只存 x/y；新版本带上窗口宽高，重开时才能先按真实宽度落位，
+      // 避免固定 640 宽把贴右的窗口在首帧向左挤一段。
+      if (Number.isFinite(p.width) && Number(p.width) > 0) out.width = Number(p.width)
+      if (Number.isFinite(p.height) && Number(p.height) > 0) out.height = Number(p.height)
+      return out
     } catch {}
     return null
   }
@@ -98,7 +107,7 @@ function createLyricsWindowModule({
   function writeLyricsPos(/** @type {boolean} */ sync = false) {
     if (!lyricsWindow || lyricsWindow.isDestroyed()) return
     const b = lyricsWindow.getBounds()
-    const text = JSON.stringify({ x: b.x, y: b.y })
+    const text = JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height })
     // 拖动过程中 200ms 合并一次，走异步原子写；只有松手/关闭这类必须
     // 立刻落盘的路径才同步写，避免每次移动都阻塞主进程。
     if (sync) writeFileAtomic(LYRICS_POS_FILE, text)
@@ -224,9 +233,13 @@ function createLyricsWindowModule({
       const localX = pt.x - b.x
       const localY = pt.y - b.y
       // 解锁胶囊挂在窗口底部（控制条收起后那条留白正好空着），所以命中区也走底部中央。
-      const inBottomBand = inWindow && localY >= b.height - LYRICS_CLICK_BAND_H && localY <= b.height
-      // 宽约 64px，留一圈命中余量，手指不用压在胶囊上也能点到。
-      const inUnlock = lyricsLocked && inBottomBand && Math.abs(localX - b.width / 2) <= 72
+      // 命中带高度必须跟 CSS 的 44px * scale 对齐，否则放大到 200% 时胶囊上半截点不到。
+      const scaleNow = Number.isFinite(lyricsScale) ? Math.min(2, Math.max(0.7, lyricsScale)) : 1
+      const bandH = Math.min(b.height, Math.max(24, Math.round(LYRICS_CLICK_BAND_H * scaleNow)))
+      const inBottomBand = inWindow && localY >= b.height - bandH && localY <= b.height
+      // 宽约 64px，留一圈命中余量，手指不用压在胶囊上也能点到；余量同样随 scale 放大。
+      const unlockHalfW = Math.round(72 * scaleNow)
+      const inUnlock = lyricsLocked && inBottomBand && Math.abs(localX - b.width / 2) <= unlockHalfW
       // 浮出范围比可点范围宽：整条底部带都算「靠近」，用户不用精确压到中央才看得见入口。
       const nearUnlock = inBottomBand
       // 解锁时整窗始终接管鼠标，不等鼠标进入窗口的轮询，避免快速点进来第一下漏给下层
@@ -423,18 +436,25 @@ function createLyricsWindowModule({
       return
     }
     // 默认落在主显示器工作区中上部（不贴边），并做 workArea 夹取，避免上次坐标来自已拔掉的副屏 / 负坐标导致歌词窗开到屏幕外找不着。
-    // 尺寸由页面实测后回报（desktop-lyrics-fit），这里只给首帧兜底值。
+    // 首帧尺寸优先用上次保存的真实宽高：固定拿 640 宽去夹贴右的坐标，会把窗口先向左挤一段，首包 fit 后再也回不到右缘。
     const wa = screen.getPrimaryDisplay().workArea
     const saved = readLyricsPos()
-    const rawX = saved && Number.isFinite(saved.x) ? saved.x : Math.round(wa.x + (wa.width - LYRICS_W) / 2)
+    const savedW = saved && Number.isFinite(saved.width) ? Number(saved.width) : LYRICS_W
+    const savedH = saved && Number.isFinite(saved.height) ? Number(saved.height) : LYRICS_H
+    const initW = Math.max(LYRICS_MIN_W, Math.min(Math.round(savedW), LYRICS_MAX_W, wa.width))
+    const initH = Math.max(LYRICS_MIN_H, Math.min(Math.round(savedH), LYRICS_MAX_H, wa.height))
+    const rawX = saved && Number.isFinite(saved.x) ? saved.x : Math.round(wa.x + (wa.width - initW) / 2)
     const rawY = saved && Number.isFinite(saved.y) ? saved.y : Math.round(wa.y + 80)
     const pos = {
-      x: Math.min(Math.max(rawX, wa.x), wa.x + wa.width - LYRICS_W),
-      y: Math.min(Math.max(rawY, wa.y), wa.y + wa.height - LYRICS_H),
+      x: Math.min(Math.max(rawX, wa.x), wa.x + wa.width - initW),
+      y: Math.min(Math.max(rawY, wa.y), wa.y + wa.height - initH),
     }
+    // 上次是贴右的：宽度由初始 640 回到真实 386 时钉住右缘，而不是钉左缘。
+    // 旧存档没有 width 时仍可用 rawX + 默认宽判断，贴右的窗口会落在工作区右缘之外。
+    const startsAtRight = pos.x + initW >= wa.x + wa.width - 2
     lyricsWindow = new BrowserWindow({
-      width: LYRICS_W,
-      height: LYRICS_H,
+      width: initW,
+      height: initH,
       minWidth: LYRICS_MIN_W,
       minHeight: LYRICS_MIN_H,
       ...pos,
@@ -455,15 +475,16 @@ function createLyricsWindowModule({
       },
     })
     lyricsLocked = false
+    lyricsScale = 1
     // 必须走 app:// 而不是 file://：打包后 fuse 关掉了 file 协议的额外特权，
     // loadFile 读 asar 内的 html 会直接 ERR_FILE_NOT_FOUND，窗口留在屏上却是一片空白。
     const lyricsUrl = 'app://lyrics/' + lyricsHtmlPath.replace(/^.*[\\/]/, '')
     void lyricsWindow.loadURL(lyricsUrl).catch((err) => {
       console.warn('[lyrics-window] 加载桌面歌词页失败:', errorMessage(err))
     })
-    // 首次贴合的横向锚点 = 建窗位置的左缘；之后只在拖动结束时更新。
-    lyricsAnchorX = pos.x
-    lyricsAnchorEdge = 'left'
+    // 首次贴合的横向锚点：上次贴右就钉右缘，其余钉左缘；之后只在拖动结束时更新。
+    lyricsAnchorEdge = startsAtRight ? 'right' : 'left'
+    lyricsAnchorX = startsAtRight ? wa.x + wa.width : pos.x
     // 文字锚点等第一包 fit 拿到真实 contentTop 再定，避免用建窗时的默认留白算偏。
     lyricsAnchorContentY = null
     lyricsLastContentTop = 0
@@ -650,9 +671,14 @@ function createLyricsWindowModule({
     // 歌词窗把锁定状态报给主进程：锁定后只留中央解锁胶囊可点，其余区域穿透。
     ipcMain.on(
       'desktop-lyrics-interaction',
-      (event, /** @type {{ locked?: boolean, menuOpen?: boolean }} */ { locked } = {}) => {
+      (
+        event,
+        /** @type {{ locked?: boolean, menuOpen?: boolean, scale?: number }} */ { locked, scale } = {},
+      ) => {
         if (!isLyricsSender(event)) return
         lyricsLocked = !!locked
+        const s = Number(scale)
+        if (Number.isFinite(s)) lyricsScale = Math.min(2, Math.max(0.7, s))
       },
     )
     // 顶部拖动带不依赖系统 drag region：按下开始，松手结束；窗口移动由主进程按光标位移完成。

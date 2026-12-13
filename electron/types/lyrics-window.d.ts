@@ -71,7 +71,7 @@ interface LyricsWindowAPI {
   onProgress?(cb: (data: DesktopLyricsProgress) => void): () => void
   onHover?(cb: (data: DesktopLyricsHover) => void): () => void
   onSettings?(cb: (prefs: DesktopLyricsPrefs) => void): () => void
-  setInteractionState?(state: { locked?: boolean; menuOpen?: boolean }): void
+  setInteractionState?(state: { locked?: boolean; menuOpen?: boolean; scale?: number }): void
   setPin?(on: boolean): void
   dragStart?(): void
   dragEnd?(): void

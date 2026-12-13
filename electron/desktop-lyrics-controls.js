@@ -1,7 +1,7 @@
 // 桌面歌词窗 · 控件状态：锁定/置顶/设置菜单开合与交互状态同步。
 function syncInteractionState() {
   try {
-    window.lyricsAPI?.setInteractionState?.({ locked, menuOpen })
+    window.lyricsAPI?.setInteractionState?.({ locked, menuOpen, scale })
   } catch {
     // 预览环境没有原生桥时忽略
   }

@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 /** @typedef {{ width?: number, height?: number, contentTop?: number }} LyricsSize */
-/** @typedef {{ locked?: boolean, menuOpen?: boolean }} InteractionState */
+/** @typedef {{ locked?: boolean, menuOpen?: boolean, scale?: number }} InteractionState */
 /** @typedef {(data: unknown) => void} LyricsListener */
 
 // 桌面歌词浮窗的安全 API
@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('lyricsAPI', {
     ipcRenderer.send('desktop-lyrics-interaction', {
       locked: !!(state && state.locked),
       menuOpen: !!(state && state.menuOpen),
+      scale: state && state.scale,
     }),
   /** @param {boolean} on */
   setPin: (on) => ipcRenderer.send('desktop-lyrics-pin', { on: !!on }),

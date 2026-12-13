@@ -169,6 +169,24 @@ function applyPalette() {
 
 function applyLayout() {
   view.dataset.layout = layout
+  /*
+   * 换排版模式时不能只换 CSS：当前句落上槽还是下槽由行号奇偶决定，
+   * 单行态一直把 is-flip 关着，直接切回双行/居中会沿用旧槽位，直到下一句才纠正。
+   * 这里按最近一包歌词重新决定槽位，切换当下就正确。
+   */
+  if (lyricPair) {
+    const d = lastLyricData
+    const i = lastIndex
+    const hasNext =
+      !!d &&
+      Array.isArray(d.lines) &&
+      i >= 0 &&
+      i + 1 < d.lines.length &&
+      !!String(d.lines[i + 1] && d.lines[i + 1].text ? d.lines[i + 1].text : '').trim()
+    const flip = (layout === 'double' || layout === 'center') && hasNext && i >= 0 && i % 2 === 1
+    lyricFlipped = flip
+    lyricPair.classList.toggle('is-flip', flip)
+  }
   fitAll()
 }
 
@@ -211,6 +229,8 @@ function applyScale() {
   refreshSongSize()
   applyFont()
   fitWindow()
+  // 锁定态的解锁胶囊命中带按 scale 放大/缩小；主进程轮询点击穿透时需要最新的 scale。
+  syncInteractionState()
 }
 
 function currentFontSize() {
@@ -229,12 +249,16 @@ function currentTransSize() {
 /*
  * 长句不靠省略号截断：当前句从 36px 逐档降到 16px，下一句和译文也跟着降一点。桌面歌词被截掉半句比字号小一点难看得多。avail 是“目标窗口宽度下的正文宽度”，不是当前 DOM 宽度：窗口
  * resize 要走 IPC，用旧宽度收字会先缩一次、等 resize 回来再弹回原字号，每换一句闪一下。
+ * 行内文字是逐字 inline-block，实际宽度常比 canvas 量宽多出 0.1~0.5px；
+ * 行宽如果刚好等于可用宽，浏览器就会认为最后半个字越界，给整行加上省略号。
+ * 这里给文字盒留 2px 亚像素余量，余量落在窗口左右各 18px 的 padding 内，不会把窗口撑宽。
  */
+const FIT_LINE_SAFETY = 2
 /** @param {HTMLElement | null} el @param {number} max @param {number} min @param {number} avail */
 function fitLine(el, max, min, avail) {
   if (!el) return
   // 显式给宽度：父容器此刻可能还是旧宽度，按 max-width 收字会被父容器二次夹住。
-  if (avail > 0) el.style.width = avail + 'px'
+  if (avail > 0) el.style.width = Math.ceil(avail) + FIT_LINE_SAFETY + 'px'
   el.style.fontSize = ''
   let size = max
   el.style.fontSize = size + 'px'

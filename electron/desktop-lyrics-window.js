@@ -75,8 +75,9 @@ function ensureSongSize(lines, key) {
     songMaxPairH = 0
     return
   }
-  // scale 与字号档直接决定字号基准，滚轮/档位一变就要重算，一起编进 key。
-  const k = String(key || '') + '@' + scale + '#' + fontLevel
+  // scale、字号档与排版模式直接决定字号基准，滚轮/档位/双行切换都要重算。
+  // 排版也要编进 key：双行要为下槽 4 字缩进预留宽度，单行不需要；漏掉 layout 会把双行算出的偏小字号一直带到单行。
+  const k = String(key || '') + '@' + scale + '#' + fontLevel + '!' + layout
   if (k === songKey && songCurSize > 0) return
   songKey = k
   // 换歌/改缩放后重新累计最高双行，上一首的留白不沿用。
@@ -309,6 +310,12 @@ window.lyricsAPI.onData((d) => {
   // 换句交给 advanceIndexByClock 按当前歌词钟完成；最新整包先存着，松手后再补齐。
   if (dragging) {
     pendingData = d
+    // 同一首歌的行号包可以等松手；但切歌是整份歌词替换，继续显示上一首会明显错歌。
+    // 新 key（或当前根本没有歌词）时立刻换内容，仍保持钉住的窗口宽度。
+    const incomingKey = d && d.key ? String(d.key) : ''
+    const currentKey = lastLyricData && lastLyricData.key ? String(lastLyricData.key) : ''
+    if (!lastLyricData || (incomingKey && incomingKey !== currentKey) || (!incomingKey && currentKey))
+      render(d)
     return
   }
   render(d)
