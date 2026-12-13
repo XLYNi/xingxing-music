@@ -24,7 +24,7 @@
     display: flex;
     flex-direction: column;
     gap: 26px;
-    width: min(100%, 880px);
+    width: 100%;
     margin-bottom: 0;
     padding: calc(var(--s-3) * var(--ui-scale)) calc(var(--s-5-5) * var(--ui-scale)) var(--bar-safe);
     overflow-x: hidden;

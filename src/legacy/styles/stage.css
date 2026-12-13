@@ -55,6 +55,8 @@
     align-items: center;
     justify-content: center;
     aspect-ratio: 1;
+    /* 左右两栏布局里，唱片要居中于左栏可视区（页面内边距到歌曲信息区之间），而不是只居中于栅格单元格。 */
+    transform: translateX(calc(-1 * var(--s-5-5) * var(--ui-scale)));
   }
 
   .stage-info {

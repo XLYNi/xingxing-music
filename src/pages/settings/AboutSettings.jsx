@@ -102,39 +102,41 @@ export default function AboutSettings({ appInfo, appInfoError }) {
               : appInfoError || '正在读取…'}
           </em>
         </div>
-        <button
-          type="button"
-          className="set-action-btn"
-          onClick={checkAppUpdate}
-          disabled={checkingAppUpdate}
-        >
-          {checkingAppUpdate ? '检查中…' : '检查更新'}
-        </button>
-        {updateState?.state === 'available' ? (
-          <button type="button" className="set-action-btn" onClick={downloadUpdate}>
-            下载更新
+        <div className="set-inline-controls">
+          <button
+            type="button"
+            className="set-action-btn"
+            onClick={checkAppUpdate}
+            disabled={checkingAppUpdate}
+          >
+            {checkingAppUpdate ? '检查中…' : '检查更新'}
           </button>
-        ) : null}
-        {updateState?.state === 'downloading' ? (
-          <button type="button" className="set-action-btn" disabled>
-            {Math.round(updateState.downloadProgress || 0)}%
+          {updateState?.state === 'available' ? (
+            <button type="button" className="set-action-btn" onClick={downloadUpdate}>
+              下载更新
+            </button>
+          ) : null}
+          {updateState?.state === 'downloading' ? (
+            <button type="button" className="set-action-btn" disabled>
+              {Math.round(updateState.downloadProgress || 0)}%
+            </button>
+          ) : null}
+          {updateState?.state === 'downloaded' ? (
+            <button type="button" className="set-action-btn is-danger" onClick={installUpdate}>
+              重启安装
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="set-action-btn"
+            onClick={async () => {
+              const r = await ElectronAPI()?.openDataDir?.()
+              if (r && r.ok === false) setToast({ text: r.msg || '打开数据目录失败' })
+            }}
+          >
+            打开数据目录
           </button>
-        ) : null}
-        {updateState?.state === 'downloaded' ? (
-          <button type="button" className="set-action-btn is-danger" onClick={installUpdate}>
-            重启安装
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="set-action-btn"
-          onClick={async () => {
-            const r = await ElectronAPI()?.openDataDir?.()
-            if (r && r.ok === false) setToast({ text: r.msg || '打开数据目录失败' })
-          }}
-        >
-          打开数据目录
-        </button>
+        </div>
       </div>
       {appUpdateMsg ? (
         <p className="settings-group-note" role="status" aria-live="polite">
@@ -168,12 +170,14 @@ export default function AboutSettings({ appInfo, appInfoError }) {
           <span>数据备份与恢复</span>
           <em>备份设置、歌单、本地曲库与播放现场；恢复前自动保留当前文件副本</em>
         </div>
-        <button type="button" className="set-action-btn" onClick={exportBackup} disabled={backupBusy}>
-          备份
-        </button>
-        <button type="button" className="set-action-btn" onClick={importBackup} disabled={backupBusy}>
-          恢复
-        </button>
+        <div className="set-inline-controls">
+          <button type="button" className="set-action-btn" onClick={exportBackup} disabled={backupBusy}>
+            备份
+          </button>
+          <button type="button" className="set-action-btn" onClick={importBackup} disabled={backupBusy}>
+            恢复
+          </button>
+        </div>
       </div>
       <div className="set-row">
         <div className="set-label">
