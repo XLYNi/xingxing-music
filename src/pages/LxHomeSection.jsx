@@ -80,15 +80,17 @@ export default function LxHomeSection({
     setHotShown(HOT_PAGE_SIZE)
   }, [hotTracks])
   // 热度推荐不再用"加载更多"按钮：滚到列表底部自动追加一批，追加量仍是 HOT_PAGE_STEP。
-  const hotListRef = useRef(/** @type {HTMLDivElement | null} */ (null))
-  useScrollEnd(hotListRef, {
+  // 真正滚动的是外层 .lx-home（它带 overflow-y:auto）；内层 .track-list 只负责铺行，
+  // 挂在内层上会收不到 scroll 事件，鼠标停在列表上时还可能把滚轮吃掉。
+  const homeRef = useRef(/** @type {HTMLDivElement | null} */ (null))
+  useScrollEnd(homeRef, {
     enabled: hotTracks.length > hotShown,
     itemCount: hotShown,
     onEnd: () => setHotShown((n) => Math.min(n + HOT_PAGE_STEP, hotTracks.length)),
   })
   const hotVisible = hotTracks.length > hotShown ? hotTracks.slice(0, hotShown) : hotTracks
   return (
-    <div className="lx-home">
+    <div ref={homeRef} className="lx-home">
       <LxFreshBar at={lxUpdatedAt} loading={lxRefreshing} onRefresh={() => refreshLx(true)} />
       {/* 真实平台榜单（网易/酷狗公开榜单）+ 主题歌单（搜索热度聚合，非官方榜单）。
                 官方榜单/主题歌单/热度推荐按 10 分钟 TTL 复用，进页或回到前台时过期才重拉。 */}
@@ -188,7 +190,7 @@ export default function LxHomeSection({
             }
           />
         ) : (
-          <div ref={hotListRef} className="track-list" role="list" aria-label="歌曲列表">
+          <div className="track-list" role="list" aria-label="歌曲列表">
             {hotVisible.map((track, i) => (
               <TrackRow
                 key={trackUid(track, i)}

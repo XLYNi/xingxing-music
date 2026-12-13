@@ -16,6 +16,7 @@ import { isLocalTrack, resolveAttemptLimit, takePlayToken, isPlayTokenCurrent } 
 import { resolveStreamWithRetry } from './streamResolver.js'
 import { handlePlayFailure } from './playbackFailure.js'
 import { commitPlaybackSuccess } from './playbackCommit.js'
+import { alternateTracks } from './playbackAlternates.js'
 
 /** @template T @typedef {{ current: T }} MutableRef */
 /** @typedef {import('../types/models').Track} Track */
@@ -173,6 +174,10 @@ export default function createPlay({
     // “解析地址”和“装载单次地址”两个副作用。
     const isLocal = isLocalTrack(track)
     const maxAttempts = resolveAttemptLimit(track)
+    // 落雪热度榜合并了四个平台的同曲条目：主源明确无版权/无音源时，
+    // 后面还有同曲的其他平台可试。只在 definitive 终态展开，避免把超时
+    // 失败也拖成四份 15 秒的取流。
+    const altTracks = isLocal ? [] : alternateTracks(track)
 
     // 单次装载：设置 src、处理 EQ/CORS、等 canplay，并提交成功态。
     /** @param {CachedStream} cached */
@@ -271,7 +276,36 @@ export default function createPlay({
       if (outcome.result === true) return true
       return
     }
-    const lastErr = outcome.error
+    /** @type {unknown} */
+    let lastErr = outcome.error
+    // definitive 是明确无源；attempts===1 则说明第一次就被源拒绝/直接失败，
+    // 再重试同一平台也不会变。两种情况才值得换同曲的其他平台，超时重试不在此列。
+    if ((outcome.definitive || outcome.attempts === 1) && altTracks.length) {
+      for (const alt of altTracks) {
+        if (stale()) return
+        // 上一个候选留下的片段监听/坏源必须先收掉，否则 alt 的 canplay 会被旧监听干扰。
+        if (seekClip) {
+          dropClipSeek(audio, seekClip)
+          seekClip = null
+        }
+        try {
+          audio?.pause()
+        } catch (_) {}
+        try {
+          const cached = await resolveUrl(alt, requestedQuality, 0)
+          if (stale()) return
+          const loaded = await loadAttempt(cached)
+          if (loaded === true) return true
+        } catch (error) {
+          lastErr = error
+        }
+      }
+      if (seekClip) {
+        dropClipSeek(audio, seekClip)
+        seekClip = null
+      }
+      setClipOffset(null)
+    }
     if (stale()) return
     handlePlayFailure({
       audio,

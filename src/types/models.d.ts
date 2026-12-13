@@ -4,6 +4,17 @@
  * 这里只声明跨页面/ hooks 真正共享的字段，具体音源适配器仍可在自己的边界
  * 里扩展。字段保持可选，避免把某一家的返回形状当成全局契约。
  */
+/** 同一首歌在其他平台的落雪条目，主源明确无版权/无音源时依次回退。 */
+export interface TrackAlt {
+  platform?: string
+  mid?: string
+  id?: string
+  title?: string
+  artist?: string
+  duration?: number
+  musicInfo?: Record<string, unknown>
+}
+
 export interface Track {
   key: string
   title?: string
@@ -18,6 +29,7 @@ export interface Track {
   path?: string
   name?: string
   musicInfo?: Record<string, unknown>
+  alts?: TrackAlt[]
   [field: string]: unknown
 }
 

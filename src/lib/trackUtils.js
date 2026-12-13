@@ -179,32 +179,158 @@ export const LX_THEMES = [
   },
 ]
 
-// 搜索热度排序：按搜索排名加权，结果越靠前（平台判定越相关、越热）权重越高，
-// 跨平台或跨词重复出现时累加。避免标题沾边但只在末尾出现的歌靠命中次数霸榜。
-// 权重为 1/(1+idx/15)：第 1 名约 1，第 15 名约 0.5，第 250 名约 0.06。
+/** @typedef {{ platform?: string, mid?: string, id?: string, title?: string, artist?: string, duration?: number, [field: string]: unknown }} HeatItem */
+/** @typedef {{ item: HeatItem, score: number }} HeatVariantEntry */
+/** @typedef {{ item: HeatItem, score: number, bestWeight: number, duration: number, variants: Map<string, { item: HeatItem, score: number, bestWeight: number }> }} HeatCluster */
+
+/*
+ * 搜索热度排序：按搜索排名加权，结果越靠前权重越高。
+ *
+ * 权重 1/(1+idx/15)：第 1 名约 1，第 15 名约 0.5，第 100 名约 0.13。
+ *
+ * 同一首歌会被四个平台各返回一次，旧实现按 platform:mid 去重，界面上会变成
+ * 四条同名记录且分数不叠加。这里改为按「歌手 + 歌名 + 版本标记」聚合：
+ * - 歌手拆成成员后排序，避免合作曲目因为署名顺序不同被拆开；
+ * - Live / 现场 / 伴奏 / Remix 等标记必须完全一致，录音室版不会和现场版合并；
+ * - 两边都有有效时长且相差超过 3 秒时视为不同版本。
+ *
+ * 每首歌保留各平台自己的分数与代表条目（heatVariants），供平台筛选后重新排序；
+ * 总榜仍按跨平台累加后的 heatScore 排序。代表源取单次权重最高的条目。
+ */
+const HEAT_DURATION_TOLERANCE = 3
+const HEAT_VERSION_RE =
+  /(?:\blive\b|\bunplugged\b|\bremix\b|\bcover\b|\bslowed\b|\breverb\b|\bdj\b|现场|演唱会|不插电|伴奏|纯音乐|翻唱|试听|片段|加速|降速|升调|降调)/gi
+
+/** @param {unknown} value */
+function heatText(value) {
+  return String(value == null ? '' : value)
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\p{P}\s♪♫]/gu, '')
+}
+
+/** @param {unknown} value */
+function heatVersion(value) {
+  const tags = String(value == null ? '' : value).match(HEAT_VERSION_RE) || []
+  return [...new Set(tags.map((tag) => tag.toLowerCase()))].sort().join(',')
+}
+
+/** @param {HeatItem} item */
+function heatIdentity(item) {
+  const title = heatText(item.title)
+  if (!title) return 'id:' + (item.platform || 'tx') + ':' + (item.mid || item.id || '')
+  const artists = String(item.artist == null ? '' : item.artist)
+    .split(/[/&、,，]/)
+    .map(heatText)
+    .filter(Boolean)
+    .sort()
+    .join('+')
+  return artists + '|' + title + '|' + heatVersion(item.title)
+}
+
+/** @param {HeatItem} item */
+function heatDuration(item) {
+  const value = Number(item.duration)
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/** @param {HeatCluster} cluster @param {number} duration */
+function sameDuration(cluster, duration) {
+  // 任一侧缺时长就无法证明是不同版本，先并在一起；两边都有值时留 3 秒容差。
+  if (!duration || !cluster.duration) return true
+  return Math.abs(cluster.duration - duration) <= HEAT_DURATION_TOLERANCE
+}
+
 /** @param {unknown[]} results */
 export function heatRank(results) {
-  /** @type {Map<string, { item: { platform?: string, mid?: string, title?: string }, score: number }>} */
-  const map = new Map() // key -> { item, score }
+  /** @type {Map<string, HeatCluster[]>} */
+  const groups = new Map() // 身份 -> 时长簇（同身份也可能有多个版本）
   for (const raw of results) {
-    const res =
-      /** @type {{ ok?: boolean, list?: { platform?: string, mid?: string, title?: string }[] }} */ (raw)
+    const res = /** @type {{ ok?: boolean, list?: HeatItem[] }} */ (raw)
     if (!res?.ok || !Array.isArray(res.list)) continue
     /** @type {Set<string>} */
     const seen = new Set() // 单个词结果内先去重，防止翻页重叠重复计分
     res.list.forEach((item, idx) => {
-      const key = (item.platform || 'tx') + ':' + (item.mid || item.title)
+      if (!item || typeof item !== 'object') return
+      const platform = item.platform || 'tx'
+      const key = platform + ':' + (item.mid || item.title || '#' + idx)
       if (seen.has(key)) return
       seen.add(key)
-      let entry = map.get(key)
-      if (!entry) {
-        entry = { item, score: 0 }
-        map.set(key, entry)
+
+      const weight = 1 / (1 + idx / 15)
+      const duration = heatDuration(item)
+      const identity = heatIdentity(item)
+      let clusters = groups.get(identity)
+      if (!clusters) {
+        clusters = []
+        groups.set(identity, clusters)
       }
-      entry.score += 1 / (1 + idx / 15)
+      let cluster = clusters.find((entry) => sameDuration(entry, duration))
+      if (!cluster) {
+        cluster = { item, score: 0, bestWeight: -1, duration, variants: new Map() }
+        clusters.push(cluster)
+      }
+      // 先出现的已知时长作为这一簇的基准；后面缺时长的条目直接并入。
+      if (!cluster.duration && duration) cluster.duration = duration
+      cluster.score += weight
+      if (weight > cluster.bestWeight) {
+        cluster.bestWeight = weight
+        cluster.item = item
+      }
+
+      let variant = cluster.variants.get(platform)
+      if (!variant) {
+        variant = { item, score: 0, bestWeight: -1 }
+        cluster.variants.set(platform, variant)
+      }
+      variant.score += weight
+      if (weight > variant.bestWeight) {
+        variant.bestWeight = weight
+        variant.item = item
+      }
     })
   }
-  return [...map.values()].sort((a, b) => b.score - a.score).map((x) => /** @type {Track} */ (x.item))
+
+  const entries = [...groups.values()].flat().sort((a, b) => b.score - a.score)
+  return entries.map((entry) => {
+    /** @type {Record<string, { item: HeatItem, score: number }>} */
+    const variants = {}
+    for (const [platform, variant] of entry.variants) {
+      variants[platform] = { item: variant.item, score: variant.score }
+    }
+    return /** @type {Track} */ (
+      /** @type {unknown} */ ({ ...entry.item, heatScore: entry.score, heatVariants: variants })
+    )
+  })
+}
+
+/*
+ * 平台筛选：总榜按跨平台总分排；选中某一平台时必须改用该平台自己的分数，
+ * 否则只是把全局榜过滤一遍，名次仍被其他平台拉高。
+ */
+/**
+ * @param {Track[]} tracks
+ * @param {string | null | undefined} platform
+ * @returns {Track[]}
+ */
+export function pickHeatTracks(tracks, platform) {
+  if (!platform) return tracks
+  /** @type {{ item: HeatItem, score: number, variants?: Record<string, HeatVariantEntry> }[]} */
+  const picked = []
+  for (const track of tracks) {
+    const variants = /** @type {Record<string, HeatVariantEntry> | undefined} */ (track?.heatVariants)
+    const variant = variants?.[platform]
+    if (!variant?.item) continue
+    picked.push({ item: variant.item, score: Number(variant.score) || 0, variants })
+  }
+  picked.sort((a, b) => b.score - a.score)
+  // 选平台榜时也要把整首的同曲变体带上，播放层才能在主源无版权时回退到其他平台。
+  return picked.map(
+    (entry) =>
+      /** @type {Track} */ (
+        /** @type {unknown} */ ({ ...entry.item, heatScore: entry.score, heatVariants: entry.variants })
+      ),
+  )
 }
 
 // "歌手 - 歌名.mp3" → { artist, title }

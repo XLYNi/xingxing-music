@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { withListKey } from '../lib/trackUtils.js'
+import { pickHeatTracks, withListKey } from '../lib/trackUtils.js'
 import { toOnlineTrack } from '../lib/trackParse.js'
 
 /** @typedef {import('../types/models').Track} Track */
@@ -51,15 +51,10 @@ export default function useSourceLists({
   // 每种源单独 memo。之前依赖整个 discover，任一卡片回填都会把另外 14 张列表全部重算。
   // 所有卡片/详情统一加 list 前缀，和 contextListsRef 的 listId 一一对应。
   const searchTracks = useMemo(() => withListKey(conv(searchResults, nav), nav), [searchResults, nav])
+  // 热度推荐：总榜用跨平台合并分；选中平台时切到该平台自己的变体与分数，
+  // 不能只做 filter——那样名次仍被其他平台的得分拉着走。
   const hotTracks = useMemo(
-    () =>
-      withListKey(
-        (Array.isArray(lxHot) ? lxHot : [])
-          .filter((item) => !lxPlatform || item.platform === lxPlatform)
-          .map((item) => toOnlineTrack(item, 'lx'))
-          .filter(Boolean),
-        'lxhot',
-      ),
+    () => withListKey(conv(pickHeatTracks(Array.isArray(lxHot) ? lxHot : [], lxPlatform), 'lx'), 'lxhot'),
     [lxHot, lxPlatform],
   )
   const shownBoards = useMemo(

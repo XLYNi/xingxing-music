@@ -196,9 +196,16 @@ body.is-locked #close {
        顶部两种状态都只留 14：解锁胶囊改放在底部那条 44px 留白里（控制条收起后正好空着），
        顶部不再为它多留 26px。这样锁/解锁的 padding 完全一致，窗口尺寸和坐标都不变，
        解锁态的文字也不会被顶低一截。 */
-  padding: calc(14px * var(--s)) calc(18px * var(--s)) calc(44px * var(--s));
+  padding: calc(14px * var(--s)) calc(18px * var(--s)) calc(10px * var(--s));
   min-width: 0;
   overflow: hidden;
+}
+/* 控制条只在悬停时占位置：不悬停时窗口底边就是文字底，悬停时向下长出一条 44 的控制条带。
+   锁定态例外：解锁胶囊的命中区一直在底部这条带里，带子常驻（锁定态本来也不显示控制条）。
+   两档必须和 desktop-lyrics-window.js 的 padBottom() 对齐。 */
+body.is-hover:not(.is-locked) #view,
+body.is-locked #view {
+  padding-bottom: calc(44px * var(--s));
 }
 /* 控制条在拖动时由 CSS 整条藏掉，它此刻正被钉住 left/top，直接藏掉最干净，免得在窗口边缘闪。 */
 body.is-dragging #controls,
@@ -207,8 +214,8 @@ body.is-dragging #close {
   pointer-events: none !important;
 }
 
-/* 双行：固定上左 / 下右两个槽位。当前句永远在上槽，下一句永远在下槽，
-   不再按行号交替——交替时金色高亮每句在上下两排之间跳，眼睛得跟着上下找当前句。 */
+/* 双行：固定上/下两个槽位，都从左缘起笔，下槽整行缩进 4 个字（见下方 --stagger 规则）。
+   当前句按行号奇偶在上下槽交替；金色跟着槽位走，缩进始终只属于下槽。 */
 .pair {
   width: 100%;
   display: flex;
@@ -232,25 +239,53 @@ body.is-dragging #close {
 .pair .trans {
   order: 2;
 }
+/* 字重/行高/字距/描边/光晕与当前句完全一致：两行只靠颜色分主次，
+   不再有一次“变粗、行盒变矮、描边变厚、字距变宽、光晕变淡”的跳变。 */
 .next {
   align-self: flex-end;
   margin-left: 0;
   margin-right: 0;
   margin-top: calc(7px * var(--s));
   font-size: var(--next-size);
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: calc(0.3px * var(--s));
+  line-height: 1.24;
+  font-weight: 700;
+  letter-spacing: calc(0.5px * var(--s));
   text-align: right;
   color: var(--next-fg);
-  text-shadow: var(--next-shadow);
-  -webkit-text-stroke: calc(0.7px * var(--s)) var(--lyric-stroke);
+  text-shadow: var(--cur-shadow);
+  -webkit-text-stroke: calc(1px * var(--s)) var(--lyric-stroke);
   paint-order: stroke fill;
 }
-/* 交错模式两槽之间要留出明确的上下呼吸：7px 会让两行挤成一块，
-     看起来和居中没有区别；只放大交错，居中/单行保持原间距。 */
+/* 交错模式：上槽从左缘起笔，下槽整行缩进 STAGGER_CHARS（4）个字——两行首字的横向距离恒定就是 4 个字宽。
+     现在缩进只由 --stagger（整首基准字号的 4 个字宽，JS 每次贴合时写入）决定，跟句子长短、
+     哪句轮到哪一行都无关，同一首歌内不随换句变。4em 只作首帧兜底。
+     上下呼吸 12：行高不动，只靠 margin-top 控制两行间隙；盒子高度跟着 pair 实测走。 */
 #view[data-layout='double'] .next {
-  margin-top: calc(18px * var(--s));
+  margin-top: calc(12px * var(--s));
+  align-self: flex-start;
+  margin-left: var(--stagger, 4em);
+  text-align: left;
+}
+/* 当前句落到下槽（行号奇数）：上下交换位置，缩进只跟着下槽走、不跟着“当前句”走。
+   两行都从小抬起笔，金色只是换到下面那行，横向错位保持 4 个字不变。 */
+#view[data-layout='double'] .pair.is-flip .cur {
+  order: 2;
+  align-self: flex-start;
+  margin-left: var(--stagger, 4em);
+  margin-right: 0;
+  margin-top: calc(12px * var(--s));
+  text-align: left;
+}
+#view[data-layout='double'] .pair.is-flip .next {
+  order: 1;
+  align-self: flex-start;
+  margin-left: 0;
+  margin-right: 0;
+  margin-top: 0;
+  text-align: left;
+}
+#view[data-layout='double'] .pair.is-flip .cur::before {
+  text-align: left;
 }
 .cur {
   position: relative;
@@ -269,26 +304,6 @@ body.is-dragging #close {
   -webkit-text-stroke: calc(1px * var(--s)) var(--lyric-stroke);
   paint-order: stroke fill;
   transition: opacity 200ms var(--ease);
-}
-/* 当前句在下槽的偶数句：下槽右对齐，下一句占上槽左对齐。 */
-#view[data-layout='double'] .pair.is-flip .cur {
-  order: 2;
-  align-self: flex-end;
-  margin-left: 0;
-  margin-right: 0;
-  margin-top: calc(18px * var(--s));
-  text-align: right;
-}
-#view[data-layout='double'] .pair.is-flip .next {
-  order: 1;
-  align-self: flex-start;
-  margin-left: 0;
-  margin-right: 0;
-  margin-top: 0;
-  text-align: left;
-}
-#view[data-layout='double'] .pair.is-flip .cur::before {
-  text-align: right;
 }
 /* 逐行卡拉 OK：底层是整行未唱色，::before 是已唱段的强调色，
      用 clip-path 从左往右露出。clip-path 可插值，250ms 步进也不会看出台阶。 */
@@ -346,14 +361,15 @@ body.is-dragging #close {
   transition: none;
 }
 .trans {
-  align-self: flex-end;
+  align-self: flex-start;
+  margin-left: 0;
   margin-right: 0;
   margin-top: calc(5px * var(--s));
   font-size: var(--trans-size);
   line-height: 1.35;
   color: var(--trans-fg);
   text-shadow: var(--trans-shadow);
-  text-align: right;
+  text-align: left;
 }
 
 /* 双行居中：网易云形态。两句都收在中间，颜色统一，不制造左右错位。 */
@@ -377,12 +393,10 @@ body.is-dragging #close {
   margin-right: 0;
   text-align: center;
 }
-/* 居中双行也按行号交替上下槽：当前句落在下槽时，下槽仍居中，只是和下句换位置。
-   两行都保持 text-align:center，不引入左右错位。 */
+/* 居中双行同样按行号交替上下槽：交换位置但两行都保持居中，
+   下槽间距和非交替时一致（7px），不额外制造 26px 的落差。 */
 #view[data-layout='center'] .pair.is-flip .cur {
   order: 2;
-  /* 居中的上下两槽间距和非交替时一致（7px）：下一句被提升为当前句时原地变金，
-     不会因为交错多出 18px 的下槽留白而往下跳一截。 */
   margin-top: calc(7px * var(--s));
 }
 #view[data-layout='center'] .pair.is-flip .next {

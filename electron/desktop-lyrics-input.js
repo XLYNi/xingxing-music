@@ -70,7 +70,8 @@ let dragEndTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null)
  * 这一来一回的两帧布局变化就是“点一下闪一下”。位移超过阈值才正式开始拖。
  */
 const DRAG_START_DISTANCE = 4
-/* 拖动期间停掉逐字 rAF：透明窗移动本来就要重合成整块，再叠一层 60fps 文字样式写入，在中低端机器上就是肉眼可见的掉帧。松手后按同一时钟续上，进度包会再校准。 */
+/* 拖动期间逐字钟继续走，但上色降到约 30fps：窗口移动本身已经在反复重合成透明窗，
+   再按屏幕刷新率写文字样式会抢同一帧；完全停钟又会让用户看到拖着的歌词停在原地。 */
 /** @param {boolean} v */
 function setDragging(v) {
   if (dragging === !!v) return
@@ -94,9 +95,8 @@ function setDragging(v) {
     if (pairEl) pairEl.style.width = ''
     view.style.alignItems = ''
   }
-  if (dragging) {
-    stopCharClock()
-  } else if (clockPlaying && charEls && !paintRaf && !document.hidden) {
+  // 拖起/松手都从当前歌词钟续上；tickChars 内部按 dragging 自己降频，不再停钟。
+  if (clockPlaying && charEls && !paintRaf && !document.hidden) {
     paintRaf = requestAnimationFrame(tickChars)
   }
 }
@@ -139,11 +139,15 @@ function finishWindowDrag(id) {
     dragEndTimer = null
   }
   setDragging(false)
-  // 拖动中挂起的换句在这里补一帧，再按新文字对齐一次尺寸。
+  // 拖动中挂起的整包可能比本地钟旧：同一首歌、行号没超过本地当前行时，沿用本地行号与时间，
+  // 避免松手瞬间把已经提前唱到的下一句倒回上一句、逐字轴也跟着倒退。
   if (pendingData) {
     const d = pendingData
     pendingData = null
-    render(d)
+    const sameSong = !!d.key && d.key === lastLyricData?.key
+    const stale =
+      sameSong && lastIndex >= 0 && lastTime >= 0 && Number(d.index) >= 0 && Number(d.index) <= lastIndex
+    render(stale ? { ...d, index: lastIndex, time: lastTime } : d)
   }
   try {
     if (document.body.hasPointerCapture(id)) document.body.releasePointerCapture(id)

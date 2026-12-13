@@ -1,13 +1,19 @@
-// 桌面歌词窗 · 歌词 DOM 渲染：两个常驻槽位、逐字 span、当前句/下一句交替。
+// 桌面歌词窗 · 歌词 DOM 渲染：两个常驻槽位、逐字 span。
 /*
- * 换句时只替换“刚唱完那一句”所在槽位的内容；即将成为当前句的那一行始终复用原来的
- * DOM 节点，只切换 cur/next 角色类。这样正在读的那一行不会被销毁重建，也就不会在
- * 换句瞬间整行消失再出现——QQ 桌面歌词就是旧下一句原地变当前句。
+ * 双行是“两个槽位 + 当前句交替”：上槽左起、下槽缩进 4 字，每换一句当前句在上下槽之间交替，
+ * 金色跟着行号落到对应的槽里（不再钉死在上槽）。
+ * 换句时两个槽的文字都换，位置骨架不变，没有入场动画。
  */
 let lyricPair = /** @type {HTMLElement | null} */ (null)
 /** @type {HTMLElement[]} */
 let lyricSlots = []
 let lyricTrans = /** @type {HTMLElement | null} */ (null)
+/*
+ * 最近一包整份歌词。主窗的行号跟着 4 Hz 的 timeupdate 走，推到浮窗时已经晚了 80~250ms：
+ * 换行那一下第一字已经唱掉一截，金色才从行首开始描，看起来就是“逐字跟不上声音”。
+ * 浮窗自己有 60/165 Hz 的逐字钟，按同一套“最后一句 time<=now”的规则在本机提前换行。
+ */
+let lastLyricData = /** @type {DesktopLyricsData | null} */ (null)
 
 function dropLyricPair() {
   lyricPair = null
@@ -90,6 +96,8 @@ function render(d) {
   clockOffset = Number(d.offset) || 0
   view.dataset.layout = layout
   const lines = d.lines || []
+  // 空包（切歌加载中/暂无歌词）不能留着上一首的行时间，否则逐字钟会按旧行本地换行。
+  lastLyricData = lines.length ? d : null
   // 整首歌的字号只在这里定一次：换句不再按单句重收，避免长句切短句时字号跳一下。
   ensureSongSize(lines, d.key)
   // 窗口尺寸跟着这一包内容走：宽按当前这两句实测，高按整首最高双行定。
@@ -130,10 +138,9 @@ function render(d) {
   const hasChars = chars.length > 0
   // 没有下一句时，当前句不硬挂在左上；居中/单行/双行三种布局都要能吃这张状态。
   const solo = !hasNext
-  // 双行是“两个槽位 + 当前句交替”：上左/下右固定，每换一句，当前句在上下槽位之间交替。
-  // 居中双行也要同样的上下交替，只是两行都保持居中；单行不分槽，始终当前句在上。
-  // 用行号奇偶决定当前句落在上槽还是下槽。
+  // 双行/居中双行：用行号奇偶决定当前句落在上槽还是下槽；单行和末句（solo）不分槽。
   const flip = (layout === 'double' || layout === 'center') && !solo && i % 2 === 1
+  lyricFlipped = flip
   const resetProgress = i !== lastIndex
   if (resetProgress) lastTime = -1
   lastIndex = i
@@ -167,4 +174,25 @@ function render(d) {
    * 同一帧里把 font-size/width 连续写三遍，长句短句交替时容易看出闪。
    */
   fitWindow()
+}
+/*
+ * 行号本地补进：主窗的行号由 4 Hz 的 timeupdate 推动，实测切行比行时间晚 80~250ms，
+ * 换行那一下第一字已经唱掉一截，金色才从行首开始描，看起来就是“逐字跟不上声音”。
+ * 浮窗自己有高帧率的逐字钟，按和 findLyricIndex 相同的“最后一句 time <= now”规则本地换行。
+ * 只向前补：向后 seek 等主窗下一包，避免两边对着跳。
+ */
+/** @param {number} now @returns {boolean} */
+function advanceIndexByClock(now) {
+  const d = lastLyricData
+  if (!d || !Array.isArray(d.lines) || !d.lines.length) return false
+  let next = -1
+  for (let k = 0; k < d.lines.length; k++) {
+    const t = Number(d.lines[k] && d.lines[k].time)
+    if (!Number.isFinite(t)) continue
+    if (t > now) break
+    next = k
+  }
+  if (next <= lastIndex || next < 0) return false
+  render({ ...d, index: next, time: now })
+  return true
 }

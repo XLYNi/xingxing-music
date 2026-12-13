@@ -44,10 +44,11 @@ function renderSection({ hotTracks = makeTracks(120) } = {}) {
   return props
 }
 
-/** 滚到列表底部：容器 1000 高、可视 400，滚到 600 时距底为 0 */
+/** 滚到页面底部：真正滚动的是 .lx-home，内层 .track-list 只铺行 */
 function scrollToEnd() {
-  const list = screen.getByRole('list', { name: '歌曲列表' })
-  fireEvent.scroll(list, { target: { scrollTop: 600 } })
+  const home = screen.getByRole('list', { name: '歌曲列表' }).closest('.lx-home')
+  if (!home) throw new Error('找不到 .lx-home 滚动容器')
+  fireEvent.scroll(home, { target: { scrollTop: 600 } })
 }
 
 describe('落雪热度推荐分批上屏', () => {

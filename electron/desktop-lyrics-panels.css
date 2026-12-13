@@ -25,11 +25,12 @@
 }
 .empty p {
   font-size: var(--cur-size);
-  font-weight: 600;
-  letter-spacing: calc(0.3px * var(--s));
+  font-weight: 700;
+  letter-spacing: calc(0.5px * var(--s));
+  line-height: 1.24;
   color: var(--next-fg);
-  text-shadow: var(--next-shadow);
-  -webkit-text-stroke: calc(0.7px * var(--s)) var(--lyric-stroke);
+  text-shadow: var(--cur-shadow);
+  -webkit-text-stroke: calc(1px * var(--s)) var(--lyric-stroke);
   paint-order: stroke fill;
 }
 

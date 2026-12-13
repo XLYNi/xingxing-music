@@ -65,6 +65,71 @@ test('业务性无源错误不重试，失败后撤源并停在目标曲', async
   assert.equal(k.historyRef.current.length, 0)
 })
 
+test('主源无版权时自动回退到同曲其他平台', async () => {
+  const primary = {
+    key: 'lx:tx:tx1',
+    source: 'lx',
+    platform: 'tx',
+    mid: 'tx1',
+    title: '晴天',
+    artist: '周杰伦',
+    duration: 269,
+    alts: [{ platform: 'wy', mid: 'wy1', title: '晴天', artist: '周杰伦', duration: 269 }],
+  }
+  const k = createKernel({
+    playlist: [primary],
+    currentIndex: 0,
+    resolveUrl: async (track) => {
+      if (track.platform === 'tx') throw new Error('暂无可播放音源')
+      return { url: 'https://cdn.test/wy.mp3' }
+    },
+  })
+
+  const ok = await k.api.play(primary, 0)
+
+  assert.equal(ok, true)
+  assert.equal(k.calls.resolve.length, 2)
+  assert.equal(k.calls.resolve[1].track.platform, 'wy')
+  assert.equal(k.audio.src, 'https://cdn.test/wy.mp3')
+  assert.equal(k.ui.err, '')
+  assert.equal(k.failedTrackRef.current, null)
+  assert.equal(k.historyRef.current.length, 1)
+  assert.equal(k.historyRef.current[0].key, primary.key)
+})
+
+test('所有平台候选都无源时停在目标曲并报最后一次错误', async () => {
+  const primary = {
+    key: 'lx:tx:tx1',
+    source: 'lx',
+    platform: 'tx',
+    mid: 'tx1',
+    title: '晴天',
+    artist: '周杰伦',
+    duration: 269,
+    alts: [
+      { platform: 'wy', mid: 'wy1' },
+      { platform: 'kg', mid: 'kg1' },
+    ],
+  }
+  const k = createKernel({
+    playlist: [primary, trackB],
+    currentIndex: 0,
+    resolveUrl: async () => {
+      throw new Error('暂无可播放音源')
+    },
+  })
+
+  const ok = await k.api.play(primary, 0)
+
+  assert.equal(ok, undefined)
+  assert.equal(k.calls.resolve.length, 3, '主源一次 + 两个候选各一次')
+  assert.equal(k.audio.src, '')
+  assert.equal(k.currentIndexRef.current, 0)
+  assert.equal(k.failedTrackRef.current.track.key, primary.key)
+  assert.match(k.ui.err, /暂无可播放音源/)
+  assert.equal(k.historyRef.current.length, 0)
+})
+
 test('可重试错误会重新取流，第二次成功后清空错误', async () => {
   let calls = 0
   const k = createKernel({

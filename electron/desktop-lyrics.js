@@ -96,8 +96,8 @@ let palette = 'dusk'
 let pin = true
 let opacity = 1
 let charPct = /** @type {number[] | null} */ (null) // 上一帧每个字的描红百分比，用来跳掉没变化的 style 写入
-// 拖动中：逐字上色、换句重建、尺寸重算一律挂起，只让窗口跟手。
-// 这几件都是主线程上的 DOM 写入，和主进程 8ms 一拍的移动抢同一个渲染管线，表现出来就是"拖一下卡一下"。
+// 拖动中：只挂起尺寸重算和整包补渲染；逐字上色降到约 30fps、换句照常继续。
+// 完全停钟会让拖着的歌词停在原地，和正在播放的音频脱节；全速写样式又和主进程 8ms 一拍的窗口移动抢渲染管线。
 let dragging = false
 let pendingData = /** @type {DesktopLyricsData | null} */ (null)
 
@@ -207,6 +207,8 @@ function applyPrefs(p) {
 /* 缩放系数落在 --s 上：CSS 的留白、行距、控制条尺寸全部 calc(... * var(--s))，字号由 applyFont 按 scale 直接算，两边一起变才是“整体缩放”。 */
 function applyScale() {
   root.style.setProperty('--s', String(scale))
+  // 先按新 scale/字号档重算整首歌的基准字号，再应用字号并贴合；否则放大只长窗口、字要等下一包歌词。
+  refreshSongSize()
   applyFont()
   fitWindow()
 }
@@ -257,12 +259,34 @@ function fitAll(availPx) {
   const base = currentFontSize()
   const curMax = songCurSize > 0 ? Math.min(songCurSize, base) : base
   const ratio = base > 0 ? curMax / base : 1
-  fitLine(cur, curMax, Math.max(10, Math.round(16 * scale)), avail)
+  /*
+   * 交错布局下槽整行缩进 STAGGER_CHARS 个字（CSS margin-left: var(--stagger)）：缩进那行只能用到“整宽减缩进”，
+   * 上槽照常吃满整宽。当前句按行号奇偶落在上/下槽（lyricFlipped），所以两行的可用宽也跟着换。
+   */
+  const stagger = layout === 'double' && next ? staggerPx() : 0
+  const bottomLane = stagger > 0 ? Math.max(60, avail - stagger) : avail
+  const curLane = lyricFlipped ? bottomLane : avail
+  const nextLane = lyricFlipped ? avail : bottomLane
+  fitLine(cur, curMax, Math.max(10, Math.round(16 * scale)), curLane)
   /*
    * 下一句和当前句同字号：双行只在颜色/透明度上分主次。以前下一句小 1/6，
    * 轮到它变成当前句时会整行放大 20%，一次换句就是一次“跳着放大”。
    */
-  fitLine(next, curMax, Math.max(9, Math.round(14 * scale)), avail)
+  fitLine(next, curMax, Math.max(9, Math.round(14 * scale)), nextLane)
+  /*
+   * 强制两句同字号：fitLine 各自按自己的可用宽度降档（下槽少 4 字），
+   * 只要下槽那句差两三像素放不下，就会出现一行 42、一行 40。
+   * 取两者较小值统一应用，宁可变小一点，也不让两行一大一小。
+   */
+  if (cur && next) {
+    const curSize = parseFloat(cur.style.fontSize) || 0
+    const nextSize = parseFloat(next.style.fontSize) || 0
+    if (curSize > 0 && nextSize > 0 && curSize !== nextSize) {
+      const common = Math.min(curSize, nextSize)
+      cur.style.fontSize = common + 'px'
+      next.style.fontSize = common + 'px'
+    }
+  }
   fitLine(
     trans,
     Math.max(9, Math.round(currentTransSize() * ratio)),
@@ -338,12 +362,23 @@ function stopCharClock() {
   paintRaf = 0
 }
 
+/* 拖动时限制逐字上色频率：约 30fps 足够看出连续描金，又不会和 8ms 一次的窗口移动抢帧。 */
+const DRAG_PAINT_INTERVAL = 32
+let lastDragPaintAt = 0
+
 function tickChars() {
   paintRaf = 0
-  if (dragging) return
   if (!charEls || !charTimes || clockBase < 0) return
-  const now = clockPlaying ? clockBase + (performance.now() - clockAt) / 1000 : clockBase
+  const perf = performance.now()
+  const now = clockPlaying ? clockBase + (perf - clockAt) / 1000 : clockBase
   lastTime = now
+  if (dragging && perf - lastDragPaintAt < DRAG_PAINT_INTERVAL) {
+    if (clockPlaying && charEls) paintRaf = requestAnimationFrame(tickChars)
+    return
+  }
+  lastDragPaintAt = perf
+  // 行号在浮窗本地按同一个钟补进（主窗 4 Hz 推送会晚 80~250ms）；补进后 render 会重开 rAF。
+  if (advanceIndexByClock(now)) return
   paintChars(now)
   if (clockPlaying && charEls) paintRaf = requestAnimationFrame(tickChars)
 }
@@ -356,11 +391,10 @@ function setClock(t) {
   clockBase = v
   clockAt = performance.now()
   lastTime = v
-  // 4Hz 的进度包会顺手把逐字 rAF 拉起来，拖动中必须拒绝，否则松手前每 250ms 就会把上色循环重新点燃一次。
-  if (dragging) return
+  // 4Hz 的进度包在校准绝对时间后立即补一帧；拖动中同样接受，逐字钟继续走，只是上色频率由 tickChars 限制。
   paintChars(v)
   stopCharClock()
-  if (clockPlaying && charEls) paintRaf = requestAnimationFrame(tickChars)
+  if (clockPlaying && charEls && !document.hidden) paintRaf = requestAnimationFrame(tickChars)
 }
 
 function clearCharState() {

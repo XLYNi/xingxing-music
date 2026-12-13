@@ -36,9 +36,9 @@ export default function useScrollEnd(ref, { enabled = false, itemCount = 0, onEn
   }, [ref])
 
   useEffect(() => {
-    if (!enabledRef.current) return
+    if (!enabled) return
     const el = ref.current
     if (!el) return
     if (el.scrollHeight <= el.clientHeight + END_THRESHOLD) onEndRef.current?.()
-  }, [itemCount, ref])
+  }, [enabled, itemCount, ref])
 }

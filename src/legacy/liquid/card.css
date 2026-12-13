@@ -68,6 +68,17 @@
     padding-bottom: calc(var(--bar-h) + var(--bar-inset, 12px));
   }
 
+  /*
+   * 热度行由外层 .lx-home 统一滚动。内层 .track-list 不能再当滚动容器：
+   * 它一旦 overflow:auto，鼠标停在歌曲行上时滚轮会被这个"没有可滚内容"的
+   * 盒子截住，表现为有时候完全滚不动。必须写在 legacy.liquid 层，
+   * 否则会被 legacy.v2 的 .track-list{overflow-y:auto} 按层序盖掉。
+   */
+  .lx-hot .track-list {
+    flex: none;
+    overflow: visible;
+  }
+
   .content-head-cover {
     flex: none;
     width: 52px;

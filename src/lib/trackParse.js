@@ -3,7 +3,43 @@ import { parseName } from './trackUtils.js'
 
 /** @typedef {import('../types/electronApi').LocalAudioFile} LocalAudioFile */
 /** @typedef {import('../types/models').Track} Track */
+/** @typedef {import('../types/models').TrackAlt} TrackAlt */
 /** @typedef {{ __source?: string, platform?: string, mid?: string, id?: string, songmid?: string, title?: string, artist?: string, image?: string | null, duration?: number, musicInfo?: Record<string, unknown>, [field: string]: unknown }} OnlineTrackRaw */
+
+/**
+ * 热度榜把同一首歌在四个平台合并成一条。播放时主源可能无版权/无音源，
+ * 这里把其余平台条目收成 alts，交给播放层按顺序回退。
+ * @param {OnlineTrackRaw} item
+ * @returns {TrackAlt[]}
+ */
+function lxAlts(item) {
+  const variants = /** @type {Record<string, { item?: OnlineTrackRaw }> | undefined} */ (item.heatVariants)
+  if (!variants || typeof variants !== 'object') return []
+  /** @type {TrackAlt[]} */
+  const alts = []
+  /** @type {Set<string>} */
+  const seen = new Set()
+  for (const [platform, variant] of Object.entries(variants)) {
+    const raw = variant?.item
+    if (!raw || typeof raw !== 'object') continue
+    const altPlatform = raw.platform || platform
+    if (altPlatform === item.platform) continue
+    const mid = raw.mid || raw.id || raw.songmid
+    if (!altPlatform || !mid) continue
+    const key = altPlatform + ':' + mid
+    if (seen.has(key)) continue
+    seen.add(key)
+    alts.push({
+      platform: altPlatform,
+      mid,
+      title: cleanTitle(raw.title),
+      artist: cleanTitle(raw.artist),
+      duration: raw.duration,
+      musicInfo: raw.musicInfo,
+    })
+  }
+  return alts
+}
 
 /** @param {string} lrc */
 export function parseLrc(lrc) {
@@ -93,6 +129,7 @@ export const toOnlineTrack = (item, source) => {
   // 播放解析会明确失败，不会生成 `qq:undefined` 这类无法追踪的 key。
   const fallbackId = (title || '') + '@' + (artist || '')
   if (src === 'lx') {
+    const alts = lxAlts(item)
     return {
       key: 'lx:' + (item.platform || '') + ':' + (id || fallbackId),
       source: 'lx',
@@ -103,6 +140,7 @@ export const toOnlineTrack = (item, source) => {
       platform: item.platform,
       mid: id,
       musicInfo: item.musicInfo,
+      ...(alts.length ? { alts } : {}),
     }
   }
   if (src === 'netease') {

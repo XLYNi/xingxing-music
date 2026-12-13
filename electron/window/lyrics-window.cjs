@@ -60,11 +60,15 @@ function createLyricsWindowModule({
   /** @type {ReturnType<typeof createLyricsDragState> | null} */
   let lyricsDragState = null // 顶部拖动带正在拖动时的起始窗口/鼠标位置
   /*
-   * 窗口横向锚点（窗口中心，DIP）：换句/缩放改尺寸时围绕它左右收放。用固定锚点而不是每次从当前 bounds 反推中心 —— 后者每改一次尺寸都会把
-   * 舍入误差（1.5× DPI 下取整不是整数）累计进去，连滚几档滚轮窗口就会往一侧跑。
+   * 窗口横向锚点（DIP）：记的是“贴住的那条边”，不是中心。换句/缩放改宽度时只向另一侧收放，
+   * 贴住的那条边在屏幕上不动——贴到屏幕左边就一直是 0，贴到右边就一直贴着右边。
+   * 用固定锚点而不是每次从当前 bounds 反推，后者每改一次尺寸都会把舍入误差
+   * （1.5× DPI 下取整不是整数）累计进去，连滚几档滚轮窗口就会往一侧跑。
    */
   /** @type {number | null} */
   let lyricsAnchorX = null
+  /** @type {'left' | 'right'} */
+  let lyricsAnchorEdge = 'left'
   /*
    * 纵向锚定的是“歌词文字的顶边”（DIP），不是窗口顶边：锁定态顶部要给解锁胶囊留 40px、
    * 非锁定只留 14px，按窗口顶边钉住就会把整块字推下去（解锁再推回来）。按文字顶边钉住后，
@@ -146,10 +150,17 @@ function createLyricsWindowModule({
           })
         } catch {}
       }
-      // 锚点按"改回尺寸之后"的中心算：拖动中被撑大过的话，用旧边界算会把中心
-      // 多算半个差值，松手后第一次换句窗口就横跳一下。
+      // 锚点按"改回尺寸之后"的边界算：拖动中被撑大过的话，用旧边界算会多算半个差值。
+      // 贴住哪条边就钉哪条边：贴右（右缘顶到工作区右边）钉右缘，其余一律钉左缘。
       const fixed = lyricsWindow.getBounds()
-      lyricsAnchorX = fixed.x + fixed.width / 2
+      const wa = screen.getDisplayMatching(fixed).workArea
+      if (fixed.x + fixed.width >= wa.x + wa.width - 2) {
+        lyricsAnchorEdge = 'right'
+        lyricsAnchorX = fixed.x + fixed.width
+      } else {
+        lyricsAnchorEdge = 'left'
+        lyricsAnchorX = fixed.x
+      }
       // 落位后按“窗口顶 + 当前文字偏移”重记文字锚点，下一句换行/锁定都从新位置起算。
       lyricsAnchorContentY = fixed.y + lyricsLastContentTop
     }
@@ -450,8 +461,9 @@ function createLyricsWindowModule({
     void lyricsWindow.loadURL(lyricsUrl).catch((err) => {
       console.warn('[lyrics-window] 加载桌面歌词页失败:', errorMessage(err))
     })
-    // 首次贴合的横向锚点 = 建窗位置的中心；之后只在拖动结束时更新。
-    lyricsAnchorX = pos.x + LYRICS_W / 2
+    // 首次贴合的横向锚点 = 建窗位置的左缘；之后只在拖动结束时更新。
+    lyricsAnchorX = pos.x
+    lyricsAnchorEdge = 'left'
     // 文字锚点等第一包 fit 拿到真实 contentTop 再定，避免用建窗时的默认留白算偏。
     lyricsAnchorContentY = null
     lyricsLastContentTop = 0
@@ -693,13 +705,22 @@ function createLyricsWindowModule({
         const topRaw = Number(contentTop)
         const top = Number.isFinite(topRaw) ? Math.max(0, Math.round(topRaw)) : lyricsLastContentTop
         lyricsLastContentTop = top
-        // 宽度围绕中心：换句时窗口左右同时收放，视觉上文字不会横移。
-        // 中心取固定锚点（拖动结束/新建时更新），不从当前 bounds 反推，避免逐次取整累积漂移。
-        const center =
+        /*
+         * 贴哪边就钉哪边：换句改宽度时，钉住的左缘（或右缘）在屏幕上不动，只向另一侧收放。
+         * 这样拖到屏幕左右两侧后再换句，贴住的那条边不会因为“围绕中心收放”又让开半个宽度差。
+         * 锚点取固定值（拖动结束/新建时更新），不从当前 bounds 反推，避免逐次取整累积漂移。
+         */
+        const anchor =
           typeof lyricsAnchorX === 'number' && Number.isFinite(lyricsAnchorX)
             ? lyricsAnchorX
-            : b.x + b.width / 2
-        const x = Math.min(Math.max(Math.round(center - w / 2), wa.x), wa.x + wa.width - w)
+            : lyricsAnchorEdge === 'right'
+              ? b.x + b.width
+              : b.x
+        const rawX = lyricsAnchorEdge === 'right' ? anchor - w : anchor
+        const x = Math.min(Math.max(Math.round(rawX), wa.x), wa.x + wa.width - w)
+        // 夹取后如果位置变了（窗口比工作区还宽等），把锚点一起挪到实际边缘，
+        // 免得下一句短句又弹回原处。
+        lyricsAnchorX = lyricsAnchorEdge === 'right' ? x + w : x
         /*
          * 纵向锚定文字顶边，不锚窗口顶边：锁定/解锁只改顶部留白（14 ↔ 40），
          * 锚窗口的话字会整块被推下去再推回来。锚文字后窗口自己上移让位，字在屏幕上不动。
