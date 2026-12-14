@@ -16,6 +16,10 @@ test('Electron fuses 关闭 Node CLI / 只从 asar 加载', () => {
   assert.equal(fuses.enableNodeOptionsEnvironmentVariable, true, 'NODE_OPTIONS 需保留给子进程权限模型')
 })
 
+test('安装包只保留中英文 Electron locale，避免 55 份语言包全量入包', () => {
+  assert.deepEqual(pkg.build?.electronLanguages, ['zh-CN', 'en-US'])
+})
+
 test('worker 与 QQ 依赖必须 asarUnpack，渲染层留在 asar 内', () => {
   const unpack = pkg.build?.asarUnpack || []
   for (const entry of [

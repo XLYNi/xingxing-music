@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import AppOverlays from '../../src/ui/AppOverlays.jsx'
 
-vi.mock('../../src/components/Dialogs.jsx', () => ({
+vi.mock('../../src/ui/lazyLayers.js', () => ({
   LiveWallDialog: ({ liveDialog, currentLive }) => (
     <div data-testid="live" data-id={liveDialog?.id || ''} data-current={currentLive || ''} />
   ),
@@ -14,9 +14,9 @@ vi.mock('../../src/components/Dialogs.jsx', () => ({
   AddPlaylistDialog: ({ addToPlaylistFor }) => (
     <div data-testid="add-playlist" data-count={addToPlaylistFor?.length ?? 0} />
   ),
-}))
-vi.mock('../../src/components/TrackContextMenu.jsx', () => ({
-  default: ({ downloading }) => <div data-testid="ctx" data-downloading={String(Boolean(downloading))} />,
+  TrackContextMenu: ({ downloading }) => (
+    <div data-testid="ctx" data-downloading={String(Boolean(downloading))} />
+  ),
 }))
 
 const audioRef = { current: null }
@@ -90,7 +90,7 @@ function makeProps(overrides = {}) {
 }
 
 describe('AppOverlays', () => {
-  it('按固定顺序挂载浮层与音频，并透传分组 props', () => {
+  it('按固定顺序挂载浮层与音频，并透传分组 props', async () => {
     const props = makeProps()
     props.liveWall = { ...props.liveWall, dialog: { id: 'w1' }, current: 'live-1' }
     props.shortcuts.open = true
@@ -102,11 +102,12 @@ describe('AppOverlays', () => {
 
     const { container } = render(<AppOverlays {...props} />)
 
-    expect(screen.getByTestId('live')).toHaveAttribute('data-id', 'w1')
-    expect(screen.getByTestId('live')).toHaveAttribute('data-current', 'live-1')
-    expect(screen.getByTestId('shortcuts')).toHaveAttribute('data-keys', 'Space')
-    expect(screen.getByTestId('lyric')).toHaveAttribute('data-count', '2')
-    expect(screen.getByTestId('playlist')).toHaveAttribute('data-name', '新歌单')
+    const live = await screen.findByTestId('live')
+    expect(live).toHaveAttribute('data-id', 'w1')
+    expect(live).toHaveAttribute('data-current', 'live-1')
+    expect(await screen.findByTestId('shortcuts')).toHaveAttribute('data-keys', 'Space')
+    expect(await screen.findByTestId('lyric')).toHaveAttribute('data-count', '2')
+    expect(await screen.findByTestId('playlist')).toHaveAttribute('data-name', '新歌单')
     expect(screen.getByTestId('ctx')).toHaveAttribute('data-downloading', 'true')
 
     const order = Array.from(container.querySelectorAll('[data-testid]')).map((node) => node.dataset.testid)
@@ -129,17 +130,17 @@ describe('AppOverlays', () => {
     expect(ref.current).toBe(second)
   })
 
-  it('加入歌单弹层在歌单命名弹层打开时让位，关闭后恢复', () => {
+  it('加入歌单弹层在歌单命名弹层打开时让位，关闭后恢复', async () => {
     const props = makeProps()
     props.playlistDialogs.addTarget = [{ key: 'a' }, { key: 'b' }]
 
     const { rerender } = render(<AppOverlays {...props} />)
-    expect(screen.getByTestId('add-playlist')).toHaveAttribute('data-count', '2')
+    expect(await screen.findByTestId('add-playlist')).toHaveAttribute('data-count', '2')
     expect(screen.queryByTestId('playlist')).toBeNull()
 
     props.playlistDialogs = { ...props.playlistDialogs, dialog: { mode: 'create' } }
     rerender(<AppOverlays {...props} />)
     expect(screen.queryByTestId('add-playlist')).toBeNull()
-    expect(screen.getByTestId('playlist')).toBeInTheDocument()
+    expect(await screen.findByTestId('playlist')).toBeInTheDocument()
   })
 })

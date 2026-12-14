@@ -103,6 +103,10 @@
     "productName": "星星Music",
     "copyright": "Copyright © 2026 星落",
     "asar": true,
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
     "asarUnpack": [
       "node_modules/qqmusic-api-enhanced/**/*",
       "electron/qrc-worker.cjs",

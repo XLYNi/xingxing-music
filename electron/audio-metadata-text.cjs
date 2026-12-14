@@ -1,9 +1,33 @@
 /* 本地曲库的文本清洗、乱码修复、拼音索引与文件名兜底；从 audioMetadata.cjs 拆出，保持纯函数。 */
 const path = require('path')
 const { TextDecoder } = require('util')
-const iconv = require('iconv-lite')
-const jschardet = require('jschardet')
-const { pinyin } = require('pinyin-pro')
+
+/*
+ * 编码探测、GBK 解码与拼音索引都只在“导入/扫描本地音频”时才会用到。
+ * 主进程启动时只 require 本模块做常量与纯文本函数，不应该把 jschardet
+ * （带完整编码统计表）和 pinyin-pro 一起拉进冷启动路径。
+ */
+let iconvLib =
+  /** @type {{ encodingExists: (encoding: string) => boolean, decode: (buf: Buffer, encoding: string) => string } | null} */ (
+    null
+  )
+let jschardetLib =
+  /** @type {{ detect: (bytes: Buffer) => { encoding?: string | null, confidence?: number } } | null} */ (
+    null
+  )
+let pinyinFn = /** @type {typeof import('pinyin-pro').pinyin | null} */ (null)
+function getIconv() {
+  if (!iconvLib) iconvLib = require('iconv-lite')
+  return /** @type {NonNullable<typeof iconvLib>} */ (iconvLib)
+}
+function getJschardet() {
+  if (!jschardetLib) jschardetLib = require('jschardet')
+  return /** @type {NonNullable<typeof jschardetLib>} */ (jschardetLib)
+}
+function getPinyin() {
+  if (!pinyinFn) pinyinFn = require('pinyin-pro').pinyin
+  return /** @type {NonNullable<typeof pinyinFn>} */ (pinyinFn)
+}
 
 /**
  * @typedef {object} AudioFileInfo
@@ -91,7 +115,7 @@ function buildPinyinIndex(text) {
   try {
     // 只调用一次 pinyin；首字母从同一组音节派生，避免双倍开销。
     const input = text.length > 512 ? text.slice(0, 512) : text
-    const syllables = pinyin(input, { toneType: 'none', type: 'array', nonZh: 'consecutive' })
+    const syllables = getPinyin()(input, { toneType: 'none', type: 'array', nonZh: 'consecutive' })
     const full = syllables.join('').replace(/\s+/g, '').toLowerCase()
     const initials = syllables
       .map((s) => String(s).trim()[0] || '')
@@ -176,6 +200,8 @@ function decodeChineseBuffer(buf, fallback = 'utf8') {
     // 不是合法 UTF-8，继续探测
   }
 
+  const jschardet = getJschardet()
+  const iconv = getIconv()
   const detected = jschardet.detect(buf) || {}
   let enc = String(detected.encoding || fallback).toLowerCase()
   if (enc === 'gbk' || enc === 'gb2312' || enc === 'gb_18030') enc = 'gb18030'
@@ -229,7 +255,7 @@ function parseNameFromFilename(fileOrName) {
  * @param {unknown} value
  * @param {(bytes: Buffer) => DetectResult} [detect]
  */
-function repairMojibake(value, detect = jschardet.detect) {
+function repairMojibake(value, detect) {
   const s = String(value == null ? '' : value)
   if (!s || /[\u4e00-\u9fff]/.test(s)) return s
   let hasNonAscii = false
@@ -244,7 +270,7 @@ function repairMojibake(value, detect = jschardet.detect) {
     const bytes = Buffer.from(s, 'latin1')
     // 1-2 字节的串探测器必然误判，且也不足以形成可修复的中文乱码。
     if (bytes.length < 3) return s
-    const detected = detect(bytes)
+    const detected = (detect || getJschardet().detect)(bytes)
     const enc = String((detected && detected.encoding) || '').toLowerCase()
     const hasControl = /[\u0080-\u009f]/.test(s)
     if (!hasControl && !/gb|big5/i.test(enc)) return s
@@ -263,6 +289,7 @@ function repairMojibake(value, detect = jschardet.detect) {
 function createDetectCache() {
   /** @type {Map<string, DetectResult>} */
   const cache = new Map()
+  const jschardet = getJschardet()
   return (/** @type {Buffer} */ bytes) => {
     const key = bytes.length + ':' + bytes.toString('base64')
     if (!cache.has(key)) cache.set(key, jschardet.detect(bytes))

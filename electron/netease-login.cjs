@@ -5,7 +5,6 @@
 const { errorMessage } = require('./lib/errors.cjs')
 const https = require('https')
 const crypto = require('crypto')
-const QRCode = require('qrcode')
 const { dataFile } = require('./data-path.cjs')
 const secureStore = require('./secure-store.cjs')
 const { withSourceRetry } = require('./lib/source-retry.cjs')
@@ -278,6 +277,8 @@ async function qrCreate() {
   }
   const unikey = json.unikey
   const qrUrl = `https://music.163.com/login?codekey=${unikey}`
+  // 只有用户真的扫码登录时才把 qrcode 的编码表拉进来，避免冷启动为主界面不用的功能付解析成本。
+  const QRCode = require('qrcode')
   const qrimg = await QRCode.toDataURL(qrUrl, {
     width: 220,
     margin: 1,

@@ -51,6 +51,26 @@ let lastSongKey = ''
  */
 let songMaxPairH = 0
 
+/**
+ * 版权/词曲/编曲/OP/发行等 LRC 元数据不是演唱正文，却可能整行 60+ 字。
+ * 如果它们参与整首统一字号的计算，会把整首歌都压到最小字号；这里只识别
+ * 行首的元数据标签和整行括号声明，避免误伤正文里恰好出现“词”“曲”的歌词。
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isLyricMetaLine(text) {
+  const s = String(text || '').trim()
+  if (!s) return true
+  if (s.length > 30 && /^[【(（]/.test(s) && /[】)）]$/.test(s)) return true
+  if (
+    /^(?:作词|作曲|编曲|词|曲|演唱|原唱|翻唱|制作人|出品人?|监制|统筹|混音|母带|和声|吉他|贝斯|录音|音频编辑|封面|设计|策划|推广|发行|版权|OP|SP)\s*(?:[：:（(])/i.test(
+      s,
+    )
+  )
+    return true
+  return /^(?:未经|本作品|版权方)/.test(s) && /(?:许可|授权|翻唱|翻录|版权|人工智能|AI)/i.test(s)
+}
+
 /** @param {string} text @param {number} max @param {number} min @param {number} avail */
 function fitSizeFor(text, max, min, avail) {
   let size = max
@@ -92,8 +112,11 @@ function ensureSongSize(lines, key) {
   const staggerReserve = layout === 'double' ? Math.round(max * STAGGER_CHARS) : 0
   const avail = Math.max(80, capW - padX() * 2 - staggerReserve)
   const min = Math.max(10, Math.round(16 * scale))
+  // 版权声明、词曲编曲、OP、发行等元数据行不参与演唱字号基准；
+  // 否则它们的长文本会把整首歌压到最小字号。
+  const sizingLines = (lines || []).filter((line) => line && !isLyricMetaLine(line.text || ''))
   let size = max
-  for (const line of lines || []) {
+  for (const line of sizingLines.length ? sizingLines : lines || []) {
     const text = String(line && line.text ? line.text : '')
     if (!text) continue
     const s = fitSizeFor(text, max, min, avail)

@@ -152,18 +152,30 @@ export default function AboutSettings({ appInfo, appInfoError }) {
       <div className="set-row">
         <div className="set-label">
           <span>手动下载</span>
-          <em>自动更新连不上 GitHub 时，用夸克网盘取最新安装包；需要登录夸克账号后保存或下载</em>
+          <em>自动更新连不上 GitHub 时，用夸克网盘或蓝奏云优享版取最新安装包</em>
         </div>
-        <button
-          type="button"
-          className="set-action-btn"
-          onClick={async () => {
-            const r = await ElectronAPI()?.openManualUpdate?.()
-            if (r && r.ok === false) setToast({ text: r.msg || '打开夸克网盘失败' })
-          }}
-        >
-          打开夸克网盘
-        </button>
+        <div className="set-inline-controls">
+          <button
+            type="button"
+            className="set-action-btn"
+            onClick={async () => {
+              const r = await ElectronAPI()?.openManualUpdate?.()
+              if (r && r.ok === false) setToast({ text: r.msg || '打开夸克网盘失败' })
+            }}
+          >
+            打开夸克网盘
+          </button>
+          <button
+            type="button"
+            className="set-action-btn"
+            onClick={async () => {
+              const r = await ElectronAPI()?.openLanzouUpdate?.()
+              if (r && r.ok === false) setToast({ text: r.msg || '打开蓝奏云优享版失败' })
+            }}
+          >
+            打开蓝奏云优享版
+          </button>
+        </div>
       </div>
       <div className="set-row">
         <div className="set-label">

@@ -32,5 +32,8 @@ describe('AboutSettings 更新来源', () => {
 
     expect(screen.getByText('updates.example.com')).toBeTruthy()
     expect(screen.getByText(/当前更新包未做代码签名校验/)).toBeTruthy()
+    expect(screen.getByText('打开夸克网盘')).toBeTruthy()
+    expect(screen.getByText('打开蓝奏云优享版')).toBeTruthy()
+    expect(screen.getByText(/蓝奏云优享版取最新安装包/)).toBeTruthy()
   })
 })

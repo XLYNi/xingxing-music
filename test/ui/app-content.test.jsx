@@ -31,19 +31,19 @@ vi.mock('../../src/pages/SourcePage.jsx', () => ({
 }))
 
 describe('AppContent', () => {
-  it('按 nav 渲染页面，未知 nav 回落账号页', () => {
+  it('按 nav 渲染页面，未知 nav 回落账号页', async () => {
     const { rerender } = render(<AppContent nav="library" />)
     expect(screen.getByTestId('page-library')).toBeInTheDocument()
 
     rerender(<AppContent nav="unknown" />)
-    expect(screen.getByTestId('page-account')).toBeInTheDocument()
+    expect(await screen.findByTestId('page-account')).toBeInTheDocument()
   })
 
-  it('同一音源的四个导航共用 SourcePage，但 key 会随 nav 重建边界', () => {
+  it('同一音源的四个导航共用 SourcePage，但 key 会随 nav 重建边界', async () => {
     const { rerender } = render(<AppContent nav="qq" />)
-    expect(screen.getByTestId('page-source')).toBeInTheDocument()
+    expect(await screen.findByTestId('page-source')).toBeInTheDocument()
 
     rerender(<AppContent nav="qishui" />)
-    expect(screen.getByTestId('page-source')).toBeInTheDocument()
+    expect(await screen.findByTestId('page-source')).toBeInTheDocument()
   })
 })

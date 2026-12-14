@@ -2,9 +2,19 @@
    检查与下载共用一套状态机：同一时刻只允许一次检查在飞，超时由本地 timer 兜底，迟到事件按 inFlight 丢弃。
    这样「启动时的后台检查」与「用户手动检查」不会互相把对方的 Promise 提前 resolve 掉。 */
 const { app } = require('electron')
-const { autoUpdater } = require('electron-updater')
 const { isPrivateHost } = require('./net/remote-guard.cjs')
 const { errorMessage } = require('./lib/errors.cjs')
+
+/*
+ * electron-updater 只在安装态初始化更新器时才需要。主进程启动时先不加载它，
+ * 让更新模块的解析成本落在窗口创建之后，而不是冷启动关键路径上。
+ */
+/** @type {typeof import('electron-updater').autoUpdater | null} */
+let autoUpdaterInstance = null
+function getAutoUpdater() {
+  if (!autoUpdaterInstance) autoUpdaterInstance = require('electron-updater').autoUpdater
+  return /** @type {NonNullable<typeof autoUpdaterInstance>} */ (autoUpdaterInstance)
+}
 
 /** @typedef {{ state: string, version: string, checkedAt: number, message: string, downloadProgress: number }} UpdateStatus */
 /** @typedef {UpdateStatus & { configured: boolean, packaged: boolean, feedHost: string, publisherPinned: boolean }} UpdateSnapshot */
@@ -91,6 +101,7 @@ function failDownload(err, fallback) {
 function bindEvents() {
   if (eventsBound) return
   eventsBound = true
+  const autoUpdater = getAutoUpdater()
 
   autoUpdater.on('checking-for-update', () => {
     if (!inFlight) return
@@ -166,6 +177,7 @@ function validateFeedUrl(raw) {
  */
 function beginCheck(silent) {
   if (inFlight) return false
+  const autoUpdater = getAutoUpdater()
   inFlight = true
   silentCheck = silent
   status = { ...status, state: 'checking', message: silent ? '' : '正在检查更新' }
@@ -196,6 +208,7 @@ function setupAutoUpdate(windowGetter) {
     return false
   }
   try {
+    const autoUpdater = getAutoUpdater()
     // 有证书的发布流程可设 XINGXING_UPDATE_PUBLISHER；electron-updater 会用它校验 Windows 安装包签名。
     // 未设置时保持“只检查、不自动安装”的降级路径，不伪装有签名校验。
     const publisherName = String(process.env.XINGXING_UPDATE_PUBLISHER || '').trim()
@@ -251,6 +264,7 @@ async function downloadUpdateNow() {
     return { ok: false, ...snapshot(), message: '当前没有可下载的更新，请先检查更新' }
   }
   try {
+    const autoUpdater = getAutoUpdater()
     status = { ...status, state: 'downloading', downloadProgress: 0, message: '准备下载更新' }
     broadcast()
     // 只在用户明确点击下载时调用；不打开 autoDownload，避免后台静默拉包。
@@ -265,6 +279,7 @@ async function downloadUpdateNow() {
 function installUpdateNow() {
   if (!app.isPackaged) return { ok: false, ...snapshot(), message: '开发模式不能安装更新' }
   if (status.state !== 'downloaded') return { ok: false, ...snapshot(), message: '更新包尚未下载完成' }
+  const autoUpdater = getAutoUpdater()
   // isSilent=false 让安装器显示进度，isForceRunAfter=true 安装完自动拉起应用。
   setImmediate(() => autoUpdater.quitAndInstall(false, true))
   return { ok: true, ...snapshot(), message: '正在重启安装更新' }
