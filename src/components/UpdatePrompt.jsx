@@ -2,7 +2,7 @@
  * 启动时的更新提醒
  *
  * 两个来源任一命中就弹一次：国内版本清单（Gitee，不依赖 GitHub）和 GitHub 检查结果。
- * 出口四选一：GitHub 下载、夸克网盘、蓝奏云优享版、稍后。同一版本只提醒一次——
+ * 出口四选一：GitHub 下载、夸克网盘、蓝奏云、稍后。同一版本只提醒一次——
  * 点稍后或任一网盘后把版本号记进 localStorage，装上新版后版本号自然变化。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -21,7 +21,7 @@ export default function UpdatePrompt() {
   const [update, setUpdate] = useState(/** @type {UpdateState | null} */ (null))
   const [busy, setBusy] = useState(false)
   const [hint, setHint] = useState('')
-  /** 开发模式没有安装包，GitHub 这条下载路径要明确挡掉，只留夸克/蓝奏云优享版手动。 */
+  /** 开发模式没有安装包，GitHub 这条下载路径要明确挡掉，只留夸克/蓝奏云手动。 */
   const [packaged, setPackaged] = useState(true)
   const panelRef = useRef(/** @type {HTMLDivElement | null} */ (null))
 
@@ -97,7 +97,7 @@ export default function UpdatePrompt() {
   const startGithub = useCallback(async () => {
     if (busy) return
     if (!packaged) {
-      setHint('开发模式没有安装包，请用夸克网盘或蓝奏云优享版下载正式版')
+      setHint('开发模式没有安装包，请用夸克网盘或蓝奏云下载正式版')
       return
     }
     setBusy(true)
@@ -108,10 +108,10 @@ export default function UpdatePrompt() {
         setHint('')
         await ElectronAPI()?.downloadAppUpdate?.()
       } else {
-        setHint('连不上 GitHub，或者那边还没上传这个版本；请改用夸克网盘或蓝奏云优享版下载')
+        setHint('连不上 GitHub，或者那边还没上传这个版本；请改用夸克网盘或蓝奏云下载')
       }
     } catch (err) {
-      setHint(errorText(err, '连不上 GitHub，请改用夸克网盘或蓝奏云优享版下载'))
+      setHint(errorText(err, '连不上 GitHub，请改用夸克网盘或蓝奏云下载'))
     } finally {
       setBusy(false)
     }
@@ -134,12 +134,12 @@ export default function UpdatePrompt() {
     try {
       const r = await ElectronAPI()?.openLanzouUpdate?.()
       if (r && r.ok === false) {
-        setHint(r.msg || '打开蓝奏云优享版失败')
+        setHint(r.msg || '打开蓝奏云失败')
         return
       }
       dismiss()
     } catch (err) {
-      setHint(errorText(err, '打开蓝奏云优享版失败'))
+      setHint(errorText(err, '打开蓝奏云失败'))
     }
   }, [dismiss])
 
@@ -168,7 +168,7 @@ export default function UpdatePrompt() {
             ? `正在从 GitHub 下载更新 ${percent}%`
             : downloaded
               ? '更新已下载，重启应用即可安装'
-              : '可以从 GitHub 直接下载安装，也可以去夸克网盘或蓝奏云优享版手动取安装包。'}
+              : '可以从 GitHub 直接下载安装，也可以去夸克网盘或蓝奏云手动取安装包（蓝奏云打开时会自动复制提取密码 1234）。'}
         </p>
         {offer.notes && !downloading && !downloaded ? <p className="update-notes">{offer.notes}</p> : null}
         {hint ? (

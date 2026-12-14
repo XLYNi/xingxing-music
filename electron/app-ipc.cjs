@@ -1,10 +1,13 @@
 /* 设置页「数据与关于」：版本信息、更新检查、备份恢复、缓存清理与重启。 */
-const { app, dialog, session, shell } = require('electron')
+const { app, clipboard, dialog, session, shell } = require('electron')
 
-/* 手动下载入口：国内直连 GitHub 更新源经常超时，这里固定指向夸克与蓝奏云优享版分享页。
+/* 手动下载入口：国内直连 GitHub 更新源经常超时，这里固定指向夸克与蓝奏云分享页。
    渲染层只能“打开固定地址”，参数里不带 URL——避免这道门变成任意外链的开口。 */
 const MANUAL_UPDATE_URL = 'https://pan.quark.cn/s/456b98415796'
-const LANZOU_UPDATE_URL = 'https://www.ilanzou.com/s/6Gfyod3Sz'
+const LANZOU_UPDATE_URL = 'https://wwbld.lanzouw.com/b01jtmqm6h'
+/* 蓝奏云这个分享页没有 ?pwd= 之类的免密参数，页面脚本只认输入框。
+   系统浏览器不允许应用注入脚本，打开前把密码写进剪贴板，粘贴即可。 */
+const LANZOU_UPDATE_PASSWORD = '1234'
 const { errorMessage } = require('./lib/errors.cjs')
 const { writeFileAtomicAsync } = require('./lib/atomic-write.cjs')
 const { dataFile, dataDir } = require('./data-path.cjs')
@@ -90,14 +93,21 @@ function registerAppIpc(ipcMain, { mainWindowApi, settings }) {
     }
   })
 
-  /* 蓝奏云优享版备用入口：只打开固定分享页。 */
+  /* 蓝奏云备用入口：先把提取密码放进剪贴板，再用系统浏览器打开分享页。 */
   ipcMain.handle('app-open-lanzou-update', async (event) => {
     if (!mainWindowApi.isMainContentSender(event)) return { ok: false }
+    let passwordCopied = false
+    try {
+      void clipboard.writeText(LANZOU_UPDATE_PASSWORD)
+      passwordCopied = true
+    } catch {
+      /* 剪贴板被别的程序占用时仍然打开页面，密码在设置页里也写着。 */
+    }
     try {
       await shell.openExternal(LANZOU_UPDATE_URL)
-      return { ok: true, url: LANZOU_UPDATE_URL }
+      return { ok: true, url: LANZOU_UPDATE_URL, passwordCopied }
     } catch (err) {
-      return { ok: false, msg: errorMessage(err) || '打开蓝奏云优享版失败' }
+      return { ok: false, msg: errorMessage(err) || '打开蓝奏云失败' }
     }
   })
 

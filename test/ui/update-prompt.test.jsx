@@ -43,6 +43,7 @@ describe('UpdatePrompt 启动更新提醒', () => {
     expect(screen.getByText('GitHub')).toBeTruthy()
     expect(screen.getByText('夸克网盘')).toBeTruthy()
     expect(screen.getByText('蓝奏云')).toBeTruthy()
+    expect(screen.getByText(/自动复制提取密码 1234/)).toBeTruthy()
   })
 
   it('点夸克后打开网盘并把版本记为已提醒', async () => {
