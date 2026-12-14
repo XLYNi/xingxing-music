@@ -1,7 +1,4 @@
-/*
- * 离线缓存——把在线曲目下载到本地曲库。按来源重新解析播放地址（时效签名/登录态都在各音源模块内），再用正确的 Referer
- * 跟随重定向下载到 userData/downloads，返回本地路径交给渲染层以本地曲目入列。
- */
+/* 离线下载：按来源重新解析播放地址，带正确 Referer 下载到 userData/downloads，返回本地路径。 */
 const { shell, dialog } = require('electron')
 const crypto = require('crypto')
 const path = require('path')
@@ -39,21 +36,21 @@ const trustedPaths = require('./trusted-paths.cjs')
  * @typedef {{ name: string, path: string, size: number, mtime: number }} DownloadFileRow
  */
 
-// 最多 3 首并行；下载本体并发，最终重命名仍由 finalizeChain 串行收口。
+// 最多 3 首并行；下载本体并发，最终重命名由 finalizeChain 串行收口。
 const MAX_CONCURRENT_DOWNLOADS = 3
+/** @type {Record<string, string[]>} */
+const QUALITY_ALLOWLIST = {
+  qq: ['standard', 'high', 'lossless'],
+  netease: ['standard', 'higher', 'exhigh', 'lossless'],
+  lx: ['standard', 'high', 'lossless'],
+  qishui: ['standard', 'high'],
+}
 let maxConcurrentDownloads = MAX_CONCURRENT_DOWNLOADS
 let activeDownloads = 0
 /** @type {DownloadWaiter[]} */
 const downloadWaiters = []
 
-/**
- * @param {unknown} value
- */
-function setMaxConcurrentDownloads(value) {
-  const n = Number(value)
-  if (!Number.isFinite(n)) return
-  maxConcurrentDownloads = Math.max(1, Math.min(MAX_CONCURRENT_DOWNLOADS, Math.round(n)))
-  // 调大并发后，排队的任务要立即补上空槽（之前可能因为上限低一直等着）。
+function pumpDownloadWaiters() {
   while (activeDownloads < maxConcurrentDownloads) {
     const next = downloadWaiters.shift()
     if (!next) break
@@ -63,20 +60,25 @@ function setMaxConcurrentDownloads(value) {
   }
 }
 
-// 下载目录可由设置覆盖；空值/非法值回落到 userData/downloads。
-/**
- * @param {DownloadSettings} [settings]
- */
+/** @param {unknown} value */
+function setMaxConcurrentDownloads(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return
+  maxConcurrentDownloads = Math.max(1, Math.min(MAX_CONCURRENT_DOWNLOADS, Math.round(n)))
+  pumpDownloadWaiters()
+}
+
+const defaultDownloadsDir = () => path.join(dataDir(), 'downloads')
+
+/** @param {DownloadSettings} [settings] */
 function resolveDownloadsDir(settings) {
   const custom = String(settings?.downloads?.dir || '').trim()
-  if (custom && path.isAbsolute(custom)) return custom
-  return path.join(dataDir(), 'downloads')
+  return custom && path.isAbsolute(custom) ? custom : defaultDownloadsDir()
 }
-// 进行中的任务表：既用于取消，也用于挡住同一首并发下载。
+// 进行中的任务表：取消与防重复都用它。
 /** @type {Map<string, DownloadJob>} */
 const downloadJobs = new Map()
-// 渲染层的曲目键（track.key）→ 任务。渲染层用它归位进度、点取消；
-// jobId 是 sha1(来源+mid+音质+key+标题+目录)，只在主进程内部唯一，两边不能混用。
+// track.key → 任务；jobId 是内部 sha1，两边不能混用。
 /** @type {Map<string, DownloadJob>} */
 const downloadJobsByKey = new Map()
 
@@ -124,29 +126,21 @@ function acquireDownloadSlot(job) {
 
 function releaseDownloadSlot() {
   activeDownloads = Math.max(0, activeDownloads - 1)
-  while (activeDownloads < maxConcurrentDownloads) {
-    const next = downloadWaiters.shift()
-    if (!next) break
-    activeDownloads += 1
-    next.job.slotAcquired = true
-    next.resolve()
-  }
+  pumpDownloadWaiters()
 }
 
 /**
  * @param {string} id
  */
 function cancelDownloadJob(id) {
-  // 渲染层可能拿 jobId（sha1）也可能拿 track.key 来取消：两张表都认，
-  // 避免“进度条已经对上、取消却找不到任务”的半修状态。
+  // 渲染层可能拿 jobId 或 track.key 取消，两张表都认。
   const job = downloadJobs.get(id) || downloadJobsByKey.get(id)
   if (!job) return false
   try {
     job.controller.abort()
   } catch {}
   job.state = 'cancelled'
-  // 还在排队：从等待队列摘掉并让 download-track 立刻返回
-  // 已在下载：AbortController 会砍掉请求与写流。
+  // 排队中：摘出等待队列并立即返回；下载中：abort 会砍掉请求与写流。
   /** @type {number} */
   const index = downloadWaiters.findIndex((item) => item.job === job)
   if (index >= 0) {
@@ -205,16 +199,9 @@ async function downloadTrackHandler(track, quality, onProgress, signal, dirOverr
     throw new Error('该来源暂不支持下载')
   }
   // quality 来自渲染层，必须按来源白名单校验，非法值退回 standard。
-  /** @type {Record<string, string[]>} */
-  const QUALITY_ALLOWLIST = {
-    qq: ['standard', 'high', 'lossless'],
-    netease: ['standard', 'higher', 'exhigh', 'lossless'],
-    lx: ['standard', 'high', 'lossless'],
-    qishui: ['standard', 'high'],
-  }
   const allowed = QUALITY_ALLOWLIST[track.source]
   if (allowed && !allowed.includes(quality)) quality = 'standard'
-  const dir = dirOverride || path.join(dataDir(), 'downloads')
+  const dir = dirOverride || defaultDownloadsDir()
   await fsp.mkdir(dir, { recursive: true })
   const dirBudget = Math.max(40, 200 - dir.length)
   const base =
@@ -228,7 +215,7 @@ async function downloadTrackHandler(track, quality, onProgress, signal, dirOverr
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (signal?.aborted) throw cancelledError()
     const attemptQuality = qualityForDownloadAttempt(track.source, quality, attempt)
-    // .part 必须唯一：同名曲目并发下载、以及同曲重试都不能共用临时文件。
+    // 并发下载与重试都不能共用临时文件。
     const tmp = path.join(
       dir,
       base + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.part',
@@ -236,7 +223,7 @@ async function downloadTrackHandler(track, quality, onProgress, signal, dirOverr
     try {
       const res = await resolveDownloadUrl(track, attemptQuality)
       if (signal?.aborted) throw cancelledError()
-      // 重试会重新从 0 开始写，把上一轮残留的进度条归零，避免 UI 停在 100%。
+      // 重试从 0 重写，进度条也归零，避免 UI 停在 100%。
       if (attempt > 0) onProgress?.({ state: 'active', received: 0, total: 0 })
       const info = await downloadTo(res.url, tmp, 0, onProgress, signal)
       // 下载刚完成、还没进最终重命名时被取消：同样不能把文件塞进曲库。

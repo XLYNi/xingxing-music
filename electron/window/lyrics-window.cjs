@@ -1,7 +1,4 @@
-/*
- * 桌面歌词浮窗：创建/关闭、位置记忆、主进程跟随光标拖动、点击穿透轮询、浮窗命令转发。点击穿透只放行功能层：顶部拖动带、控制条，以及锁定时中央的解锁胶囊。未锁定时整窗正常接收鼠标；只有锁定后才穿透，
- * 把歌词和空白区放给下层窗口。
- */
+/* 桌面歌词浮窗：建窗/关窗、位置记忆、主进程跟光标拖动、穿透轮询、命令转发。锁定后只放行顶部拖动带、控制条与底部解锁胶囊。 */
 const { BrowserWindow, screen } = require('electron')
 const { dataFile } = require('../data-path.cjs')
 const { writeFileAtomic, writeFileAtomicAsync } = require('../lib/atomic-write.cjs')
@@ -20,6 +17,16 @@ const LYRICS_MIN_W = 240
 const LYRICS_MIN_H = 80
 const LYRICS_MAX_W = 1500
 const LYRICS_MAX_H = 700
+
+/** @param {string} file */
+function lyricsAppUrl(file) {
+  return 'app://lyrics/' + file.replace(/^.*[\\/]/, '')
+}
+
+/** @param {string} preload */
+function secureWebPreferences(preload) {
+  return { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
+}
 
 /**
  * @param {{
@@ -47,9 +54,9 @@ function createLyricsWindowModule({
   /** 菜单位置的锚点：齿轮按钮在歌词窗里的矩形（CSS/DIP 坐标）。 */
   /** @type {{ left: number, top: number, right: number, bottom: number } | null} */
   let lyricsMenuAnchor = null
-  /** @type {unknown} */
+  /** 最近一次歌词数据，窗口加载完成后补推，避免首帧空白。 */
   /** @type {Record<string, unknown>|null} */
-  let lastLyricsData = null // 缓存最近一次歌词数据，窗口加载完成后补推，避免首帧空白
+  let lastLyricsData = null
   /** @type {NodeJS.Timeout | null} */
   let lyricsHoverTimer = null // 主进程轮询穿透定时器
   let lyricsHovered = false // 鼠标是否在歌词窗内（决定控制条浮出）
@@ -62,20 +69,16 @@ function createLyricsWindowModule({
   /** @type {ReturnType<typeof createLyricsDragState> | null} */
   let lyricsDragState = null // 顶部拖动带正在拖动时的起始窗口/鼠标位置
   /*
-   * 窗口横向锚点（DIP）：记的是“贴住的那条边”，不是中心。换句/缩放改宽度时只向另一侧收放，
-   * 贴住的那条边在屏幕上不动——贴到屏幕左边就一直是 0，贴到右边就一直贴着右边。
-   * 用固定锚点而不是每次从当前 bounds 反推，后者每改一次尺寸都会把舍入误差
-   * （1.5× DPI 下取整不是整数）累计进去，连滚几档滚轮窗口就会往一侧跑。
+   * 横向锚点记“贴住的那条边”，不是中心：换句改宽时只向另一侧收放，贴住的边不动。
+   * 固定锚点可避免每次从 bounds 反推时把 DPI 取整误差逐次累积成漂移。
    */
   /** @type {number | null} */
   let lyricsAnchorX = null
   /** @type {'left' | 'right'} */
   let lyricsAnchorEdge = 'left'
   /*
-   * 纵向锚定的是“歌词文字的顶边”（DIP），不是窗口顶边：锁定态顶部要给解锁胶囊留 40px、
-   * 非锁定只留 14px，按窗口顶边钉住就会把整块字推下去（解锁再推回来）。按文字顶边钉住后，
-   * 窗口自己在背后让位，字在屏幕上不动；菜单展开加高也走同一条规则。
-   * 以前直接用当前 bounds.y 夹取，贴在下半屏时还会逐句往上爬，这里一并修掉。
+   * 纵向锚“歌词文字顶边”：锁定/解锁只改顶部留白，锚窗口顶边会把字推下去再推回来。
+   * 按文字顶边钉住后窗口自己让位，字在屏幕上不动。
    */
   /** @type {number | null} */
   let lyricsAnchorContentY = null
@@ -143,13 +146,12 @@ function createLyricsWindowModule({
     const keepW = lyricsDragState?.width
     const keepH = lyricsDragState?.height
     lyricsDragState = null
-    // 拖动过程只 setPosition（见下），落位后把尺寸再钉一次：Windows 跨 DPI 显示器拖动时，单独移动偶发把透明窗撑大一圈，松手这一下补回来。
+    // 拖动中只 setPosition，落位后按“中心”补回尺寸：Windows 跨 DPI 拖动会偶发撑大透明窗。
     if (wasDragging && lyricsWindow && !lyricsWindow.isDestroyed() && keepW && keepH) {
       const b = lyricsWindow.getBounds()
       if (b.width !== keepW || b.height !== keepH) {
         try {
-          // 横向按“中心”补回，不按左边缘：拖动中窗口被系统撑大时，左边缘不动会让
-          // 整块字的视觉中心偏掉，缩回后重新按中心贴合就会横跳一下。
+          // 横向按中心补回，避免左缘不动导致整块字视觉中心偏移、缩回时横跳。
           const centerX = b.x + b.width / 2
           lyricsWindow.setBounds({
             x: Math.round(centerX - keepW / 2),
@@ -159,7 +161,7 @@ function createLyricsWindowModule({
           })
         } catch {}
       }
-      // 锚点按"改回尺寸之后"的边界算：拖动中被撑大过的话，用旧边界算会多算半个差值。
+      // 锚点按改回尺寸后的边界算：拖动中被撑大时，用旧边界会多算半个差值。
       // 贴住哪条边就钉哪条边：贴右（右缘顶到工作区右边）钉右缘，其余一律钉左缘。
       const fixed = lyricsWindow.getBounds()
       const wa = screen.getDisplayMatching(fixed).workArea
@@ -176,8 +178,7 @@ function createLyricsWindowModule({
     if (wasDragging) saveLyricsPos(true)
   }
 
-  // 透明无边框窗在 Windows 上靠 -webkit-app-region 拖动并不可靠，且点击穿透后
-  // 只有锁定态才穿透；这里改成主进程跟随系统光标移动窗口，避免拖动带失效。
+  // 透明无边框窗的 -webkit-app-region 在 Windows 上不可靠，改由主进程跟随系统光标移窗。
   function startLyricsDrag() {
     if (!lyricsWindow || lyricsWindow.isDestroyed()) return
     endLyricsDrag()
@@ -189,7 +190,7 @@ function createLyricsWindowModule({
     lyricsHovered = true
     lyricsInteractive = true
     lyricsWindow.setIgnoreMouseEvents(false, { forward: true })
-    // 8ms 一拍：165Hz 屏上光标每 6ms 一个位置，16ms 采样等于最多落后两帧，拖快时手感就是"窗口黏在光标后面"。窗口只在位置真的变了才移动。
+    // 8ms 一拍：165Hz 下光标约 6ms 一动，16ms 采样会明显落后；位置没变不 setBounds。
     lyricsDragTimer = setInterval(() => {
       if (!lyricsWindow || lyricsWindow.isDestroyed() || !lyricsDragState) return endLyricsDrag()
       const s = lyricsDragState
@@ -197,9 +198,7 @@ function createLyricsWindowModule({
       const next = stepLyricsDrag(s, p)
       lyricsDragState = next.state
       if (!next.moved) return
-      // 尺寸一起带上：只调 setPosition 时，1.5 倍 DPI 上窗口会在拖动中一段段变宽
-      // （实测 6 段来回 +48px），松手再被 fit 缩回。带上按下时的尺寸，系统没有
-      // resize 可做，窗口大小在整段拖动里保持不变。
+      // 尺寸一起带上：只 setPosition 时 1.5× DPI 上窗口拖动中会分段变宽，松手再被 fit 缩回。
       lyricsWindow.setBounds({
         x: next.x,
         y: next.y,
@@ -375,16 +374,11 @@ function createLyricsWindowModule({
       show: false,
       hasShadow: false,
       backgroundColor: '#00000000',
-      webPreferences: {
-        preload: lyricsMenuPreloadPath,
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-      },
+      webPreferences: secureWebPreferences(lyricsMenuPreloadPath),
     })
     lyricsMenuWindow = win
     lyricsMenuNotifyOnClose = true
-    const menuUrl = 'app://lyrics/' + lyricsMenuHtmlPath.replace(/^.*[\\/]/, '')
+    const menuUrl = lyricsAppUrl(lyricsMenuHtmlPath)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (event, url) => {
       if (url !== menuUrl) event.preventDefault()
@@ -467,18 +461,12 @@ function createLyricsWindowModule({
       minimizable: false,
       maximizable: false,
       backgroundColor: '#00000000',
-      webPreferences: {
-        preload: lyricsPreloadPath,
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-      },
+      webPreferences: secureWebPreferences(lyricsPreloadPath),
     })
     lyricsLocked = false
     lyricsScale = 1
-    // 必须走 app:// 而不是 file://：打包后 fuse 关掉了 file 协议的额外特权，
-    // loadFile 读 asar 内的 html 会直接 ERR_FILE_NOT_FOUND，窗口留在屏上却是一片空白。
-    const lyricsUrl = 'app://lyrics/' + lyricsHtmlPath.replace(/^.*[\\/]/, '')
+    // 必须走 app:// 而不是 file://：打包后 fuse 关掉了 file 协议特权，loadFile 读 asar 内的 html 会 ERR_FILE_NOT_FOUND。
+    const lyricsUrl = lyricsAppUrl(lyricsHtmlPath)
     void lyricsWindow.loadURL(lyricsUrl).catch((err) => {
       console.warn('[lyrics-window] 加载桌面歌词页失败:', errorMessage(err))
     })

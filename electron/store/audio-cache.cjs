@@ -120,6 +120,19 @@ function createAudioCache({
     }
     return state.initialized
   }
+  /**
+   * 命中索引后校验磁盘文件，返回可用尺寸；文件缺失/为空按未命中处理。
+   * @param {CacheEntry} entry
+   * @returns {Promise<number | null>}
+   */
+  async function statEntry(entry) {
+    try {
+      const stat = await fsp.stat(path.join(state.cacheDir, entry.file))
+      return stat.isFile() && stat.size > 0 ? stat.size : null
+    } catch {
+      return null
+    }
+  }
   /** @param {unknown} track @param {unknown} quality */
   async function getCached(track, quality) {
     await init()
@@ -130,19 +143,16 @@ function createAudioCache({
     if (!key) return null
     const entry = state.entries.get(key)
     if (!entry) return null
-    const full = path.join(state.cacheDir, entry.file)
-    let stat = null
-    try {
-      stat = await fsp.stat(full)
-    } catch {}
-    if (!stat?.isFile() || stat.size <= 0) {
+    const size = await statEntry(entry)
+    if (size == null) {
       await removeEntry(state, key)
       scheduleIndexWrite(state)
       emitChanged(state)
       return null
     }
+    const full = path.join(state.cacheDir, entry.file)
     entry.atime = Date.now()
-    entry.size = stat.size
+    entry.size = size
     state.totalBytes = [...state.entries.values()].reduce((sum, item) => sum + item.size, 0)
     scheduleIndexWrite(state)
     return {
@@ -163,15 +173,12 @@ function createAudioCache({
     if (!validHttpUrl(url)) return { ok: false, msg: '缓存地址无效' }
     if (state.entries.has(key)) {
       const entry = /** @type {CacheEntry} */ (state.entries.get(key))
-      let stat = null
-      try {
-        stat = await fsp.stat(path.join(state.cacheDir, entry.file))
-      } catch {}
-      if (stat?.isFile() && stat.size > 0) {
+      const size = await statEntry(entry)
+      if (size != null) {
         entry.atime = Date.now()
-        entry.size = stat.size
+        entry.size = size
         scheduleIndexWrite(state)
-        return { ok: true, cached: true, size: entry.size }
+        return { ok: true, cached: true, size }
       }
       await removeEntry(state, key)
       scheduleIndexWrite(state)

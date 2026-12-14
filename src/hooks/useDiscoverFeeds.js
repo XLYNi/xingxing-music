@@ -14,11 +14,7 @@ import { LX_RETRY_MS, LX_TTL_MS, isLxStale, withTimeout } from '../lib/lxFreshne
 /** @typedef {{ key: string, epoch: number }} ScopeRecord */
 /** @typedef {Record<string, boolean>} RequestLocks */
 
-/*
- * 发现页与落雪榜单的首屏加载。负责 QQ / 网易云 / 汽水发现页的自动加载、
- * 落雪榜单首屏请求、按来源独立的请求锁与指数退避重试、退出登录后的清卡。
- * App 只持有 discover 数据与页面状态。
- */
+/* 发现页与落雪榜单首屏加载：QQ/网易云/汽水自动加载、请求锁、指数退避、登出清卡。 */
 /**
  * @param {{
  *   nav: string,
@@ -259,8 +255,7 @@ export default function useDiscoverFeeds({
                 ? 'radar'
                 : key
       if (epoch !== scopeRefs.current.netease.epoch) {
-        // 旧作用域的响应不能回填，但必须释放它占的请求锁；否则重新进入页面后
-        // effect 会看到锁仍为 true，一直不再发请求。
+        // 旧响应不能回填，但要释放锁，否则重进页面不会重发。
         req[lockKey] = false
         setDiscoverRetryTick((n) => n + 1)
         return
@@ -273,7 +268,7 @@ export default function useDiscoverFeeds({
         req[lockKey] = false
         scheduleDiscoverRetry(key)
       } else if (res && res.ok === true) {
-        // 部分失败时先展示已有内容，并继续退避补全，不能把截断结果当成完整成功。
+        // 部分失败先展示，再退避补全。
         if (res.partial) {
           req[lockKey] = false
           scheduleDiscoverRetry(key)
@@ -388,8 +383,7 @@ export default function useDiscoverFeeds({
     /** @param {string} key @param {FeedResult} res */
     const put = (key, res) => {
       res = normalizeFeedResult(res)
-      // 状态字段名（qishuiFeed/qishuiScene）和请求锁名（feed/scene）不是同一套，释放锁时必须映射回去，否则旧响应只会在 req 上新增 qishuiFeed=false，真正的
-      // feed/scene 锁仍是 true，页面就会永久停在“推荐加载中…”。
+      // 状态字段名与请求锁名不同，释放锁必须映射回 feed/scene/liked/recent。
       const lockKey =
         key === 'qishuiFeed'
           ? 'feed'
@@ -404,8 +398,7 @@ export default function useDiscoverFeeds({
       const activeEpoch = anon ? pageEpoch : epoch
       const currentEpoch = anon ? scopeRefs.current.qishuiPage.epoch : scopeRefs.current.qishui.epoch
       if (activeEpoch !== currentEpoch) {
-        // 旧作用域的响应不能回填，但必须释放它占的请求锁；否则重新进入页面后
-        // effect 会看到锁仍为 true，一直不再发请求。
+        // 旧响应不能回填，但要释放锁，否则重进页面不会重发。
         req[lockKey] = false
         setDiscoverRetryTick((n) => n + 1)
         return
@@ -418,7 +411,7 @@ export default function useDiscoverFeeds({
         req[lockKey] = false
         scheduleDiscoverRetry(key)
       } else if (res && res.ok === true) {
-        // 部分失败时先展示已有内容，并继续退避补全，不能把截断结果当成完整成功。
+        // 部分失败先展示，再退避补全。
         if (res.partial) {
           req[lockKey] = false
           scheduleDiscoverRetry(key)

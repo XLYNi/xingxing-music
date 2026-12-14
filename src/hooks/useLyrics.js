@@ -1,12 +1,5 @@
-/*
- * 歌词：按当前曲目匹配 QQ / 落雪 / 汽水 / 网易云歌词，支持本地 .lrc 手动加载、
- * 跨平台换源、当前行索引与滚动定位，以及桌面歌词浮窗推送。
- *
- * 关键行为：
- * - 手动歌词优先，切歌时回落到在线匹配；
- * - 前奏段（未到第一行）返回 -1，避免误高亮第一行，并叠加时间轴偏移；
- * - 桌面歌词只在歌词、索引或播放态变化时推送，避免反复序列化整份歌词。
- */
+/* 歌词：匹配 QQ/落雪/汽水/网易云，支持本地 .lrc、换源、当前行与桌面歌词推送。
+   手动歌词优先；前奏返回 -1；只在歌词/索引/播放态变化时推送桌面歌词。 */
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { ElectronAPI, SOURCE_NAME } from '../lib/trackUtils.js'
 import { parseLrc } from '../lib/trackParse.js'
@@ -54,8 +47,7 @@ export default function useLyrics({
   setShowLyricDialog,
 }) {
   const [lyrics, setLyrics] = useState(/** @type {LyricLine[]} */ ([]))
-  // 切歌到在线歌词返回之间是「正在加载」，不是「这首没有歌词」：
-  // 桌面歌词窗要靠这个区分占位文案，否则每次切歌都闪一下「暂无歌词」。
+  // 切歌到在线歌词返回之间是「加载中」，桌面歌词靠它避免闪「暂无歌词」。
   const [lyricsLoading, setLyricsLoading] = useState(false)
   const [lyricOverride, setLyricOverride] = useState(/** @type {LyricOverride | null} */ (null))
   const [lyricSearchKw, setLyricSearchKw] = useState('')
@@ -86,8 +78,7 @@ export default function useLyrics({
     }
   }, [showLyricDialog])
 
-  // 自动匹配只依赖曲目的可序列化字段：在线曲目先上屏、元数据后回填时，
-  // key 可能不变，但标题/歌手/mid/musicInfo 变了也要重新取歌词。
+  // 只依赖可序列化字段：元数据后回填时也要重新取词。
   const currentKey = current?.key
   const currentSource = current?.source
   const currentMid = current?.mid
@@ -115,8 +106,7 @@ export default function useLyrics({
     // 切歌立即清掉上一首歌词，不能让旧歌词停留在新曲名下。
     setLyrics([])
     setLyricsLoading(true)
-    // 只把「当前曲目的可序列化字段」交给适配器：在线曲目先上屏、元数据后回填时，
-    // source/mid/title 变了就要重新取词。
+    // 交给适配器的只有当前曲目的可序列化字段。
     const api = ElectronAPI()
     const lyricTrack = /** @type {Track} */ ({
       source: currentSource,
@@ -141,8 +131,7 @@ export default function useLyrics({
           setLyrics([])
           return
         }
-        // 网易云老歌/其他平台没有逐字轴时，借 QQ QRC 的行内字节奏
-        // 只借节奏、不采用 QQ 的绝对行首（relative），防止两个平台录音差导致整首偏移。
+        // 缺逐字轴时借 QQ QRC 的行内节奏，只用相对节奏，避免两平台录音差导致整首偏移。
         let yrc = res.yrc
         let relative = false
         if (!yrc && currentTitle) {

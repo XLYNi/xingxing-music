@@ -58,6 +58,27 @@ import { cancelAudioFade } from '../lib/audioFade.js'
  * }} QueueMutationArgs
  */
 
+/** @param {HTMLAudioElement | null} audio */
+function stopAudio(audio) {
+  if (!audio) return
+  cancelCrossfade(audio)
+  cancelAudioFade(audio)
+  audio.pause()
+  // 只清 src 会被部分浏览器当成一次真实加载失败，触发 onError。
+  try {
+    audio.removeAttribute('src')
+    audio.load()
+  } catch {}
+}
+
+/** 移动一项后，当前播放项的新下标。 @param {number} cur @param {number} from @param {number} dest */
+function movedIndex(cur, from, dest) {
+  if (cur === from) return dest
+  if (from < cur && dest >= cur) return cur - 1
+  if (from > cur && dest <= cur) return cur + 1
+  return cur
+}
+
 /** @param {QueueMutationArgs} args */
 export default function useQueueMutations({
   confirm,
@@ -89,25 +110,13 @@ export default function useQueueMutations({
   moveTrackInPlaylist,
   setToast,
 }) {
-  // 删掉"正在播放的那一首"的统一收尾：作废令牌、收回缓冲、停音源、索引归 -1、进度归零。
-  // 单曲删、批量删、本地库删三个入口共用这一份收尾。
-  // 若缺少统一处理，删当前曲后可能停在「取流中」，或索引与进度未复位。
+  // 删除当前曲的收尾：作废令牌、收缓冲、停音源、索引归 -1、进度归零。
   const resetCurrentAfterRemoval = useCallback(() => {
     ++playTokenRef.current
     bufferingRef.current = false
     bufferingTokenRef.current = 0
     setIsBuffering(false)
-    if (audioRef.current) {
-      cancelCrossfade(audioRef.current)
-      cancelAudioFade(audioRef.current)
-      audioRef.current.pause()
-      // 用 removeAttribute + load 而不是只写 src=''：避免部分浏览器把空 src
-      // 当成一次真实加载失败，触发 onError 的“播放失败”错误态。
-      try {
-        audioRef.current.removeAttribute('src')
-        audioRef.current.load()
-      } catch (_) {}
-    }
+    stopAudio(audioRef.current)
     failedTrackRef.current = null
     setPlayErr('')
     setCurrentIndex(-1)
@@ -180,18 +189,10 @@ export default function useQueueMutations({
     ],
   )
 
-  // 清空队列必须连播放上下文、索引、audio.src 一起清，否则空态按播放还能续播旧歌
+  // 清空队列必须连上下文、索引和 audio.src 一起清，否则空态仍能续播旧歌。
   const clearQueue = useCallback(() => {
     ++playTokenRef.current
-    if (audioRef.current) {
-      cancelCrossfade(audioRef.current)
-      cancelAudioFade(audioRef.current)
-      audioRef.current.pause()
-      try {
-        audioRef.current.removeAttribute('src')
-        audioRef.current.load()
-      } catch (_) {}
-    }
+    stopAudio(audioRef.current)
     setPlaylist([])
     playContextRef.current = { list: [], ctxId: '', id: '', random: false, bagKey: '' }
     failedTrackRef.current = null
@@ -314,10 +315,7 @@ export default function useQueueMutations({
       // 长度相同但顺序错配会串歌，也会让来源列表失去原貌。
       resetShuffleBag()
       const cur = currentIndexRef.current
-      let ci = cur
-      if (cur === from) ci = to
-      else if (from < cur && to >= cur) ci = cur - 1
-      else if (from > cur && to <= cur) ci = cur + 1
+      const ci = movedIndex(cur, from, to)
       if (ci !== cur) setCurrentIndex(ci)
     },
     [currentIndexRef, offerUndo, playlistRef, resetShuffleBag, setCurrentIndex, setPlaylist],
@@ -336,11 +334,7 @@ export default function useQueueMutations({
       resetShuffleBag()
       const cur = currentIndexRef.current
       if (cur != null && cur >= 0) {
-        const dest = result.index
-        let ci = cur
-        if (cur === from) ci = dest
-        else if (from < cur && dest >= cur) ci = cur - 1
-        else if (from > cur && dest <= cur) ci = cur + 1
+        const ci = movedIndex(cur, from, result.index)
         if (ci !== cur) setCurrentIndex(ci)
       }
       return result.index

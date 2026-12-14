@@ -33,6 +33,27 @@ const {
 /** @typedef {import('./settings-sanitize.cjs').AppSettings} AppSettings */
 /** @typedef {import('./settings-sanitize.cjs').CacheSettings} CacheSettings */
 /** @typedef {import('./settings-sanitize.cjs').DownloadSettings} DownloadSettings */
+/** @returns {AppSettings} */
+function defaultAppSettings() {
+  return {
+    closeAction: 'quit',
+    theme: 'light',
+    fontScale: 1,
+    liquidGlass: 0.5,
+    mediaKeys: false,
+    reduceMotion: false,
+    audioQuality: { ...AUDIO_QUALITY_DEFAULT },
+    playback: { ...PLAYBACK_DEFAULT },
+    downloads: { ...DOWNLOAD_DEFAULT },
+    cache: { ...CACHE_DEFAULT },
+    system: { ...SYSTEM_DEFAULT },
+    sources: sanitizeSourceSettings(SOURCES_DEFAULT),
+    libraryWatch: sanitizeLibraryWatchSettings(LIBRARY_WATCH_DEFAULT),
+    shortcuts: { ...SHORTCUT_DEFAULT },
+    lyrics: { ...LYRICS_DEFAULT },
+  }
+}
+
 /**
  * @param {{
  *   getMainWindow: () => import('electron').BrowserWindow | null,
@@ -63,50 +84,17 @@ function createSettings({
   getSystemDark = () => false,
 }) {
   /** @type {AppSettings} */
-  let appSettings = {
-    closeAction: 'quit',
-    theme: 'light',
-    fontScale: 1,
-    liquidGlass: 0.5,
-    mediaKeys: false,
-    reduceMotion: false,
-    audioQuality: { ...AUDIO_QUALITY_DEFAULT },
-    playback: { ...PLAYBACK_DEFAULT },
-    downloads: { ...DOWNLOAD_DEFAULT },
-    cache: { ...CACHE_DEFAULT },
-    system: { ...SYSTEM_DEFAULT },
-    sources: sanitizeSourceSettings(SOURCES_DEFAULT),
-    libraryWatch: sanitizeLibraryWatchSettings(LIBRARY_WATCH_DEFAULT),
-    shortcuts: { ...SHORTCUT_DEFAULT },
-    lyrics: { ...LYRICS_DEFAULT },
-  }
+  let appSettings = defaultAppSettings()
   /** @returns {void} */
   function writeAppSettings() {
     if (!writeFileAtomic(APP_SETTINGS_FILE, JSON.stringify(appSettings))) {
       throw new Error('设置文件写入失败')
     }
   }
-  // 三个 UI 设置接口统一返回这一份 DTO，前端不需要猜哪个接口缺哪个字段。
+  // 三个 UI 设置接口统一返回这份 DTO。
   /** @returns {AppSettings} */
   function publicSettings() {
-    return {
-      closeAction: appSettings.closeAction,
-      theme: appSettings.theme,
-      fontScale: appSettings.fontScale,
-      liquidGlass: appSettings.liquidGlass,
-      mediaKeys: appSettings.mediaKeys,
-      reduceMotion: appSettings.reduceMotion,
-      audioQuality: appSettings.audioQuality,
-      playback: appSettings.playback,
-      downloads: appSettings.downloads,
-      cache: appSettings.cache,
-      system: appSettings.system,
-      sources: appSettings.sources,
-      libraryWatch: appSettings.libraryWatch,
-      shortcuts: appSettings.shortcuts,
-      lyrics: appSettings.lyrics,
-      schemaVersion: appSettings.schemaVersion,
-    }
+    return { ...appSettings }
   }
   // 模块加载期不做同步磁盘读取；拿到用户配置后再校验/迁移一次。
   async function load() {
@@ -277,21 +265,7 @@ function createSettings({
       const prev = JSON.parse(JSON.stringify(appSettings))
       appSettings = {
         ...appSettings,
-        closeAction: 'quit',
-        theme: 'light',
-        fontScale: 1,
-        liquidGlass: 0.5,
-        mediaKeys: false,
-        reduceMotion: false,
-        audioQuality: { ...AUDIO_QUALITY_DEFAULT },
-        playback: { ...PLAYBACK_DEFAULT },
-        downloads: { ...DOWNLOAD_DEFAULT },
-        cache: { ...CACHE_DEFAULT },
-        system: { ...SYSTEM_DEFAULT },
-        sources: sanitizeSourceSettings(SOURCES_DEFAULT),
-        libraryWatch: sanitizeLibraryWatchSettings(LIBRARY_WATCH_DEFAULT),
-        shortcuts: { ...SHORTCUT_DEFAULT },
-        lyrics: { ...LYRICS_DEFAULT },
+        ...defaultAppSettings(),
         schemaVersion: APP_SETTINGS_SCHEMA,
       }
       try {

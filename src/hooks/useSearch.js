@@ -1,13 +1,5 @@
-/*
- * 搜索：单源搜索、全源并发合并（谁先返回谁先上屏）、关键词历史。
- *
- * 关键行为：
- * - searchToken 让过期结果无法覆盖最新结果，包括同步 throw 被 async 包装的情况；
- * - 全源搜索不等待最慢一路，按平台桶轮转交错合并，首批返回即结束「搜索中」；
- * - 官方平台只搜已登录的，落雪始终参与；官方全未登录时实际只搜落雪；
- * - 某音源 0 条时提示「已显示其他音源」。
- * - 分页判定与跨页去重在 lib/searchPaging.js。
- */
+/* 搜索：单源、全源并发合并、关键词历史。
+   token 挡住过期结果；全源按平台桶轮转，首批返回即结束「搜索中」；官方平台只搜已登录源。 */
 import { useCallback, useRef, useState } from 'react'
 import { ElectronAPI } from '../lib/trackUtils.js'
 import { errorText } from '../lib/errorText.js'
@@ -20,15 +12,8 @@ import useSearchHistory from './useSearchHistory.js'
 /** @typedef {import('../lib/searchPaging').SearchResponse} SearchResponse */
 /** @typedef {{ loggedIn?: boolean }} SourceStatus */
 
-/**
- * 把「请求失败」和「确实没结果」拼成一条提示。两者对用户意义不同：失败是网络/风控
- * 问题，值得重试；空是这个音源真的没有这首歌，重试也没用。混成一句话会让用户以为
- * 搜不到，从而放弃一个其实可用的音源。
- * @param {string[]} failed
- * @param {string[]} empty
- * @param {string} emptyText 空结果的措辞，首屏是「暂无结果」，翻页是「暂无更多结果」
- * @returns {string}
- */
+// 失败是网络/风控问题，值得重试；空是音源确实没有这首歌。两者必须分开说。
+/** @param {string[]} failed @param {string[]} empty @param {string} emptyText @returns {string} */
 function buildSourceNotice(failed, empty, emptyText) {
   const parts = []
   if (failed.length) parts.push(`${failed.join('、')} 请求失败`)
@@ -117,6 +102,16 @@ export default function useSearch({
       setSearchMoreError(false)
     }
     setSearchErr('')
+    /** @param {string} message */
+    const fail = (message) => {
+      if (append) {
+        setSearchMoreError(true)
+        setSearchNotice(message)
+      } else {
+        setSearchErr(message)
+        setSearchResults([])
+      }
+    }
     let timer = 0
     /** @type {SearchResponse} */
     let res
@@ -149,13 +144,7 @@ export default function useSearch({
       if (res?.__timeout) {
         // 超时后立即通知主进程取消这一轮，别让被放弃的请求继续跑。
         cancelSession(sessionId)
-        if (append) {
-          setSearchMoreError(true)
-          setSearchNotice('加载更多超时，请稍后重试')
-        } else {
-          setSearchErr('搜索超时，请稍后重试')
-          setSearchResults([])
-        }
+        fail(append ? '加载更多超时，请稍后重试' : '搜索超时，请稍后重试')
         return
       }
       if (res?.ok) {
@@ -177,22 +166,12 @@ export default function useSearch({
           setSearchHasMore(full && at < SEARCH_MAX_PAGES)
           if (!list.length) setSearchErr('没有找到相关歌曲')
         }
-      } else if (append) {
-        setSearchMoreError(true)
-        setSearchNotice(res?.msg || '加载更多失败')
       } else {
-        setSearchErr(res?.msg || '搜索失败')
-        setSearchResults([])
+        fail(res?.msg || (append ? '加载更多失败' : '搜索失败'))
       }
     } catch (err) {
       if (token !== searchTokenRef.current) return
-      if (append) {
-        setSearchMoreError(true)
-        setSearchNotice('加载更多失败：' + errorText(err))
-      } else {
-        setSearchErr('搜索失败：' + errorText(err))
-        setSearchResults([])
-      }
+      fail((append ? '加载更多失败：' : '搜索失败：') + errorText(err))
     } finally {
       clearTimeout(timer)
       if (at !== 1) searchingMoreRef.current = false

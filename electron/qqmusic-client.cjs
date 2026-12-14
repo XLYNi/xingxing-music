@@ -10,6 +10,7 @@ const { abortError } = require('./lib/search-session.cjs')
 /** @typedef {import('./qqmusic-types.cjs').QqMappedTrack} QqMappedTrack */
 /** @typedef {import('./qqmusic-types.cjs').QqPackageMethod} QqPackageMethod */
 /** @typedef {import('./qqmusic-types.cjs').RequestOptions} RequestOptions */
+/** @typedef {RequestOptions & { raw?: boolean }} RequestOnceOptions */
 /** @type {Promise<QqSdkApi> | null} */
 let apiPromise = null
 
@@ -51,12 +52,19 @@ const UA =
 
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 
+/** @param {string} message @param {number} [status] */
+function httpError(message, status) {
+  const err = /** @type {Error & { statusCode?: number }} */ (new Error(message))
+  err.statusCode = status
+  return err
+}
+
 /**
  * @param {string} url
- * @param {RequestOptions} [options]
+ * @param {RequestOnceOptions} [options]
  * @returns {Promise<unknown>}
  */
-function requestOnce(url, { method = 'GET', headers = {}, body, signal } = {}) {
+function requestOnce(url, { method = 'GET', headers = {}, body, signal, raw = false } = {}) {
   return new Promise((resolve, reject) => {
     let settled = false
     /** @type {import('http').ClientRequest | null} */
@@ -99,11 +107,7 @@ function requestOnce(url, { method = 'GET', headers = {}, body, signal } = {}) {
         // 这里统一按 HTTP 状态抛错，交给 withSourceRetry 判断是否可重试。
         if ((res.statusCode || 0) >= 400) {
           res.resume()
-          const err = /** @type {Error & { statusCode?: number }} */ (
-            new Error(`QQ 音源 HTTP ${res.statusCode || 0}`)
-          )
-          err.statusCode = res.statusCode
-          finish(reject, err)
+          finish(reject, httpError(`QQ 音源 HTTP ${res.statusCode || 0}`, res.statusCode))
           return
         }
         /** @type {Buffer[]} */
@@ -122,14 +126,14 @@ function requestOnce(url, { method = 'GET', headers = {}, body, signal } = {}) {
         res.on('end', () => {
           if (settled) return
           const text = Buffer.concat(chunks).toString('utf8')
+          if (raw) {
+            finish(resolve, text)
+            return
+          }
           try {
             finish(resolve, JSON.parse(text))
           } catch {
-            const err = /** @type {Error & { statusCode?: number }} */ (
-              new Error(`QQ 音源响应不是 JSON（HTTP ${res.statusCode || 0}）`)
-            )
-            err.statusCode = res.statusCode
-            finish(reject, err)
+            finish(reject, httpError(`QQ 音源响应不是 JSON（HTTP ${res.statusCode || 0}）`, res.statusCode))
           }
         })
         // headers 之后连接出错/被中断时也要 reject，不能等满 12s 超时。
@@ -160,82 +164,18 @@ function request(url, options = {}) {
   })
 }
 
-// QRC 下载接口返回 XML/CDATA，不是 JSON，单独拿原文。
-/**
- * @param {string} url
- * @returns {Promise<string>}
- */
-function requestTextOnce(url) {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    /**
-     * @template T
-     * @param {(value: T) => void} fn
-     * @param {T} value
-     */
-    const finish = (fn, value) => {
-      if (settled) return
-      settled = true
-      fn(value)
-    }
-    const req = https.get(
-      url,
-      {
-        headers: {
-          'User-Agent': UA,
-          Referer: 'https://y.qq.com/',
-          Accept: '*/*',
-        },
-      },
-      (res) => {
-        if ((res.statusCode || 0) >= 400) {
-          res.resume()
-          const err = /** @type {Error & { statusCode?: number }} */ (
-            new Error(`QQ 音源 HTTP ${res.statusCode || 0}`)
-          )
-          err.statusCode = res.statusCode
-          finish(reject, err)
-          return
-        }
-        /** @type {Buffer[]} */
-        const chunks = []
-        let total = 0
-        res.on('data', (c) => {
-          if (settled) return
-          total += c.length
-          if (total > MAX_RESPONSE_BYTES) {
-            res.destroy()
-            finish(reject, new Error('QQ 音源响应超过 32MB 上限'))
-            return
-          }
-          chunks.push(c)
-        })
-        res.on('end', () => {
-          if (!settled) finish(resolve, Buffer.concat(chunks).toString('utf8'))
-        })
-        res.on('error', (err) => finish(reject, err))
-        res.on('aborted', () => finish(reject, new Error('QQ 音源响应中断')))
-      },
-    )
-    req.on('error', (err) => finish(reject, err))
-    req.setTimeout(12000, () => {
-      const err = /** @type {Error & { code?: string }} */ (new Error('QQ 音源请求超时'))
-      err.code = 'ETIMEDOUT'
-      req.destroy()
-      finish(reject, err)
-    })
-  })
-}
-
-/** @param {string} url */
+// QRC 下载接口返回 XML/CDATA，不是 JSON，复用同一请求链路拿原文。
+/** @param {string} url @returns {Promise<string>} */
 function requestText(url) {
-  return withSourceRetry(() => requestTextOnce(url), {
-    attempts: 2,
-    baseDelay: 350,
-    maxDelay: 1200,
-    label: 'qq-http-text',
-    onRetry: (err, attempt) => console.warn('[qqmusic] 文本请求失败，自动重试', attempt, errorMessage(err)),
-  })
+  return /** @type {Promise<string>} */ (
+    withSourceRetry(() => requestOnce(url, { raw: true, headers: { Accept: '*/*' } }), {
+      attempts: 2,
+      baseDelay: 350,
+      maxDelay: 1200,
+      label: 'qq-http-text',
+      onRetry: (err, attempt) => console.warn('[qqmusic] 文本请求失败，自动重试', attempt, errorMessage(err)),
+    })
+  )
 }
 
 // qqmusic-api-enhanced 的 requestCgi 不检查 HTTP 状态，也不重试。
@@ -255,9 +195,7 @@ function requestCgi(api, module, method, param, options = {}, label = 'qq-cgi') 
       const res = await api.requestCgi(module, method, param, options)
       const status = /** @type {{ status?: number }} */ (res).status
       if (Number(status) >= 400) {
-        const err = /** @type {Error & { statusCode?: number }} */ (new Error(`QQ CGI HTTP ${status}`))
-        err.statusCode = Number(status)
-        throw err
+        throw httpError(`QQ CGI HTTP ${status}`, Number(status))
       }
       return res
     },

@@ -1,17 +1,7 @@
-/*
- * 播放器的纯工具与常量。
- *
- * 这里只放无副作用、不依赖 React 与 DOM 状态的逻辑：
- * - 时间与文件名解析、稳定 uid、列表 key 归一
- * - 音源平台表、筛选顺序、落雪主题词
- * - 热度排序、洗牌与洗牌袋
- * - 封面占位、MediaSession 的 MIME 推断
- */
+/* 播放器纯工具与常量：时间/文件名解析、稳定 key、平台表、热度排序、洗牌袋、封面与 MIME。 */
 
-/* preload 按用途暴露 namespaced API；这里合成一份扁平视图，
-   现有调用点（api.qqSearch 等）保持不变。
-   逐方法签名集中在 src/types/electronApi.d.ts，preload 与渲染层共用同一份契约；
-   新增/改名 IPC 时先改契约，编译期就能发现调用点漏改。 */
+/* preload 按用途暴露 namespaced API；这里合成扁平视图，调用点保持 api.qqSearch 不变。
+   逐方法签名见 src/types/electronApi.d.ts，新增/改名 IPC 先改契约。 */
 /** @typedef {import('../types/electronApi').ElectronRawApi} ElectronRawApi */
 /** @typedef {import('../types/models').Track} Track */
 /** @typedef {import('../types/electronApi').ElectronFlatApi} ElectronFlatApi */
@@ -184,18 +174,9 @@ export const LX_THEMES = [
 /** @typedef {{ item: HeatItem, score: number, bestWeight: number, duration: number, variants: Map<string, { item: HeatItem, score: number, bestWeight: number }> }} HeatCluster */
 
 /*
- * 搜索热度排序：按搜索排名加权，结果越靠前权重越高。
- *
- * 权重 1/(1+idx/15)：第 1 名约 1，第 15 名约 0.5，第 100 名约 0.13。
- *
- * 同一首歌会被四个平台各返回一次，旧实现按 platform:mid 去重，界面上会变成
- * 四条同名记录且分数不叠加。这里改为按「歌手 + 歌名 + 版本标记」聚合：
- * - 歌手拆成成员后排序，避免合作曲目因为署名顺序不同被拆开；
- * - Live / 现场 / 伴奏 / Remix 等标记必须完全一致，录音室版不会和现场版合并；
- * - 两边都有有效时长且相差超过 3 秒时视为不同版本。
- *
- * 每首歌保留各平台自己的分数与代表条目（heatVariants），供平台筛选后重新排序；
- * 总榜仍按跨平台累加后的 heatScore 排序。代表源取单次权重最高的条目。
+ * 搜索热度：权重 1/(1+idx/15)，越靠前分越高。
+ * 同一首歌跨平台出现时按「歌手 + 歌名 + 版本标记」聚合，时长差超过 3 秒视为不同版本；
+ * 每个平台保留自己的分数与代表条目，供平台筛选后重排。
  */
 const HEAT_DURATION_TOLERANCE = 3
 const HEAT_VERSION_RE =
@@ -349,24 +330,22 @@ export function fmtTime(sec) {
   const h = Math.floor(total / 3600)
   const m = Math.floor((total % 3600) / 60)
   const s = total % 60
-  // 超过 1 小时显示 h:mm:ss，而不是 72:15。
+  // 超过 1 小时显示 h:mm:ss。
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-// 拖拽排序会改变数组下标，key 若含 i 会让整列重挂载。
-// 用 WeakMap 给曲目对象分配稳定 uid（同一对象始终同一 key），且天然支持重复曲目。
+// 拖拽会改变下标，key 不能含 i。优先用曲目自带业务 key，否则用 WeakMap 分配稳定 uid。
 /** @type {WeakMap<object, number>} */
 const trackUidMap = new WeakMap()
 let trackUidSeq = 0
 /** @param {unknown} track @param {number} [index] */
 export function trackUid(track, index) {
-  // 曲目自带的 key 已经是稳定业务 ID（路径 / 平台 ID）；优先用它，避免歌单从磁盘重载后整列新对象、WeakMap 生成新 id 导致整列重挂载。
   if (track && typeof track === 'object' && 'key' in track && typeof track.key === 'string' && track.key) {
     const base = 'k:' + track.key
     return index == null ? base : `${base}#${index}`
   }
-  // 空值必须返回稳定 key，不能每次自增造成 React 永久重挂载。
+  // 空值也要稳定 key，不能每次自增导致 React 永久重挂载。
   if (track == null) return 'nil'
   if (typeof track !== 'object' && typeof track !== 'function') return 'p:' + String(track)
   if (!trackUidMap.has(track)) trackUidMap.set(track, ++trackUidSeq)
@@ -402,10 +381,8 @@ export const onImgError = (e) => {
   const img = e.currentTarget
   if (img.src !== TRANSPARENT_PIXEL) img.src = TRANSPARENT_PIXEL
 }
-// 列表缩略图：行封面只显示 32px，队列却常有上百首，直接取原图会一次性下载并解码
-// 几十 MB。这里按源白名单降尺寸：网易云 p*.music.126.net 支持 ?param=NyN
-// （实测 1.2MB → 8KB，96px 以下显示足够清晰）；QQ 音乐替换文件名中的
-// R300x300M 段。认不出的源原样返回，避免影响第三方或本地图。
+// 列表封面只显示 32px，按源降到 96px：网易云用 ?param=NyN，QQ 用合法档位。
+// 认不出的源原样返回；最多缓存 400 条，LRU 淘汰。
 /** @type {Map<string, string>} */
 const thumbCache = new Map()
 const THUMB_CACHE_MAX = 400
@@ -414,7 +391,6 @@ export const thumbUrl = (url, side = 96) => {
   const u = String(url || '')
   if (!/^https?:/i.test(u)) return u
   const key = `${side}|${u}`
-  // 命中后挪到队尾，Map 迭代顺序才是真正的 LRU 淘汰顺序。
   const hit = thumbCache.get(key)
   if (hit !== undefined) {
     thumbCache.delete(key)
@@ -422,7 +398,6 @@ export const thumbUrl = (url, side = 96) => {
     return hit
   }
   const out = computeThumbUrl(u, side)
-  // 满额时只淘汰最老的一条，不能 clear 整表导致回列表时全部零命中。
   if (thumbCache.size >= THUMB_CACHE_MAX) {
     const oldest = thumbCache.keys().next().value
     if (oldest !== undefined) thumbCache.delete(oldest)
