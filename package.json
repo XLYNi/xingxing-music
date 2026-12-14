@@ -103,6 +103,7 @@
     "productName": "星星Music",
     "copyright": "Copyright © 2026 星落",
     "asar": true,
+    "compression": "maximum",
     "electronLanguages": [
       "zh-CN",
       "en-US"
@@ -134,7 +135,18 @@
       "package.json",
       "LICENSE",
       "!electron/**/*.map",
-      "electron/lx/NOTICE.md"
+      "!electron/**/*.d.ts",
+      "electron/lx/NOTICE.md",
+      "!node_modules/**/*.map",
+      "!node_modules/**/*.d.ts",
+      "!node_modules/**/{test,tests,__tests__,coverage,example,examples,benchmark,benchmarks}/**",
+      "!node_modules/jschardet/dist/**",
+      "!node_modules/jschardet/build/**",
+      "node_modules/jschardet/build/index.cjs",
+      "!node_modules/js-yaml/dist/**",
+      "!node_modules/pinyin-pro/dist/esm/**",
+      "!node_modules/pngjs/coverage/**",
+      "!node_modules/pngjs/browser.js"
     ],
     "publish": [
       {
