@@ -152,7 +152,7 @@ export default function AboutSettings({ appInfo, appInfoError }) {
       <div className="set-row">
         <div className="set-label">
           <span>手动下载</span>
-          <em>自动更新连不上 GitHub 时，用夸克网盘或蓝奏云取最新安装包；蓝奏云打开时自动复制提取密码 1234</em>
+          <em>自动更新连不上 GitHub 时，用夸克网盘取最新安装包</em>
         </div>
         <div className="set-inline-controls">
           <button
@@ -164,25 +164,6 @@ export default function AboutSettings({ appInfo, appInfoError }) {
             }}
           >
             打开夸克网盘
-          </button>
-          <button
-            type="button"
-            className="set-action-btn"
-            onClick={async () => {
-              const r = await ElectronAPI()?.openLanzouUpdate?.()
-              if (r && r.ok === false) {
-                setToast({ text: r.msg || '打开蓝奏云失败' })
-                return
-              }
-              setToast({
-                text:
-                  r?.passwordCopied === false
-                    ? '已打开蓝奏云，提取密码 1234'
-                    : '已复制提取密码，在蓝奏云页面粘贴即可',
-              })
-            }}
-          >
-            打开蓝奏云
           </button>
         </div>
       </div>

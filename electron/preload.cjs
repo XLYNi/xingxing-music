@@ -262,7 +262,6 @@ const settings = {
   onAppUpdateStatus: (cb) => subscribe('app-update-status', cb),
   checkUpdateManifest: () => ipcRenderer.invoke('app-check-manifest'),
   openManualUpdate: () => ipcRenderer.invoke('app-open-manual-update'),
-  openLanzouUpdate: () => ipcRenderer.invoke('app-open-lanzou-update'),
   openDataDir: () => ipcRenderer.invoke('app-open-data-dir'),
   exportBackup: () => ipcRenderer.invoke('app-export-backup'),
   importBackup: () => ipcRenderer.invoke('app-import-backup'),

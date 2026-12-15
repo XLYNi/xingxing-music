@@ -498,7 +498,6 @@ export interface SettingsApi {
   onAppUpdateStatus(cb: (state: AppUpdateState) => void): Unsubscribe
   checkUpdateManifest(): Promise<UpdateManifestResult>
   openManualUpdate(): Promise<IpcResult>
-  openLanzouUpdate(): Promise<IpcResult>
   openDataDir(): Promise<IpcResult>
   exportBackup(): Promise<IpcResult & { count?: number }>
   importBackup(): Promise<IpcResult>
