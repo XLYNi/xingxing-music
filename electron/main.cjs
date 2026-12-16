@@ -6,13 +6,20 @@
  */
 const { errorMessage } = require('./lib/errors.cjs')
 const { app, BrowserWindow, ipcMain, shell, globalShortcut, nativeTheme } = require('electron')
+const fs = require('fs')
 const path = require('path')
 // 在 require 任何业务模块之前固定最终数据目录，
 // 保证所有模块看到同一个路径。
 // 显示名改为「星星Music」后，Electron 默认 userData 会随 productName 变化；
 // 显式锚定旧目录，升级安装不丢现有设置、歌单和登录态。
 try {
-  app.setPath('userData', path.join(app.getPath('appData'), 'xingxing-music'))
+  const explicitDataDir = String(process.env.XINGXING_DATA_DIR || '').trim()
+  // 测试/可视化巡检会指定隔离数据目录；userData 一并隔离，避免与正在运行的正式版争抢单实例锁。
+  const userDataDir = explicitDataDir
+    ? path.join(path.resolve(explicitDataDir), 'electron-user-data')
+    : path.join(app.getPath('appData'), 'xingxing-music')
+  if (explicitDataDir) fs.mkdirSync(userDataDir, { recursive: true })
+  app.setPath('userData', userDataDir)
 } catch (err) {
   console.warn('[星星Music] 无法固定 userData 路径:', errorMessage(err))
 }

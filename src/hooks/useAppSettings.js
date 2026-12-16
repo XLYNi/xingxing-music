@@ -97,6 +97,8 @@ export default function useAppSettings({
   const [settingsReady, setSettingsReady] = useState(false)
   const glassSaveTimerRef = useRef(0)
   const glassSaveLevelRef = useRef(/** @type {number | null} */ (null))
+  // 主进程已确认落盘（或刚加载出来）的档位；保存失败时回滚到这里。
+  const glassSavedLevelRef = useRef(DEFAULT_GLASS_LEVEL)
 
   useEffect(() => {
     autoSkipFailedRef.current = playbackPrefs.autoSkipFailed === true
@@ -167,6 +169,7 @@ export default function useAppSettings({
         setTheme(s.theme)
         setFontScale(f)
         setLiquidGlass(s.liquidGlass)
+        glassSavedLevelRef.current = s.liquidGlass
         const aq = normalizeAudioQuality(payload?.audioQuality)
         setAudioQuality(aq)
         audioQualityRef.current = aq
@@ -250,14 +253,24 @@ export default function useAppSettings({
       setLiquidGlass(level)
       glassSaveLevelRef.current = level
       document.documentElement.style.setProperty('--lg-level', String(level))
+      // 保存失败时回滚到上一次落盘成功的档位；有新拖动时让最新那次保存收口，避免回滚覆盖。
+      const fail = (/** @type {string} */ msg) => {
+        setToast({ text: msg })
+        if (glassSaveLevelRef.current !== level) return
+        const saved = glassSavedLevelRef.current
+        glassSaveLevelRef.current = saved
+        setLiquidGlass(saved)
+        document.documentElement.style.setProperty('--lg-level', String(saved))
+      }
       if (glassSaveTimerRef.current) clearTimeout(glassSaveTimerRef.current)
       glassSaveTimerRef.current = setTimeout(() => {
         glassSaveTimerRef.current = 0
         Promise.resolve(ElectronAPI()?.setUISettings?.({ liquidGlass: level }))
           .then((r) => {
-            if (r && r.ok === false) setToast({ text: r.msg || '液态玻璃档位保存失败' })
+            if (r && r.ok === false) fail(r.msg || '液态玻璃档位保存失败')
+            else glassSavedLevelRef.current = level
           })
-          .catch(() => setToast({ text: '液态玻璃档位保存失败' }))
+          .catch(() => fail('液态玻璃档位保存失败'))
       }, 160)
     },
     [setToast],
@@ -288,17 +301,28 @@ export default function useAppSettings({
   /** @type {(source: string, value: string) => Promise<import('../types/settings').SettingsSaveResult | void>} */
   const changeAudioQuality = useCallback(
     (source, value) => {
-      const next = normalizeAudioQuality({ ...audioQualityRef.current, [source]: value })
+      const prev = audioQualityRef.current
+      const next = normalizeAudioQuality({ ...prev, [source]: value })
       audioQualityRef.current = next
       setAudioQuality(next)
+      // 保存失败时回滚；若期间已有更新的改动覆盖了 ref，则以最新一次为准，不回滚掉它。
+      const rollback = () => {
+        if (audioQualityRef.current !== next) return
+        audioQualityRef.current = prev
+        setAudioQuality(prev)
+      }
       const saved = ElectronAPI()?.setUISettings?.({ audioQuality: next })
       // 把落盘结果返回给“切换当前曲音质”的调用方，避免保存失败仍提示切换成功。
       return Promise.resolve(saved)
         .then((r) => {
-          if (r && r.ok === false) setToast({ text: r.msg || '音质设置保存失败' })
+          if (r && r.ok === false) {
+            rollback()
+            setToast({ text: r.msg || '音质设置保存失败' })
+          }
           return r
         })
         .catch(() => {
+          rollback()
           setToast({ text: '音质设置保存失败' })
           return { ok: false }
         })

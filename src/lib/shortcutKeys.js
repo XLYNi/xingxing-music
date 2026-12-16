@@ -32,7 +32,7 @@ export const DEFAULT_SHORTCUTS = {
   showShortcuts: 'Shift+Slash',
 }
 
-const MOD_ORDER = ['Control', 'Alt', 'Shift', 'Meta']
+const MOD_ORDER = ['Control', 'Alt', 'Shift']
 const CODE_ALLOW =
   /^(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2])|Space|Arrow(?:Up|Down|Left|Right)|Comma|Period|Slash|Semicolon|Quote|BracketLeft|BracketRight|Minus|Equal|Backquote|Home|End|PageUp|PageDown|Insert|Delete)$/
 const NO_MOD_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyM', 'Slash'])
@@ -44,7 +44,8 @@ export function normalizeShortcut(input) {
   if (!parts.length || parts.some((s) => !s)) return null
   const code = parts[parts.length - 1]
   if (!CODE_ALLOW.test(code)) return null
-  const mods = parts.slice(0, -1)
+  // Cmd 统一归一为 Control：旧数据里残留的 Meta 当 Control 别名处理，同按两个键（Control+Meta）视为重复非法。
+  const mods = parts.slice(0, -1).map((m) => (m === 'Meta' ? 'Control' : m))
   if (mods.some((m) => !MOD_ORDER.includes(m))) return null
   if (new Set(mods).size !== mods.length) return null
   if (!mods.length && !NO_MOD_KEYS.has(code)) return null
@@ -72,9 +73,8 @@ export function shortcutFromEvent(e) {
   if (e.ctrlKey || e.metaKey) mods.push('Control')
   if (e.altKey) mods.push('Alt')
   if (e.shiftKey) mods.push('Shift')
-  if (e.metaKey && !e.ctrlKey) mods.push('Meta')
   if (!mods.length && !NO_MOD_KEYS.has(e.code)) return null
-  // Meta 与 Control 同时出现时只保留 Control，前端按“Ctrl/Cmd”同义处理。
+  // Cmd/Ctrl 同义：只记成 Control，不再额外记 Meta（否则录出来是 Control+Meta+KeyF，匹配不上默认键）。
   const ordered = MOD_ORDER.filter((m) => mods.includes(m))
   return [...ordered, e.code].join('+')
 }
@@ -91,7 +91,6 @@ export function matchesShortcut(e, combo) {
   if (mods.has('Control') !== ctrl) return false
   if (mods.has('Alt') !== e.altKey) return false
   if (mods.has('Shift') !== e.shiftKey) return false
-  if (mods.has('Meta') !== e.metaKey) return false
   return true
 }
 

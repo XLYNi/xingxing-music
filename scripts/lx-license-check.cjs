@@ -18,11 +18,8 @@ for (const engine of getEnabledEngines()) {
   // 主源运行副本已迁到 userData；随包分发的是 electron/lx 下的内置副本，许可闸门必须检查这份内置文件，而不是用户可写目录里的运行时副本。
   const packagedPath = engine.bundledPath || engine.path
   if (!fs.existsSync(packagedPath)) {
-    if (engine.role === 'primary') {
-      console.log(`OK 未检测到 electron/lx/${engine.file}，无需许可确认`)
-      continue
-    }
-    console.error(`检测到启用的备用引擎 ${engine.label}，但文件不存在：${packagedPath}`)
+    console.error(`启用的引擎 ${engine.label} 内置副本不存在：${packagedPath}`)
+    console.error('请先执行 node scripts/fetch-lx-engines.cjs 按锁定哈希补齐，再重新打包。')
     failed = true
     continue
   }

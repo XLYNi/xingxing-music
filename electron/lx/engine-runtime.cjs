@@ -121,6 +121,43 @@ function buildEngineNodeOptions(readRoots) {
   ].join(' ')
 }
 
+// 只透传运行必需的 OS 基础变量；token、代理凭据等用户/CI 环境变量一律不进入第三方脚本子进程。
+const ENGINE_ENV_ALLOWLIST = [
+  'SystemRoot',
+  'WINDIR',
+  'SystemDrive',
+  'ComSpec',
+  'PATHEXT',
+  'PATH',
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+  'HOME',
+  'USERPROFILE',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'LANG',
+  'LC_ALL',
+  'TZ',
+  'XINGXING_LX_DEBUG',
+]
+
+/**
+ * @param {NodeJS.ProcessEnv} [sourceEnv]
+ * @param {string} [nodeOptions]
+ * @returns {Record<string, string>}
+ */
+function buildEngineEnv(sourceEnv = process.env, nodeOptions) {
+  /** @type {Record<string, string>} */
+  const env = {}
+  for (const key of ENGINE_ENV_ALLOWLIST) {
+    const value = sourceEnv?.[key]
+    if (typeof value === 'string') env[key] = value
+  }
+  if (nodeOptions !== undefined) env.NODE_OPTIONS = nodeOptions
+  return env
+}
+
 /*
  * 把第三方音源脚本放进 Electron utilityProcess 跑。子进程没有主进程的窗口/IPC 权限；即便脚本被替换，最坏也只影响这个子进程。初始化失败或连续崩溃到上限后只停用该引擎，不再退回主进程
  * vm（vm 不是安全边界）。
@@ -144,7 +181,7 @@ function createIsolatedEngine(scriptText, config, state) {
       const nodeOptions = buildEngineNodeOptions(readRoots)
       child = utilityProcess.fork(path.join(electronRoot, 'lx-engine-worker.cjs'), [], {
         serviceName: 'lx-engine-' + config.id,
-        env: { ...process.env, NODE_OPTIONS: nodeOptions },
+        env: buildEngineEnv(process.env, nodeOptions),
       })
       state.child = child
     } catch (err) {
@@ -322,6 +359,7 @@ function getEngine(input = 'ccnet') {
 }
 
 module.exports = {
+  buildEngineEnv,
   buildEngineNodeOptions,
   ensureSecondaryScript,
   getEngine,

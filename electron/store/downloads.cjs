@@ -328,7 +328,12 @@ function register(ipcMain, { isMainContentSender, getSettings, getMainWindow }) 
         return res
       } catch (err) {
         if (isCancelledError(err)) return { ok: false, cancelled: true, msg: '已取消下载' }
-        return { ok: false, msg: errorMessage(err, '下载失败') }
+        // 渲染层据此决定是否把任务留在 pending：确定性业务错误直接摘除，可恢复错误才允许重启续跑。
+        return {
+          ok: false,
+          msg: errorMessage(err, '下载失败'),
+          definitive: !isRetryableDownloadError(err),
+        }
       } finally {
         if (job.slotAcquired) releaseDownloadSlot()
         dropDownloadJob(job)

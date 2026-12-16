@@ -376,10 +376,31 @@ function register(ipcMain, { isMainContentSender }) {
     if (!allowed(event)) return deny()
     return persistPlaylists(data)
   })
-  // 退出前兜底改为异步 invoke，不再 sendSync 阻塞渲染线程。
-  ipcMain.handle('playlists-save-now', async (event, /** @type {{ data?: unknown }} */ { data } = {}) => {
-    if (!allowed(event)) return deny()
-    return persistPlaylists(data)
+  // beforeunload 的同步兜底：与 playback-state-save-now 同一套路。只校验并把最后一份歌单收进内存、递增版本，
+  // 磁盘写入延后到事件循环（由 before-quit 的 flushPlaylists 兜底），避免异步 invoke 在重载/退出瞬间来不及完成。
+  ipcMain.on('playlists-save-now', (event, /** @type {{ data?: unknown }} */ payload) => {
+    if (!isMainContentSender(event)) {
+      event.returnValue = { ok: false }
+      return
+    }
+    /** @type {Playlist[]} */
+    let clean = []
+    /** @type {string} */
+    let text = ''
+    try {
+      clean = validatePlaylists(payload && typeof payload === 'object' ? payload.data : null)
+      text = JSON.stringify(clean)
+      if (byteLength(text) > 20 * MB) {
+        event.returnValue = { ok: false, msg: '歌单数据超过 20MB 上限' }
+        return
+      }
+    } catch (e) {
+      event.returnValue = { ok: false, msg: '歌单校验失败：' + errorMessage(e) }
+      return
+    }
+    // 显式标记 persisted:false：同步通道只保证最新歌单已进内存并要让旧异步写让位，不代表已经落盘。
+    void writePlaylistsAsync(clean, text)
+    event.returnValue = { ok: true, deferred: true, persisted: false }
   })
 }
 

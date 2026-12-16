@@ -202,6 +202,7 @@ export default function useSearch({
     setSearchErr('')
     setSearchNotice('')
     setSearchHasMore(false)
+    setSearchMoreError(false)
     setSearching(false)
   }, [
     cancelSession,

@@ -40,9 +40,9 @@
     "electron": "electron .",
     "start": "concurrently -k \"npm:dev\" \"node scripts/electron-wait.cjs\"",
     "predist": "npm run node:check",
-    "dist": "node scripts/lx-license-check.cjs && npm run build && electron-builder --win",
+    "dist": "node scripts/fetch-lx-engines.cjs && node scripts/lx-license-check.cjs && npm run build && electron-builder --win",
     "predist:dir": "npm run node:check",
-    "dist:dir": "node scripts/lx-license-check.cjs && npm run build && electron-builder --dir",
+    "dist:dir": "node scripts/fetch-lx-engines.cjs && node scripts/lx-license-check.cjs && npm run build && electron-builder --dir",
     "format": "prettier --write src electron scripts test tools vite.config.js vitest.config.js eslint.config.js package.json README.md .github",
     "format:check": "prettier --check src electron scripts test tools vite.config.js vitest.config.js eslint.config.js package.json README.md .github",
     "pretypecheck": "npm run node:check",
@@ -54,6 +54,11 @@
     "precommit": "npm run lint && npm run format:check && npm run typecheck",
     "audit:prod": "npm audit --omit=dev --registry=https://registry.npmjs.org",
     "typecheck:strict:electron": "node scripts/typecheck-strict-ratchet.cjs --config tsconfig.checkjs-electron.json --baseline typecheck-electron-strict-baseline.json"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    }
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.28",

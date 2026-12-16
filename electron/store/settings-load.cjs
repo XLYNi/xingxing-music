@@ -1,5 +1,6 @@
 /* 应用设置 · 读盘与白名单迁移。加载期不做同步读，拿到用户配置后再统一收敛。 */
 const fsp = require('fs').promises
+const { errorMessage, isEnoent } = require('../lib/errors.cjs')
 const trustedPaths = require('./trusted-paths.cjs')
 const {
   APP_SETTINGS_FILE,
@@ -39,6 +40,21 @@ const ALLOWED_KEYS = [
 ]
 
 /**
+ * 设置文件读不出来或不是合法对象时先留一份 `.corrupt-<时间戳>` 原件，再回落默认值。
+ * 后续任何一次设置写盘都会覆盖主文件，不备份就再也找不回用户原来的主题/快捷键/音源偏好。
+ * @param {string} reason
+ */
+async function backupCorruptSettings(reason) {
+  const backup = APP_SETTINGS_FILE + '.corrupt-' + Date.now()
+  try {
+    await fsp.copyFile(APP_SETTINGS_FILE, backup)
+    console.error(`[settings] 设置文件损坏，已备份到 ${backup} 并回落默认设置：${reason}`)
+  } catch (err) {
+    console.error(`[settings] 设置文件损坏且备份失败，已回落默认设置：${reason} / ${errorMessage(err)}`)
+  }
+}
+
+/**
  * 读取设置文件并返回收敛后的完整对象；调用方用返回值替换内存态。
  * @param {AppSettings} current
  * @returns {Promise<AppSettings>}
@@ -46,10 +62,26 @@ const ALLOWED_KEYS = [
 async function loadAppSettings(current) {
   /** @type {Record<string, unknown>} */
   let raw = {}
+  /** @type {string | null} */
+  let text = null
   try {
-    const parsed = JSON.parse(await fsp.readFile(APP_SETTINGS_FILE, 'utf8'))
-    if (parsed && typeof parsed === 'object') raw = /** @type {Record<string, unknown>} */ (parsed)
-  } catch {}
+    text = await fsp.readFile(APP_SETTINGS_FILE, 'utf8')
+  } catch (err) {
+    // 首次运行没有设置文件属正常情况；其他读取失败按损坏处理，避免静默丢配置。
+    if (!isEnoent(err)) await backupCorruptSettings(errorMessage(err))
+  }
+  if (text != null) {
+    try {
+      const parsed = JSON.parse(text)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        raw = /** @type {Record<string, unknown>} */ (parsed)
+      } else {
+        await backupCorruptSettings('设置文件根节点不是对象')
+      }
+    } catch (err) {
+      await backupCorruptSettings(errorMessage(err, 'JSON 解析失败'))
+    }
+  }
   // 设置文件只收白名单键；未知键不进入内存，也不回写，避免 schema 漂移。
   /** @type {Record<string, unknown>} */
   const cleanRaw = {}

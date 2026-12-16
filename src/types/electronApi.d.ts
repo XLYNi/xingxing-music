@@ -299,10 +299,8 @@ export interface EngineUpdateResult extends IpcResult {
 
 export interface LibraryApi {
   openAudioFiles(): Promise<LocalAudioFile[]>
-  /** 资源管理器拖入：按绝对路径解析标签，走与文件选择器同一条放行逻辑 */
-  parseAudioPaths(paths: string[]): Promise<LocalAudioFile[]>
-  /** 把拖进来的 File 换成真实路径（Electron 32 起渲染层拿不到 File.path） */
-  pathOfFile(file: File): string
+  /** 资源管理器拖入：preload 用 webUtils 把 File 换成真实路径后再解析标签，渲染层无法直接传任意路径 */
+  parseAudioFiles(files: File[]): Promise<LocalAudioFile[]>
   imageDataUrl(url: string): Promise<string | null>
   openAudioFolder(): Promise<AudioFolderPickResult>
   openLyricFile(): Promise<LyricFileResult>
@@ -509,7 +507,7 @@ export interface SettingsApi {
 export interface DangerApi {
   deleteDownload(filePath: string): Promise<IpcResult>
   savePlaylists(payload: Playlist[]): Promise<IpcResult>
-  savePlaylistsNow(payload: Playlist[]): Promise<IpcResult>
+  savePlaylistsNow(payload: Playlist[]): IpcResult
   saveLocalLibrary(payload: Track[]): Promise<IpcResult>
   savePlaybackStateNow(state: unknown): void
 }

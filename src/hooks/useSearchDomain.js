@@ -66,22 +66,14 @@ export default function useSearchDomain({ statuses, localLibrary, setNav, setVie
     setSearchHistory,
   })
 
-  const invalidateSearch = useCallback(() => {
-    searchTokenRef.current += 1
-    // 切页会让进行中的搜索令牌失效；必须同时收回“搜索中”，
-    // 否则迟到的请求全部早退，来源页会永久停在“搜索中…”。
-    setSearching(false)
-  }, [])
-
+  // 切源直接复用 resetSearch：取消在途主进程 IPC、递增令牌，并同步复位
+  // searchingMore / searchHasMore / 错误提示，避免“加载更多”在途时切源后卡在加载中再也翻不了页。
   const selectSource = useCallback(
     (/** @type {string} */ key) => {
       setSource(key)
-      setSearchResults([])
-      setSearchErr('')
-      setSearchNotice('')
-      invalidateSearch()
+      resetSearch()
     },
-    [invalidateSearch],
+    [resetSearch],
   )
 
   // 本地曲库参与顶部搜索：关键词非空时按标题/歌手/专辑过滤，排在在线结果前面。

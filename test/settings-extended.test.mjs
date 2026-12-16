@@ -3,7 +3,12 @@ import assert from 'node:assert/strict'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { normalizeShortcuts, shortcutFromEvent, matchesShortcut } from '../src/lib/shortcutKeys.js'
+import {
+  normalizeShortcut,
+  normalizeShortcuts,
+  shortcutFromEvent,
+  matchesShortcut,
+} from '../src/lib/shortcutKeys.js'
 
 const require = createRequire(import.meta.url)
 const {
@@ -174,4 +179,11 @@ test('快捷键：录制、规范化与匹配使用同一套写法', () => {
     shortcutFromEvent({ code: 'Slash', ctrlKey: false, metaKey: false, altKey: false, shiftKey: true }),
     'Shift+Slash',
   )
+  // macOS Cmd 统一归一为 Control：录制不再产出 Control+Meta 双修饰，匹配与旧数据（Meta+…）同义。
+  const cmd = { code: 'KeyF', ctrlKey: false, metaKey: true, altKey: false, shiftKey: false }
+  assert.equal(shortcutFromEvent(cmd), 'Control+KeyF')
+  assert.equal(matchesShortcut(cmd, 'Control+KeyF'), true)
+  assert.equal(matchesShortcut(cmd, 'Meta+KeyF'), true)
+  assert.equal(normalizeShortcut('Meta+KeyF'), 'Control+KeyF')
+  assert.equal(normalizeShortcut('Control+Meta+KeyF'), null)
 })

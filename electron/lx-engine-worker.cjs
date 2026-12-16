@@ -5,20 +5,20 @@
 // 协议：主进程 postMessage({type:'init', script, expectedSha256, allowedHosts}) → 回 {type:'ready', platforms, sources}
 //       主进程 postMessage({type:'call', id, source, action, info}) → 回 {type:'result', id, ok, data|msg}
 const { errorMessage } = require('./lib/errors.cjs')
-const vm = require('vm')
 const http = require('http')
 const https = require('https')
 const net = require('net')
 const crypto = require('crypto')
 const { isPrivateHost, isPrivateAddress, safeLookup } = require('./net/remote-guard.cjs')
 const { isAllowedEngineHost } = require('./lx/host-allowlist.cjs')
+const { buildEngine } = require('./lx/engine-sandbox.cjs')
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
 /**
- * @typedef {{ method?: string, headers?: Record<string, string>, body?: unknown, form?: Record<string, string>, timeout?: number }} WorkerRequestOptions
+ * @typedef {{ method?: string, headers?: Record<string, string | number | string[]>, body?: unknown, form?: Record<string, string>, timeout?: number }} WorkerRequestOptions
  * @typedef {{ body?: unknown, statusCode?: number, status?: number, headers?: Record<string, string|string[]|undefined> }} WorkerResponse
  * @typedef {(err: Error|null, resp?: WorkerResponse, parsed?: unknown) => void} WorkerRequestCallback
  * @typedef {(payload?: unknown) => unknown} EngineHandler
@@ -197,111 +197,8 @@ function request(url, options = {}, callback = () => {}) {
  * @param {string} [filename]
  * @returns {BuiltEngine}
  */
-function buildEngine(script, filename = 'lx-engine.js') {
-  /** @type {Record<string, unknown>} */
-  const sources = {}
-  /** @type {Record<string, EngineHandler[]>} */
-  const handlers = {}
-  const head = script.slice(0, 800)
-  /** @type {Record<string, string>} */
-  const info = {}
-  for (const key of ['name', 'description', 'version', 'author', 'homepage']) {
-    const m = head.match(new RegExp('@' + key + '\\s+(.+)'))
-    info[key] = m ? m[1].trim() : ''
-  }
-  info.rawScript = script
-
-  const quietConsole = {
-    log() {},
-    info() {},
-    warn() {},
-    error() {},
-    debug() {},
-    group() {},
-    groupEnd() {},
-    trace() {},
-    table() {},
-    dir() {},
-  }
-  const lx = {
-    version: '2.11.0',
-    env: 'desktop',
-    currentScriptInfo: info,
-    EVENT_NAMES: new Proxy({}, { get: (_t, k) => String(k) }),
-    utils: { buffer: Buffer, crypto },
-    /**
-     * @param {string} event
-     * @param {EngineHandler} handler
-     */
-    on(event, handler) {
-      if (!handlers[event]) handlers[event] = []
-      handlers[event].push(handler)
-    },
-    /**
-     * @param {string} event
-     * @param {unknown} datas
-     */
-    send(event, datas) {
-      if (event === 'inited' && datas && typeof datas === 'object' && 'sources' in datas) {
-        Object.assign(sources, /** @type {{sources?: Record<string, unknown>}} */ (datas).sources || {})
-      }
-    },
-    request,
-  }
-  /** @type {Record<string, unknown>} */
-  const sandbox = {
-    console: quietConsole,
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
-    Buffer,
-    URL,
-    URLSearchParams,
-    TextEncoder,
-    TextDecoder,
-    Date,
-    Promise,
-    Error,
-    JSON,
-    Math,
-    Map,
-    Set,
-    RegExp,
-    encodeURIComponent,
-    decodeURIComponent,
-    parseInt,
-    parseFloat,
-    isNaN,
-    lx,
-  }
-  sandbox.globalThis = sandbox
-  sandbox.window = sandbox
-  sandbox.self = sandbox
-
-  vm.createContext(sandbox, { codeGeneration: { strings: false, wasm: false } })
-  vm.runInContext(script, sandbox, { timeout: 25000, filename })
-
-  const reqHandler = (handlers.request || [])[0]
-  if (typeof reqHandler !== 'function') throw new Error('音源脚本未注册 request 处理器')
-  const available = Object.keys(sources)
-  if (!available.length) throw new Error('音源脚本未声明任何可用平台')
-
-  return {
-    platforms: available.filter((k) => k !== 'local'),
-    sources,
-    /**
-     * @param {string} source
-     * @param {string} action
-     * @param {Record<string, unknown>} callInfo
-     */
-    call(source, action, callInfo) {
-      return Promise.resolve()
-        .then(() => reqHandler({ source, action, info: callInfo }))
-        .then((data) => ({ ok: true, data }))
-        .catch((e) => ({ ok: false, msg: errorMessage(e) }))
-    },
-  }
+function createEngine(script, filename = 'lx-engine.js') {
+  return buildEngine(script, filename, request)
 }
 
 /** @type {BuiltEngine|null} */
@@ -334,7 +231,7 @@ process.parentPort.on('message', async (event) => {
       allowedHosts = Array.isArray(m.allowedHosts)
         ? /** @type {string[]} */ (m.allowedHosts).map((h) => String(h || '').toLowerCase()).filter(Boolean)
         : []
-      engine = buildEngine(m.script, String(m.filename || 'lx-engine.js'))
+      engine = createEngine(m.script, String(m.filename || 'lx-engine.js'))
       process.parentPort.postMessage({
         type: 'ready',
         platforms: engine.platforms,

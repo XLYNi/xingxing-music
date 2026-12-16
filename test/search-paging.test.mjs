@@ -39,6 +39,16 @@ test('hasNextPage 用 total 判定，覆盖单页上限小于 20 的源', () => 
   assert.equal(hasNextPage({ total: 10 }, 1, 10), false)
 })
 
+test('hasNextPage 用累计覆盖条数判断末页与空页', () => {
+  // 第 2 页从 offset=20 开始，返回到第 25 条即覆盖完 total，不应再翻页。
+  assert.equal(hasNextPage({ total: 25 }, 2, 5), false)
+  // 第 2 页返回 10 条仍未覆盖 total=35，仍可继续。
+  assert.equal(hasNextPage({ total: 35 }, 2, 10), true)
+  // 空页说明已经到底。
+  assert.equal(hasNextPage({ total: 25 }, 3, 0), false)
+  assert.equal(hasNextPage({}, 2, 0), false)
+})
+
 test('hasNextPage 无 total 时只在满一页才认为有更多', () => {
   assert.equal(hasNextPage({}, 1, SEARCH_PAGE_SIZE), true)
   assert.equal(hasNextPage({}, 1, SEARCH_PAGE_SIZE - 1), false)

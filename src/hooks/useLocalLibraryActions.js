@@ -130,11 +130,11 @@ export default function useLocalLibraryActions({
     }
   }
 
-  // 资源管理器直接拖文件进窗口：路径由 preload 换出来，标签解析仍走主进程，
-  // 落库复用 ingestFiles，所以和"点按钮选文件"是同一条链路。
-  /** @type {(paths: string[]) => Promise<void>} */
-  const importPaths = async (paths) => {
-    if (importBusyRef.current || !Array.isArray(paths) || !paths.length) return
+  // 资源管理器直接拖文件进窗口：真实路径只在 preload 里用 webUtils 从 File 换算，
+  // 渲染层拿不到任意路径入口；标签解析仍走主进程，落库复用 ingestFiles，与"点按钮选文件"同一条链路。
+  /** @type {(dropped: File[]) => Promise<void>} */
+  const importDroppedFiles = async (dropped) => {
+    if (importBusyRef.current || !Array.isArray(dropped) || !dropped.length) return
     if (!localLibraryLoadedRef.current) {
       setToast({ text: '本地曲库正在加载，请稍后再导入' })
       return
@@ -151,7 +151,7 @@ export default function useLocalLibraryActions({
             : `正在读取标签… ${info.parsed || 0}/${info.total || info.count || 0}`
           setToast({ text })
         }) || null
-      const picked = await api?.parseAudioPaths?.(paths)
+      const picked = await api?.parseAudioFiles?.(dropped)
       const files = Array.isArray(picked) ? picked : []
       if (!files.length) {
         setToast({ text: '没有可导入的音频文件' })
@@ -169,10 +169,10 @@ export default function useLocalLibraryActions({
   }
 
   // 拖拽进窗口时的默认行为是"用浏览器打开这个文件"（整个应用被替换成文件内容）。
-  // 这里统一接管：拖的是文件就吃掉事件，按音频扩展名导入；拖的是自家曲目则放行给列表落点。
-  const importPathsRef = useRef(importPaths)
+  // 这里统一接管：拖的是文件就吃掉事件，交给 preload 换算路径后导入；拖的是自家曲目则放行给列表落点。
+  const importDroppedRef = useRef(importDroppedFiles)
   useEffect(() => {
-    importPathsRef.current = importPaths
+    importDroppedRef.current = importDroppedFiles
   })
   useEffect(() => {
     if (typeof window === 'undefined') return undefined
@@ -187,21 +187,11 @@ export default function useLocalLibraryActions({
       if (!hasFiles(e.dataTransfer)) return
       e.preventDefault()
       const list = [...(e.dataTransfer?.files || [])]
-      const api = ElectronAPI()
-      const paths = list
-        .map((file) => {
-          try {
-            return api?.pathOfFile?.(file) || ''
-          } catch {
-            return ''
-          }
-        })
-        .filter(Boolean)
-      if (!paths.length) {
+      if (!list.length) {
         setToast({ text: '读不到拖入文件的路径，请改用「导入本地音乐」' })
         return
       }
-      importPathsRef.current(paths).catch(() => {})
+      importDroppedRef.current(list).catch(() => {})
     }
     window.addEventListener('dragover', onDragOver)
     window.addEventListener('drop', onDrop)
@@ -373,5 +363,5 @@ export default function useLocalLibraryActions({
     setCurrentIndex,
   ])
 
-  return { importTracks, importPaths, removeFromLibrary, removeLocalTracksByKeys, dedupeLibrary }
+  return { importTracks, removeFromLibrary, removeLocalTracksByKeys, dedupeLibrary }
 }

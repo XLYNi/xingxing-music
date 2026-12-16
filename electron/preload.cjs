@@ -59,14 +59,20 @@ function subscribe(channel, cb) {
 /** @type {import('../src/types/electronApi').LibraryApi} */
 const library = {
   openAudioFiles: () => ipcRenderer.invoke('open-audio-files'),
-  parseAudioPaths: (paths) => ipcRenderer.invoke('parse-audio-paths', { paths }),
-  // 拖放拿到的 File 对象没有真实路径，只有 preload 里的 webUtils 能换算。
-  pathOfFile: (file) => {
-    try {
-      return webUtils.getPathForFile(file) || ''
-    } catch {
-      return ''
+  // 拖放拿到的 File 对象没有真实路径，只有 preload 里的 webUtils 能换算。路径不经过渲染层回传，
+  // 渲染层无法直接构造任意路径去换 local-audio 白名单（XSS 也拿不到任意本地音频）。
+  parseAudioFiles: (files) => {
+    const list = Array.isArray(files) ? files : []
+    /** @type {string[]} */
+    const paths = []
+    for (const file of list.slice(0, 500)) {
+      try {
+        const filePath = webUtils.getPathForFile(file)
+        if (filePath) paths.push(filePath)
+      } catch {}
     }
+    if (!paths.length) return Promise.resolve([])
+    return ipcRenderer.invoke('parse-audio-paths', { paths })
   },
   imageDataUrl: (url) => ipcRenderer.invoke('image-data-url', { url }),
   openAudioFolder: () => ipcRenderer.invoke('open-audio-folder'),
@@ -275,7 +281,8 @@ const settings = {
 const danger = {
   deleteDownload: (filePath) => ipcRenderer.invoke('downloads-delete', { filePath }),
   savePlaylists: (payload) => ipcRenderer.invoke('playlists-save', { data: payload }),
-  savePlaylistsNow: (payload) => ipcRenderer.invoke('playlists-save-now', { data: payload }),
+  // beforeunload 里异步 invoke 来不及完成：与 playback-state-save-now 一样走同步通道，主进程只把最新歌单收进内存并让旧异步写让位。
+  savePlaylistsNow: (payload) => ipcRenderer.sendSync('playlists-save-now', { data: payload }),
   saveLocalLibrary: (payload) => ipcRenderer.invoke('local-library-save', { data: payload }),
   savePlaybackStateNow: (state) => ipcRenderer.sendSync('playback-state-save-now', { state }),
 }

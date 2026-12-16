@@ -1,7 +1,7 @@
 name: Release
 
-# 打 tag 即发版：构建 Windows 安装包并上传到 GitHub Release，
-# 同时生成 latest.yml 供 electron-updater 走最新版本地址检查更新。
+# 打 tag 即发版：先过完整质量门，再补齐被仓库排除的第三方引擎脚本并打包 Windows 安装包，
+# 最后上传到 GitHub Release，同时生成 latest.yml 供 electron-updater 走最新版本地址检查更新。
 on:
   push:
     tags: ['v*']
@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -24,13 +24,20 @@ jobs:
       # 而 build.electronDist 指向 node_modules/electron/dist，缺了必然打包失败。
       - name: 补齐 Electron 二进制
         run: node node_modules/electron/install.js
-      - run: npm run build
-      - name: 打包
+      # 发版包与 CI 过同一套质量门，避免打 tag 绕过测试/类型/格式/依赖审计。
+      - run: npm run test
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run audit:prod
+      - name: 打包（补齐引擎 + 许可闸门 + 构建）
         env:
+          # 打包前会把 engines.cjs 锁定的第三方脚本按哈希补齐并做再分发许可确认。
+          LX_CCNET_LICENSE_ACK: '1'
+          LX_XINGHAI_LICENSE_ACK: '1'
           # 未配置代码签名证书：关掉自动探测，避免构建被证书缺失卡住。
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         # 只负责产出安装包，Release 由下一步显式上传，行为可控、失败可见。
-        run: npx electron-builder --win --publish never
+        run: npm run dist -- --publish never
       - name: 上传到 Release
         uses: softprops/action-gh-release@v2
         with:

@@ -1,8 +1,8 @@
 /*
  * 落雪音源 · 引擎脚本安装
  *
- * 主引擎从内置副本修复，星海优先内置副本、缺失时按锁定哈希下载。运行时只
- * 负责把校验通过的脚本交给子进程，安装/修复逻辑独立在这里，便于分别测试。
+ * 主引擎/星海都优先从内置副本复制或原位修复；内置副本缺失时按锁定哈希下载。
+ * 运行时只负责把校验通过的脚本交给子进程，安装/修复逻辑独立在这里，便于分别测试。
  */
 const fs = require('fs')
 const crypto = require('crypto')
@@ -10,7 +10,7 @@ const path = require('path')
 const { requestAsync, UA } = require('./http-client.cjs')
 const { getEngineOverride, getPrimaryEngine, getSecondaryEngine } = require('./engines.cjs')
 const { verifyEngineSignature } = require('./engine-signing.cjs')
-const { errorMessage } = require('../lib/errors.cjs')
+const { errorMessage, isEnoent } = require('../lib/errors.cjs')
 
 /** @typedef {import('./engine-runtime.cjs').EngineRuntimeConfig} EngineRuntimeConfig */
 
@@ -41,7 +41,14 @@ let secondaryWarmupPromise = null
  */
 async function copyBundledScript(config) {
   if (!config?.bundledPath) throw new Error(`${config?.label || '引擎'} 缺少内置脚本路径`)
-  const buf = await fs.promises.readFile(config.bundledPath)
+  let buf
+  try {
+    buf = await fs.promises.readFile(config.bundledPath)
+  } catch (err) {
+    // 干净检出/CI 没有仓库排除的第三方脚本：内置副本缺失时按锁定哈希下载，内置副本被改坏（哈希不符）仍直接拒绝。
+    if (isEnoent(err) && config.sourceUrl) return downloadScript(config, config.path)
+    throw err
+  }
   const hash = crypto.createHash('sha256').update(buf).digest('hex')
   if (hash !== String(config.sha256 || '').toLowerCase()) {
     throw new Error(`${config.label} 内置副本校验失败：期望 ${config.sha256}，实际 ${hash}`)
@@ -110,35 +117,63 @@ async function ensurePrimaryScript(config) {
   return primaryEnsurePromise
 }
 
-/* 星海优先从内置副本复制；没有内置副本时才下载到 userData/lx。已存在的文件不覆盖：本地被改坏、或源站版本变了，都宁可拒绝加载，也不静默换脚本。 */
+/*
+ * 缺失内置副本时的兜底下载（主引擎/星海共用）：只接受锁定哈希的上游脚本，校验不过就拒绝写盘。
+ */
 /**
  * @param {EngineRuntimeConfig} config
+ * @param {string} [targetPath]
  */
-async function downloadSecondaryScript(config) {
-  if (!config?.sourceUrl) throw new Error('星海脚本缺少下载地址')
+async function downloadScript(config, targetPath = config.path) {
+  if (!config?.sourceUrl) throw new Error(`${config?.label || '引擎'} 缺少下载地址`)
+  const label = config.label || '引擎'
   const { body } = await requestAsync(config.sourceUrl, {
     timeout: 10000,
     headers: { 'user-agent': UA, accept: 'application/javascript, text/javascript, */*' },
   })
   if (typeof body !== 'string' || !body.trim()) {
-    throw new Error('星海脚本下载失败：响应不是脚本文本')
+    throw new Error(`${label} 脚本下载失败：响应不是脚本文本`)
   }
   const buf = Buffer.from(body, 'utf8')
   const hash = crypto.createHash('sha256').update(buf).digest('hex')
   if (hash !== String(config.sha256 || '').toLowerCase()) {
-    throw new Error(`星海脚本下载校验失败：期望 ${config.sha256}，实际 ${hash}`)
+    throw new Error(`${label} 脚本下载校验失败：期望 ${config.sha256}，实际 ${hash}`)
   }
-  await fs.promises.mkdir(path.dirname(config.path), { recursive: true })
-  const tmp = `${config.path}.download-${process.pid}-${Date.now()}`
+  await fs.promises.mkdir(path.dirname(targetPath), { recursive: true })
+  const tmp = `${targetPath}.download-${process.pid}-${Date.now()}`
   await fs.promises.writeFile(tmp, buf, { mode: 0o600 })
   try {
-    await fs.promises.rename(tmp, config.path)
+    await fs.promises.rename(tmp, targetPath)
   } catch (err) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {})
     throw err
   }
 }
 
+/*
+ * 打包前/干净检出场景：确保 electron/lx 下的内置副本存在且与锁定哈希一致；缺失时按 sourceUrl 下载补齐。
+ */
+/**
+ * @param {EngineRuntimeConfig} config
+ * @returns {Promise<{ ok: boolean, downloaded: boolean }>}
+ */
+async function ensureBundledScript(config) {
+  if (!config?.bundledPath) throw new Error(`${config?.label || '引擎'} 未配置内置脚本路径`)
+  if (fs.existsSync(config.bundledPath)) {
+    const buf = await fs.promises.readFile(config.bundledPath)
+    const hash = crypto.createHash('sha256').update(buf).digest('hex')
+    if (hash !== String(config.sha256 || '').toLowerCase()) {
+      throw new Error(`${config.label} 内置副本校验失败：期望 ${config.sha256}，实际 ${hash}`)
+    }
+    return { ok: true, downloaded: false }
+  }
+  await downloadScript(config, config.bundledPath)
+  return { ok: true, downloaded: true }
+}
+
+/*
+ * 第二引擎（星海）优先从内置副本复制；没有内置副本时直接按锁定地址下载到运行目录。
+ */
 /**
  * @param {EngineRuntimeConfig} config
  */
@@ -154,7 +189,7 @@ async function ensureSecondaryScript(config) {
     return secondaryEnsurePromise
   }
   if (!secondaryDownloadPromise) {
-    secondaryDownloadPromise = downloadSecondaryScript(config).finally(() => {
+    secondaryDownloadPromise = downloadScript(config).finally(() => {
       secondaryDownloadPromise = null
     })
   }
@@ -194,6 +229,7 @@ function warmup() {
 
 module.exports = {
   assertScriptIntegrity,
+  ensureBundledScript,
   ensureEngineFile,
   ensurePrimaryScript,
   ensureSecondaryScript,

@@ -39,8 +39,13 @@ export function mergeUnique(list) {
 /** @param {SearchResponse} res @param {number} page @param {number} listLength @returns {boolean} */
 export function hasNextPage(res, page, listLength) {
   if (typeof res?.hasMore === 'boolean') return res.hasMore
+  // 空页说明已经到底，哪怕 total 还没取满（源提前截断或去重导致）。
+  if (!(listLength > 0)) return false
   const total = Number(res?.total)
-  // 用本页实际返回数估算已覆盖条数，避免把单页上限小于 20 的源误判成到底。
-  if (Number.isFinite(total) && total >= 0) return page * listLength < total
+  // 各源按 (page-1)*SEARCH_PAGE_SIZE 作为 offset 取数，已覆盖条数 = 本页 offset + 本页实际返回数。
+  if (Number.isFinite(total) && total >= 0) {
+    const offset = Math.max(0, Math.floor(Number(page) || 1) - 1) * SEARCH_PAGE_SIZE
+    return offset + listLength < total
+  }
   return listLength >= SEARCH_PAGE_SIZE
 }

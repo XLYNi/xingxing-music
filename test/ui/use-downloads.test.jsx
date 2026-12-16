@@ -147,4 +147,38 @@ describe('useDownloads', () => {
     })
     expect(api.cancelDownload).toHaveBeenCalledWith('qq:2')
   })
+
+  it('确定性失败（definitive）直接摘除 pending，不留给下次启动续跑', async () => {
+    const api = {
+      downloadTrack: vi.fn(async () => ({ ok: false, msg: '无版权', definitive: true })),
+      listDownloads: vi.fn(async () => []),
+    }
+    const { result } = setup({ api })
+    await act(async () => {
+      await result.current.downloadTrack(track(4))
+    })
+    expect(result.current.downloadErr).toContain('无版权')
+    expect(JSON.parse(localStorage.getItem('xx-pending-downloads-v1') || '[]')).toEqual([])
+  })
+
+  it('可恢复失败累计 attempts，达到 2 次后移出 pending', async () => {
+    const api = {
+      downloadTrack: vi.fn(async () => ({ ok: false, msg: '连接中断' })),
+      listDownloads: vi.fn(async () => []),
+    }
+    const { result } = setup({ api })
+    await act(async () => {
+      await result.current.downloadTrack(track(5))
+    })
+    let pending = JSON.parse(localStorage.getItem('xx-pending-downloads-v1') || '[]')
+    expect(pending).toHaveLength(1)
+    expect(pending[0].attempts).toBe(1)
+    expect(pending[0].key).toBe('qq:5')
+
+    await act(async () => {
+      await result.current.downloadTrack(track(5))
+    })
+    pending = JSON.parse(localStorage.getItem('xx-pending-downloads-v1') || '[]')
+    expect(pending).toEqual([])
+  })
 })

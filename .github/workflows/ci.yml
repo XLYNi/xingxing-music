@@ -5,8 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+# 顶层只读：PR 作业会执行仓库内脚本与测试，默认最小权限；只有单独的回传作业拿 contents: write。
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
@@ -40,26 +41,19 @@ jobs:
       - name: 运行时
         shell: pwsh
         run: npm run test:runtime *> runtime.log; $code=$LASTEXITCODE; Get-Content runtime.log -Tail 60; exit $code
-      # Actions 原始日志的下载域名在本地不可达，只能靠「exit code 1」判断，
-      # 看不出是哪个用例挂的，所以失败时把各步骤日志尾部回传成提交评论。
-      - name: 回传失败摘要
+      # Actions 原始日志的下载域名在部分网络不可达，只能靠「exit code 1」判断，
+      # 看不出是哪个用例挂的，所以失败时把各步骤日志作为 artifact 交给只读作业回传成提交评论。
+      - name: 上传失败日志
         if: failure()
-        shell: pwsh
-        env:
-          CI_COMMENT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $chunks = @()
-          foreach ($name in @('test-node.log', 'smoke.log', 'runtime.log')) {
-            if (-not (Test-Path $name)) { continue }
-            $tail = (Get-Content $name -Tail 80) -join "`n"
-            $chunks += "### $name" + "`n`n" + '```' + "`n" + $tail + "`n" + '```'
-          }
-          if (-not $chunks) { exit 0 }
-          $body = @{ body = "CI 失败摘要`n`n" + ($chunks -join "`n`n") } | ConvertTo-Json
-          Invoke-RestMethod -Method Post `
-            -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/comments" `
-            -Headers @{ Authorization = "Bearer $env:CI_COMMENT_TOKEN" } `
-            -ContentType 'application/json' -Body $body
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-failure-logs
+          path: |
+            test-node.log
+            smoke.log
+            runtime.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   # 视觉基线绑定具体分辨率：runner 窗口是 1024×720，本地是 1620×1083，
   # 同一份 UI 拍出来必然不同，拿它做比较只会得到必然失败的噪声。
@@ -88,24 +82,16 @@ jobs:
       - name: 无障碍
         shell: pwsh
         run: npm run test:a11y *> a11y.log; $code=$LASTEXITCODE; Get-Content a11y.log -Tail 60; exit $code
-      - name: 回传失败摘要
+      - name: 上传失败日志
         if: failure()
-        shell: pwsh
-        env:
-          CI_COMMENT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $chunks = @()
-          foreach ($name in @('visual.log', 'a11y.log')) {
-            if (-not (Test-Path $name)) { continue }
-            $tail = (Get-Content $name -Tail 80) -join "`n"
-            $chunks += "### $name" + "`n`n" + '```' + "`n" + $tail + "`n" + '```'
-          }
-          if (-not $chunks) { exit 0 }
-          $body = @{ body = "CI 视觉作业失败摘要`n`n" + ($chunks -join "`n`n") } | ConvertTo-Json
-          Invoke-RestMethod -Method Post `
-            -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/comments" `
-            -Headers @{ Authorization = "Bearer $env:CI_COMMENT_TOKEN" } `
-            -ContentType 'application/json' -Body $body
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-failure-logs
+          path: |
+            visual.log
+            a11y.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload visual baseline
         if: always()
         uses: actions/upload-artifact@v4
@@ -114,3 +100,43 @@ jobs:
           path: _probe/baseline
           if-no-files-found: warn
           retention-days: 14
+
+  # 只做「下载失败日志 + 发提交评论」：不检出仓库、不执行仓库脚本，单独持有 contents: write，
+  # 避免同仓恶意 PR 通过测试脚本读取带写权限的 GITHUB_TOKEN。
+  report-failure:
+    runs-on: ubuntu-latest
+    needs: [verify, visual]
+    if: always()
+    permissions:
+      contents: write
+    steps:
+      - name: 下载测试作业失败日志
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: verify-failure-logs
+          path: logs
+      - name: 下载视觉作业失败日志
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: visual-failure-logs
+          path: logs
+      - name: 回传失败摘要
+        shell: pwsh
+        env:
+          CI_COMMENT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $chunks = @()
+          foreach ($name in @('test-node.log', 'smoke.log', 'runtime.log', 'visual.log', 'a11y.log')) {
+            $p = Join-Path 'logs' $name
+            if (-not (Test-Path $p)) { continue }
+            $tail = (Get-Content $p -Tail 80) -join "`n"
+            $chunks += "### $name" + "`n`n" + '```' + "`n" + $tail + "`n" + '```'
+          }
+          if (-not $chunks) { exit 0 }
+          $body = @{ body = "CI 失败摘要`n`n" + ($chunks -join "`n`n") } | ConvertTo-Json
+          Invoke-RestMethod -Method Post `
+            -Uri "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/comments" `
+            -Headers @{ Authorization = "Bearer $env:CI_COMMENT_TOKEN" } `
+            -ContentType 'application/json' -Body $body

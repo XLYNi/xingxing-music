@@ -76,6 +76,31 @@ test('LX 引擎：CCNET 3.7.0 默认哈希锁定值固定', () => {
   assert.equal(primary.file, 'CCNET.js')
   assert.equal(primary.role, 'primary')
   assert.ok(primary.bundledPath.endsWith(path.join('electron', 'lx', 'CCNET.js')))
+  assert.match(primary.sourceUrl, /jsdelivr\.net\/gh\/.*@[0-9a-f]{40}\/.*CCNET\.js$/)
+})
+
+test('打包前 fetch 校验：ensureBundledScript 核对现有内置副本哈希，不匹配即拒绝', async () => {
+  const { ensureBundledScript } = require('../electron/lx/engine-install.cjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xingxing-bundled-check-'))
+  const bundledPath = path.join(dir, 'engine.js')
+  const content = Buffer.from('// bundled engine\n')
+  fs.writeFileSync(bundledPath, content)
+  const sha256 = crypto.createHash('sha256').update(content).digest('hex')
+  const config = {
+    label: '测试引擎',
+    file: 'engine.js',
+    path: path.join(dir, 'runtime.js'),
+    bundledPath,
+    sourceUrl: 'https://example.invalid/engine.js',
+    sha256,
+  }
+  try {
+    assert.deepEqual(await ensureBundledScript(config), { ok: true, downloaded: false })
+    fs.writeFileSync(bundledPath, '// tampered\n')
+    await assert.rejects(() => ensureBundledScript(config), /内置副本校验失败/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('无签名的引擎覆盖被拒绝，状态不落盘', () => {

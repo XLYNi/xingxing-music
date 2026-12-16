@@ -36,9 +36,13 @@ import { errorText } from '../lib/errorText.js'
  * @property {boolean} [ok]
  * @property {boolean} [cancelled]
  * @property {boolean} [preview]
+ * @property {boolean} [definitive] 主进程判定为确定性失败（无版权/未登录/磁盘错误等），重启后不应自动续跑
  * @property {string} [msg]
  * @property {string} path
  * @property {string} name
+ */
+/**
+ * @typedef {Track & { attempts?: number }} PendingTrack
  */
 /**
  * @typedef {{
@@ -53,7 +57,12 @@ import { errorText } from '../lib/errorText.js'
 
 // 未完成下载只保存“重新取流需要的最小字段”。体积大的歌词/展示字段不落 localStorage，
 // 避免 100 首排队任务把 5MB 配额吃满。重启后等本地曲库加载完再自动续跑。
+// 记录失败次数的条目在达到上限后不再自动恢复，避免断网/源站故障的任务每次启动都重跑。
 const PENDING_DOWNLOADS_KEY = 'xx-pending-downloads-v1'
+const PENDING_MAX_ATTEMPTS = 2
+/** @param {unknown} t @returns {number} */
+const pendingAttemptsOf = (t) =>
+  Math.max(0, Math.floor(Number(t && typeof t === 'object' && 'attempts' in t ? t.attempts : 0) || 0))
 /** @param {Track} track */
 const slimPendingTrack = (track) => ({
   key: track.key,
@@ -67,7 +76,7 @@ const slimPendingTrack = (track) => ({
   duration: track.duration,
   image: track.image,
 })
-/** @param {unknown} t @returns {t is Track} */
+/** @param {unknown} t @returns {t is PendingTrack} */
 const isPendingTrack = (t) =>
   !!t &&
   typeof t === 'object' &&
@@ -76,16 +85,19 @@ const isPendingTrack = (t) =>
   'source' in t &&
   typeof t.source === 'string' &&
   t.source !== 'local'
+/** @returns {PendingTrack[]} */
 const readPendingDownloads = () => {
   try {
     const raw = JSON.parse(localStorage.getItem(PENDING_DOWNLOADS_KEY) || '[]')
     if (!Array.isArray(raw)) return []
-    return /** @type {Track[]} */ (raw.filter(isPendingTrack).slice(0, 500))
+    return /** @type {PendingTrack[]} */ (
+      raw.filter((t) => isPendingTrack(t) && pendingAttemptsOf(t) < PENDING_MAX_ATTEMPTS).slice(0, 500)
+    )
   } catch (_) {
     return []
   }
 }
-/** @param {Track[]} list */
+/** @param {PendingTrack[]} list */
 const writePendingDownloads = (list) => {
   try {
     localStorage.setItem(PENDING_DOWNLOADS_KEY, JSON.stringify(list.slice(0, 500)))
@@ -112,15 +124,17 @@ export default function useDownloads({
   // 下载任务面板的数据源（排队 / 下载中 / 取消中），与曲目 key 对齐。
   const [downloadTasks, setDownloadTasks] = useState(/** @type {Map<string, DownloadTask>} */ (new Map()))
   const downloadingRef = useRef(/** @type {Set<string>} */ (new Set())) // 正在下载的曲目 key，防同一首并发两路写盘
-  const pendingRef = useRef(readPendingDownloads()) // 未完成下载，供重启后续跑
+  const pendingRef = useRef(/** @type {PendingTrack[]} */ (readPendingDownloads())) // 未完成下载，供重启后续跑
   const resumeRef = useRef(false)
 
   /** @type {(track: Track) => void} */
   const rememberPending = useCallback((track) => {
     const key = String(track?.key || track?.mid || track?.title || '')
     if (!key) return
+    const prev = pendingRef.current.find((t) => String(t.key) === key)
     const next = pendingRef.current.filter((t) => String(t.key) !== key)
-    next.push(slimPendingTrack(track))
+    // 手动重试沿用已累计的失败次数，避免绕开「超过上限不再自动恢复」的保护。
+    next.push({ ...slimPendingTrack(track), attempts: pendingAttemptsOf(prev) })
     pendingRef.current = next.slice(-500)
     writePendingDownloads(pendingRef.current)
   }, [])
@@ -130,6 +144,21 @@ export default function useDownloads({
     if (!id) return
     const next = pendingRef.current.filter((t) => String(t.key) !== id)
     if (next.length === pendingRef.current.length) return
+    pendingRef.current = next
+    writePendingDownloads(next)
+  }, [])
+  // 可恢复的中断（断网、请求超时等）累计失败次数；达到上限就移出 pending，不再每次启动都续跑。
+  /** @type {(key: string) => void} */
+  const notePendingFailure = useCallback((key) => {
+    const id = String(key || '')
+    if (!id) return
+    const idx = pendingRef.current.findIndex((t) => String(t.key) === id)
+    if (idx < 0) return
+    const attempts = pendingAttemptsOf(pendingRef.current[idx]) + 1
+    /** @type {PendingTrack[]} */
+    const next = pendingRef.current.slice()
+    if (attempts >= PENDING_MAX_ATTEMPTS) next.splice(idx, 1)
+    else next[idx] = { ...next[idx], attempts }
     pendingRef.current = next
     writePendingDownloads(next)
   }, [])
@@ -226,6 +255,8 @@ export default function useDownloads({
         }),
       )
       let settled = false
+      /** @type {DownloadResult | null} */
+      let failure = null
       try {
         const res = /** @type {DownloadResult} */ (
           await api.downloadTrack(
@@ -240,7 +271,10 @@ export default function useDownloads({
           if (!quiet) setToast({ text: '已取消下载' })
           return
         }
-        if (!res?.ok) throw new Error(res?.msg || '下载失败')
+        if (!res?.ok) {
+          failure = res || null
+          throw new Error(res?.msg || '下载失败')
+        }
         settled = true
         setDownloadErr('')
         failedDownloadRef.current = null
@@ -279,6 +313,11 @@ export default function useDownloads({
           failedDownloadRef.current = track
           setDownloadErr('下载失败：' + errorText(e))
         }
+        // 确定性失败（无版权/未登录/磁盘错误等）直接摘掉，不再重启续跑；可恢复失败累计次数，超限自动放弃。
+        if (!settled) {
+          if (failure?.definitive === true) forgetPending(key)
+          else notePendingFailure(key)
+        }
       } finally {
         downloadingRef.current.delete(key)
         if (settled) forgetPending(key)
@@ -313,6 +352,7 @@ export default function useDownloads({
       setToast,
       rememberPending,
       forgetPending,
+      notePendingFailure,
     ],
   )
 

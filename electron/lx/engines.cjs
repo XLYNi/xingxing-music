@@ -1,6 +1,6 @@
 /*
  * LX 音源引擎清单：CCNET 始终是主源，星海默认作为第二引擎，只有主源失败才调用。两个脚本都只在独立 utilityProcess 中执行；这里只描述“怎么加载”，不参与取流逻辑。CCNET 内置副本留在
- * electron/lx 作为首次安装来源，运行时副本与星海一样放 userData/lx；更新后的版本/哈希写到 userData/lx/engine-state.json，重启后仍然生效。
+ * electron/lx 作为首次安装来源（缺失时由 fetch-lx-engines 按锁定地址补齐），运行时副本与星海一样放 userData/lx；更新后的版本/哈希写到 userData/lx/engine-state.json，重启后仍然生效。
  */
 const fs = require('fs')
 const os = require('os')
@@ -14,6 +14,9 @@ const DATA_DIR =
 const PRIMARY_FILE = 'CCNET.js'
 const PRIMARY_BUNDLED_PATH = path.join(__dirname, PRIMARY_FILE)
 const DEFAULT_PRIMARY_PATH = path.join(DATA_DIR, 'lx', PRIMARY_FILE)
+// 仓库不提交 CCNET 脚本（.gitignore 排除），干净检出/CI 打包时按锁定 commit 的固定地址补齐并校验哈希。
+const PRIMARY_SOURCE_URL =
+  'https://cdn.jsdelivr.net/gh/chao921125/document@16b541b8b37b1fb00b6c7248f209e379cd73050f/Source/lxmusic/CCNET.js'
 const SECONDARY_FILE = 'xinghai-music-sourcev3.2.23.js'
 const SECONDARY_BUNDLED_PATH = path.join(__dirname, SECONDARY_FILE)
 const DEFAULT_SECONDARY_PATH = path.join(DATA_DIR, 'lx', SECONDARY_FILE)
@@ -40,6 +43,7 @@ const ENGINES = [
     defaultSha256: '107c2ae0f95461ab360b7343f5507d886247734f86302f0ab422fe478e017c26',
     role: 'primary',
     enabled: true,
+    sourceUrl: PRIMARY_SOURCE_URL,
     license: 'unverified',
     ackEnv: 'LX_CCNET_LICENSE_ACK',
     allowedHosts: [
