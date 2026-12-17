@@ -43,7 +43,7 @@ jobs:
         with:
           files: |
             release/xingxing-music-*-x64.exe
-            release/xingxing-music-*-portable.exe
+            release/xingxing-music-*-便携版.exe
             release/latest.yml
           draft: false
           generate_release_notes: true
