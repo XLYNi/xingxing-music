@@ -366,7 +366,7 @@
     margin-top: calc(var(--s-3) * var(--ui-scale));
     padding-top: calc(var(--s-2-5) * var(--ui-scale));
     border-top: 1px solid rgba(58, 50, 74, 0.12);
-    color: rgba(58, 50, 74, 0.78);
+    color: rgba(38, 32, 50, 0.88);
   }
 
   [data-theme='dark'] .shortcuts-foot {

@@ -110,7 +110,7 @@
     font-family: inherit;
     font-size: var(--t-cap);
     font-weight: 600;
-    color: var(--accent);
+    color: var(--text-kbd);
     background: var(--accent-soft);
     border: 1px solid var(--glass-line);
     border-radius: calc(var(--r-xs) * var(--ui-scale));

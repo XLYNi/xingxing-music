@@ -216,6 +216,11 @@ function shutdown(code = 0) {
 )
 process.on('SIGTERM', () => process.exit(0))
 process.on('SIGINT', () => process.exit(0))
+// 第三方脚本可能留下未处理的 Promise 拒绝（例如上游返回 503 时的内部重试链路）；
+// 记录后吞掉，避免子进程因此异常退出被误判成崩溃重启。
+process.on('unhandledRejection', (reason) => {
+  debugLog('unhandledRejection:', errorMessage(reason))
+})
 process.parentPort.on('message', async (event) => {
   const m = /** @type {WorkerMessage|undefined} */ (event && event.data)
   if (!m || typeof m.type !== 'string') return

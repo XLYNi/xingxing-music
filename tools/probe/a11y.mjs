@@ -14,12 +14,12 @@
  * 入口：npm run test:a11y（scripts/visual-electron.cjs --a11y 负责起 Vite + Electron）
  */
 import { connect, ensureAxe, sleep, createPageActions } from './a11y-helpers.mjs'
-import { auditWorstCaseContrast, FLOOR } from './a11y-contrast.mjs'
+import { auditWorstCaseContrast } from './a11y-contrast.mjs'
 
 const BLOCKING = new Set(['serious', 'critical'])
 // axe 对半透明玻璃叠壁纸无法算出确定对比度，所以 color-contrast 的 incomplete 不再靠人眼看：
-// 同一状态下再按真实像素算一遍（a11y-contrast.mjs），低于可读下限即阻断，
-// 3.0~4.5 之间只记台账——内容层没有底色，AA 要达标得先做视觉改版，不在质量门里偷跑。
+// 同一状态下再按真实像素算一遍（a11y-contrast.mjs）：功能层低于 AA 即阻断；
+// 内容层无底色、文字直接压壁纸，按设计只记台账——要达标得先做视觉改版，不在质量门里偷跑。
 // label-content-name-mismatch 曾经也在豁免里，但它的成因是字形按钮的文本节点，属于可修项，现已修掉。
 const INCOMPLETE_ALLOW = new Set(['color-contrast'])
 const RUN_ONLY = { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
@@ -94,7 +94,9 @@ async function auditOn(client, label, skipContrast = false) {
             id: 'contrast-unreadable',
             impact: 'serious',
             nodes: contrastFails.length,
-            targets: contrastFails.slice(0, 3).map((f) => `${f.selector} "${f.text}" ${f.ratio}:1/${FLOOR}`),
+            targets: contrastFails
+              .slice(0, 3)
+              .map((f) => `${f.selector} "${f.text}" ${f.ratio}:1/AA ${f.aa}`),
           },
         ]
       : []
@@ -107,9 +109,9 @@ async function auditOn(client, label, skipContrast = false) {
     console.log(`  - ${v.impact.padEnd(8)} ${v.id} ×${v.nodes}  ${v.targets.join(' | ')}`)
   }
   for (const f of contrastFails.slice(0, 6)) {
-    console.log(`  ! ${f.ratio}:1 < ${FLOOR}  ${f.selector} "${f.text}"  色 ${f.color}`)
+    console.log(`  ! ${f.ratio}:1 < AA ${f.aa}  ${f.selector} "${f.text}"  色 ${f.color}`)
   }
-  for (const f of contrastWarns.slice(0, 3)) {
+  for (const f of contrastWarns) {
     console.log(`  ~ ${f.ratio}:1 未达 AA ${f.aa}  ${f.selector} "${f.text}"  色 ${f.color}`)
   }
   for (const v of incomplete) {

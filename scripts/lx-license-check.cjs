@@ -1,7 +1,7 @@
 /*
  * 打包前许可闸门。electron/lx/ 下的第三方音源内核来源/再分发条款未核实，不能默认随安装包分发。确认已获得再分发授权后，显式设置对应 ACK 环境变量再执行 npm run dist：-
  * CCNET：LX_CCNET_LICENSE_ACK=1
- * - 星海：LX_XINGHAI_LICENSE_ACK=1（仅在 XINGXING_LX_SECONDARY=1 时检查）
+ * - 星海：LX_XINGHAI_LICENSE_ACK=1（启用星海引擎时检查）
  */
 const fs = require('fs')
 const path = require('path')

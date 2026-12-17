@@ -8,24 +8,18 @@
  *   2. 注入一条只把文字变透明的样式，再抓一张图——
  *      布局与玻璃、渐变、壁纸全部不动，只是字形消失，框内剩下的就是这块文字的真实底色；
  *   3. 在每个框内取 10% / 90% 两端亮度算 WCAG 比值，取更差的那个；
- *   4. 分三档判：
- *      · 功能层（侧栏、标题栏、播放条、浮层、菜单）低于 3.0 —— 真读不清，阻断；
- *      · 低于 AA（4.5 / 大字 3.0）—— 记入警告台账，不阻断；
- *      · 内容层文字低于 3.0 —— 只记台账，不阻断。
+ *   4. 分两档判：
+ *      · 功能层（侧栏、标题栏、播放条、分段控件、浮层、菜单）低于 AA —— 阻断；
+ *      · 内容层文字低于 AA —— 只记台账，不阻断。
  *
- * 为什么内容层不阻断：`.content` 是 transparent，文字直接压在壁纸上，亮度完全由
- * 壁纸决定；要让内容层稳定达到任何阈值，唯一的路是给它加 material 底色，那是视觉
- * 改版，不能在质量门里顺手做。功能层有自己的玻璃底，达不达标是代码问题，必须守。
- * 这份台账每态都会打印前几条，回归了能看见；等哪天真给内容层加底，把
- * 内容层也并入 blocking 即可。
+ * 为什么内容层不阻断：`.content` 是 transparent，文字直接压在壁纸或封面图上，
+ * 亮度完全由壁纸/封面决定；要让内容层稳定达到任何阈值，唯一的路是给它加 material
+ * 底色，那是视觉改版，不能在质量门里顺手做。功能层有自己的玻璃底，达不达标是代码
+ * 问题，必须守到 AA。
  *
  * 装饰性文字（祖先 aria-hidden）按 WCAG「incidental」不参与判定。
  */
 import { PNG } from 'pngjs'
-
-/** 硬下限：低于此值视为文字不可读，阻断。 */
-export const FLOOR = 3
-/** WCAG AA：正常字号 4.5、大字 3.0。仅作警告。 */
 
 /** @param {number} r @param {number} g @param {number} b */
 function relLum(r, g, b) {
@@ -103,11 +97,11 @@ export async function auditWorstCaseContrast(client, opts = {}) {
         if (!fg) continue
         // 渐变裁字（background-clip: text）的元素，藏字也藏不掉它的渐变字面，跳过。
         if (/text/.test(cs.webkitBackgroundClip || '')) continue
-        // 分层：功能层（侧栏、标题栏、播放条、浮层、菜单）有明确的玻璃底，
-        // 对比度必须达标；内容层现在是 transparent（文字直接压壁纸或专辑图），
-        // 亮度由壁纸/封面决定，只记台账不阻断。舞台页整页叠在专辑图上，算内容。
+        // 分层：功能层（侧栏、标题栏、播放条、分段控件、浮层、菜单）有明确的玻璃底，
+// 对比度必须达到 AA；内容层现在是 transparent（文字直接压壁纸或专辑图），
+// 亮度由壁纸/封面决定，只记台账不阻断。舞台页整页叠在专辑图上，算内容。
         const functional = !!el.closest(
-          '.side-nav, .titlebar, .playerbar, .modal-mask, .ctx-mask, .ctx-menu, .ps-popover, .gs-suggest',
+          '.side-nav, .titlebar, .playerbar, .modal-mask, .ctx-mask, .ctx-menu, .ps-popover, .gs-suggest, .seg-liquid',
         )
         // 浮层打开时整页会被压暗，此时背景里的文字不是「正在被读的表面」，
         // 量到的低对比度是压暗造成的，跳过。
@@ -203,8 +197,10 @@ export async function auditWorstCaseContrast(client, opts = {}) {
       ratio: Math.round(worst * 100) / 100,
       aa: n.aa,
     }
-    if (worst < FLOOR - 1e-6 && n.functional) fails.push(item)
-    else if (worst < n.aa - 1e-6) warns.push(item)
+    if (worst < n.aa - 1e-6) {
+      if (n.functional) fails.push(item)
+      else warns.push(item)
+    }
   }
 
   const byWorst = (a, b) => a.ratio - b.ratio

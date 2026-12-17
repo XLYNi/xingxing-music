@@ -20,6 +20,7 @@ export async function captureSecondaryStates(ctx) {
     runSearch,
     hoverSel,
     applyHidpi,
+    applyBaseViewport,
     openStage,
     setTheme,
     pressEscape,
@@ -129,7 +130,7 @@ export async function captureSecondaryStates(ctx) {
   // 2 倍 DPR 只改变栅格密度；侧栏胶囊的几何已经由 NavLiquid 收敛时精确落位，
   // 连续两次干净巡检 s19 逐像素一致，不再给它单状态块级豁免。
   shots.push(hidpiShot)
-  await send('Emulation.clearDeviceMetricsOverride')
+  await applyBaseViewport()
   await sleep(700)
 
   // 20 动画中间态：所有 Web Animation 暂停在 180ms，固定舞台展开过程中的一帧
@@ -186,7 +187,7 @@ export async function captureSecondaryStates(ctx) {
   })
   await sleep(900)
   shots.push(await capture('s22-wide-library'))
-  await send('Emulation.clearDeviceMetricsOverride')
+  await applyBaseViewport()
   await sleep(700)
 
   await send('Emulation.setEmulatedMedia', {

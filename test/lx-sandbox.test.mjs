@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -262,6 +263,57 @@ lx.on('request', async function (req) {
   assert.equal(o.bufferUtils, true)
   const asyncRes = asRecord(await engine.call('test', 'asyncRb', {}))
   assert.equal(asyncRes.data, 3)
+})
+
+test('lx.utils.crypto md5/aesEncrypt/rsaEncrypt 与官方桌面版语义一致', async () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 })
+  const pubPem = publicKey.export({ type: 'spki', format: 'pem' })
+  const key = Buffer.from('0123456789abcdef')
+  const iv = Buffer.from('abcdef0123456789')
+  const script = `
+${SOURCE_HEADER}
+lx.on('request', async function () {
+  var c = lx.utils.crypto
+  var cbc = c.aesEncrypt(Buffer.from('hello'), 'aes-128-cbc', Buffer.from('0123456789abcdef'), Buffer.from('abcdef0123456789'))
+  var ecb = c.aesEncrypt(Buffer.from('hello'), 'aes-128-ecb', Buffer.from('0123456789abcdef'))
+  var rsa = c.rsaEncrypt(Buffer.from('hello'), ${JSON.stringify(pubPem)})
+  var def = await lx.utils.zlib.deflate(Buffer.from('hello'))
+  var inf = await lx.utils.zlib.inflate(def)
+  var badMode = 'none'
+  try { c.aesEncrypt(Buffer.from('x'), 'aes-128-cbc', Buffer.from('short'), Buffer.from('abcdef0123456789')) } catch (e) { badMode = e.name }
+  var badRsa = 'none'
+  try { c.rsaEncrypt(Buffer.alloc(129), ${JSON.stringify(pubPem)}) } catch (e) { badRsa = e.name }
+  return {
+    md5: c.md5('hello'),
+    cbc: cbc.toString('base64'),
+    ecb: ecb.toString('base64'),
+    rsaIsBuffer: Buffer.isBuffer(rsa),
+    rsa: rsa.toString('base64'),
+    z: inf.toString(),
+    badMode: badMode,
+    badRsa: badRsa,
+  }
+})
+`
+  const engine = buildEngine(script, 'crypto.js', () => () => {})
+  const res = asRecord(await engine.call('test', 'api', {}))
+  assert.equal(res.ok, true)
+  const o = asRecord(res.data)
+  const cipherCbc = crypto.createCipheriv('aes-128-cbc', key, iv)
+  const cipherEcb = crypto.createCipheriv('aes-128-ecb', key, null)
+  assert.equal(o.md5, crypto.createHash('md5').update('hello').digest('hex'))
+  assert.equal(o.cbc, Buffer.concat([cipherCbc.update('hello'), cipherCbc.final()]).toString('base64'))
+  assert.equal(o.ecb, Buffer.concat([cipherEcb.update('hello'), cipherEcb.final()]).toString('base64'))
+  assert.equal(o.rsaIsBuffer, true)
+  const decrypted = crypto.privateDecrypt(
+    { key: privateKey, padding: crypto.constants.RSA_NO_PADDING },
+    Buffer.from(o.rsa, 'base64'),
+  )
+  assert.equal(decrypted.length, 128)
+  assert.equal(decrypted.subarray(123).toString(), 'hello')
+  assert.equal(o.z, 'hello')
+  assert.equal(o.badMode, 'Error')
+  assert.equal(o.badRsa, 'Error')
 })
 
 test('lx.request 桥接：方法/请求头/二进制 body/form/timeout，成功/失败/回调二次调用/取消', async () => {

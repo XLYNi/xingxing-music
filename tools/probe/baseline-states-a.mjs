@@ -20,6 +20,7 @@ export async function captureMainStates(ctx) {
     openStage,
     rightClickSel,
     hasSheet,
+    applyBaseViewport,
   } = ctx
   if (await hasSheet()) {
     await clickTextIn('.stage-sheet', '收起')
@@ -163,5 +164,5 @@ export async function captureMainStates(ctx) {
   })
   await sleep(900)
   shots.push(await capture('s10-narrow-library'))
-  await send('Emulation.clearDeviceMetricsOverride')
+  await applyBaseViewport()
 }

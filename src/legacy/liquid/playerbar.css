@@ -116,7 +116,7 @@
     display: block;
     font-size: var(--t-cap);
     margin-top: calc(var(--s-0-75) * var(--ui-scale));
-    color: rgba(70, 62, 86, 0.78);
+    color: rgba(38, 32, 50, 0.9);
   }
 
   .playerbar .bar-text {
@@ -364,7 +364,7 @@
     gap: calc(var(--s-0-25) * var(--ui-scale));
     flex-shrink: 0;
     font-size: var(--t-cap);
-    color: rgba(80, 72, 96, 0.86);
+    color: rgba(38, 32, 50, 0.96);
     font-variant-numeric: tabular-nums;
   }
 
@@ -377,7 +377,7 @@
     justify-content: center;
     font-size: var(--t-sm);
     line-height: 1;
-    color: rgba(74, 68, 92, 0.86);
+    color: rgba(38, 32, 50, 0.96);
     transition:
       background-color var(--ios-dur-hover) var(--ios-ease-out),
       color var(--ios-dur-hover) var(--ios-ease-out);
@@ -445,7 +445,7 @@
     flex-shrink: 0;
     font-variant-numeric: tabular-nums;
     font-size: var(--t-cap);
-    color: rgba(80, 72, 96, 0.82);
+    color: rgba(38, 32, 50, 0.96);
     text-align: center;
     opacity: 1;
   }
@@ -564,12 +564,12 @@
   }
 
   .seg-liquid button.is-on {
-    color: var(--accent);
+    color: var(--seg-ink-on);
     font-weight: 600;
   }
 
   .seg-liquid button.is-on:hover {
-    color: var(--accent);
+    color: var(--seg-ink-on);
   }
 
   .seg-liquid button:disabled {
@@ -603,7 +603,7 @@
     border-radius: calc(var(--r-sm) * var(--ui-scale));
     background: transparent;
     box-shadow: none;
-    color: var(--text-secondary);
+    color: var(--seg-ink);
     font-weight: 500;
     font-size: var(--t-sm);
     letter-spacing: 0.1px;

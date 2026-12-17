@@ -12,6 +12,7 @@
  */
 const vm = require('vm')
 const crypto = require('crypto')
+const zlib = require('zlib')
 const { asRecord } = require('../lib/as-record.cjs')
 const { errorMessage } = require('../lib/errors.cjs')
 
@@ -744,6 +745,45 @@ const BOOTSTRAP_FACTORY_SRC = String.raw`(function (invoke, configJson) {
       },
     }
   }
+  function hostResultBuffer(env, label) {
+    if (!env || env.ok !== true || typeof env.data !== 'string') {
+      var msg = env && env.error && env.error.message ? env.error.message : label
+      throw new NativeError(NativeString(msg))
+    }
+    return Buffer.from(env.data, 'base64')
+  }
+  // 与 LX Music 桌面版 lx.utils.crypto 对齐：md5 返回 hex，其余返回 Buffer。
+  function md5(str) {
+    var env = hostEnvelope('md5', NativeString(str), '')
+    if (!env || env.ok !== true || typeof env.data !== 'string') throw new NativeError('md5 计算失败')
+    return env.data
+  }
+  function aesEncrypt(buffer, mode, key, iv) {
+    var data = toSandboxBuffer(buffer)
+    var keyBuf = toSandboxBuffer(key)
+    var ivBuf = iv === undefined || iv === null ? null : toSandboxBuffer(iv)
+    var spec = jsonStringify({
+      data: base64Encode(data, false),
+      key: base64Encode(keyBuf, false),
+      iv: ivBuf ? base64Encode(ivBuf, false) : null,
+    })
+    return hostResultBuffer(hostEnvelope('aesEncrypt', NativeString(mode), spec), 'AES 加密失败')
+  }
+  function rsaEncrypt(buffer, key) {
+    var data = toSandboxBuffer(buffer)
+    if (data.length > 128) throw new NativeError('RSA 加密输入超过 128 字节')
+    // 与官方实现一致：左补零到 128 字节后做无填充 RSA 公钥加密。
+    var padded = Buffer.concat([Buffer.alloc(128 - data.length), data])
+    var spec = jsonStringify({ data: base64Encode(padded, false), key: NativeString(key) })
+    return hostResultBuffer(hostEnvelope('rsaEncrypt', '', spec), 'RSA 加密失败')
+  }
+  function transformZlib(op, buffer, label) {
+    return NativePromise.resolve().then(function () {
+      var data = toSandboxBuffer(buffer)
+      var env = hostEnvelope(op, base64Encode(data, false), '')
+      return hostResultBuffer(env, label)
+    })
+  }
 
   // ---------- lx 对象 ----------
   var info = {}
@@ -881,8 +921,15 @@ const BOOTSTRAP_FACTORY_SRC = String.raw`(function (invoke, configJson) {
       buffer: Buffer,
       crypto: {
         randomBytes: randomBytes,
+        md5: md5,
+        aesEncrypt: aesEncrypt,
+        rsaEncrypt: rsaEncrypt,
         createHash: function (algorithm) { return makeHasher('hash', algorithm, null) },
         createHmac: function (algorithm, key) { return makeHasher('hmac', algorithm, toSandboxBuffer(key)) },
+      },
+      zlib: {
+        inflate: function (buffer) { return transformZlib('inflate', buffer, '解压失败') },
+        deflate: function (buffer) { return transformZlib('deflate', buffer, '压缩失败') },
       },
     },
     on: function (event, handler) {
@@ -1218,6 +1265,35 @@ function buildEngine(script, filename = 'lx-engine.js', startRequest) {
         case 'hash':
         case 'hmac':
           return JSON.stringify({ ok: true, data: computeDigest(op, a, b) })
+        case 'md5':
+          return JSON.stringify({ ok: true, data: crypto.createHash('md5').update(a, 'utf8').digest('hex') })
+        case 'aesEncrypt': {
+          const spec = asRecord(JSON.parse(b))
+          const mode = String(a)
+          const data = Buffer.from(String(spec.data || ''), 'base64')
+          const key = Buffer.from(String(spec.key || ''), 'base64')
+          const iv = spec.iv === null || spec.iv === undefined ? null : Buffer.from(String(spec.iv), 'base64')
+          const cipher = crypto.createCipheriv(mode, key, iv)
+          return JSON.stringify({
+            ok: true,
+            data: Buffer.concat([cipher.update(data), cipher.final()]).toString('base64'),
+          })
+        }
+        case 'rsaEncrypt': {
+          const spec = asRecord(JSON.parse(b))
+          const data = Buffer.from(String(spec.data || ''), 'base64')
+          const out = crypto.publicEncrypt(
+            { key: String(spec.key || ''), padding: crypto.constants.RSA_NO_PADDING },
+            data,
+          )
+          return JSON.stringify({ ok: true, data: out.toString('base64') })
+        }
+        case 'inflate':
+        case 'deflate': {
+          const input = Buffer.from(String(a), 'base64')
+          const out = op === 'inflate' ? zlib.inflateSync(input) : zlib.deflateSync(input)
+          return JSON.stringify({ ok: true, data: out.toString('base64') })
+        }
         case 'url':
           return parseUrlSpec(a)
         case 'callResult': {

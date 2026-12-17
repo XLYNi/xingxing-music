@@ -2,7 +2,7 @@
  * 视觉基线比对：把本次巡检生成的 baseline.json 与版本库里的
  * tools/probe/visual-baseline.json 对齐，任一状态缺失、宽高比变化、
  * 全局 MAE 超阈值或块级最大差超阈值都让 CI 失败。
- * 像素尺寸差异（DPR 不同）只记录提示，以 64×64 RGB 块指纹继续比对。
+ * 巡检通过 CDP 固定基础视口，因此截图尺寸与录制机器无关，CI 与本地同门槛阻断。
  *
  * 基线更新分两步，避免把真实回归一键覆盖：
  * 1. npm run test:visual:update —— 只生成截图并打印差异摘要，不写版本库基线；
@@ -27,9 +27,6 @@ const outDir = process.argv[2] && !process.argv[2].startsWith('--') ? process.ar
 const update = process.argv.includes('--update')
 const approve = process.argv.includes('--approve')
 const allowDirty = process.argv.includes('--allow-dirty') || process.env.XINGXING_VISUAL_ALLOW_DIRTY === '1'
-// CI runner 的分辨率与基线录制机器不同（runner 1024×720，本地 1620×1083），
-// 这种系统性尺寸差异下逐张比对只会稳定失败；CI 只负责产出截图供人工目视。
-const ciMode = process.argv.includes('--ci') || process.env.XINGXING_VISUAL_CI === '1'
 const currentPath = path.join(root, outDir, 'baseline.json')
 const baselinePath = path.join(root, 'tools', 'probe', 'visual-baseline.json')
 const threshold = Number(process.env.XINGXING_VISUAL_MAE || DEFAULT_MAE_THRESHOLD)
@@ -108,19 +105,6 @@ function reviewSummary() {
     if (!newShots.has(name)) lines.push(`删除状态 ${name}`)
   }
   return lines
-}
-
-// 基线尺寸与本次截图不一致时，逐张像素比对没有意义：差异来自拍摄机器而非 UI。
-// CI 下直接跳过比较并成功退出，截图仍由 artifact 上传供人工核对；本地不启用，避免掩盖真实回归。
-const sizeMismatched = current.shots.some((/** @type {Record<string, unknown>} */ shot) => {
-  const old = oldShots.get(shot.name)
-  return old && (old.width !== shot.width || old.height !== shot.height)
-})
-if (ciMode && sizeMismatched) {
-  console.log(
-    '[visual-diff] 基线尺寸与本次截图不一致（CI runner 与基线录制机器分辨率不同），跳过像素比较，只保留截图产物。',
-  )
-  process.exit(0)
 }
 
 if (update && approve) {

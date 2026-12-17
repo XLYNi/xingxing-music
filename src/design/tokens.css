@@ -178,7 +178,10 @@
     --text-secondary: #67616f;
     --text-subtle: #9a9aa6;
     --text-hint: #777784;
-    --text-nav: #3f3f4b;
+    --text-nav: #30303c;
+    --text-kbd: #2f2a3d;
+    --seg-ink: #302d3d;
+    --seg-ink-on: #1e1b29;
     --text-disabled: #4a4a58;
     --text-on-media: var(--text);
 
@@ -358,6 +361,7 @@
     --on-accent-play: #221e30;
     --on-accent-crash: #1a1a22;
     --text-on-media: #e4e2ee;
+    --text-kbd: #ecebf4;
     --lyric-text: #9a99ab;
     --lyric-trans: #7f7e92;
     --lyric-active: #f0e2d8;

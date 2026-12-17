@@ -177,7 +177,9 @@ function createIsolatedEngine(scriptText, config, state) {
       // 注意：Electron 会过滤 execArgv 里的 --permission，实测只有子进程 env 的
       // NODE_OPTIONS 生效；因此打包时不能关闭 enableNodeOptionsEnvironmentVariable。
       const appPath = require('electron').app?.getAppPath?.() || electronRoot
-      const readRoots = [...new Set([appPath, path.dirname(appPath), electronRoot])]
+      const readRoots = [...new Set([appPath, electronRoot])]
+      // 打包态 Electron 还需要从 app.asar 的外层 resources 读取运行时资源；开发态不再把项目父目录整棵放开。
+      if (/\.asar(?:[\\/]|$)/i.test(appPath)) readRoots.push(path.dirname(appPath))
       const nodeOptions = buildEngineNodeOptions(readRoots)
       child = utilityProcess.fork(path.join(electronRoot, 'lx-engine-worker.cjs'), [], {
         serviceName: 'lx-engine-' + config.id,

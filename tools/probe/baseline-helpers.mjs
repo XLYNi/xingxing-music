@@ -14,6 +14,8 @@ export async function createBaselineHelpers({ outDir }) {
 
   const list = await (await fetch('http://127.0.0.1:9222/json/list')).json()
   const page = list.find((t) => t.type === 'page' && String(t.url).includes('5173'))
+  // 固定基础视口：基线不再依赖录制机的窗口尺寸与系统缩放；DPR 1.5 与本地基线一致。
+  const BASE_VIEWPORT = { width: 1080, height: 722, deviceScaleFactor: 1.5, mobile: false }
 
   /**
    * 每个页面 target 一个独立 CDP 连接；主窗和桌面歌词窗共用截图/求值辅助。
@@ -49,7 +51,9 @@ export async function createBaselineHelpers({ outDir }) {
   // 窗口被遮挡时 Chromium 会节流 rAF；视觉脚本里的弹层退场、胶囊回弹都靠 rAF。
   // 先把页面提到前台，再冻结过渡，保证每次巡检拿到的都是前台渲染节奏。
   await send('Page.bringToFront')
+  await send('Emulation.setDeviceMetricsOverride', BASE_VIEWPORT)
   await ev('window.focus()')
+  await new Promise((r) => setTimeout(r, 250))
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
   // 巡检只关心稳定帧：鼠标悬停、胶囊回弹、输入光标闪烁都会让同一状态两帧不同，
@@ -318,6 +322,9 @@ export async function createBaselineHelpers({ outDir }) {
       mobile: false,
     })
   }
+  async function applyBaseViewport() {
+    await send('Emulation.setDeviceMetricsOverride', BASE_VIEWPORT)
+  }
   const hasSheet = () => ev('!!document.querySelector(".stage-sheet")')
 
   return {
@@ -342,6 +349,7 @@ export async function createBaselineHelpers({ outDir }) {
     runSearch,
     hoverSel,
     applyHidpi,
+    applyBaseViewport,
     hasSheet,
   }
 }
