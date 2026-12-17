@@ -52,7 +52,7 @@ npm run test:runtime # 自启 5173 + Electron 9222：刷新页面后巡检 11 �
 npm run test:visual  # 自启 5173 + Electron 9222：CDP 固定基础视口 1080×722@1.5x，隔离曲库种 Smoke Tone，拍 37 个状态（曲库/舞台/设置/队列/四个在线音源页/播放设置/右键菜单/加入歌单/新建歌单/快捷键/窄窗/搜索/下载/歌单/历史/账号/深色四屏/960×600 与 1728×1080 极端视口/增强对比/强制配色/桌词明暗），并对照版本库视觉基线阻断回归
 npm run test:a11y    # 自启 5173 + Electron 9222：注入 axe-core，对曲库/设置/搜索/队列/舞台/播放设置/右键菜单/强制配色/增强对比/桌面歌词（浅深）跑 WCAG 2.1 A/AA，并走一遍 18 个 Tab 落点的键盘动线；serious 与 critical 直接失败
 npm run test:visual:update # 只生成 _probe/baseline 并打印差异摘要，不写版本库基线；用于审阅
-npm run test:visual:approve # 显式批准 _probe/baseline 写入 tools/probe/visual-baseline.json
+npm run test:visual:approve # 显式批准 _probe/baseline 写入本地基线 tools/probe/visual-baseline.json
 npm run vendor:check # 校验两份第三方音源脚本的 SHA-256 与 any 排除名单同源，且 electron/lx 下新增 .js 必须显式入锁（npm test 已串上）
 npm run vendor:update # 确认上游升级后重写 tools/vendor/vendor-lock.json
 npm run stats        # 统计 src / electron / test / CSS 的文件数与行数，文档里的规模数字以它为准
@@ -67,7 +67,7 @@ npm run check        # test + format:check + typecheck + build + test:a11y
 >
 > 自动化覆盖不到真实账号与网络：QQ / 网易 / 汽水登录态、VIP 音质、落雪取流、Wallpaper Engine 导入和更新包，按 `docs/手测清单-在线链路.md` 发版前手工走一遍。
 >
-> CI（windows-latest，顶层权限 `contents: read`）的 verify job 跑 `test`、`test:coverage`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`，失败时把日志作为 `verify-failure-logs` artifact 上传；独立的 `visual` job 在 verify 之后跑 `test:visual`，按 CDP 固定视口重拍 37 个状态并对照已入库的 `tools/probe/visual-baseline.json`，回归即阻断（宽高比容差 2%，全局 MAE ≤ 2.5 且块级最大通道差 ≤ 40），截图走 `visual-baseline-*` artifact，同时跑 `test:a11y`（axe 对 12 个具名状态 + 浅/深歌词 2 态 + 1 条键盘动线跑 WCAG 2.1 A/AA，serious/critical 即失败），失败日志走 `visual-failure-logs`；更新基线必须先 `test:visual:update` 审阅摘要，再 `test:visual:approve` 显式写入，单跑 `--update` 不会覆盖基线。单独的 `report-failure` job 不检出仓库、不执行仓库脚本，只在自己的作业级 `contents: write` 权限下下载失败日志并把尾部摘要回传成提交评论。Release 工作流（`.github/workflows/release.yml`）在 `npm ci` 后跑 `test`、`format:check`、`typecheck`、`audit:prod`，再以已确认的再分发 ACK 执行 `npm run dist -- --publish never` 并上传安装包与便携版。
+> CI（windows-latest，顶层权限 `contents: read`）的 verify job 跑 `test`、`test:coverage`、`format:check`、`typecheck`、`audit:prod`、`build`、Electron smoke 与自启式 `test:runtime`，失败时把日志作为 `verify-failure-logs` artifact 上传；独立的 `visual` job 在 verify 之后跑 `test:visual`，按 CDP 固定视口重拍 37 个状态并对照 runner 侧审批的 `tools/probe/visual-baseline-ci.json`（本地默认仍用 `tools/probe/visual-baseline.json`，可用 `XINGXING_VISUAL_BASELINE` 切换），回归即阻断（宽高比容差 2%，全局 MAE ≤ 2.5 且块级最大通道差 ≤ 40），截图走 `visual-baseline-*` artifact，同时跑 `test:a11y`（axe 对 12 个具名状态 + 浅/深歌词 2 态 + 1 条键盘动线跑 WCAG 2.1 A/AA，serious/critical 即失败），失败日志走 `visual-failure-logs`；更新本地基线必须先 `test:visual:update` 审阅摘要，再 `test:visual:approve` 显式写入，单跑 `--update` 不会覆盖基线；CI 基线由 `Update CI Visual Baseline` 工作流在 runner 上重拍并提交（提交说明含 `[update-ci-baseline]` 或手动触发）。单独的 `report-failure` job 不检出仓库、不执行仓库脚本，只在自己的作业级 `contents: write` 权限下下载失败日志并把尾部摘要回传成提交评论。Release 工作流（`.github/workflows/release.yml`）在 `npm ci` 后跑 `test`、`format:check`、`typecheck`、`audit:prod`，再以已确认的再分发 ACK 执行 `npm run dist -- --publish never` 并上传安装包与便携版。
 >
 > 覆盖率门槛是「防回退」而不是「已覆盖」：core 门用 c8 `--all` 把 `electron/**` 与 `src/lib/**` 全部文件（含未被测试加载的）按 0% 计入，当前实测 lines 53.47% / branches 72.24% / funcs 65.36%；UI 门只统计 `src/components`、`src/hooks`、`src/pages`、`src/ui` 与 `App.jsx`，当前实测 lines 39.33% / branches 61.76% / funcs 52.9%。阈值取实测值下方的整点，只保证不倒退；新增测试后可逐步上调。两套口径都不包含桌面歌词窗口与 Electron 端到端路径。
 >

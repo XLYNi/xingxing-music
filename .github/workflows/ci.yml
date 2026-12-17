@@ -55,12 +55,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # 巡检通过 CDP 固定基础视口（1080×722@1.5x）；同一份基线在 runner 与本地
-  # 拍出相同尺寸，visual job 直接对照版本库基线，失败即阻断并上传日志与截图。
+  # 巡检通过 CDP 固定基础视口（1080×722@1.5x）；截图尺寸与顺序固定，但 runner 与
+  # 本地 Windows 的字体栅格化不同，visual job 对照 runner 侧审批的 CI 视觉基线阻断回归。
   visual:
     runs-on: windows-latest
     timeout-minutes: 25
     needs: verify
+    env:
+      # windows-latest 与本地机器字体栅格化不同，使用 runner 侧生成并审批的基线。
+      XINGXING_VISUAL_BASELINE: tools/probe/visual-baseline-ci.json
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -71,8 +74,8 @@ jobs:
       # 同 verify：不装二进制就起不了壳。
       - name: 补齐 Electron 二进制
         run: node node_modules/electron/install.js
-      # 基线指纹在版本库里（tools/probe/visual-baseline.json），现场按固定视口
-      # 重拍 37 态后逐项比对；任一状态回归都会让本 job 失败，截图与日志照常保留。
+      # CI 基线在 runner 上生成并入库（tools/probe/visual-baseline-ci.json），现场按固定
+      # 视口重拍 37 态后逐项比对；任一状态回归都会让本 job 失败，截图与日志照常保留。
       - name: 视觉基线
         shell: pwsh
         run: npm run test:visual *> visual.log; $code=$LASTEXITCODE; Get-Content visual.log -Tail 60; exit $code

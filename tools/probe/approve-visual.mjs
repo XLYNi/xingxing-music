@@ -22,7 +22,10 @@ const outDir = process.env.XINGXING_VISUAL_OUT
   ? path.resolve(root, process.env.XINGXING_VISUAL_OUT)
   : path.join(root, '_probe', 'baseline')
 const currentPath = path.join(outDir, 'baseline.json')
-const baselinePath = path.join(root, 'tools', 'probe', 'visual-baseline.json')
+const baselinePath = path.resolve(
+  root,
+  process.env.XINGXING_VISUAL_BASELINE || 'tools/probe/visual-baseline.json',
+)
 const threshold = Number(process.env.XINGXING_VISUAL_MAE || DEFAULT_MAE_THRESHOLD)
 const blockThreshold = Number(process.env.XINGXING_VISUAL_BLOCK || DEFAULT_BLOCK_THRESHOLD)
 const allowDirty = process.argv.includes('--allow-dirty') || process.env.XINGXING_VISUAL_ALLOW_DIRTY === '1'

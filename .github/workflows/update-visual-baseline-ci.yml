@@ -1,0 +1,42 @@
+name: Update CI Visual Baseline
+
+# windows-latest 与本地 Windows 的字体栅格化不同，CI 视觉门需要在自己环境生成的基线。
+# 手动触发或在提交说明里带 [update-ci-baseline] 时，在 runner 上重拍 37 态并提交
+# tools/probe/visual-baseline-ci.json；本地基线仍由 npm run test:visual:update --approve 维护。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[update-ci-baseline]')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      XINGXING_VISUAL_BASELINE: tools/probe/visual-baseline-ci.json
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 补齐 Electron 二进制
+        run: node node_modules/electron/install.js
+      - name: 生成并批准 CI 视觉基线
+        shell: pwsh
+        run: npm run test:visual:update -- --approve
+      - name: 提交 CI 视觉基线
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/probe/visual-baseline-ci.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Output 'CI 视觉基线无变化'; exit 0 }
+          git commit -m "chore: 更新 CI 视觉基线"
+          git push

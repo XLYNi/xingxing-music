@@ -28,7 +28,11 @@ const update = process.argv.includes('--update')
 const approve = process.argv.includes('--approve')
 const allowDirty = process.argv.includes('--allow-dirty') || process.env.XINGXING_VISUAL_ALLOW_DIRTY === '1'
 const currentPath = path.join(root, outDir, 'baseline.json')
-const baselinePath = path.join(root, 'tools', 'probe', 'visual-baseline.json')
+// CI runner 与本地 Windows 的字体栅格化不同，可用环境变量切到 runner 侧审批的基线文件。
+const baselinePath = path.resolve(
+  root,
+  process.env.XINGXING_VISUAL_BASELINE || 'tools/probe/visual-baseline.json',
+)
 const threshold = Number(process.env.XINGXING_VISUAL_MAE || DEFAULT_MAE_THRESHOLD)
 const blockThreshold = Number(process.env.XINGXING_VISUAL_BLOCK || DEFAULT_BLOCK_THRESHOLD)
 
